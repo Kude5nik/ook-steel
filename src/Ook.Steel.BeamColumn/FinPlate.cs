@@ -146,8 +146,8 @@ namespace Ook.Steel.BeamColumn
             double on = c.O.DotProduct(c.N);
             if (on > -0.2) throw new OokException("The beam does not point at the column face.");
             c.Pc = c.EndPt + c.O * ((c.F - c.EndPt).DotProduct(c.N) / on);
-            if ((c.Pc - c.EndPt).DotProduct(c.O) > U.Ft(1000))
-                throw new OokException("The beam end is more than 1 m away from the column face.");
+            if ((c.Pc - c.EndPt).DotProduct(c.O) > U.Ft(Pairs.ReachMm))
+                throw new OokException($"The beam end is more than {U.F(Pairs.ReachMm)} mm away from the column face.");
             c.BeamLineOnColA = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.ColA));
 
             c.V = c.Bm.D; // perpendicular to the beam, points up
@@ -222,6 +222,9 @@ namespace Ook.Steel.BeamColumn
             if (StructuralFramingUtils.IsJoinAllowedAtEnd(fi, c.End)) { StructuralFramingUtils.DisallowJoinAtEnd(fi, c.End); doc.Regenerate(); }
             p = ExtParam(fi, c.End);
             var ext = (c.Pc - c.EndPt).DotProduct(c.O) - U.Ft(EndSetback(c, gapMm));
+            double longer = U.Mm(ext);
+            if (gapMm >= 0 && longer > 5) // a beam drawn short of the column (sloped beams run into the column first: not reported)
+                Flow.Warnings.Add($"Beam {Ids.Value(c.Beam.Id)} lengthened along its axis to reach the column: {U.F(longer)} mm");
             if (p != null && !p.IsReadOnly)
             {
                 p.Set(ext);
@@ -248,6 +251,8 @@ namespace Ook.Steel.BeamColumn
             var fi = (FamilyInstance)c.Beam;
             var col = c.Column as FamilyInstance ?? throw new OokException("The column is not a family instance (coping not possible).");
             double into = -(c.hb * Math.Tan(c.SlopeDeg * Math.PI / 180) + 20); // nearest corner of the square end inside the column
+            double shortMm = U.Mm((c.Pc - c.EndPt).DotProduct(c.O)) - cutbackMm;
+            if (shortMm > 5) Flow.Warnings.Add($"Beam {Ids.Value(c.Beam.Id)} lengthened along its axis to reach the column: {U.F(shortMm)} mm");
             TrimBeam(doc, c, into, rec);
             var cd = fi.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE);
             if (cd == null || cd.IsReadOnly) throw new OokException("Beam coping distance parameter is not available.");
@@ -432,7 +437,7 @@ namespace Ook.Steel.BeamColumn
     }
 
     /// <summary>Fin plate beam-to-column, to the column flange or web.</summary>
-    public abstract class FinPlate : IConnectionType
+    public abstract class FinPlate : IConnectionType, IDimViews
     {
         protected readonly bool Web;
         protected FinPlate(bool web) { Web = web; }
@@ -477,23 +482,25 @@ namespace Ook.Steel.BeamColumn
             return new List<FieldDef>
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
-                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = sizes },
-                new FieldDef("Bolts", "rows", "Number of bolt rows", FieldKind.Number, ""),
-                new FieldDef("Bolts", "p1", "Bolt pitch p1"),
-                new FieldDef("Bolts", "e1", "Plate end distance e1 (top/bottom)"),
-                new FieldDef("Bolts", "eb", "Bolt to beam end"),
-                new FieldDef("Bolts", "e2", "Bolt to plate edge e2"),
+                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = sizes, Sym = "d" },
+                new FieldDef("Bolts", "rows", "Bolt rows", FieldKind.Number, "") { Sym = "n" },
+                new FieldDef("Bolts", "p1", "Pitch") { Sym = "p1" },
+                new FieldDef("Bolts", "e1", "Plate end distance") { Sym = "e1" },
+                new FieldDef("Bolts", "eb", "Bolt to beam end") { Sym = "eb" },
+                new FieldDef("Bolts", "e2", "Plate edge distance") { Sym = "e2" },
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
-                new FieldDef("Plate", "tp", "Plate thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList() },
-                new FieldDef("Plate", "top", "Plate top below beam top"),
-                new FieldDef("Plate", "side", "Plate side of the web (looking at the column)", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },
-                new FieldDef("Plate", "gap", "Gap beam end to column"),
+                new FieldDef("Plate", "tp", "Thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList(), Sym = "tp" },
+                new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
+                new FieldDef("Plate", "side", "Side of the web", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },
+                new FieldDef("Plate", "gap", "Gap to column") { Sym = "g" },
                 new FieldDef("Plate", "info_plate", "Plate t × height × width", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
-                new FieldDef("Welds", "kf", "Weld leg (both sides of the plate)"),
+                new FieldDef("Welds", "kf", "Weld leg") { Sym = "kf" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             };
         }
+
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.FinPlate(Web);
 
         static int BoltD(ParamSet p) => BeamColumnAnalysis.BoltD(p);
 

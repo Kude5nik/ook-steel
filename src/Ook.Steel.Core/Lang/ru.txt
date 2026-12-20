@@ -549,3 +549,23 @@ Haunch web weld => Шов стенки вута
 Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled) => Пояс вута к фланцу и к поясу балки: стыковые швы с полным проплавлением (не моделируются)
 Some parts were not created => Некоторые детали не созданы
 Stiffeners kept clear of the column root radius (no corner snipes) => Рёбра отодвинуты от радиуса сопряжения колонны (без срезки углов)
+
+# ---- dimensions window, beam reach (2026-12-20) ----
+Pitch => Шаг
+Plate end distance => Край пластины до болта (по вертикали)
+Plate edge distance => Край пластины до болта (по горизонтали)
+Thickness => Толщина
+Top below beam top => Верх пластины ниже верха балки
+Side of the web => Сторона стенки
+Gap to column => Зазор до колонны
+Front => Спереди
+Top => Сверху
+warnings => предупреждений
+errors => ошибок
+checks OK => проверок в порядке
+Show all checks => Показать все проверки
+Hide checks => Скрыть проверки
+Click a field: its size lights up here => Нажмите на поле: его размер подсветится здесь
+lengthened along its axis to reach the column => удлинена по своей оси до колонны
+The beam end is more than => Торец балки дальше чем на
+mm away from the column face. => мм от грани колонны.

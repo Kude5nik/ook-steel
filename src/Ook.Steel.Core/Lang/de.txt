@@ -528,3 +528,23 @@ Haunch web weld => Naht des Voutenstegs
 Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled) => Voutengurt an Stirnplatte und Trägergurt: durchgeschweißte Stumpfnähte (nicht modelliert)
 Some parts were not created => Einige Teile wurden nicht erzeugt
 Stiffeners kept clear of the column root radius (no corner snipes) => Steifen vom Ausrundungsradius der Stütze abgerückt (ohne Eckausschnitte)
+
+# ---- dimensions window, beam reach (2026-12-20) ----
+Pitch => Lochabstand
+Plate end distance => Randabstand Blech (vertikal)
+Plate edge distance => Randabstand Blech (horizontal)
+Thickness => Dicke
+Top below beam top => Oberkante unter Trägeroberkante
+Side of the web => Seite des Stegs
+Gap to column => Spalt zur Stütze
+Front => Vorne
+Top => Oben
+warnings => Warnungen
+errors => Fehler
+checks OK => Prüfungen OK
+Show all checks => Alle Prüfungen anzeigen
+Hide checks => Prüfungen ausblenden
+Click a field: its size lights up here => Feld anklicken: sein Maß wird hier hervorgehoben
+lengthened along its axis to reach the column => entlang ihrer Achse bis zur Stütze verlängert
+The beam end is more than => Das Trägerende ist mehr als
+mm away from the column face. => mm von der Stützenfläche entfernt.

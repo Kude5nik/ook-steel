@@ -75,6 +75,10 @@ namespace Ook.Steel.Core.UI
             _items.Add(new Item { Kind = K.Rect, X1 = x, Y1 = y, X2 = x + w, Y2 = y + h, C = l, Sw = 1.5, Fill = true, FillC = f, FillA = 1, Member = true });
             return this;
         }
+        /// <summary>Member geometry drawn pale in its section colour (dimension views).</summary>
+        public Sketch Mem(double x, double y, double w, double h, MemberKind k) => MemberRect(x, y, w, h, k);
+        public Sketch MemLine(double x1, double y1, double x2, double y2, MemberKind k, bool dashed = false)
+        { Members(true); Line(x1, y1, x2, y2, MemberColors(k).line, 1, dashed); return Members(false); }
         public Sketch Line(double x1, double y1, double x2, double y2, Ink3 c, double sw = 1.5, bool dashed = false)
         {
             _items.Add(new Item { Kind = K.Line, X1 = Math.Min(x1, x2), Y1 = Math.Min(y1, y2), X2 = Math.Max(x1, x2), Y2 = Math.Max(y1, y2), C = c, Sw = sw, Dashed = dashed, Member = _member,
@@ -122,6 +126,40 @@ namespace Ook.Steel.Core.UI
             return this;
         }
 
+        // ---- dimensions for the dimensions window (key = parameter key; highlighted when its field has the focus) ----
+        public static readonly Ink3 DimInk = Ink3.Hex(0x1f4e79), DimActive = Ink3.Hex(0xe8590c);
+        class Dim { public double X1, Y1, X2, Y2, Ex1, Ey1, Ex2, Ey2, Lx, Ly; public string Key, Label; public bool Ext, Leader; }
+        readonly List<Dim> _dims = new List<Dim>();
+        bool _fixed;
+        /// <summary>A sketch drawn to fit the 330 x 220 space as is (no zoom), for dimension views.</summary>
+        public static Sketch Plain() => new Sketch { _fixed = true };
+        /// <summary>Parameter keys dimensioned in this sketch.</summary>
+        public IEnumerable<string> DimKeys => _dims.Select(d => d.Key).Distinct();
+        /// <summary>Horizontal dimension from x1 to x2 at height y; extension lines from yFrom (NaN: none).</summary>
+        public Sketch DimH(double x1, double x2, double y, string key, string label, double yFrom = double.NaN)
+        {
+            _dims.Add(new Dim { X1 = x1, Y1 = y, X2 = x2, Y2 = y, Ext = !double.IsNaN(yFrom), Ex1 = x1, Ey1 = yFrom, Ex2 = x2, Ey2 = yFrom, Lx = (x1 + x2) / 2, Ly = y - 4, Key = key, Label = label });
+            return this;
+        }
+        /// <summary>Vertical dimension from y1 to y2 at x; extension lines from xFrom (NaN: none). Label right of the line.</summary>
+        public Sketch DimV(double x, double y1, double y2, string key, string label, double xFrom = double.NaN)
+        {
+            _dims.Add(new Dim { X1 = x, Y1 = y1, X2 = x, Y2 = y2, Ext = !double.IsNaN(xFrom), Ex1 = xFrom, Ey1 = y1, Ex2 = xFrom, Ey2 = y2, Lx = x + 9, Ly = (y1 + y2) / 2 + 3, Key = key, Label = label });
+            return this;
+        }
+        /// <summary>Leader from a point on a part to a label (weld legs, thicknesses).</summary>
+        public Sketch Tag(double x, double y, double lx, double ly, string key, string label)
+        {
+            _dims.Add(new Dim { X1 = x, Y1 = y, X2 = lx, Y2 = ly, Leader = true, Lx = lx + (lx >= x ? 6 : -6), Ly = ly + 3, Key = key, Label = label });
+            return this;
+        }
+        /// <summary>Plain text note (e.g. "n rows").</summary>
+        public Sketch Note(double x, double y, string text)
+        {
+            _dims.Add(new Dim { X1 = x, Y1 = y, X2 = x, Y2 = y, Leader = true, Lx = x, Ly = y, Key = "", Label = text });
+            return this;
+        }
+
         // ---- zoom window: connection parts + the column, with a margin, at the picture's aspect ratio ----
         double _fx0 = double.NaN, _fx1, _fy0, _fy1;   // area that must stay visible (column width at the beam)
         const double Pad = 18;
@@ -129,6 +167,7 @@ namespace Ook.Steel.Core.UI
         /// <summary>The visible window (x0, y0) and the zoom factor, in drawing units.</summary>
         (double x0, double y0, double k) View()
         {
+            if (_fixed) return (0, 0, 1);
             var parts = _items.Where(i => !i.Member).ToList();
             double x0 = parts.Count > 0 ? parts.Min(i => i.X1) : 0, x1 = parts.Count > 0 ? parts.Max(i => i.X2) : W;
             double y0 = parts.Count > 0 ? parts.Min(i => i.Y1) : 0, y1 = parts.Count > 0 ? parts.Max(i => i.Y2) : H;
@@ -144,7 +183,7 @@ namespace Ook.Steel.Core.UI
 
         // ---- SVG (to show the same pictures outside Revit) ----
         static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
-        public string ToSvg(double width)
+        public string ToSvg(double width, string active = null)
         {
             var (vx, vy, k) = View();
             double sw = Math.Min(k, 1.4);
@@ -174,12 +213,26 @@ namespace Ook.Steel.Core.UI
                         break;
                 }
             }
+            foreach (var d in _dims)
+            {
+                bool on = d.Key == active && d.Key != "";
+                string c = (on ? DimActive : DimInk).Css, w = F(on ? 1.6 : 0.7);
+                if (d.Key == "" ) { sb.Append($"<text x=\"{F(d.Lx)}\" y=\"{F(d.Ly)}\" font-size=\"8\" fill=\"#6b5b7b\" font-family=\"Segoe UI,Arial\">{d.Label}</text>"); continue; }
+                if (d.Ext) sb.Append($"<line x1=\"{F(d.Ex1)}\" y1=\"{F(d.Ey1)}\" x2=\"{F(d.X1)}\" y2=\"{F(d.Y1)}\" stroke=\"{c}\" stroke-width=\"0.4\" stroke-dasharray=\"2 1.5\"/><line x1=\"{F(d.Ex2)}\" y1=\"{F(d.Ey2)}\" x2=\"{F(d.X2)}\" y2=\"{F(d.Y2)}\" stroke=\"{c}\" stroke-width=\"0.4\" stroke-dasharray=\"2 1.5\"/>");
+                sb.Append($"<line x1=\"{F(d.X1)}\" y1=\"{F(d.Y1)}\" x2=\"{F(d.X2)}\" y2=\"{F(d.Y2)}\" stroke=\"{c}\" stroke-width=\"{w}\"/>");
+                if (!d.Leader) foreach (var (x, y) in new[] { (d.X1, d.Y1), (d.X2, d.Y2) }) sb.Append($"<line x1=\"{F(x - 2.5)}\" y1=\"{F(y + 2.5)}\" x2=\"{F(x + 2.5)}\" y2=\"{F(y - 2.5)}\" stroke=\"{c}\" stroke-width=\"{w}\"/>");
+                double tw = 5.4 * d.Label.Length + 4;
+                string anchor = !d.Leader && d.X1 == d.X2 ? "start" : d.Leader && d.Lx < d.X1 ? "end" : d.Leader ? "start" : "middle";
+                double rx = anchor == "start" ? d.Lx - 2 : anchor == "end" ? d.Lx - tw + 2 : d.Lx - tw / 2;
+                if (on) sb.Append($"<rect x=\"{F(rx)}\" y=\"{F(d.Ly - 8.5)}\" width=\"{F(tw)}\" height=\"11\" rx=\"2\" fill=\"{c}\"/>");
+                sb.Append($"<text x=\"{F(d.Lx)}\" y=\"{F(d.Ly)}\" text-anchor=\"{anchor}\" font-size=\"9\" font-style=\"italic\" font-weight=\"700\" fill=\"{(on ? "#ffffff" : c)}\" font-family=\"Segoe UI,Arial\">{d.Label}</text>");
+            }
             return sb.Append("</svg>").ToString();
         }
 
 #if !SKETCH_NO_WPF
         static Color C(Ink3 c, double a = 1) => Color.FromArgb((byte)Math.Round(a * 255), c.R, c.G, c.B);
-        public FrameworkElement ToElement(double width)
+        public FrameworkElement ToElement(double width, string active = null)
         {
             var (vx, vy, k) = View();
             double sw = Math.Min(k, 1.4);
@@ -210,6 +263,30 @@ namespace Ook.Steel.Core.UI
                         break;
                 }
                 c.Children.Add(s);
+            }
+            foreach (var d in _dims)
+            {
+                bool on = d.Key == active && d.Key != "";
+                var br = new SolidColorBrush(C(on ? DimActive : DimInk)); double w = on ? 1.6 : 0.7;
+                if (d.Key == "")
+                {
+                    var nt = new TextBlock { Text = d.Label, FontSize = 8, Foreground = new SolidColorBrush(Color.FromRgb(0x6b, 0x5b, 0x7b)) };
+                    Canvas.SetLeft(nt, d.Lx); Canvas.SetTop(nt, d.Ly - 9); c.Children.Add(nt); continue;
+                }
+                if (d.Ext)
+                {
+                    c.Children.Add(new Line { X1 = d.Ex1, Y1 = d.Ey1, X2 = d.X1, Y2 = d.Y1, Stroke = br, StrokeThickness = 0.4, StrokeDashArray = new DoubleCollection { 4, 3 } });
+                    c.Children.Add(new Line { X1 = d.Ex2, Y1 = d.Ey2, X2 = d.X2, Y2 = d.Y2, Stroke = br, StrokeThickness = 0.4, StrokeDashArray = new DoubleCollection { 4, 3 } });
+                }
+                c.Children.Add(new Line { X1 = d.X1, Y1 = d.Y1, X2 = d.X2, Y2 = d.Y2, Stroke = br, StrokeThickness = w });
+                if (!d.Leader) foreach (var (x, y) in new[] { (d.X1, d.Y1), (d.X2, d.Y2) }) c.Children.Add(new Line { X1 = x - 2.5, Y1 = y + 2.5, X2 = x + 2.5, Y2 = y - 2.5, Stroke = br, StrokeThickness = w });
+                var tb = new TextBlock { Text = d.Label, FontSize = 9, FontStyle = FontStyles.Italic, FontWeight = FontWeights.Bold, Foreground = on ? Brushes.White : br, Padding = new Thickness(2, 0, 2, 0) };
+                if (on) tb.Background = br;
+                tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                double tw = tb.DesiredSize.Width, th = tb.DesiredSize.Height;
+                double left = !d.Leader && d.X1 == d.X2 ? d.Lx - 2 : d.Leader && d.Lx < d.X1 ? d.Lx - tw : d.Leader ? d.Lx : d.Lx - tw / 2;
+                Canvas.SetLeft(tb, left); Canvas.SetTop(tb, d.Ly - th + 2);
+                c.Children.Add(tb);
             }
             return new Viewbox { Child = c, Width = width, Height = width * H / W, Stretch = Stretch.Uniform };
         }

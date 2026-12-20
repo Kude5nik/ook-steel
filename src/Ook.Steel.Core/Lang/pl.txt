@@ -528,3 +528,23 @@ Haunch web weld => Spoina środnika skosu
 Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled) => Pas skosu do blachy i do pasa belki: spoiny czołowe z pełnym przetopem (nie modelowane)
 Some parts were not created => Niektóre części nie zostały utworzone
 Stiffeners kept clear of the column root radius (no corner snipes) => Żebra odsunięte od promienia wyokrąglenia słupa (bez ścięcia narożników)
+
+# ---- dimensions window, beam reach (2026-12-20) ----
+Pitch => Rozstaw
+Plate end distance => Odległość od krawędzi blachy (pion)
+Plate edge distance => Odległość od krawędzi blachy (poziom)
+Thickness => Grubość
+Top below beam top => Góra poniżej góry belki
+Side of the web => Strona środnika
+Gap to column => Szczelina do słupa
+Front => Przód
+Top => Góra
+warnings => ostrzeżeń
+errors => błędów
+checks OK => kontroli OK
+Show all checks => Pokaż wszystkie kontrole
+Hide checks => Ukryj kontrole
+Click a field: its size lights up here => Kliknij pole: jego wymiar zostanie tu podświetlony
+lengthened along its axis to reach the column => wydłużona wzdłuż osi do słupa
+The beam end is more than => Koniec belki jest dalej niż
+mm away from the column face. => mm od lica słupa.

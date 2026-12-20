@@ -19,10 +19,19 @@ namespace Ook.Steel.Core
     public class FieldDef
     {
         public string Key, Label, Group, Unit = "";
+        /// <summary>Letter on the dimension sketch (EN 1993-1-8 style: p1, e1, e2, tp, kf…); empty = not dimensioned.</summary>
+        public string Sym = "";
         public FieldKind Kind = FieldKind.Number;
         public List<string> Options = new List<string>();
         public FieldDef(string group, string key, string label, FieldKind kind = FieldKind.Number, string unit = "mm")
         { Group = group; Key = key; Label = label; Kind = kind; Unit = kind == FieldKind.Number ? unit : ""; }
+    }
+
+    /// <summary>A subtype with dimension sketches for its dimensions window: named views (Front, Top…) whose
+    /// dimensions carry the parameter keys; the view showing the focused field is selected and that dimension highlighted.</summary>
+    public interface IDimViews
+    {
+        IList<(string name, UI.Sketch sketch)> DimViews { get; }
     }
 
     /// <summary>One connection subtype (e.g. fin plate beam-to-column).</summary>

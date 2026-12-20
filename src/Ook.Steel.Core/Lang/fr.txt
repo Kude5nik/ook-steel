@@ -528,3 +528,23 @@ Haunch web weld => Soudure de l'âme du jarret
 Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled) => Semelle du jarret sur la platine et sur la semelle de la poutre : soudures bout à bout à pleine pénétration (non modélisées)
 Some parts were not created => Certaines pièces n'ont pas été créées
 Stiffeners kept clear of the column root radius (no corner snipes) => Raidisseurs écartés du congé du poteau (sans grugeage d'angle)
+
+# ---- dimensions window, beam reach (2026-12-20) ----
+Pitch => Pas
+Plate end distance => Pince longitudinale de la platine
+Plate edge distance => Pince transversale de la platine
+Thickness => Épaisseur
+Top below beam top => Haut sous le dessus de la poutre
+Side of the web => Côté de l'âme
+Gap to column => Jeu avec le poteau
+Front => Face
+Top => Dessus
+warnings => avertissements
+errors => erreurs
+checks OK => vérifications OK
+Show all checks => Afficher toutes les vérifications
+Hide checks => Masquer les vérifications
+Click a field: its size lights up here => Cliquez sur un champ : sa cote s'allume ici
+lengthened along its axis to reach the column => allongée suivant son axe jusqu'au poteau
+The beam end is more than => L'extrémité de la poutre est à plus de
+mm away from the column face. => mm de la face du poteau.

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Ook.Steel.Core.Storage;
 
@@ -94,6 +95,15 @@ namespace Ook.Steel.Core.UI
         readonly Dictionary<string, FrameworkElement> _inputs = new Dictionary<string, FrameworkElement>();
         readonly Dictionary<string, CheckBox> _auto = new Dictionary<string, CheckBox>();
         readonly StackPanel _checks = new StackPanel();
+        readonly TextBlock _sum = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Border _checksBox;
+        // dimension sketches
+        IList<(string name, Sketch sketch)> _views;
+        int _view;
+        string _active;
+        Border _sketchHost;
+        readonly List<ToggleButton> _tabs = new List<ToggleButton>();
+        readonly Dictionary<string, Border> _rows = new Dictionary<string, Border>();
         readonly Button _ok;
         readonly TemplateHost _host;
         ComboBox _tplBox;
@@ -112,7 +122,8 @@ namespace Ook.Steel.Core.UI
             bool tplEdit = templateNote != null; // editing a template itself (Connection Manager)
             Title = tplEdit ? Lang.T("Template") + " " + Values.S(Templates.Key) + " · " + Lang.T(type.Title) :
                 Lang.T(edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
-            FontFamily = Look.Font; Width = 960; Height = 740; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            FontFamily = Look.Font; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            var wa = SystemParameters.WorkArea; Width = Math.Min(1020, wa.Width - 16); Height = Math.Min(640, wa.Height - 16); MinWidth = 640; MinHeight = 420;
 
             var root = new DockPanel { Margin = new Thickness(12) };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
@@ -128,6 +139,26 @@ namespace Ook.Steel.Core.UI
             var cancel = new Button { Content = Lang.T("Cancel"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
             buttons.Children.Add(_ok); buttons.Children.Add(cancel);
             root.Children.Add(buttons);
+
+            // detailing checks: one summary line, the full list on demand
+            var sumBar = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var more = new TextBlock { Text = Lang.T("Show all checks"), Foreground = new SolidColorBrush(Color.FromRgb(0x0b, 0x4a, 0x85)), TextDecorations = TextDecorations.Underline, Cursor = System.Windows.Input.Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            DockPanel.SetDock(more, Dock.Right); sumBar.Children.Add(more); sumBar.Children.Add(_sum);
+            _checksBox = new Border { Visibility = Visibility.Collapsed, BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(0, 4, 0, 0),
+                Child = new ScrollViewer { Content = _checks, MaxHeight = Math.Max(90, Math.Min(220, SystemParameters.WorkArea.Height * 0.25)), VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+            more.MouseLeftButtonUp += (s, e) =>
+            {
+                bool show = _checksBox.Visibility != Visibility.Visible;
+                _checksBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                more.Text = Lang.T(show ? "Hide checks" : "Show all checks");
+            };
+            DockPanel.SetDock(_checksBox, Dock.Bottom); root.Children.Add(_checksBox);
+            DockPanel.SetDock(sumBar, Dock.Bottom); root.Children.Add(sumBar);
+            if (places > 0)
+            {
+                var mn = new TextBlock { Text = Lang.T("Shown for the first place. Every place is checked before building; Auto values are taken from its own members."), Foreground = Brushes.DimGray, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+                DockPanel.SetDock(mn, Dock.Bottom); root.Children.Add(mn);
+            }
 
             if (tplEdit)
             {
@@ -153,12 +184,27 @@ namespace Ook.Steel.Core.UI
                 _tplBox.SelectionChanged += (s, e) => { if (!_loading) ApplyTemplate(_tplBox.SelectedItem as string); };
             }
 
-            var left = new StackPanel { Width = 330, Margin = new Thickness(0, 0, 12, 0) };
-            left.Children.Add(type.Preview.ToElement(330));
-            left.Children.Add(new TextBlock { Text = Lang.T("Detailing checks"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 4) });
-            if (places > 0)
-                left.Children.Add(new TextBlock { Text = Lang.T("Shown for the first place. Every place is checked before building; Auto values are taken from its own members."), Foreground = Brushes.DimGray, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
-            left.Children.Add(new ScrollViewer { Content = _checks, Height = 330, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            // left: dimension sketch (views with tabs) or the subtype picture
+            var left = new DockPanel { Margin = new Thickness(0, 0, 12, 0) };
+            double sw = Math.Max(300, Math.Min(520, Width - 470));
+            _views = (type as IDimViews)?.DimViews ?? new List<(string, Sketch)>();
+            if (_views.Count > 0)
+            {
+                var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                for (int vi = 0; vi < _views.Count; vi++)
+                {
+                    int idx = vi;
+                    var tbn = new ToggleButton { Content = Lang.T(_views[vi].name), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 4, 0), Focusable = false };
+                    tbn.Click += (s, e) => { _view = idx; DrawSketch(); };
+                    _tabs.Add(tbn); tabs.Children.Add(tbn);
+                }
+                tabs.Children.Add(new TextBlock { Text = Lang.T("Click a field: its size lights up here"), Foreground = Brushes.Gray, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+                DockPanel.SetDock(tabs, Dock.Top); left.Children.Add(tabs);
+            }
+            _sketchHost = new Border { Width = sw, VerticalAlignment = VerticalAlignment.Top };
+            left.Children.Add(_sketchHost);
+            if (_views.Count == 0) _sketchHost.Child = type.Preview.ToElement(Math.Min(sw, 400));
+            else DrawSketch();
             DockPanel.SetDock(left, Dock.Left);
             root.Children.Add(left);
 
@@ -192,7 +238,13 @@ namespace Ook.Steel.Core.UI
                     var h = new TextBlock { Text = Lang.T(group), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, row == 0 ? 0 : 10, 0, 2) };
                     Grid.SetColumnSpan(h, 3); AddRow(h, null, null);
                 }
-                var lbl = new TextBlock { Text = Lang.T(f.Label), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2, 8, 2), TextWrapping = TextWrapping.Wrap };
+                var lblText = new TextBlock { Text = Lang.T(f.Label), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                var lblRow = new DockPanel();
+                var sym = new TextBlock { Text = f.Sym ?? "", Width = 30, FontStyle = FontStyles.Italic, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x1f, 0x4e, 0x79)), VerticalAlignment = VerticalAlignment.Center };
+                if (_views.Count > 0) { DockPanel.SetDock(sym, Dock.Left); lblRow.Children.Add(sym); }
+                lblRow.Children.Add(lblText);
+                var lbl = new Border { Child = lblRow, Padding = new Thickness(4, 2, 8, 2), Margin = new Thickness(4, 1, 4, 1), CornerRadius = new CornerRadius(3) };
+                _rows[f.Key] = lbl;
                 FrameworkElement input;
                 var val = Values.S(f.Key);
                 string key = f.Key;
@@ -211,6 +263,7 @@ namespace Ook.Steel.Core.UI
                         tb.TextChanged += (s, e) => UserChanged(key); input = tb; break;
                 }
                 _inputs[f.Key] = input;
+                input.GotKeyboardFocus += (s, e) => SetActive(key);
                 if (f.Kind == FieldKind.Info) { AddRow(lbl, input, null); Grid.SetColumnSpan(input, 2); continue; }
                 CheckBox auto = null;
                 if (host != null)
@@ -225,6 +278,29 @@ namespace Ook.Steel.Core.UI
             root.Children.Add(new ScrollViewer { Content = grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             Content = root;
             Loaded += (s, e) => Refresh();
+        }
+
+        /// <summary>Highlights the focused field's dimension; shows the view where it is dimensioned.</summary>
+        void SetActive(string key)
+        {
+            if (_active == key) return;
+            if (_active != null && _rows.TryGetValue(_active, out var o)) o.Background = null;
+            _active = key;
+            if (_rows.TryGetValue(key, out var r)) r.Background = new SolidColorBrush(Color.FromRgb(0xff, 0xf1, 0xe8));
+            if (_views.Count == 0) return;
+            if (!_views[_view].sketch.DimKeys.Contains(key))
+            {
+                int i = _views.ToList().FindIndex(v => v.sketch.DimKeys.Contains(key));
+                if (i >= 0) _view = i;
+            }
+            DrawSketch();
+        }
+
+        void DrawSketch()
+        {
+            if (_views.Count == 0) return;
+            for (int i = 0; i < _tabs.Count; i++) _tabs[i].IsChecked = i == _view;
+            _sketchHost.Child = new Border { BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(1), Child = _views[_view].sketch.ToElement(_sketchHost.Width - 2, _active) };
         }
 
         /// <summary>Auto ticks: from the template if there is one, otherwise sizes (numbers) follow the members and choices are fixed.</summary>
@@ -367,6 +443,14 @@ namespace Ook.Steel.Core.UI
                 foreach (var c in checks.OrderByDescending(x => x.Level))
                     _checks.Children.Add(new TextBlock { Text = Look.Mark(c.Level) + "  " + Lang.T(c.Text), Foreground = Look.For(c.Level), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) });
                 _ok.IsEnabled = !checks.Any(c => c.Level == Severity.Error);
+                int nOk = checks.Count(c => c.Level == Severity.Ok), nW = checks.Count(c => c.Level == Severity.Warning), nE = checks.Count(c => c.Level == Severity.Error);
+                _sum.Inlines.Clear();
+                _sum.Inlines.Add(new System.Windows.Documents.Run(Look.Mark(Severity.Ok) + " " + nOk + " " + Lang.T("checks OK")) { Foreground = Look.For(Severity.Ok) });
+                var worst = checks.Where(c => c.Level == Severity.Error).Concat(checks.Where(c => c.Level == Severity.Warning)).FirstOrDefault();
+                if (nE > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Error) + " " + nE + " " + Lang.T("errors")) { Foreground = Look.For(Severity.Error) });
+                if (nW > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Warning) + " " + nW + " " + Lang.T("warnings")) { Foreground = Look.For(Severity.Warning) });
+                if (worst != null) _sum.Inlines.Add(new System.Windows.Documents.Run(":  " + Lang.T(worst.Text)) { Foreground = Look.For(worst.Level) });
+                _sum.ToolTip = worst != null ? Lang.T(worst.Text) : null;
                 if (_tplNote != null)
                 {
                     var t = CurrentTemplate;

@@ -17,7 +17,13 @@ namespace Ook.Steel.Core
         public static void Ensure(string folder)
         {
             var dom = AppDomain.CurrentDomain;
-            if (dom.GetData(Key) != null) return; // one watcher per session, even after hot reloads of the DLL
+            // one watcher per session; a newer build of this DLL replaces the watcher of an older one
+            var ver = typeof(CommandFile).Assembly.ManifestModule.ModuleVersionId.ToString();
+            if (dom.GetData(Key) is object[] old)
+            {
+                if (old.Length > 2 && (old[2] as string) == ver) return;
+                try { (old[0] as DispatcherTimer)?.Stop(); } catch { }
+            }
             var path = Path.Combine(folder, "ook-command.txt");
             var ev = ExternalEvent.Create(new Handler { Path = path, Folder = folder });
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -33,7 +39,7 @@ namespace Ook.Steel.Core
                 catch (Exception ex) { Log.Write("Command watcher: " + ex.Message); }
             };
             timer.Start();
-            dom.SetData(Key, new object[] { timer, ev });
+            dom.SetData(Key, new object[] { timer, ev, ver });
             Log.Write("Command watcher started: " + path);
         }
 
@@ -46,8 +52,16 @@ namespace Ook.Steel.Core
                 string[] cmds;
                 try { cmds = File.ReadAllLines(Path).Select(l => l.Trim()).Where(l => l.Length > 0).ToArray(); File.Delete(Path); }
                 catch (Exception ex) { Log.Write("Command file: " + ex.Message); return; }
-                // newest DLL: the one the pyRevit loader put in the AppDomain last
-                var asm = AppDomain.CurrentDomain.GetData("OokSteel.Core") as Assembly;
+                // newest DLL: load it from bytes if the file changed (same keys as the pyRevit loader, lib/ook_steel_loader.py)
+                var dom = AppDomain.CurrentDomain;
+                var dll = System.IO.Path.Combine(Folder, "Ook.Steel.dll");
+                var stamp = Folder + "|" + File.GetLastWriteTimeUtc(dll).Ticks;
+                var asm = dom.GetData("OokSteel.Core") as Assembly;
+                if (asm == null || (dom.GetData("OokSteel.Stamp") as string) != stamp)
+                {
+                    try { asm = Assembly.Load(File.ReadAllBytes(dll)); dom.SetData("OokSteel.Core", asm); dom.SetData("OokSteel.Stamp", stamp); Log.Write("Command file: loaded the new Ook.Steel.dll"); }
+                    catch (Exception ex) { Log.Write("Command file: DLL load failed: " + ex.Message); }
+                }
                 var run = asm?.GetType("Ook.Steel.Core.Loader")?.GetMethod("Run");
                 foreach (var c in cmds)
                 {
