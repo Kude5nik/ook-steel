@@ -133,7 +133,8 @@ namespace Ook.Steel.BeamColumn
             var c2 = t.C2;
             p["info_beam2"] = $"{Ids.Value(t.Beam2.Id)}: h={U.F(c2.hb)}, tf={U.F(c2.tfTop)}, tw={U.F(c2.tw)}";
             var seen = new HashSet<string>(L.Select(c => c.Text));
-            foreach (var c in L2.Where(c => c.Level != Severity.Info && c.Level != Severity.Ok && !seen.Contains(c.Text)))
+            bool shared = p.B("stiff") && !q.B("stiff"); // side 2 uses the stiffeners of side 1
+            foreach (var c in L2.Where(c => c.Level != Severity.Info && c.Level != Severity.Ok && !seen.Contains(c.Text) && !(shared && c.Text.StartsWith("No column stiffeners"))))
                 L.Add(new Check(c.Level, "Opposite beam: " + c.Text));
             if (CommonBolts)
             {
