@@ -104,13 +104,13 @@ namespace Ook.Steel.BeamColumn
                 .Rect(40, 140, 110, 10, Sketch.Plate, true)                     // seat plate
                 .Tri(40, 150, 40, 205, 140, 150, Sketch.Plate)                     // stiffener
                 .Rect(40, 30, 95, 8, Sketch.Plate, true)                           // top plate on the top flange
-                .BoltV(110, 150, 133, 3.5).BoltV(110, 38, 47, 3).Weld(40, 140, 6, -6).Weld(40, 150, 6, 6);
+                .BoltV(110, 150, 133, 3.5).BoltV(110, 30, 47, 3).Weld(40, 140, 6, -6).Weld(40, 150, 6, 6);
             t.DimH(40, 60, 18, "gap", "g", 30).DimH(60, 110, 214, "eb", "eb", 150).DimH(40, 150, 196, "a", "a", 150)
              .DimV(165, 140, 150, "ts", "ts", 150).DimV(20 + 6, 150, 205, "hs", "hs").DimV(165, 30, 38, "tt", "tt", 135)
              .DimH(110, 135, 12, "et", "et", 30).Tag(80, 170, 120, 185, "tst", "tst").Tag(46, 138, 75, 118, "kf", "kf");
             var e = BeamSection(Sketch.Plain(), 165, 40, 140, 140).Rect(105, 140, 120, 10, Sketch.Plate, true).Rect(160, 150, 10, 55, Sketch.Plate, true)
                 .Rect(115, 30, 100, 8, Sketch.Plate, true);
-            foreach (var x in new[] { 130.0, 200 }) e.BoltV(x, 150, 133, 3.5).BoltV(x, 38, 47, 3);
+            foreach (var x in new[] { 130.0, 200 }) e.BoltV(x, 150, 133, 3.5).BoltV(x, 30, 47, 3);
             e.DimH(130, 200, 18, "g", "p2", 30).DimH(105, 225, 218, "bs", "bs", 150);
             return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
         }
