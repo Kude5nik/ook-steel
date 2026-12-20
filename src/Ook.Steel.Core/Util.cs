@@ -32,6 +32,7 @@ namespace Ook.Steel.Core
     public static class Log
     {
         static string _path;
+        public static void SetFolder(string dir) { _path = System.IO.Path.Combine(dir, "OokSteel.log"); }
         public static string PathName
         {
             get
