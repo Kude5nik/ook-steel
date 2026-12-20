@@ -232,7 +232,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Column web stiffeners at the beam flange levels, both sides of the column web, between the column flanges.
         /// Hosted on the beam flange outer face plane (horizontal) with an offset so they are centred on the flange; cut to fit
         /// the column root radii by Revit coping (falls back to a plate kept clear of the radii).</summary>
-        internal static void Stiffeners(Document doc, BeamColumnCtx c, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes)
+        internal static void Stiffeners(Document doc, BeamColumnCtx c, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes, int onlySide = 0, double outMm = 0)
         {
             var col = c.Col; var Up = c.V;
             double dLo = U.Mm(col.DMin + col.TfMin), dHi = U.Mm(col.DMax - col.TfMax), len = dHi - dLo;
@@ -242,6 +242,7 @@ namespace Ook.Steel.BeamColumn
                 double yMid = yFace - Math.Sign(n.DotProduct(Up)) * tf / 2;
                 foreach (var side in new[] { 1, -1 })
                 {
+                    if (onlySide != 0 && side != onlySide) continue;
                     var Wd = col.W * side;
                     double web = side > 0 ? U.Mm(col.Web2) : -U.Mm(col.Web1), tip = side > 0 ? U.Mm(col.WMax) : -U.Mm(col.WMin);
                     double w = tip - web;
@@ -250,7 +251,7 @@ namespace Ook.Steel.BeamColumn
                     var o = basePt + Up * (hostPt - basePt).DotProduct(Up);
                     var fs = new LocalFrame { O = o, U = col.D, V = Wd, N = n };
                     FamilyInstance st;
-                    try { st = Place.Plate(doc, c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), -(tf / 2 + tst / 2)); }
+                    try { st = Place.Plate(doc, c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), -(tf / 2 + tst / 2) + outMm); }
                     catch (Exception ex) { Log.Write("Stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                     rec.Parts.Add(st.Id);
                     bool coped = false;
@@ -273,7 +274,7 @@ namespace Ook.Steel.BeamColumn
                     if (!welds) continue;
                     // welds on the stiffener faces: to both column flanges and to the web
                     double c0 = coped || r < 0.5 ? r : 0; // corner taken by the root radius
-                    var top = fs.O + n * U.Ft(-(tf / 2 + tst / 2) + tst); var bot = fs.O + n * U.Ft(-(tf / 2 + tst / 2));
+                    var top = fs.O + n * U.Ft(-(tf / 2 + tst / 2) + outMm + tst); var bot = fs.O + n * U.Ft(-(tf / 2 + tst / 2) + outMm);
                     foreach (var (face, nn) in new[] { (top, n), (bot, -n) })
                     {
                         double ws = (coped || r < 0.5) ? r : r; // flange welds start beyond the root radius at the web

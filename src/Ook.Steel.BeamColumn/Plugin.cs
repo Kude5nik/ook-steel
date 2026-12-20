@@ -4,7 +4,7 @@ namespace Ook.Steel.BeamColumn
 {
     public class Plugin : IOokPlugin
     {
-        public static readonly IConnectionType[] Types = { new FinPlateToFlange(), new FinPlateToWeb(), new EndPlateToFlange(), new EndPlateToWeb(), new SeatToFlange(), new SeatToWeb(), new ExtendedEndPlate(), new FlushEndPlate(), new WeldedBeam(), new FlangePlates() };
+        public static readonly IConnectionType[] Types = { new FinPlateToFlange(), new FinPlateToWeb(), new EndPlateToFlange(), new EndPlateToWeb(), new SeatToFlange(), new SeatToWeb(), new ExtendedEndPlate(), new FlushEndPlate(), new WeldedBeam(), new FlangePlates(), new FlangePlatesToWeb() };
         public void Register()
         {
             foreach (var t in Types) Registry.Add(t);
