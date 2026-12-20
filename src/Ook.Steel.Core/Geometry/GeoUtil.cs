@@ -88,6 +88,17 @@ namespace Ook.Steel.Core.Geometry
             return res;
         }
 
+        /// <summary>Cylindrical faces coaxial with 'axis': radius and a point on the cylinder axis (world), largest first.</summary>
+        public static List<(double r, XYZ origin)> Cylinders(Element e, XYZ axis)
+        {
+            var res = new List<(double, XYZ)>();
+            foreach (var s in Solids(e))
+                foreach (Face f in s.Faces)
+                    if (f is CylindricalFace cf && cf.Axis != null && Math.Abs(cf.Axis.Normalize().DotProduct(axis)) > 0.99)
+                        res.Add((cf.get_Radius(0).GetLength(), cf.Origin));
+            return res.OrderByDescending(x => x.Item1).ToList();
+        }
+
         /// <summary>Extents of the solids of an element along three axes, relative to origin. Returns min/max per axis.</summary>
         public static (double[] min, double[] max) Extents(Element e, XYZ origin, XYZ a0, XYZ a1, XYZ a2)
         {

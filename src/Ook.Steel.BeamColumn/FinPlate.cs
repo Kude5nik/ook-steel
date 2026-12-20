@@ -12,18 +12,26 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Geometry context of a beam framing into a column.</summary>
+    /// <summary>Geometry context of a beam framing into a column. Shared by every beam-to-column type.</summary>
     public class BeamColumnCtx
     {
         public Element Column, Beam;
-        public Section Col, Bm;
+        public Section Col, Bm;     // Col is null for a round (CHS) column
         public int End;             // beam end at the column (0 or 1)
-        public XYZ EndPt, O;        // beam end point; O = outward unit vector of the beam toward the column
-        public XYZ Pc;              // beam location line at the column face
-        public XYZ V, Right;        // up (beam depth direction) and right (looking toward the column)
-        public bool ToFlange;
-        public double ColFaceTf;    // thickness of the column plate the connection is welded to (mm)
-        public XYZ ColA;            // column direction in the face plane, perpendicular to the column axis (W for a flange, D for the web)
+        public XYZ EndPt, O;        // beam end point; O = unit vector along the beam axis toward the column (may slope)
+        public XYZ Up;              // column axis, pointing up
+        public XYZ Oh;              // O projected on the plane perpendicular to the column (horizontal for a vertical column)
+        public XYZ N, F;            // outward normal of the column face the beam frames into (tangent plane for a round column) and a point on it
+        public XYZ Pc;              // beam location line where it meets the column face plane
+        public XYZ V, Right;        // beam "up" (perpendicular to the beam axis, in the web plane) and right (looking toward the column, horizontal)
+        public double SlopeDeg;     // beam slope in the vertical plane, degrees (0 = horizontal)
+        public double SkewDeg;      // beam angle in plan to the face normal, degrees (0 = square to the face)
+        public bool ToFlange;       // true: flange face (always true for a round column)
+        public bool Round;          // round hollow column
+        public double ColRadius;    // round column: outer radius (mm)
+        public XYZ ColAxisPt;       // point on the column axis (round) or the section origin
+        public double ColFaceTf;    // thickness of the column plate/wall the connection is welded to (mm)
+        public XYZ ColA;            // direction in the face plane, perpendicular to the column axis (W for a flange, D for the web)
         public double ColAMin, ColAMax, BeamLineOnColA; // usable flat zone of the face along ColA and the beam line position (mm)
         public double ColFlangeInLo, ColFlangeInHi;     // web connection: inner faces of the column flanges along ColA (mm)
         public double ColOutstand;  // web connection: flange tips measured from the web face (mm)
@@ -33,6 +41,7 @@ namespace Ook.Steel.BeamColumn
         public double WebPos(XYZ n) => U.Mm(n.DotProduct(Bm.W) > 0 ? Bm.Web2 : -Bm.Web1);
         public Dictionary<int, (double e, double m, double h)> BoltDims = new Dictionary<int, (double, double, double)>();
         public List<int> BoltSizes = new List<int>();
+        public bool Square => SlopeDeg < 0.5 && SkewDeg < 0.5 && !Round;
     }
 
     public static class BeamColumnAnalysis
@@ -42,53 +51,88 @@ namespace Ook.Steel.BeamColumn
             var col = members[0]; var beam = members[1];
             if (!(beam.Location is LocationCurve lc) || !(lc.Curve is Line line)) throw new OokException("The beam must be straight.");
             var c = new BeamColumnCtx { Column = col, Beam = beam };
-            c.Col = Section.Read(col);
             c.Bm = Section.Read(beam);
-            Log.Write($"Column {Ids.Value(col.Id)}: {c.Col}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
+            var axis = Section.AxisOf(col, out var colOrigin, out _);
+            c.Up = axis.Z < 0 ? -axis : axis;
+            try { c.Col = Section.Read(col); c.ColAxisPt = c.Col.Origin; }
+            catch (OokException ex)
+            {
+                var cyl = GeoUtil.Cylinders(col, c.Up);
+                if (cyl.Count == 0 || GeoUtil.PlanarFaces(col).Any(f => Math.Abs(f.Normal.DotProduct(c.Up)) < 0.01)) throw new OokException("Column: " + ex.Message);
+                c.Round = true;
+                c.ColRadius = U.Mm(cyl[0].r);
+                var inner = cyl.Where(x => x.r < cyl[0].r - U.Ft(0.5)).Select(x => x.r).DefaultIfEmpty(0).Max();
+                c.ColFaceTf = inner > 0 ? U.Mm(cyl[0].r - inner) : c.ColRadius;
+                c.ColAxisPt = cyl[0].origin;
+            }
+            Log.Write($"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
 
-            double Dist(XYZ p) { var d = p - c.Col.Origin; return (d - c.Col.Axis * d.DotProduct(c.Col.Axis)).GetLength(); }
+            double Dist(XYZ p) { var d = p - c.ColAxisPt; return (d - c.Up * d.DotProduct(c.Up)).GetLength(); }
             var e0 = line.GetEndPoint(0); var e1 = line.GetEndPoint(1);
             c.End = Dist(e0) <= Dist(e1) ? 0 : 1;
             c.EndPt = c.End == 0 ? e0 : e1;
             c.O = (c.EndPt - (c.End == 0 ? e1 : e0)).Normalize();
+            double sinSlope = c.O.DotProduct(c.Up);
+            c.SlopeDeg = Math.Asin(Math.Min(1, Math.Abs(sinSlope))) * 180 / Math.PI;
+            if (c.SlopeDeg > 45.01) throw new OokException($"Beam slope {U.F(c.SlopeDeg)}° is more than 45°.");
+            c.Oh = (c.O - c.Up * sinSlope).Normalize();
 
-            if (Math.Abs(c.O.DotProduct(c.Col.Axis)) > Math.Sin(Math.PI / 180))
-                throw new OokException("The beam must be perpendicular to the column (within 1°).");
-            if (GeoUtil.Parallel(c.O, c.Col.D, Math.Cos(Math.PI / 180))) c.ToFlange = true;
-            else if (GeoUtil.Parallel(c.O, c.Col.W, Math.Cos(Math.PI / 180))) c.ToFlange = false;
-            else throw new OokException("The beam must be parallel to the column flanges or web (skewed connections are not supported yet).");
-
-            var nF = -c.O;
-            XYZ F;
-            c.ColR = U.Mm(c.Col.R);
-            if (c.ToFlange)
+            c.ColR = c.Round ? 0 : U.Mm(c.Col.R);
+            if (c.Round)
             {
-                double pos = nF.DotProduct(c.Col.D) > 0 ? c.Col.DMax : c.Col.DMin;
-                F = c.Col.Origin + c.Col.D * pos;
-                c.ColFaceTf = U.Mm(c.Col.FlangeT(nF.DotProduct(c.Col.D) > 0 ? c.Col.D : -c.Col.D));
-                c.ColA = c.Col.W;
-                c.ColAMin = U.Mm(c.Col.WMin); c.ColAMax = U.Mm(c.Col.WMax);
+                // tangent plane where the beam axis (in plan) points at the column
+                var toAxis = c.ColAxisPt - c.EndPt; toAxis -= c.Up * toAxis.DotProduct(c.Up);
+                double off = toAxis.CrossProduct(c.Oh).DotProduct(c.Up); // beam line offset from the column centre (signed)
+                if (Math.Abs(off) > U.Ft(c.ColRadius * 0.5)) throw new OokException("The beam line passes too far from the round column centre.");
+                c.N = -c.Oh;
+                c.ColA = c.Up.CrossProduct(c.N).Normalize();
+                var axisAtBeam = c.ColAxisPt + c.Up * (c.EndPt - c.ColAxisPt).DotProduct(c.Up);
+                c.F = axisAtBeam + c.N * U.Ft(c.ColRadius);
+                c.ToFlange = true; c.SkewDeg = 0;
+                c.ColAMin = -0.5 * c.ColRadius; c.ColAMax = 0.5 * c.ColRadius; // plates within ±30° of the tangent point
             }
             else
             {
-                bool plus = nF.DotProduct(c.Col.W) > 0;
-                F = c.Col.Origin + c.Col.W * (plus ? c.Col.Web2 : c.Col.Web1);
-                c.ColFaceTf = U.Mm(c.Col.Tw);
-                c.ColA = c.Col.D;
-                c.ColFlangeInLo = U.Mm(c.Col.DMin + c.Col.TfMin); c.ColFlangeInHi = U.Mm(c.Col.DMax - c.Col.TfMax);
-                c.ColAMin = c.ColFlangeInLo + c.ColR; c.ColAMax = c.ColFlangeInHi - c.ColR;
-                c.ColOutstand = U.Mm(plus ? c.Col.WMax - c.Col.Web2 : c.Col.Web1 - c.Col.WMin);
+                if (Math.Abs(c.Col.Axis.DotProduct(c.Up)) < Math.Cos(Math.PI / 180)) throw new OokException("Column axis not recognised.");
+                var cands = new[] { c.Col.D, -c.Col.D, c.Col.W, -c.Col.W };
+                var nF = cands.OrderByDescending(x => x.DotProduct(-c.Oh)).First();
+                c.N = nF;
+                c.SkewDeg = Math.Acos(Math.Max(-1, Math.Min(1, nF.DotProduct(-c.Oh)))) * 180 / Math.PI;
+                c.ToFlange = GeoUtil.Parallel(nF, c.Col.D, 0.99);
+                if (c.ToFlange)
+                {
+                    double pos = nF.DotProduct(c.Col.D) > 0 ? c.Col.DMax : c.Col.DMin;
+                    c.F = c.Col.Origin + c.Col.D * pos;
+                    c.ColFaceTf = U.Mm(c.Col.FlangeT(nF.DotProduct(c.Col.D) > 0 ? c.Col.D : -c.Col.D));
+                    c.ColA = c.Col.W;
+                    c.ColAMin = U.Mm(c.Col.WMin); c.ColAMax = U.Mm(c.Col.WMax);
+                }
+                else
+                {
+                    bool plus = nF.DotProduct(c.Col.W) > 0;
+                    c.F = c.Col.Origin + c.Col.W * (plus ? c.Col.Web2 : c.Col.Web1);
+                    c.ColFaceTf = U.Mm(c.Col.Tw);
+                    c.ColA = c.Col.D;
+                    c.ColFlangeInLo = U.Mm(c.Col.DMin + c.Col.TfMin); c.ColFlangeInHi = U.Mm(c.Col.DMax - c.Col.TfMax);
+                    c.ColAMin = c.ColFlangeInLo + c.ColR; c.ColAMax = c.ColFlangeInHi - c.ColR;
+                    c.ColOutstand = U.Mm(plus ? c.Col.WMax - c.Col.Web2 : c.Col.Web1 - c.Col.WMin);
+                }
             }
-            c.Pc = c.EndPt + c.O * (F - c.EndPt).DotProduct(c.O);
+            double on = c.O.DotProduct(c.N);
+            if (on > -0.2) throw new OokException("The beam does not point at the column face.");
+            c.Pc = c.EndPt + c.O * ((c.F - c.EndPt).DotProduct(c.N) / on);
             if ((c.Pc - c.EndPt).DotProduct(c.O) > U.Ft(1000))
                 throw new OokException("The beam end is more than 1 m away from the column face.");
-            c.BeamLineOnColA = U.Mm((c.Pc - c.Col.Origin).DotProduct(c.ColA));
+            c.BeamLineOnColA = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.ColA));
 
-            c.V = c.Bm.D; // points up
+            c.V = c.Bm.D; // perpendicular to the beam, points up
             c.Right = c.O.CrossProduct(c.V).Normalize();
+            if (Math.Abs(c.Right.DotProduct(c.Up)) > Math.Sin(Math.PI / 180))
+                throw new OokException("The beam is rotated about its own axis (web not vertical): not supported.");
             c.hb = U.Mm(c.Bm.H); c.tw = U.Mm(c.Bm.Tw); c.r = U.Mm(c.Bm.R);
             c.yTop = U.Mm(c.Bm.Outer(c.V)); c.yBot = -U.Mm(c.Bm.Outer(-c.V));
             c.tfTop = U.Mm(c.Bm.FlangeT(c.V)); c.tfBot = U.Mm(c.Bm.FlangeT(-c.V));
+            if (!c.Square) Log.Write($"Slope {U.F(c.SlopeDeg)}°, skew {U.F(c.SkewDeg)}°{(c.Round ? ", round column" : "")}");
 
             var bf = FamilyService.Find(doc, FamilyService.BoltNames);
             c.BoltSizes = FamilyService.BoltSizes(doc);
@@ -103,6 +147,33 @@ namespace Ook.Steel.BeamColumn
                 if (!c.BoltDims.ContainsKey(kv.Key)) c.BoltDims[kv.Key] = (kv.Value.e, kv.Value.m, kv.Value.h);
             return c;
         }
+
+        /// <summary>Applicability filter shared by every beam-to-column type: face (flange/web), slope, skew and round columns.
+        /// The message is shown on the greyed subtype button.</summary>
+        public static void Require(BeamColumnCtx c, bool web, double maxSlopeDeg, double maxSkewDeg, bool roundOk, string flangeTitle, string webTitle)
+        {
+            if (c.Round && !roundOk) throw new OokException("Round columns are not supported by this connection.");
+            if (web && c.ToFlange) throw new OokException(c.Round ? "Round column: no web." : $"The beam frames into the column flange: use '{flangeTitle}'.");
+            if (!web && !c.ToFlange) throw new OokException($"The beam frames into the column web: use '{webTitle}'.");
+            if (c.SlopeDeg > maxSlopeDeg + 0.01) throw new OokException(maxSlopeDeg < 0.6 ? $"Sloped beam ({U.F(c.SlopeDeg)}°): only horizontal beams." : $"Beam slope {U.F(c.SlopeDeg)}° > {U.F(maxSlopeDeg)}°.");
+            if (c.SkewDeg > maxSkewDeg + 0.01) throw new OokException(maxSkewDeg < 0.6 ? $"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face." : $"Beam angle in plan {U.F(c.SkewDeg)}° > {U.F(maxSkewDeg)}°.");
+        }
+
+        /// <summary>Distance along the beam axis from the face plane crossing (Pc) back to the trimmed beam end, so that the nearest
+        /// corner of the (square-cut) beam end is gapMm from the column face, measured along the beam in plan.</summary>
+        public static double EndSetback(BeamColumnCtx c, double gapMm)
+        {
+            var U_ = -c.Oh;
+            double un = U_.DotProduct(c.N), on = -c.O.DotProduct(c.N);
+            double minO = double.MaxValue;
+            foreach (var y in new[] { c.yTop, c.yBot })
+                foreach (var z in new[] { U.Mm(c.Bm.Outer(c.Right)), -U.Mm(c.Bm.Outer(-c.Right)) })
+                    minO = Math.Min(minO, (c.V * y + c.Right * z).DotProduct(c.N));
+            return (gapMm * un - minO) / on;
+        }
+
+        /// <summary>Beam axis point at the trimmed end for a gap.</summary>
+        public static XYZ BeamEnd(BeamColumnCtx c, double gapMm) => c.Pc - c.O * U.Ft(EndSetback(c, gapMm));
 
         static Parameter ExtParam(FamilyInstance fi, int end) =>
             fi.get_Parameter(end == 0 ? BuiltInParameter.START_EXTENSION : BuiltInParameter.END_EXTENSION);
@@ -124,7 +195,7 @@ namespace Ook.Steel.BeamColumn
             }
             if (StructuralFramingUtils.IsJoinAllowedAtEnd(fi, c.End)) { StructuralFramingUtils.DisallowJoinAtEnd(fi, c.End); doc.Regenerate(); }
             p = ExtParam(fi, c.End);
-            var ext = (c.Pc - c.EndPt).DotProduct(c.O) - U.Ft(gapMm);
+            var ext = (c.Pc - c.EndPt).DotProduct(c.O) - U.Ft(EndSetback(c, gapMm));
             if (p != null && !p.IsReadOnly)
             {
                 p.Set(ext);
@@ -266,8 +337,7 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            if (Web && c.ToFlange) throw new OokException("The beam frames into the column flange: use 'Fin plate to column flange'.");
-            if (!Web && !c.ToFlange) throw new OokException("The beam frames into the column web: use 'Fin plate to column web'.");
+            BeamColumnAnalysis.Require(c, Web, 45, 45, true, "Fin plate to column flange", "Fin plate to column web");
             return c;
         }
 
@@ -284,7 +354,7 @@ namespace Ook.Steel.BeamColumn
             int n = Math.Max(2, Math.Min(nmax, ntarget));
             double H = 2 * e + (n - 1) * pitch;
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", e); p.Set("e2", e);
-            p.Set("gap", Web ? U.Ceil5(c.ColOutstand + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
+            p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = "Right"; p.Set("welds", true); p.Set("kf", Math.Max(5, Math.Ceiling(0.8 * tp - 1e-9))); p["weldType"] = "Shop";
             Evaluate(ctx, p);
             return p;
@@ -317,15 +387,71 @@ namespace Ook.Steel.BeamColumn
 
         static int BoltD(ParamSet p) => BeamColumnAnalysis.BoltD(p);
 
+        /// <summary>Fin plate geometry for any beam direction. The plate is a vertical rectangle in the beam web plane (edges vertical
+        /// and along the beam in plan), its column edge on the column face; the bolt line is square to the beam axis at 'eb' from the
+        /// square-cut beam end. For a horizontal beam square to the face this is the classic fin plate.</summary>
+        sealed class Geo
+        {
+            public LocalFrame F; public double W, H, X0, Bevel, NearX, FarX;
+            public XYZ Pw, Pend, Nv, Ux; public double Zin;
+            public List<XYZ> Bolts = new List<XYZ>();   // on the beam web face (plate inner face)
+            public List<XYZ> Outline = new List<XYZ>(); // plate outline on the web face, sampled
+        }
+
+        static Geo Geom(BeamColumnCtx c, ParamSet p)
+        {
+            var g = new Geo();
+            int n = Math.Max(1, p.I("rows")); double p1 = p.D("p1"), e1 = p.D("e1"), eb = p.D("eb"), e2 = p.D("e2"), gap = p.D("gap"), tp = p.D("tp"), top = p.D("top");
+            g.Nv = (c.Right * (p.S("side") == "Left" ? -1 : 1)).Normalize();
+            g.Ux = (-c.Oh).Normalize();
+            var Up = c.Up;
+            g.Zin = c.WebPos(g.Nv);
+            var pw = c.Pc + g.Nv * U.Ft(g.Zin);
+            g.Pw = pw + g.Ux * (-(pw - c.F).DotProduct(c.N) / g.Ux.DotProduct(c.N)); // web face line on the column face plane
+            if (c.Round)
+            {
+                double R = c.ColRadius;
+                double A(XYZ q) => U.Mm((q - c.ColAxisPt).DotProduct(c.ColA));
+                double Dep(double a) => R - Math.Sqrt(Math.Max(0, R * R - a * a)); // tube surface behind the tangent plane
+                double a0 = A(g.Pw), a1 = A(g.Pw + g.Nv * U.Ft(tp));
+                double dmin = a0 * a1 <= 0 ? 0 : Math.Min(Dep(a0), Dep(a1)), dmax = Math.Max(Dep(a0), Dep(a1));
+                g.X0 = -dmin; g.Bevel = dmax - dmin;
+            }
+            else
+            {
+                double un = g.Ux.DotProduct(c.N), d1 = tp * g.Nv.DotProduct(c.N);
+                g.X0 = -Math.Min(0, d1) / un; g.Bevel = Math.Abs(d1) / un;
+            }
+            g.Pend = BeamColumnAnalysis.BeamEnd(c, gap);
+            double X(XYZ q) => U.Mm((q - g.Pw).DotProduct(g.Ux));
+            double Y(XYZ q) => U.Mm((q - g.Pw).DotProduct(Up));
+            for (int i = 0; i < n; i++)
+                g.Bolts.Add(g.Pend - c.O * U.Ft(eb) + c.V * U.Ft(c.yTop - top - e1 - i * p1) + g.Nv * U.Ft(g.Zin));
+            double xA = g.X0, xB = g.Bolts.Max(X) + e2, yA = g.Bolts.Min(Y) - e1, yB = g.Bolts.Max(Y) + e1;
+            g.W = xB - xA; g.H = yB - yA;
+            g.NearX = g.Bolts.Min(X) - xA; g.FarX = g.Bolts.Max(X) - xA;
+            g.F = new LocalFrame { O = g.Pw + g.Ux * U.Ft(xA) + Up * U.Ft(yA), U = g.Ux, V = Up, N = g.Nv };
+            const int k = 24;
+            for (int i = 0; i <= k; i++)
+            {
+                double t = (double)i / k;
+                g.Outline.Add(g.F.P(t * g.W, 0, 0)); g.Outline.Add(g.F.P(t * g.W, g.H, 0));
+                g.Outline.Add(g.F.P(0, t * g.H, 0)); g.Outline.Add(g.F.P(g.W, t * g.H, 0));
+            }
+            return g;
+        }
+
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = (BeamColumnCtx)ctx; var L = new List<Check>();
             int d = BoltD(p);
-            int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), eb = p.D("eb"), e2 = p.D("e2"), gap = p.D("gap"), tp = p.D("tp"), top = p.D("top"), kf = p.D("kf");
-            double H = 2 * e1 + (n - 1) * p1, W = gap + eb + e2;
+            int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), eb = p.D("eb"), e2 = p.D("e2"), gap = p.D("gap"), tp = p.D("tp"), kf = p.D("kf");
+            var g = Geom(c, p);
+            double H = g.H, W = g.W;
             double nut = BeamColumnAnalysis.Dims(c, d).e / 2;
             double grip = tp + c.tw, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
+            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}"
+                + (c.Square ? "" : $"\nslope {U.F(c.SlopeDeg)}°, in plan {U.F(c.SkewDeg)}°{(c.Round ? $", round column D={U.F(2 * c.ColRadius)}" : "")}");
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(W)}";
             p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)})";
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
@@ -339,40 +465,64 @@ namespace Ook.Steel.BeamColumn
             if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, tmin);
             Detailing.PinnedPlate(L, tp, d);
 
-            double topInner = c.hb - c.tfTop - c.r, plateTop = c.hb - top, botInner = c.tfBot + c.r; // from beam bottom
-            BeamColumnAnalysis.BetweenBeamFlanges(L, c, top, H);
-            double bTop = plateTop - e1, bBot = plateTop - e1 - (n - 1) * p1;
-            L.Add(Check.Rule(topInner - bTop >= nut, Severity.Warning, $"Nut/head clears top flange root: {U.F(topInner - bTop)} ≥ {U.F(nut)}"));
-            L.Add(Check.Rule(bBot - botInner >= nut, Severity.Warning, $"Nut/head clears bottom flange root: {U.F(bBot - botInner)} ≥ {U.F(nut)}"));
+            // plate and bolts between the beam flanges (only where the plate lies over the beam)
+            double topIn = c.yTop - c.tfTop - c.r, botIn = c.yBot + c.tfBot + c.r;
+            double V(XYZ q) => U.Mm((q - c.Pc).DotProduct(c.V));
+            var over = g.Outline.Where(q => (q - g.Pend).DotProduct(-c.O) >= -1e-6).ToList();
+            if (over.Count > 0)
+            {
+                double ft = over.Min(q => topIn - V(q)), fb = over.Min(q => V(q) - botIn);
+                L.Add(Check.Rule(ft >= -1e-6, Severity.Error, $"Plate clears the beam top flange and root radius: free {U.F(ft)} ≥ 0"));
+                L.Add(Check.Rule(fb >= -1e-6, Severity.Error, $"Plate clears the beam bottom flange and root radius: free {U.F(fb)} ≥ 0"));
+            }
+            double depth = (n - 1) * p1 + 2 * e1;
+            L.Add(Check.Rule(depth >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate depth {U.F(depth)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (torsional restraint)"));
+            double nt = g.Bolts.Min(b => topIn - V(b)), nb = g.Bolts.Min(b => V(b) - botIn);
+            L.Add(Check.Rule(nt >= nut, Severity.Warning, $"Nut/head clears top flange root: {U.F(nt)} ≥ {U.F(nut)}"));
+            L.Add(Check.Rule(nb >= nut, Severity.Warning, $"Nut/head clears bottom flange root: {U.F(nb)} ≥ {U.F(nut)}"));
 
-            // plate on the column flange
-            var side = p.S("side") == "Left" ? -1 : 1;
-            var nvec = c.Right * side;
-            double zin = c.WebPos(nvec);
-            double sgn = nvec.DotProduct(c.ColA); // ±1, no units
-            double w1 = c.BeamLineOnColA + sgn * zin, w2 = c.BeamLineOnColA + sgn * (zin + tp);
+            // plate on the column face
             double margin = p.B("welds") ? kf : 0;
-            BeamColumnAnalysis.OnColumnFace(L, c, Web, margin > 0 ? "Plate + welds" : "Plate", Math.Min(w1, w2) - margin, Math.Max(w1, w2) + margin);
+            var qa = g.F.O; var qb = qa + g.Nv * U.Ft(tp);
+            double a1 = U.Mm((qa - c.ColAxisPt).DotProduct(c.ColA)), a2 = U.Mm((qb - c.ColAxisPt).DotProduct(c.ColA));
+            BeamColumnAnalysis.OnColumnFace(L, c, Web, margin > 0 ? "Plate + welds" : "Plate", Math.Min(a1, a2) - margin, Math.Max(a1, a2) + margin);
+            if (g.Bevel > 0.5)
+                L.Add(new Check(Severity.Info, c.Round
+                    ? $"Plate end on the tube: gap up to {U.F(g.Bevel)} at one side of the plate (fill with the weld or shape the end)"
+                    : $"Plate end to be cut at {U.F(c.SkewDeg)}° to fit the column face (square cut leaves a gap up to {U.F(g.Bevel)})"));
 
             if (Web)
             {
-                if (gap < c.ColOutstand)
+                double gapN = gap * g.Ux.DotProduct(c.N); // gap measured square to the column web
+                if (gapN < c.ColOutstand)
                 {
-                    BeamColumnAnalysis.BeamBetweenColumnFlanges(L, c, gap);
-                    if (BeamColumnAnalysis.BeamFlangeClearance(c) < 0) L.Add(new Check(Severity.Info, $"Or increase the gap to {U.F(U.Ceil5(c.ColOutstand + 10))} (extended fin plate)"));
-                    double access = gap + eb - c.ColOutstand;
+                    if (c.SkewDeg > 0.5) L.Add(new Check(Severity.Error, $"A beam at an angle in plan must stay outside the column flanges: gap ≥ {U.F(U.Ceil5(c.ColOutstand / g.Ux.DotProduct(c.N) + 10))}"));
+                    else
+                    {
+                        BeamColumnAnalysis.BeamBetweenColumnFlanges(L, c, gap);
+                        if (BeamColumnAnalysis.BeamFlangeClearance(c) < 0) L.Add(new Check(Severity.Info, $"Or increase the gap to {U.F(U.Ceil5(c.ColOutstand + 10))} (extended fin plate)"));
+                    }
+                    double access = (g.NearX + g.X0) * g.Ux.DotProduct(c.N) - c.ColOutstand;
                     L.Add(Check.Rule(access >= nut + 10, Severity.Warning, $"Bolts outside the column flanges for tightening: {U.F(access)} ≥ {U.F(nut + 10)} (SCI P358: use an extended plate)"));
                 }
-                else L.Add(Check.Rule(gap >= c.ColOutstand + 5, Severity.Warning, $"Beam end clears the column flange tips: gap {U.F(gap)} ≥ {U.F(c.ColOutstand + 5)}"));
+                else L.Add(Check.Rule(gapN >= c.ColOutstand + 5, Severity.Warning, $"Beam end clears the column flange tips: {U.F(gapN)} ≥ {U.F(c.ColOutstand + 5)}"));
+                if (c.SkewDeg > 0.5)
+                {
+                    // plate between the column flanges: its sides must not hit the flange inner faces up to the flange tips
+                    double xo = c.ColOutstand / g.Ux.DotProduct(c.N);
+                    var ends = new[] { qa, qb, qa + g.Ux * U.Ft(xo), qb + g.Ux * U.Ft(xo) }.Select(q => U.Mm((q - c.ColAxisPt).DotProduct(c.ColA))).ToList();
+                    double free = Math.Min(ends.Min() - c.ColFlangeInLo, c.ColFlangeInHi - ends.Max());
+                    L.Add(Check.Rule(free >= 5, Severity.Error, $"Plate clears the column flanges inside: free {U.F(free)} ≥ 5"));
+                }
             }
-            double z = gap + eb;
+            double z = g.FarX;
             L.Add(Check.Rule(z <= tp / 0.15 + 1e-9, Severity.Warning, $"Bolt line from the weld z = {U.F(z)} ≤ tp / 0.15 = {U.F(tp / 0.15)}; longer plates need a lateral-torsional buckling check (SCI P358)"));
 
             if (p.B("welds"))
             {
                 Detailing.FilletWeld(L, "Plate-to-column weld", kf, Math.Min(tp, c.ColFaceTf), H);
                 L.Add(Check.Rule(kf < gap, Severity.Warning, $"Weld leg {U.F(kf)} < gap {U.F(gap)} (weld next to the beam web must not hit the beam end)"));
-                L.Add(Check.Rule(gap + eb - nut >= kf + 2, Severity.Warning, "Nut/head clears the weld at the column face"));
+                L.Add(Check.Rule(g.NearX - nut >= kf + 2, Severity.Warning, "Nut/head clears the weld at the column face"));
                 L.Add(new Check(Severity.Info, "Minimum leg by DBN table (thicker element) is not checked yet"));
             }
             return L;
@@ -380,50 +530,35 @@ namespace Ook.Steel.BeamColumn
 
         static double Pitch(int d) => BeamColumnAnalysis.Pitch(d);
 
-        public void Prepare(Document doc, ParamSet p)
-        {
-            if (p.B("welds")) WeldFamily.Ensure(doc);
-            using (var t = new Transaction(doc, "Load Ook families"))
-            {
-                t.Start(); FamilyService.EnsurePlate(doc); FamilyService.EnsureBolts(doc); t.Commit();
-            }
-        }
+        public void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
             var c = (BeamColumnCtx)ctx;
             Evaluate(c, p);
-            int d = BoltD(p); int n = p.I("rows");
-            double p1 = p.D("p1"), e1 = p.D("e1"), eb = p.D("eb"), gap = p.D("gap"), tp = p.D("tp"), top = p.D("top"), H = p.D("H"), W = p.D("W");
+            int d = BoltD(p);
+            double gap = p.D("gap"), tp = p.D("tp");
 
             BeamColumnAnalysis.TrimBeam(doc, c, gap, rec);
+            var g = Geom(c, p);
+            var f = g.F;
+            Log.Write($"Frame O={Log.P(f.O)} U={f.U} V={f.V} N={f.N} W={U.F(g.W)} H={U.F(g.H)} x0={U.F(g.X0)}");
 
-            var side = p.S("side") == "Left" ? -1 : 1;
-            var nvec = (c.Right * side).Normalize();
-            double zin = c.WebPos(nvec);
-            double yPlateBot = c.yTop - top - H;
-            var f = new LocalFrame { O = c.Pc + c.V * U.Ft(yPlateBot) + nvec * U.Ft(zin), U = -c.O, V = c.V, N = nvec };
-            Log.Write($"Frame O={Log.P(f.O)} U={f.U} V={f.V} N={f.N}");
-
-            var plate = Place.Plate(doc, c.Beam, f, W, H, tp, f.P(gap + eb, H / 2, 0));
+            var plate = Place.Plate(doc, c.Beam, f, g.W, g.H, tp, g.Bolts[g.Bolts.Count / 2]);
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
 
-            for (int i = 0; i < n; i++)
-            {
-                var pt = f.P(gap + eb, H - e1 - i * p1, tp);
-                var b = Place.Bolt(doc, plate, pt, nvec, c.V, d, p.D("grip"), p.D("boltL"));
-                rec.Parts.Add(b.Id);
-            }
+            foreach (var b in g.Bolts)
+                rec.Parts.Add(Place.Bolt(doc, plate, b + g.Nv * U.Ft(tp), g.Nv, f.V, d, p.D("grip"), p.D("boltL")).Id);
 
             if (p.B("welds"))
             {
                 int kf = p.I("kf"); bool site = p.S("weldType") == "Site";
-                var nF = -c.O;
                 try
                 {
-                    rec.Parts.Add(Place.Weld(doc, c.Column, f.P(0, 0, 0), c.V, nF, -nvec, H, kf, site).Id);
-                    rec.Parts.Add(Place.Weld(doc, c.Column, f.P(0, 0, tp), c.V, nF, nvec, H, kf, site).Id);
+                    // fillet welds on both plate faces along the column edge (hosted on the plate, so they also work on a round column)
+                    rec.Parts.Add(Place.Weld(doc, plate, f.P(0, 0, 0), f.V, -g.Nv, f.U, g.H, kf, site).Id);
+                    rec.Parts.Add(Place.Weld(doc, plate, f.P(0, 0, tp), f.V, g.Nv, f.U, g.H, kf, site).Id);
                 }
                 catch (Exception ex) { Log.Write("Welds: " + ex); Flow.Warnings.Add("Welds were not created: " + ex.Message); }
             }

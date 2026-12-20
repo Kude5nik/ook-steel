@@ -57,6 +57,52 @@ namespace Ook.Steel.Core.Families
             return f;
         }
 
+        /// <summary>Loads everything a connection needs, each in its own transaction (call outside a transaction).
+        /// Shared by every connection type.</summary>
+        public static void PrepareStandard(Document doc, bool welds)
+        {
+            if (welds) WeldFamily.Ensure(doc);
+            using (var t = new Transaction(doc, "Load Ook families"))
+            {
+                t.Start(); EnsurePlate(doc); EnsureBolts(doc); t.Commit();
+            }
+            FreeBoltLengthParam(doc);
+        }
+
+        public const string BoltNominalParam = "Рзм.Длина";
+        static readonly HashSet<string> _lengthChecked = new HashSet<string>();
+        class KeepValues : IFamilyLoadOptions
+        {
+            public bool OnFamilyFound(bool familyInUse, out bool overwriteParameterValues) { overwriteParameterValues = false; return true; }
+            public bool OnSharedFamilyFound(Family sharedFamily, bool familyInUse, out FamilySource source, out bool overwriteParameterValues)
+            { source = FamilySource.Family; overwriteParameterValues = false; return true; }
+        }
+
+        /// <summary>The bolt family reports "Рзм.Длина" by the formula = Длина (the clamped thickness). Pavel agreed (2026-12-20) to make it a
+        /// plain parameter so the plugin can write the nominal bolt length for schedules: remove the formula once and reload the family.</summary>
+        public static void FreeBoltLengthParam(Document doc)
+        {
+            var f = Find(doc, BoltNames);
+            if (f == null || !f.IsEditable) return;
+            string key = doc.GetHashCode() + "/" + f.Id;
+            var inst = new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>().FirstOrDefault(x => x.Symbol.Family.Id == f.Id);
+            if (inst != null) { var ip = inst.LookupParameter(BoltNominalParam); if (ip == null || !ip.IsReadOnly) return; }
+            else if (_lengthChecked.Contains(key)) return;
+            _lengthChecked.Add(key);
+            Document fd = null;
+            try
+            {
+                fd = doc.EditFamily(f);
+                var fp = fd.FamilyManager.get_Parameter(BoltNominalParam);
+                if (fp == null || string.IsNullOrEmpty(fp.Formula)) return;
+                using (var t = new Transaction(fd, "Ook: bolt length without formula")) { t.Start(); fd.FamilyManager.SetFormula(fp, null); t.Commit(); }
+                fd.LoadFamily(doc, new KeepValues());
+                Log.Write($"Bolt family: formula removed from '{BoltNominalParam}', nominal bolt length is written by the plugin");
+            }
+            catch (Exception ex) { Log.Write($"Bolt family '{BoltNominalParam}': " + ex.Message); }
+            finally { try { fd?.Close(false); } catch { } }
+        }
+
         public static IEnumerable<FamilySymbol> Symbols(Family f) =>
             f.GetFamilySymbolIds().Select(id => f.Document.GetElement(id)).OfType<FamilySymbol>();
 

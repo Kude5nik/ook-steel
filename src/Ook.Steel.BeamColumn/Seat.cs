@@ -28,8 +28,7 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            if (Web && c.ToFlange) throw new OokException("The beam frames into the column flange: use 'Seat to column flange'.");
-            if (!Web && !c.ToFlange) throw new OokException("The beam frames into the column web: use 'Seat to column web'.");
+            BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, false, "Seat to column flange", "Seat to column web");
             return c;
         }
 
@@ -138,14 +137,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p)
-        {
-            if (p.B("welds")) WeldFamily.Ensure(doc);
-            using (var t = new Transaction(doc, "Load Ook families"))
-            {
-                t.Start(); FamilyService.EnsurePlate(doc); FamilyService.EnsureBolts(doc); t.Commit();
-            }
-        }
+        public void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
