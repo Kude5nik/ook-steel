@@ -127,23 +127,25 @@ namespace Ook.Steel.BeamColumn
             // stub to the column flange (shop): flanges outside full width, inside each side of the web; web both sides
             XYZ At(double u, double y, double x = 0) => c.Pc + Uv * U.Ft(u) + Up * U.Ft(y) + N * U.Ft(x);
             double wl = webC - tws / 2, wr = webC + tws / 2;
+            // welded section, no root radius: welds in the same corner stop short of each other by the larger leg (no overlap)
+            double rr = Math.Max(kff, kfw);
             Weld(c.Column, At(-hL, c.yTop), Uv, N, Up, bf, kff);
             Weld(c.Column, At(-hL, c.yBot), Uv, N, -Up, bf, kff);
-            Weld(c.Column, At(-hL, c.yTop - tfs), Uv, N, -Up, wl + hL, kff);
-            Weld(c.Column, At(wr, c.yTop - tfs), Uv, N, -Up, bf - hL - wr, kff);
-            Weld(c.Column, At(-hL, c.yBot + tfs), Uv, N, Up, wl + hL, kff);
-            Weld(c.Column, At(wr, c.yBot + tfs), Uv, N, Up, bf - hL - wr, kff);
-            Weld(c.Column, At(wl, c.yBot + tfs), Up, N, -Uv, hw, kfw);
-            Weld(c.Column, At(wr, c.yBot + tfs), Up, N, Uv, hw, kfw);
+            Weld(c.Column, At(-hL, c.yTop - tfs), Uv, N, -Up, wl - rr + hL, kff);
+            Weld(c.Column, At(wr + rr, c.yTop - tfs), Uv, N, -Up, bf - hL - wr - rr, kff);
+            Weld(c.Column, At(-hL, c.yBot + tfs), Uv, N, Up, wl - rr + hL, kff);
+            Weld(c.Column, At(wr + rr, c.yBot + tfs), Uv, N, Up, bf - hL - wr - rr, kff);
+            Weld(c.Column, At(wl, c.yBot + tfs + rr), Up, N, -Uv, hw - 2 * rr, kfw);
+            Weld(c.Column, At(wr, c.yBot + tfs + rr), Up, N, Uv, hw - 2 * rr, kfw);
             // web to flanges along the stub, both sides
             foreach (var (u, n) in new[] { (wl, -Uv), (wr, Uv) })
             {
-                Weld(web, At(u, c.yTop - tfs), N, n, -Up, Ls, kfw);
-                Weld(web, At(u, c.yBot + tfs), N, n, Up, Ls, kfw);
+                Weld(web, At(u, c.yTop - tfs, rr), N, n, -Up, Ls - 2 * rr, kfw);
+                Weld(web, At(u, c.yBot + tfs, rr), N, n, Up, Ls - 2 * rr, kfw);
             }
             // stub to its end plate: the same welds as the beam to its end plate
             if (endPl != null)
-                PlateWelds(doc, c.WithSection(tfs, tws), p, endPl, fe, B, yPB, 0, 0, rec, notes, true);
+                PlateWelds(doc, c.WithSection(tfs, tws, rr), p, endPl, fe, B, yPB, 0, 0, rec, notes, true);
         }
     }
 }

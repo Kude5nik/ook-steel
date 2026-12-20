@@ -64,10 +64,10 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Copy with another section (Ж6: the welded stub, no root radius).</summary>
-        public BeamColumnCtx WithSection(double tf, double tw)
+        public BeamColumnCtx WithSection(double tf, double tw, double r = 0)
         {
             var c = (BeamColumnCtx)MemberwiseClone();
-            c.tfTop = tf; c.tfBot = tf; c.tw = tw; c.r = 0;
+            c.tfTop = tf; c.tfBot = tf; c.tw = tw; c.r = r;
             return c;
         }
 
