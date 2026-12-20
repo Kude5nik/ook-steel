@@ -21,6 +21,12 @@ namespace Ook.Steel.Core
     /// <summary>Shared create / edit workflow used by every connection plugin.</summary>
     public static class Flow
     {
+        public static readonly List<string> Warnings = new List<string>();
+        static void ShowWarnings()
+        {
+            if (Warnings.Count > 0) TaskDialog.Show("Ook", "The connection was created with notes:\n\n" + string.Join("\n", Warnings) + "\n\nDetails are in " + Log.PathName);
+            Warnings.Clear();
+        }
         public static Result Create(UIApplication uiapp, string title, IEnumerable<IConnectionType> types)
         {
             var uidoc = uiapp.ActiveUIDocument; var doc = uidoc.Document;
@@ -50,6 +56,7 @@ namespace Ook.Steel.Core
         /// <summary>Builds (or rebuilds when old != null) one connection as a single undo step.</summary>
         static void Run(Document doc, IConnectionType type, IList<Element> members, ParamSet p, ConnectionRecord old, string title)
         {
+            Warnings.Clear();
             Log.Write($"Run {type.Kind}: " + string.Join("; ", p.Select(kv => kv.Key + "=" + kv.Value)));
             using (var tg = new TransactionGroup(doc, "Ook: " + type.Title))
             {
@@ -68,6 +75,7 @@ namespace Ook.Steel.Core
                 }
                 tg.Assimilate();
             }
+            ShowWarnings();
         }
 
         static void DeleteParts(Document doc, ConnectionRecord r)

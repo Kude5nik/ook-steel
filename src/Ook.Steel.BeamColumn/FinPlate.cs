@@ -315,8 +315,12 @@ namespace Ook.Steel.BeamColumn
             {
                 int kf = p.I("kf"); bool site = p.S("weldType") == "Site";
                 var nF = -c.O;
-                rec.Parts.Add(Place.Weld(doc, c.Column, f.P(0, 0, 0), c.V, nF, -nvec, H, kf, site).Id);
-                rec.Parts.Add(Place.Weld(doc, c.Column, f.P(0, 0, tp), c.V, nF, nvec, H, kf, site).Id);
+                try
+                {
+                    rec.Parts.Add(Place.Weld(doc, c.Column, f.P(0, 0, 0), c.V, nF, -nvec, H, kf, site).Id);
+                    rec.Parts.Add(Place.Weld(doc, c.Column, f.P(0, 0, tp), c.V, nF, nvec, H, kf, site).Id);
+                }
+                catch (Exception ex) { Log.Write("Welds: " + ex); Flow.Warnings.Add("Welds were not created: " + ex.Message); }
             }
             return plate;
         }
