@@ -17,6 +17,7 @@ namespace Ook.Steel.Core.Geometry
     /// so the plugin does not depend on where a family has its origin.</summary>
     public static class Place
     {
+        static bool _boltLogged;
         static Parameter FindLengthParam(Element e, params string[] names)
         {
             foreach (var n in names) { var p = e.LookupParameter(n); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Double) return p; }
@@ -97,20 +98,26 @@ namespace Ook.Steel.Core.Geometry
             return fi;
         }
 
-        /// <summary>Bolt hosted on a plate face with outward normal n at point p; shank goes into the face.</summary>
-        public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double lengthMm)
+        /// <summary>Bolt set hosted on a plate face with outward normal n at point p; shank goes into the face.
+        /// Pavel's Bolts family: washer and nut sit on the host face, the head bears at depth "Длина" (= clamped package thickness).
+        /// nominalMm is written to the bolt length for schedules when the family lets us (Рзм.Длина).</summary>
+        public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double gripMm, double nominalMm)
         {
             var sym = FamilyService.BoltType(doc, dMm);
             var face = GeoUtil.FaceAt(plate, n, p, Core.U.Ft(2)) ?? throw new OokException("Plate face for bolts not found.");
             var loc = p - n * (p - face.Origin).DotProduct(n);
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, refDir, sym);
             var pl = FindLengthParam(fi, "Длина", "Length", "L");
-            if (pl != null) pl.Set(Core.U.Ft(lengthMm)); else Log.Write("Bolt: length parameter not found.");
+            if (pl != null) pl.Set(Core.U.Ft(gripMm)); else Log.Write("Bolt: length parameter not found.");
+            var pn = fi.LookupParameter("Рзм.Длина");
+            if (pn != null && !pn.IsReadOnly && pn.StorageType == StorageType.Double && pn.Id != pl?.Id) pn.Set(Core.U.Ft(nominalMm));
             doc.Regenerate();
             var v = n.CrossProduct(refDir).Normalize();
             var (mn, mx) = GeoUtil.Extents(fi, loc, refDir, v, n);
-            // shank must go into the plate: most of the bolt below the face
-            if (mx[2] > -mn[2] && fi.CanFlipWorkPlane)
+            // shank must go into the plate: head at grip + k below the face (or, for other families, most of the bolt below the face)
+            var kTyp = FamilyService.TypeLength(sym, "k");
+            bool wrongSide = kTyp.HasValue ? Math.Abs(-Core.U.Mm(mn[2]) - (gripMm + Core.U.Mm(kTyp.Value))) > 1.0 : mx[2] > -mn[2];
+            if (wrongSide && fi.CanFlipWorkPlane)
             {
                 fi.IsWorkPlaneFlipped = !fi.IsWorkPlaneFlipped;
                 doc.Regenerate();
@@ -119,6 +126,38 @@ namespace Ook.Steel.Core.Geometry
             }
             var move = refDir * -((mn[0] + mx[0]) / 2) + v * -((mn[1] + mx[1]) / 2);
             if (move.GetLength() > Core.U.Ft(0.1)) ElementTransformUtils.MoveElement(doc, fi.Id, move);
+            if (kTyp.HasValue)
+            {
+                double headEnd = -Core.U.Mm(mn[2]), want = gripMm + Core.U.Mm(kTyp.Value);
+                if (Math.Abs(headEnd - want) > 1.0)
+                    throw new OokException($"Bolt head is not on the far face: bolt reaches {Core.U.F(headEnd)} mm below the plate face, expected {Core.U.F(want)} (grip + head).");
+            }
+            if (!_boltLogged)
+            {
+                _boltLogged = true;
+                doc.Regenerate();
+                try
+                {
+                    var ps = new List<string>();
+                    foreach (Parameter q in fi.Parameters)
+                        if (q.Definition != null && q.StorageType == StorageType.Double) ps.Add(q.Definition.Name + "=" + Core.U.F(Core.U.Mm(q.AsDouble())));
+                    Log.Write("Bolt params: " + string.Join("; ", ps));
+                    int i = 0;
+                    foreach (var so in GeoUtil.Solids(fi))
+                    {
+                        double lo = double.MaxValue, hi = double.MinValue, rmax = 0;
+                        foreach (Edge ed in so.Edges)
+                            foreach (var q in ed.Tessellate())
+                            {
+                                var dq = q - loc; double z = dq.DotProduct(n);
+                                lo = Math.Min(lo, z); hi = Math.Max(hi, z);
+                                rmax = Math.Max(rmax, (dq - n * z).GetLength());
+                            }
+                        Log.Write($"Bolt solid {i++}: n[{Core.U.F(Core.U.Mm(lo))};{Core.U.F(Core.U.Mm(hi))}] rmax {Core.U.F(Core.U.Mm(rmax))} vol {Core.U.F(so.Volume * 28316.8)} cm3 (0 = host face, + = outside)");
+                    }
+                }
+                catch (Exception ex) { Log.Write("Bolt diag: " + ex.Message); }
+            }
             return fi;
         }
 

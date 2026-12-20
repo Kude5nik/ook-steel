@@ -164,6 +164,14 @@ namespace Ook.Steel.BeamColumn
             doc.Regenerate();
         }
 
+        /// <summary>Next standard bolt length (ISO 4014 series) not shorter than the required length.</summary>
+        public static double NominalBoltLength(double req)
+        {
+            double[] series = { 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 240, 260, 280, 300 };
+            foreach (var x in series) if (x >= req - 1e-6) return x;
+            return Math.Ceiling(req / 20) * 20;
+        }
+
         public static int HoleClearance(int d) => d <= 14 ? 1 : d <= 24 ? 2 : 3; // EN 1090-2 normal holes
         public static readonly double[] Thicknesses = { 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 30, 32, 36, 40 };
         public static int DefaultBolt(double hb, List<int> avail)
@@ -271,11 +279,11 @@ namespace Ook.Steel.BeamColumn
             double H = 2 * e1 + (n - 1) * p1, W = gap + eb + e2;
             var dims = c.BoltDims.TryGetValue(d, out var bd) ? bd : (1.8 * d, 0.8 * d, 0.2 * d);
             double nut = dims.Item1 / 2;
-            double grip = tp + c.tw, boltL = U.Ceil5(grip + dims.Item3 + dims.Item2 + 2 * Pitch(d));
+            double grip = tp + c.tw, boltL = BeamColumnAnalysis.NominalBoltLength(grip + dims.Item3 + dims.Item2 + 2 * Pitch(d));
             p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(W)}";
             p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)})";
-            p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL);
+            p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
             if (!c.BoltSizes.Contains(d) && c.BoltSizes.Count > 0) L.Add(new Check(Severity.Error, $"Bolt family has no M{d}."));
             L.Add(Check.Rule(n >= 2, Severity.Error, $"At least 2 bolts (now {n})"));
@@ -377,7 +385,7 @@ namespace Ook.Steel.BeamColumn
             for (int i = 0; i < n; i++)
             {
                 var pt = f.P(gap + eb, H - e1 - i * p1, tp);
-                var b = Place.Bolt(doc, plate, pt, nvec, c.V, d, p.D("boltL"));
+                var b = Place.Bolt(doc, plate, pt, nvec, c.V, d, p.D("grip"), p.D("boltL"));
                 rec.Parts.Add(b.Id);
             }
 

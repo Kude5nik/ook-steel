@@ -67,12 +67,16 @@ namespace Ook.Steel.Core.Families
             return p.AsDouble();
         }
 
-        /// <summary>ISO dimensions (mm) per bolt size: s (across flats), e (across corners), k (head), m (nut, ISO 4032), h (washer, ISO 7089).</summary>
-        public static readonly Dictionary<int, (double s, double e, double k, double m, double h)> Iso = new Dictionary<int, (double, double, double, double, double)>
+        /// <summary>Bolt set dimensions (mm), same conventions as the Bolts family: s across flats, e = s·2/√3 across corners,
+        /// k head, m nut (0.8d, GOST 5915), h washer, d1/d2 washer inner/outer (GOST 11371).</summary>
+        public static readonly Dictionary<int, (double s, double e, double k, double m, double h, double d1, double d2)> Iso =
+            new Dictionary<int, (double, double, double, double, double, double, double)>
         {
-            [10] = (16, 17.77, 6.4, 8.4, 2), [12] = (18, 20.03, 7.5, 10.8, 2.5), [16] = (24, 26.75, 10, 14.8, 3),
-            [20] = (30, 33.53, 12.5, 18, 3), [24] = (36, 39.98, 15, 21.5, 4), [27] = (41, 45.2, 17, 23.8, 4), [30] = (46, 50.85, 18.7, 25.6, 4),
+            [10] = Set(17, 7.2, 9, 2.2, 11, 20), [12] = Set(19, 8, 10, 2.5, 13, 24), [16] = Set(24, 10, 13, 3, 17, 30),
+            [20] = Set(30, 13, 16, 3, 21, 37), [24] = Set(36, 15, 19, 4, 25, 44), [27] = Set(41, 17, 22, 4, 28, 50), [30] = Set(46, 19, 24, 4, 31, 56),
         };
+        static (double, double, double, double, double, double, double) Set(double s, double k, double m, double h, double d1, double d2) =>
+            (s, s * 2 / Math.Sqrt(3), k, m, h, d1, d2);
         /// <summary>Sizes the plugin can add to the bolt family by duplicating the largest existing type.</summary>
         public static readonly int[] Creatable = { 27, 30 };
 
@@ -112,7 +116,6 @@ namespace Ook.Steel.Core.Families
             var ns = (FamilySymbol)src.Duplicate(name);
             double k = (double)dMm / d0;
             var iso = Iso[dMm];
-            var srcIso = Iso.TryGetValue(d0, out var si) ? si : default;
             foreach (Parameter p in ns.Parameters)
             {
                 if (p.IsReadOnly || p.Definition == null) continue;
@@ -122,8 +125,9 @@ namespace Ook.Steel.Core.Families
                     {
                         string n = p.Definition.Name;
                         double v = U.Mm(p.AsDouble());
-                        double nv = n == "d" ? dMm : n == "s" ? iso.s : n == "e" ? iso.e : n == "k" ? iso.k : n == "m" ? iso.m
-                                  : n == "h" && srcIso.h > 0 && Math.Abs(v - srcIso.h) < 0.01 ? iso.h : Math.Round(v * k, 1);
+                        double nv = n == "d" ? dMm : n == "s" ? iso.s : n == "e" ? iso.e : n == "a" ? iso.e / 2 : n == "k" ? iso.k : n == "m" ? iso.m
+                                  : n == "h" ? iso.h : n == "d1" ? iso.d1 : n == "d2" ? iso.d2 : n == "d1/2" ? iso.d1 / 2 : n == "d2/2" ? iso.d2 / 2 : n == "r" ? dMm / 2.0
+                                  : Math.Round(v * k, 1);
                         if (Math.Abs(nv - v) > 1e-6) p.Set(U.Ft(nv));
                     }
                     else if (p.StorageType == StorageType.String)
