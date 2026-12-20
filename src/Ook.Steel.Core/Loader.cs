@@ -41,7 +41,8 @@ namespace Ook.Steel.Core
             Commands["Edit"] = Flow.Edit;
             Commands["SelfTest"] = SelfTest.Run;
             Commands["Watch"] = ui => Result.Succeeded; // the watcher starts in Run for every command
-            Commands["SelfTestFile"] = ui => SelfTest.Run(ui, false);
+            Commands["SelfTestFile"] = ui => { SelfTest.IgnoreSelection = true; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; } };
+            Commands["SelfTestSelected"] = ui => SelfTest.Run(ui, false);
             Commands["UpdateWelds"] = WeldSymbols.Command;
             Commands["Manager"] = Manager.Run;
             var asm = typeof(Loader).Assembly;

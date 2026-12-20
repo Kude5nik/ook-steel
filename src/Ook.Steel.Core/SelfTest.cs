@@ -89,6 +89,8 @@ namespace Ook.Steel.Core
             else { fail++; Line("FAIL templates"); foreach (var e in errs) Line("   - " + e); }
         }
 
+        /// <summary>true for a run from the command file: always the whole model, whatever is selected.</summary>
+        public static bool IgnoreSelection;
         public static Result Run(UIApplication ui) => Run(ui, true);
 
         /// <summary>show = false: run from the command file (no dialog; results only in the log).</summary>
@@ -199,7 +201,7 @@ namespace Ook.Steel.Core
         static List<(Element col, Element beam)> FindPairs(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document;
-            var sel = ui.ActiveUIDocument.Selection.GetElementIds().Select(doc.GetElement).ToList();
+            var sel = IgnoreSelection ? new List<Element>() : ui.ActiveUIDocument.Selection.GetElementIds().Select(doc.GetElement).ToList();
             bool IsCat(Element e, BuiltInCategory c) => e?.Category != null && Ids.Value(e.Category.Id) == (long)c;
             var sc = sel.Where(e => IsCat(e, BuiltInCategory.OST_StructuralColumns)).ToList();
             var sb = sel.Where(e => IsCat(e, BuiltInCategory.OST_StructuralFraming)).ToList();

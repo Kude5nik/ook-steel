@@ -27,14 +27,20 @@ namespace Ook.Steel.Core
             var path = Path.Combine(folder, "ook-command.txt");
             var ev = ExternalEvent.Create(new Handler { Path = path, Folder = folder });
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            string last = null;
+            string last = null; DateTime since = DateTime.MinValue, told = DateTime.MinValue;
             timer.Tick += (s, e) =>
             {
                 try
                 {
-                    if (!File.Exists(path)) { last = null; return; }
+                    if (!File.Exists(path)) { last = null; since = DateTime.MinValue; return; }
+                    if (since == DateTime.MinValue) since = told = DateTime.Now;
                     var r = ev.Raise().ToString();
                     if (r != last) { Log.Write("Command file found, raise: " + r); last = r; }
+                    if (DateTime.Now - told > TimeSpan.FromSeconds(30))
+                    {
+                        told = DateTime.Now;
+                        Log.Write($"Command file: still waiting {(int)(DateTime.Now - since).TotalSeconds} s, Revit is busy (an open Ook window, a pick in progress or another command)");
+                    }
                 }
                 catch (Exception ex) { Log.Write("Command watcher: " + ex.Message); }
             };
