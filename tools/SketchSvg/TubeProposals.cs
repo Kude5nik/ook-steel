@@ -85,4 +85,23 @@ static class TubeProposals
                 .Solid(152, 86, 3, 48, I).Solid(175, 86, 3, 48, I)
                 .BoltH(152, 178, 96).BoltH(152, 178, 110).BoltH(152, 178, 124)),
     };
+    public static (string, string, Sketch)[] Extra2 => new (string, string, Sketch)[]
+    {
+        ("P6", "П6. Опорное ребро балки на столик",
+            Sketch.ColumnBeam(124)
+                .Rect(114, 70, 10, 95, P, true).Solid(124, 77, 3, 66, I)
+                .Rect(110, 165, 16, 42, P, true).Weld(110, 207, 6, 6).Weld(110, 165, 6, -6)
+                .BoltH(124, 101, 95, 3.5).BoltH(124, 101, 125, 3.5)),
+        ("P7", "П7. Торцевой фланец на всю высоту (шарнир)",
+            Sketch.ColumnBeam(118)
+                .Solid(110, 70, 8, 80, P).Rect(110, 70, 8, 80, P).Solid(118, 77, 3, 66, I)
+                .Weld(118, 70, 5, -5).Weld(118, 150, 5, 5)
+                .BoltH(118, 101, 92, 3.5).BoltH(118, 101, 110, 3.5).BoltH(118, 101, 128, 3.5)),
+        ("J7", "Ж7. Накладки на сварке (сварной Ж4)",
+            Sketch.ColumnBeam(122)
+                .Line(49, 65, 101, 65, P, 4).Line(49, 155, 101, 155, P, 4)
+                .Rect(110, 61, 85, 9, P, true).Rect(110, 150, 85, 9, P, true)
+                .Weld(195, 70, 6, -6).Weld(195, 150, 6, 6).Weld(110, 61, 6, -6).Weld(110, 159, 6, 6)
+                .Solid(110, 92, 3, 36, I).Rect(110, 92, 45, 36, P, true).Dot(142, 102, 4, B).Dot(142, 118, 4, B)),
+    };
 }
