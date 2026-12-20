@@ -15,7 +15,7 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.ExtendedEndPlate"] = "Ж1", ["BeamColumn.FlushEndPlate"] = "Ж2", ["BeamColumn.Welded"] = "Ж3",
                 ["BeamColumn.FlangePlates"] = "Ж4", ["BeamColumn.FlangePlatesWeb"] = "Ж4с", ["BeamColumn.FlangePlatesWelded"] = "Ж7" })
                 Registry.Codes[kv.Key] = kv.Value;
-            Loader.Commands["BeamColumn"] = ui => Flow.Create(ui, "Beam to Column", Types);
+            Loader.Commands["BeamColumn"] = ui => Flow.Create(ui, "Beam to Column", Types, Pairs.ColumnBeam);
         }
     }
 }

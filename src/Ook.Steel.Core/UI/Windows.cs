@@ -23,7 +23,8 @@ namespace Ook.Steel.Core.UI
         public IConnectionType Selected { get; private set; }
 
         /// <param name="reasons">Subtypes that do not fit the selected members, with the reason; shown greyed out.</param>
-        public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null)
+        /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
+        public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null)
         {
             Title = Lang.T(title); FontFamily = Look.Font; SizeToContent = SizeToContent.WidthAndHeight;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; ResizeMode = ResizeMode.NoResize;
@@ -35,6 +36,8 @@ namespace Ook.Steel.Core.UI
                 sp.Children.Add(t.Preview.ToElement(240));
                 sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(new TextBlock { Text = Lang.T(t.Description), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11 });
+                if (why == null && counts != null && counts.TryGetValue(t, out var cnt))
+                    sp.Children.Add(new TextBlock { Text = cnt, Foreground = new SolidColorBrush(Color.FromRgb(0x2a, 0x7a, 0x3a)), FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
                 if (why != null)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Not for these members") + ": " + Lang.T(why), Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 var b = new Button { Content = sp, Margin = new Thickness(6), Padding = new Thickness(8), Background = Brushes.White, Tag = t, IsEnabled = why == null };
@@ -43,6 +46,7 @@ namespace Ook.Steel.Core.UI
                 wrap.Children.Add(b);
             }
             Content = new ScrollViewer { Content = wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 760 };
+            PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { DialogResult = false; e.Handled = true; } };
         }
     }
 
@@ -71,15 +75,16 @@ namespace Ook.Steel.Core.UI
         ComboBox _tplBox;
         TextBlock _tplNote;
         bool _loading;
+        bool _mass; // many places: without a template every value starts as Auto (each place gets its own defaults)
         public ParamSet Values { get; private set; }
         public HashSet<string> AutoKeys => new HashSet<string>(_auto.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key));
         public ParamResult Result { get; private set; } = ParamResult.Cancel;
         const string NoTemplate = "(no template)";
 
-        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null)
+        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0)
         {
-            _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial);
-            Title = Lang.T(edit ? "Edit connection:" : "New connection:") + " " + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
+            _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0;
+            Title = Lang.T(edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
             FontFamily = Look.Font; Width = 960; Height = 740; WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var root = new DockPanel { Margin = new Thickness(12) };
@@ -91,7 +96,7 @@ namespace Ook.Steel.Core.UI
                 del.Click += (s, e) => { Result = ParamResult.Delete; DialogResult = true; };
                 buttons.Children.Add(del);
             }
-            _ok = new Button { Content = Lang.T(edit ? "Rebuild" : "Create"), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            _ok = new Button { Content = Lang.T(edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : ""), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
             _ok.Click += (s, e) => { Read(); Result = ParamResult.Ok; DialogResult = true; };
             var cancel = new Button { Content = Lang.T("Cancel"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
             buttons.Children.Add(_ok); buttons.Children.Add(cancel);
@@ -118,6 +123,8 @@ namespace Ook.Steel.Core.UI
             var left = new StackPanel { Width = 330, Margin = new Thickness(0, 0, 12, 0) };
             left.Children.Add(type.Preview.ToElement(330));
             left.Children.Add(new TextBlock { Text = Lang.T("Detailing checks"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 4) });
+            if (places > 0)
+                left.Children.Add(new TextBlock { Text = Lang.T("Shown for the first place. Every place is checked before building; Auto values are taken from its own members."), Foreground = Brushes.DimGray, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
             left.Children.Add(new ScrollViewer { Content = _checks, Height = 330, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             DockPanel.SetDock(left, Dock.Left);
             root.Children.Add(left);
@@ -192,7 +199,7 @@ namespace Ook.Steel.Core.UI
         {
             var t = _host?.List.FirstOrDefault(x => x.Name == tplName);
             if (t != null) return new HashSet<string>(t.Auto);
-            return new HashSet<string>(_fields.Where(f => f.Kind == FieldKind.Number).Select(f => f.Key));
+            return new HashSet<string>(_fields.Where(f => f.Kind == FieldKind.Number || (_mass && f.Kind != FieldKind.Info)).Select(f => f.Key));
         }
 
         void FillTemplates(string select)

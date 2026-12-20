@@ -36,7 +36,9 @@ namespace Ook.Steel.Core
         }
         /// <summary>Members first (pre-selection or picking), then only the subtypes that fit them are offered
         /// (the others are greyed out with the reason), then the dimensions window.</summary>
-        public static Result Create(UIApplication uiapp, string title, IEnumerable<IConnectionType> types)
+        /// <param name="finder">Finds member sets in a box selection (mass placement); null = one connection at a time.</param>
+        public static Result Create(UIApplication uiapp, string title, IEnumerable<IConnectionType> types,
+            Func<Document, IList<Element>, List<IList<Element>>> finder = null)
         {
             var uidoc = uiapp.ActiveUIDocument; var doc = uidoc.Document;
             try
@@ -45,6 +47,16 @@ namespace Ook.Steel.Core
                 var prompts = list[0].MemberPrompts;
                 var members = new List<Element>();
                 var pre = uidoc.Selection.GetElementIds().Select(doc.GetElement).Where(e => e != null).ToList();
+                if (finder != null && pre.Count > prompts.Count)
+                {
+                    var sets = finder(doc, pre);
+                    var connected = Pairs.Connected(doc);
+                    var fresh = sets.Where(m => !connected.Contains(Pairs.Key(m[0].Id, m[1].Id))).ToList();
+                    if (sets.Count == 0) throw new OokException("No members that meet for a connection were found in the selection.");
+                    if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection.");
+                    if (fresh.Count > 1 || sets.Count > 1) return CreateMany(doc, title, list, fresh, sets.Count - fresh.Count);
+                    pre = fresh[0].ToList();
+                }
                 foreach (var (prompt, cat) in prompts)
                 {
                     var hit = pre.FirstOrDefault(e => e.Category != null && Ids.Value(e.Category.Id) == (long)cat && !members.Contains(e));
@@ -74,6 +86,121 @@ namespace Ook.Steel.Core
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
             catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
+        }
+
+        /// <summary>Mass placement: one subtype and one set of values (or a template) for many places. Values marked Auto are
+        /// computed for every place from its own members; every place is checked before building and places with errors are skipped.</summary>
+        static Result CreateMany(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already)
+        {
+            // which subtype fits which place
+            var ctxs = new Dictionary<IConnectionType, Dictionary<int, object>>();
+            var reasons = new Dictionary<IConnectionType, string>();
+            var counts = new Dictionary<IConnectionType, string>();
+            foreach (var t in list)
+            {
+                var fit = new Dictionary<int, object>(); string why = null;
+                for (int i = 0; i < sets.Count; i++)
+                {
+                    try { fit[i] = t.Analyze(doc, sets[i]); }
+                    catch (OokException ex) { why = why ?? ex.Message; }
+                    catch (Exception ex) { Log.Write(ex.ToString()); why = why ?? ex.Message; }
+                }
+                ctxs[t] = fit;
+                if (fit.Count == 0) reasons[t] = why;
+                else counts[t] = Lang.T("Fits") + ": " + fit.Count + " / " + sets.Count;
+            }
+            if (reasons.Count == list.Count)
+                throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
+            var win = new SubtypeWindow(title, list, reasons, counts);
+            if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
+            var type = win.Selected;
+            var fits = ctxs[type];
+            int first = fits.Keys.Min();
+            var ctx0 = fits[first];
+            var host = MakeHost(doc, type, ctx0);
+            var pw = new ParamWindow(type, type.Fields(doc, ctx0), type.Defaults(doc, ctx0), v => type.Evaluate(ctx0, v), false, host, fits.Count);
+            if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return Result.Cancelled;
+
+            // template changed in the window: for these connections only, or for the template (its other connections follow)
+            var tpl = host.List.FirstOrDefault(x => x.Name == pw.Values.S(Templates.Key));
+            bool updateTemplate = false;
+            if (tpl != null && pw.DiffersFromTemplate(tpl))
+            {
+                int others = ConnectionStore.All(doc).Count(r => r.Kind == tpl.Kind && r.Params.S(Templates.Key) == tpl.Name);
+                var td = new TaskDialog("Ook") { MainInstruction = Lang.T("The values differ from the template") + " " + tpl.Name, CommonButtons = TaskDialogCommonButtons.Cancel };
+                td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Change the template") + " " + tpl.Name, Lang.T("Its other connections are rebuilt too") + ": " + others);
+                td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Only these connections"), Lang.T("These connections do not follow the template."));
+                var a = td.Show();
+                if (a == TaskDialogResult.CommandLink1) updateTemplate = true;
+                else if (a == TaskDialogResult.CommandLink2) tpl = null;
+                else return Result.Cancelled;
+            }
+            ConnTemplate rule;
+            if (tpl == null) rule = new ConnTemplate { Kind = type.Kind, Name = "", Values = pw.TemplateValues(), Auto = pw.AutoKeys };
+            else { rule = tpl; if (updateTemplate) { tpl.Values = pw.TemplateValues(); tpl.Auto = pw.AutoKeys; } }
+
+            // check every place first
+            var ready = new List<(IList<Element> m, ParamSet p)>();
+            var skipped = new List<string>();
+            foreach (var kv in fits.OrderBy(k => k.Key))
+            {
+                var p = rule.Resolve(type.Defaults(doc, kv.Value));
+                if (string.IsNullOrEmpty(rule.Name)) p.Remove(Templates.Key);
+                var err = type.Evaluate(kv.Value, p).FirstOrDefault(c => c.Level == Severity.Error);
+                if (err != null) skipped.Add(Pairs.Where(sets[kv.Key]) + ": " + Lang.T(err.Text));
+                else ready.Add((sets[kv.Key], p));
+            }
+            int notFit = sets.Count - fits.Count;
+            if (ready.Count == 0)
+                throw new OokException(Lang.T("The checks fail at every place") + ":\n\n" + string.Join("\n", skipped.Take(20)));
+            if (skipped.Count > 0)
+            {
+                var td = new TaskDialog("Ook")
+                {
+                    MainInstruction = Lang.T("Ready to build") + ": " + ready.Count + " / " + fits.Count,
+                    MainContent = Lang.T("Places with errors are skipped") + ": " + skipped.Count,
+                    ExpandedContent = string.Join("\n", skipped.Take(40)),
+                    CommonButtons = TaskDialogCommonButtons.Cancel
+                };
+                td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Build connections") + ": " + ready.Count);
+                if (td.Show() != TaskDialogResult.CommandLink1) return Result.Cancelled;
+            }
+
+            int done = 0; var failed = new List<string>(); string rebuilt = null;
+            using (var tg = new TransactionGroup(doc, "Ook: " + type.Title + " ×" + ready.Count))
+            {
+                tg.Start();
+                if (updateTemplate) { host.Save(rule); rebuilt = RebuildTemplate(doc, rule, null, false); }
+                Batch = true; BatchNotes.Clear();
+                try
+                {
+                    foreach (var (m, p) in ready)
+                    {
+                        try { Run(doc, type, m, p, null, type.Title); done++; }
+                        catch (OokException ex) { failed.Add(Pairs.Where(m) + ": " + Lang.T(ex.Message)); }
+                        catch (Exception ex) { Log.Write(ex.ToString()); failed.Add(Pairs.Where(m) + ": " + ex.Message); }
+                    }
+                }
+                finally { Batch = false; }
+                var notes = BatchNotes.Distinct().ToList();
+                if (WeldSymbols.Supports(doc.ActiveView))
+                    try { using (var tr = new Transaction(doc, "Ook: weld symbols")) { tr.Start(); WeldSymbols.Update(doc, doc.ActiveView); tr.Commit(); } }
+                    catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
+                tg.Assimilate();
+                BatchNotes.Clear(); BatchNotes.AddRange(notes);
+            }
+
+            var msg = (Registry.Code(type.Kind) is string code ? code + " · " : "") + Lang.T(type.Title) + "\n" + Lang.T("Connections built") + ": " + done + " / " + sets.Count;
+            var lines = skipped.Concat(failed).ToList();
+            if (lines.Count > 0) msg += "\n\n" + Lang.T("Skipped") + ":\n" + string.Join("\n", lines.Take(30)) + (lines.Count > 30 ? "\n…" : "");
+            if (notFit > 0) msg += "\n\n" + Lang.T("The subtype does not fit these members") + ": " + notFit;
+            if (already > 0) msg += "\n" + Lang.T("Already had a connection") + ": " + already;
+            if (rebuilt != null) msg += "\n\n" + rebuilt;
+            if (BatchNotes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", BatchNotes.Take(15)));
+            BatchNotes.Clear();
+            Log.Write(msg);
+            if (!Quiet) TaskDialog.Show("Ook", msg);
+            return done > 0 ? Result.Succeeded : Result.Cancelled;
         }
 
         /// <summary>Builds (or rebuilds when old != null) one connection as a single undo step.</summary>
@@ -171,11 +298,11 @@ namespace Ook.Steel.Core
 
         /// <summary>Rebuilds every connection of a template with its current values (members keep their own Auto values).
         /// A connection whose checks fail with the new values is left as it is and listed in the report.</summary>
-        public static void RebuildTemplate(Document doc, ConnTemplate t, string skipId)
+        public static string RebuildTemplate(Document doc, ConnTemplate t, string skipId, bool show = true)
         {
-            if (!Registry.Types.TryGetValue(t.Kind, out var type)) return;
+            if (!Registry.Types.TryGetValue(t.Kind, out var type)) return null;
             var list = ConnectionStore.All(doc).Where(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name && r.Id != skipId).ToList();
-            if (list.Count == 0) return;
+            if (list.Count == 0) return null;
             int done = 0; var skipped = new List<string>();
             Batch = true; BatchNotes.Clear();
             try
@@ -206,7 +333,8 @@ namespace Ook.Steel.Core
             if (skipped.Count > 0) msg += "\n\n" + Lang.T("Left unchanged (the checks fail with the new values)") + ":\n" + string.Join("\n", skipped.Take(30));
             if (BatchNotes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", BatchNotes.Distinct().Take(15)));
             Log.Write(msg);
-            if (!Quiet) TaskDialog.Show("Ook", msg);
+            if (show && !Quiet) TaskDialog.Show("Ook", msg);
+            return msg;
         }
 
         public static void DeleteParts(Document doc, ConnectionRecord r)

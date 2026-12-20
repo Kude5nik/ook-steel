@@ -174,20 +174,8 @@ namespace Ook.Steel.Core
 
             var cols = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().ToList();
             var beams = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().ToList();
-            var res = new List<(Element, Element)>();
-            foreach (var b in beams)
-            {
-                if (!(b.Location is LocationCurve lc)) continue;
-                foreach (var end in new[] { lc.Curve.GetEndPoint(0), lc.Curve.GetEndPoint(1) })
-                    foreach (var c in cols)
-                    {
-                        var bb = c.get_BoundingBox(null); if (bb == null) continue;
-                        var tol = U.Ft(600);
-                        if (end.X > bb.Min.X - tol && end.X < bb.Max.X + tol && end.Y > bb.Min.Y - tol && end.Y < bb.Max.Y + tol && end.Z > bb.Min.Z && end.Z < bb.Max.Z)
-                            res.Add((c, b));
-                    }
-            }
-            return res.Distinct().ToList();
+            // the same pair finder as mass placement, so the self test also checks it
+            return Pairs.ColumnBeam(doc, cols.Concat(beams).ToList()).Select(m => (m[0], m[1])).ToList();
         }
 
         /// <summary>Generic geometry checks for any connection: parts exist, bolts pass through plates and members,
