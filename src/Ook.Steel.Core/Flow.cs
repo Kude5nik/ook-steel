@@ -23,6 +23,8 @@ namespace Ook.Steel.Core
     {
         public static readonly List<string> Warnings = new List<string>();
         public static bool Quiet;
+        /// <summary>Raised after a connection is built or rebuilt, inside its undo group (e.g. section colours). Not raised in self test.</summary>
+        public static event Action<Document, ConnectionRecord> AfterBuild;
         static void ShowWarnings()
         {
             if (Warnings.Count > 0 && !Quiet) TaskDialog.Show("Ook", "The connection was created with notes:\n\n" + string.Join("\n", Warnings) + "\n\nDetails are in " + Log.PathName);
@@ -76,6 +78,12 @@ namespace Ook.Steel.Core
                     t.Commit();
                     result = rec;
                 }
+                if (!Quiet && AfterBuild != null)
+                    foreach (Action<Document, ConnectionRecord> h in AfterBuild.GetInvocationList())
+                    {
+                        // a failure here must never undo the connection itself
+                        try { h(doc, result); } catch (Exception ex) { Log.Write("AfterBuild: " + ex); }
+                    }
                 tg.Assimilate();
             }
             ShowWarnings();

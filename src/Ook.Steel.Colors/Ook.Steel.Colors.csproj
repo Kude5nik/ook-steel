@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><RootNamespace>Ook.Steel.Colors</RootNamespace><AssemblyName>Ook.Steel.Colors</AssemblyName></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Ook.Steel.Core\Ook.Steel.Core.csproj"><Private>true</Private></ProjectReference></ItemGroup>
+</Project>

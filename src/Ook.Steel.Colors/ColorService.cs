@@ -1,0 +1,353 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.ExtensibleStorage;
+using Ook.Steel.Core;
+using Ook.Steel.Core.Families;
+using Ook.Steel.Core.Storage;
+
+namespace Ook.Steel.Colors
+{
+    public enum ColorGroup { Profile, Plate, Bolt, Weld }
+
+    /// <summary>One colour entry: a view filter that matches one family+type (or a whole family for bolts and welds).</summary>
+    public class ColorEntry
+    {
+        public string Key;          // "T|family|type" or "F|family"
+        public ElementId FilterId;
+        public Rgb Color;
+    }
+
+    /// <summary>A type (or family, for bolts/welds) that can carry a colour.</summary>
+    public class ColorTarget
+    {
+        public string Key, Family, TypeName, CategoryName;
+        public ElementId CategoryId;
+        public ColorGroup Group;
+        public int Count;           // instances in the model
+    }
+
+    /// <summary>
+    /// Section colours are view filters ("OOK Color - family - type") with a solid surface/cut fill.
+    /// Element materials and parameters are never touched, so schedules stay as they are.
+    /// The colour of each filter is stored once in the model (DataStorage), so every view gets the same colour.
+    /// </summary>
+    public static class ColorService
+    {
+        public const string Prefix = "OOK Color - ";
+        static readonly Guid SchemaGuid = new Guid("b7e2a4d1-5c3f-4e8a-9a61-3d2f8c0b7e55");
+        const string FData = "Data";
+        static readonly BuiltInCategory[] Cats = { BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructConnections };
+
+        // ---------- storage ----------
+        static Schema GetSchema()
+        {
+            var s = Schema.Lookup(SchemaGuid);
+            if (s != null) return s;
+            var b = new SchemaBuilder(SchemaGuid);
+            b.SetSchemaName("OokSectionColors");
+            try { if (SchemaBuilder.VendorIdIsValid("OokSteel")) b.SetVendorId("OokSteel"); } catch { }
+            b.SetReadAccessLevel(AccessLevel.Public);
+            b.SetWriteAccessLevel(AccessLevel.Public);
+            b.AddSimpleField(FData, typeof(string));
+            return b.Finish();
+        }
+
+        static DataStorage FindStorage(Document doc)
+        {
+            var s = GetSchema();
+            return new FilteredElementCollector(doc).OfClass(typeof(DataStorage)).Cast<DataStorage>()
+                .FirstOrDefault(d => d.GetEntity(s).IsValid());
+        }
+
+        /// <summary>Entries whose filter still exists. Lines: key \t filterId \t packed colour.</summary>
+        public static Dictionary<string, ColorEntry> Load(Document doc)
+        {
+            var map = new Dictionary<string, ColorEntry>();
+            var ds = FindStorage(doc);
+            if (ds == null) return map;
+            var text = ds.GetEntity(GetSchema()).Get<string>(FData) ?? "";
+            foreach (var line in text.Split('\n'))
+            {
+                var p = line.Split('\t');
+                if (p.Length != 3) continue;
+                if (!long.TryParse(p[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)) continue;
+                if (!int.TryParse(p[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var c)) continue;
+                var fid = Ids.Make(id);
+                if (!(doc.GetElement(fid) is ParameterFilterElement)) continue; // filter deleted by the user
+                map[p[0]] = new ColorEntry { Key = p[0], FilterId = fid, Color = Rgb.FromPacked(c) };
+            }
+            return map;
+        }
+
+        /// <summary>Must be called inside a transaction.</summary>
+        public static void Save(Document doc, Dictionary<string, ColorEntry> map)
+        {
+            var s = GetSchema();
+            var ds = FindStorage(doc) ?? DataStorage.Create(doc);
+            var e = new Entity(s);
+            e.Set(FData, string.Join("\n", map.Values.OrderBy(v => v.Key, StringComparer.Ordinal)
+                .Select(v => v.Key + "\t" + Ids.Value(v.FilterId).ToString(CultureInfo.InvariantCulture) + "\t" + v.Color.Packed.ToString(CultureInfo.InvariantCulture))));
+            ds.SetEntity(e);
+        }
+
+        // ---------- what can be coloured ----------
+        public static ColorGroup GroupOf(string family, ElementId catId)
+        {
+            if (family == FamilyService.WeldName) return ColorGroup.Weld;
+            if (FamilyService.BoltNames.Contains(family)) return ColorGroup.Bolt;
+            if (FamilyService.PlateNames.Contains(family)) return ColorGroup.Plate;
+            return ColorGroup.Profile;
+        }
+
+        static bool WholeFamily(ColorGroup g) => g == ColorGroup.Bolt || g == ColorGroup.Weld;
+
+        public static ColorTarget TargetOf(FamilySymbol sym)
+        {
+            var cat = sym?.Category;
+            if (cat == null || !Cats.Any(c => Ids.Value(cat.Id) == (long)c)) return null;
+            var fam = sym.FamilyName;
+            var g = GroupOf(fam, cat.Id);
+            return new ColorTarget
+            {
+                Family = fam, TypeName = WholeFamily(g) ? "" : sym.Name, Group = g,
+                CategoryId = cat.Id, CategoryName = cat.Name,
+                Key = WholeFamily(g) ? "F|" + fam : "T|" + fam + "|" + sym.Name,
+            };
+        }
+
+        /// <summary>All colourable types (bolts and welds as one entry per family) with instance counts.</summary>
+        public static List<ColorTarget> AllTargets(Document doc)
+        {
+            var counts = new Dictionary<long, int>();
+            var multi = new ElementMulticategoryFilter(Cats.ToList());
+            foreach (var e in new FilteredElementCollector(doc).WherePasses(multi).WhereElementIsNotElementType())
+            {
+                var t = e.GetTypeId();
+                if (t == ElementId.InvalidElementId) continue;
+                counts.TryGetValue(Ids.Value(t), out var n); counts[Ids.Value(t)] = n + 1;
+            }
+            var res = new Dictionary<string, ColorTarget>();
+            foreach (var sym in new FilteredElementCollector(doc).WherePasses(multi).WhereElementIsElementType().OfType<FamilySymbol>())
+            {
+                var t = TargetOf(sym);
+                if (t == null) continue;
+                counts.TryGetValue(Ids.Value(sym.Id), out var n);
+                if (res.TryGetValue(t.Key, out var have)) have.Count += n;
+                else { t.Count = n; res[t.Key] = t; }
+            }
+            return res.Values.OrderBy(t => t.Group).ThenBy(t => t.CategoryName).ThenBy(t => t.Family).ThenBy(t => t.TypeName, NaturalComparer.Instance).ToList();
+        }
+
+        public static Rgb NextColor(ColorGroup g, Dictionary<string, ColorEntry> map, Document doc)
+        {
+            if (g == ColorGroup.Weld) return Palette.Weld;
+            if (g == ColorGroup.Bolt) return Palette.Bolt;
+            var used = new HashSet<int>(map.Values.Select(v => v.Color.Packed));
+            return Palette.NextFree(g == ColorGroup.Plate ? (Func<int, Rgb>)Palette.Plate : Palette.Profile, used);
+        }
+
+        // ---------- filters ----------
+        static readonly char[] Bad = "\\:{}[]|;<>?`~".ToCharArray();
+        static string Clean(string s) => new string(s.Select(c => Bad.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).Trim();
+
+        static FilterRule Eq(BuiltInParameter p, string v)
+        {
+#if REVIT2022
+            return ParameterFilterRuleFactory.CreateEqualsRule(new ElementId(p), v, true);
+#else
+            return ParameterFilterRuleFactory.CreateEqualsRule(new ElementId(p), v);
+#endif
+        }
+
+        /// <summary>Filter that matches the target, preferring family + type name; falls back to what Revit accepts.</summary>
+        static ElementFilter BuildRule(Document doc, ColorTarget t, ISet<ElementId> cats)
+        {
+            var candidates = new List<ElementFilter>();
+            if (WholeFamily(t.Group))
+            {
+                candidates.Add(new ElementParameterFilter(Eq(BuiltInParameter.ALL_MODEL_FAMILY_NAME, t.Family)));
+                candidates.Add(new ElementParameterFilter(Eq(BuiltInParameter.SYMBOL_FAMILY_NAME_PARAM, t.Family)));
+            }
+            else
+            {
+                foreach (var fp in new[] { BuiltInParameter.ALL_MODEL_FAMILY_NAME, BuiltInParameter.SYMBOL_FAMILY_NAME_PARAM })
+                    foreach (var tp in new[] { BuiltInParameter.ALL_MODEL_TYPE_NAME, BuiltInParameter.SYMBOL_NAME_PARAM })
+                        candidates.Add(new LogicalAndFilter(new List<ElementFilter> { new ElementParameterFilter(Eq(fp, t.Family)), new ElementParameterFilter(Eq(tp, t.TypeName)) }));
+                candidates.Add(new ElementParameterFilter(Eq(BuiltInParameter.ALL_MODEL_TYPE_NAME, t.TypeName)));
+                candidates.Add(new ElementParameterFilter(Eq(BuiltInParameter.SYMBOL_NAME_PARAM, t.TypeName)));
+            }
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                bool ok;
+                try { ok = ParameterFilterElement.ElementFilterIsAcceptableForParameterFilterElement(doc, cats, candidates[i]); } catch { ok = false; }
+                if (ok)
+                {
+                    if (i > 0) Log.Write($"Colors: filter for {t.Key} uses fallback rule #{i}");
+                    return candidates[i];
+                }
+            }
+            throw new OokException("Revit does not accept a view filter by family/type name for " + t.CategoryName + ".");
+        }
+
+        /// <summary>Creates the view filter for a target. Must be called inside a transaction.</summary>
+        public static ColorEntry CreateFilter(Document doc, ColorTarget t, Rgb color)
+        {
+            var cats = new HashSet<ElementId> { t.CategoryId };
+            var rule = BuildRule(doc, t, cats);
+            var baseName = Clean(Prefix + t.Family + (t.TypeName == "" ? "" : " - " + t.TypeName));
+            var name = baseName;
+            for (int i = 2; !ParameterFilterElement.IsNameUnique(doc, name); i++) name = baseName + " (" + i + ")";
+            var f = ParameterFilterElement.Create(doc, name, cats, rule);
+            return new ColorEntry { Key = t.Key, FilterId = f.Id, Color = color };
+        }
+
+        public static ElementId Solid(Document doc)
+        {
+            var fp = new FilteredElementCollector(doc).OfClass(typeof(FillPatternElement)).Cast<FillPatternElement>()
+                .FirstOrDefault(p => p.GetFillPattern().IsSolidFill);
+            if (fp == null) throw new OokException("The model has no solid fill pattern.");
+            return fp.Id;
+        }
+
+        public static OverrideGraphicSettings Overrides(ElementId solid, Rgb c)
+        {
+            var col = new Color(c.R, c.G, c.B);
+            var o = new OverrideGraphicSettings();
+            o.SetSurfaceForegroundPatternId(solid); o.SetSurfaceForegroundPatternColor(col);
+            o.SetCutForegroundPatternId(solid); o.SetCutForegroundPatternColor(col);
+            return o;
+        }
+
+        static readonly ElementId FiltersParam = new ElementId(BuiltInParameter.VIS_GRAPHICS_FILTERS);
+
+        /// <summary>The element whose filters are shown in the view: its template when the template controls filters.</summary>
+        public static View FilterHolder(Document doc, View v)
+        {
+            if (v == null || v.IsTemplate) return v;
+            if (v.ViewTemplateId != ElementId.InvalidElementId && doc.GetElement(v.ViewTemplateId) is View tpl)
+            {
+                if (!tpl.GetNonControlledTemplateParameterIds().Contains(FiltersParam)) return tpl;
+            }
+            return v;
+        }
+
+        public static bool CanColor(View v) => v != null && !v.IsTemplate && v.AreGraphicsOverridesAllowed()
+            && v.ViewType != ViewType.Schedule && v.ViewType != ViewType.DrawingSheet && v.ViewType != ViewType.Legend && v.ViewType != ViewType.DraftingView;
+
+        /// <summary>Adds missing colour filters to a view (or its template). Existing ones keep their overrides unless overwrite.</summary>
+        public static int ApplyTo(Document doc, View holder, IEnumerable<ColorEntry> entries, bool overwrite)
+        {
+            int n = 0;
+            var solid = Solid(doc);
+            var have = new HashSet<long>(holder.GetFilters().Select(Ids.Value));
+            foreach (var e in entries)
+            {
+                bool had = have.Contains(Ids.Value(e.FilterId));
+                if (had && !overwrite) continue;
+                try
+                {
+                    if (!had) holder.AddFilter(e.FilterId);
+                    holder.SetFilterOverrides(e.FilterId, Overrides(solid, e.Color));
+                    holder.SetFilterVisibility(e.FilterId, true);
+                    n++;
+                }
+                catch (Exception ex) { Log.Write($"Colors: cannot apply {e.Key} to view '{holder.Name}': {ex.Message}"); }
+            }
+            return n;
+        }
+
+        /// <summary>Views (or their templates) that already show any OOK colour filter.</summary>
+        public static List<View> ColoredHolders(Document doc, Dictionary<string, ColorEntry> map)
+        {
+            var ids = new HashSet<long>(map.Values.Select(v => Ids.Value(v.FilterId)));
+            if (ids.Count == 0) return new List<View>();
+            var res = new Dictionary<long, View>();
+            foreach (var v in new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Where(v => v.IsTemplate || CanColor(v)))
+            {
+                var h = v.IsTemplate ? v : FilterHolder(doc, v);
+                if (h == null || res.ContainsKey(Ids.Value(h.Id))) continue;
+                if (SafeFilters(h).Any(f => ids.Contains(Ids.Value(f)))) res[Ids.Value(h.Id)] = h;
+            }
+            return res.Values.ToList();
+        }
+
+        static ICollection<ElementId> SafeFilters(View v) { try { return v.GetFilters(); } catch { return new List<ElementId>(); } }
+
+        /// <summary>
+        /// Called after a connection is built (inside its transaction group): gives new types a colour,
+        /// adds the filters to the active view, switches it to Hidden Line, and spreads new filters to every view already coloured.
+        /// </summary>
+        public static void AfterBuild(Document doc, ConnectionRecord rec)
+        {
+            using (var t = new Transaction(doc, "Ook: section colors"))
+            {
+                t.Start();
+                var map = Load(doc);
+                var targets = new Dictionary<string, ColorTarget>();
+                foreach (var id in rec.Members.Concat(rec.Parts))
+                {
+                    var el = doc.GetElement(id);
+                    if (el == null) continue;
+                    var tg = TargetOf(doc.GetElement(el.GetTypeId()) as FamilySymbol);
+                    if (tg != null) targets[tg.Key] = tg;
+                }
+                var added = new List<ColorEntry>();
+                foreach (var tg in targets.Values)
+                {
+                    if (map.ContainsKey(tg.Key)) continue;                   // existing colour is kept as it is
+                    var e = CreateFilter(doc, tg, NextColor(tg.Group, map, doc));
+                    map[tg.Key] = e; added.Add(e);
+                }
+                if (added.Count > 0) Save(doc, map);
+
+                var view = doc.ActiveView;
+                if (CanColor(view))
+                {
+                    var holder = FilterHolder(doc, view);
+                    ApplyTo(doc, holder, map.Values, false);
+                    try { if (view.DisplayStyle != DisplayStyle.HLR) view.DisplayStyle = DisplayStyle.HLR; }
+                    catch (Exception ex) { Log.Write("Colors: cannot switch to Hidden Line (view template?): " + ex.Message); }
+                    try { if (view.DetailLevel == ViewDetailLevel.Coarse) view.DetailLevel = ViewDetailLevel.Fine; }
+                    catch (Exception ex) { Log.Write("Colors: cannot change detail level: " + ex.Message); }
+                }
+                if (added.Count > 0)
+                    foreach (var h in ColoredHolders(doc, map)) ApplyTo(doc, h, added, false);
+                t.Commit();
+                Log.Write($"Colors: {added.Count} new colour(s): " + string.Join(", ", added.Select(a => a.Key + "=" + a.Color)));
+            }
+        }
+    }
+
+    /// <summary>Natural sort so 20Б1 comes before 100Б1.</summary>
+    public class NaturalComparer : IComparer<string>
+    {
+        public static readonly NaturalComparer Instance = new NaturalComparer();
+        public int Compare(string a, string b)
+        {
+            a = a ?? ""; b = b ?? "";
+            int i = 0, j = 0;
+            while (i < a.Length && j < b.Length)
+            {
+                if (char.IsDigit(a[i]) && char.IsDigit(b[j]))
+                {
+                    int si = i, sj = j;
+                    while (i < a.Length && char.IsDigit(a[i])) i++;
+                    while (j < b.Length && char.IsDigit(b[j])) j++;
+                    var na = a.Substring(si, i - si).TrimStart('0'); var nb = b.Substring(sj, j - sj).TrimStart('0');
+                    int c = na.Length != nb.Length ? na.Length.CompareTo(nb.Length) : string.CompareOrdinal(na, nb);
+                    if (c != 0) return c;
+                }
+                else
+                {
+                    int c = char.ToLowerInvariant(a[i]).CompareTo(char.ToLowerInvariant(b[j]));
+                    if (c != 0) return c;
+                    i++; j++;
+                }
+            }
+            return (a.Length - i).CompareTo(b.Length - j);
+        }
+    }
+}
