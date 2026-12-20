@@ -60,7 +60,8 @@ namespace Ook.Steel.Core.Storage
             if (s != null) return s;
             var b = new SchemaBuilder(SchemaGuid);
             b.SetSchemaName("OokSteelConnection");
-            b.SetVendorId("OOK");
+            // vendor id is only needed for Vendor access; set it when Revit accepts it
+            try { if (SchemaBuilder.VendorIdIsValid("OokSteel")) b.SetVendorId("OokSteel"); } catch { }
             b.SetReadAccessLevel(AccessLevel.Public);
             b.SetWriteAccessLevel(AccessLevel.Public);
             b.SetDocumentation("Ook steel connection data");

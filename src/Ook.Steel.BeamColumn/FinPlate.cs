@@ -298,7 +298,7 @@ namespace Ook.Steel.BeamColumn
             double zin = c.WebPos(nvec);
             double yPlateBot = c.yTop - top - H;
             var f = new LocalFrame { O = c.Pc + c.V * U.Ft(yPlateBot) + nvec * U.Ft(zin), U = -c.O, V = c.V, N = nvec };
-            Log.Write($"Frame O={Log.P(f.O)} U={Log.P(f.U)} V={Log.P(f.V)} N={Log.P(f.N)}");
+            Log.Write($"Frame O={Log.P(f.O)} U={f.U} V={f.V} N={f.N}");
 
             var plate = Place.Plate(doc, c.Beam, f, W, H, tp, f.P(gap + eb, H / 2, 0));
             rec.Parts.Add(plate.Id);
