@@ -1,0 +1,3 @@
+title: "Update\nWelds"
+tooltip: Redraws weld symbols in the active plan, section or elevation (ticks = shop welds, crosses = site welds), sized for the view scale. Run it again after changing the view scale.
+author: Ook

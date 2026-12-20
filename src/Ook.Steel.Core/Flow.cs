@@ -100,6 +100,15 @@ namespace Ook.Steel.Core
                         // a failure here must never undo the connection itself
                         try { h(doc, result); } catch (Exception ex) { Log.Write("AfterBuild: " + ex); }
                     }
+                if (!Quiet && WeldSymbols.Supports(doc.ActiveView))
+                {
+                    try
+                    {
+                        using (var t = new Transaction(doc, "Ook: weld symbols"))
+                        { t.Start(); WeldSymbols.Update(doc, doc.ActiveView); t.Commit(); }
+                    }
+                    catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
+                }
                 tg.Assimilate();
             }
             ShowWarnings();

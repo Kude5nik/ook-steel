@@ -37,6 +37,7 @@ namespace Ook.Steel.Core
             Log.SetFolder(folder);
             Commands["Edit"] = Flow.Edit;
             Commands["SelfTest"] = SelfTest.Run;
+            Commands["UpdateWelds"] = WeldSymbols.Command;
             var asm = typeof(Loader).Assembly;
             foreach (var t in asm.GetTypes().Where(t => typeof(IOokPlugin).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface))
                 ((IOokPlugin)Activator.CreateInstance(t)).Register();
