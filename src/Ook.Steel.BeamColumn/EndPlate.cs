@@ -27,7 +27,7 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, false, "Short end plate to column flange", "Short end plate to column web");
+            BeamColumnAnalysis.Require(c, Web, Web ? 0.5 : 15, 0.5, false, "Short end plate to column flange", "Short end plate to column web");
             return c;
         }
 
@@ -38,7 +38,7 @@ namespace Ook.Steel.BeamColumn
 
         public ParamSet Defaults(Document doc, object ctx)
         {
-            var c = (BeamColumnCtx)ctx; var p = new ParamSet();
+            var c = ((BeamColumnCtx)ctx).Plumb(10); var p = new ParamSet();
             int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes);
             double d0 = d + BeamColumnAnalysis.HoleClearance(d);
             var dims = BeamColumnAnalysis.Dims(c, d);
@@ -84,7 +84,8 @@ namespace Ook.Steel.BeamColumn
 
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
-            var c = (BeamColumnCtx)ctx; var L = new List<Check>();
+            var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp")); var L = new List<Check>();
+            if (c.PlumbCut) L.Add(new Check(Severity.Info, $"Sloped beam {U.F(((BeamColumnCtx)ctx).SlopeDeg)}°: beam end cut parallel to the column face; depths measured vertically in that cut"));
             int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), kf = p.D("kf");
             double H = 2 * e1 + (n - 1) * p1, B = g + 2 * e2;
@@ -145,13 +146,14 @@ namespace Ook.Steel.BeamColumn
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
-            var c = (BeamColumnCtx)ctx;
-            Evaluate(c, p);
+            Evaluate(ctx, p);
+            var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp"));
             int d = BeamColumnAnalysis.BoltD(p); int n = p.I("rows");
             double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), H = p.D("H"), B = p.D("B");
 
             // beam end bears on the plate
-            BeamColumnAnalysis.TrimBeam(doc, c, tp, rec);
+            if (c.PlumbCut) BeamColumnAnalysis.TrimBeamPlumb(doc, (BeamColumnCtx)ctx, tp, rec);
+            else BeamColumnAnalysis.TrimBeam(doc, c, tp, rec);
 
             var N = -c.O;                                  // plate thickness from the column face toward the beam
             var Uv = c.Right;

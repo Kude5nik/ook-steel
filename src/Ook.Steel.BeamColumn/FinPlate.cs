@@ -42,6 +42,23 @@ namespace Ook.Steel.BeamColumn
         public Dictionary<int, (double e, double m, double h)> BoltDims = new Dictionary<int, (double, double, double)>();
         public List<int> BoltSizes = new List<int>();
         public bool Square => SlopeDeg < 0.5 && SkewDeg < 0.5 && !Round;
+        public bool PlumbCut;       // view of a sloped beam cut parallel to the column face (see Plumb)
+
+        /// <summary>For a sloped beam whose end is cut parallel to the column face: the beam as seen in that vertical cut plane.
+        /// Depths are vertical (h/cos θ etc.), V = column axis, O = -N, Pc = beam axis height at the plane atMm from the face.
+        /// Code written for a horizontal beam then works unchanged for parts that sit on the cut face (end plates).</summary>
+        public BeamColumnCtx Plumb(double atMm)
+        {
+            if (SlopeDeg < 0.5) return this;
+            double k = 1 / Math.Cos(SlopeDeg * Math.PI / 180);
+            var c = (BeamColumnCtx)MemberwiseClone();
+            var pa = Pc - O * U.Ft(atMm / -O.DotProduct(N));
+            c.Pc = Pc + Up * (pa - Pc).DotProduct(Up);
+            c.O = -N; c.Oh = -N; c.V = Up;
+            c.hb = hb * k; c.tfTop = tfTop * k; c.tfBot = tfBot * k; c.r = r * k; c.yTop = yTop * k; c.yBot = yBot * k;
+            c.PlumbCut = true;
+            return c;
+        }
     }
 
     public static class BeamColumnAnalysis
@@ -215,11 +232,41 @@ namespace Ook.Steel.BeamColumn
             doc.Regenerate();
         }
 
+        /// <summary>Sloped beam to a column face: the beam is run into the column and coped by it (Revit coping, as Tools > Coping),
+        /// so its end is cut parallel to the column face at cutbackMm (coping distance). The result is measured.</summary>
+        public static void TrimBeamPlumb(Document doc, BeamColumnCtx c, double cutbackMm, ConnectionRecord rec)
+        {
+            var fi = (FamilyInstance)c.Beam;
+            var col = c.Column as FamilyInstance ?? throw new OokException("The column is not a family instance (coping not possible).");
+            double into = -(c.hb * Math.Tan(c.SlopeDeg * Math.PI / 180) + 20); // nearest corner of the square end inside the column
+            TrimBeam(doc, c, into, rec);
+            var cd = fi.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE);
+            if (cd == null || cd.IsReadOnly) throw new OokException("Beam coping distance parameter is not available.");
+            if (!rec.State.ContainsKey("cope0")) rec.State.Set("cope0", cd.AsDouble());
+            cd.Set(U.Ft(cutbackMm));
+            if (!fi.GetCopingIds().Contains(col.Id)) { fi.AddCoping(col); rec.State.Set("coped", true); }
+            doc.Regenerate();
+            // measure: the beam end must be a plane parallel to the column face at cutbackMm
+            var pts = new List<XYZ>();
+            foreach (var so in GeoUtil.Solids(fi)) foreach (Edge e in so.Edges) pts.AddRange(e.Tessellate());
+            if (pts.Count == 0) throw new OokException("Beam geometry not found.");
+            double Dn(XYZ q) => U.Mm((q - c.F).DotProduct(c.N));
+            double dmin = pts.Min(Dn);
+            var endPts = pts.Where(q => Dn(q) < dmin + 0.5).ToList();
+            double span = U.Mm(endPts.Max(q => q.DotProduct(c.Up)) - endPts.Min(q => q.DotProduct(c.Up)));
+            double need = 0.95 * c.hb / Math.Cos(c.SlopeDeg * Math.PI / 180);
+            Log.Write($"Beam coped by the column, distance {U.F(cutbackMm)}: end at {U.F(dmin)} from the face, vertical extent of the end {U.F(span)} (beam {U.F(need / 0.95)})");
+            if (Math.Abs(dmin - cutbackMm) > 0.5 || span < need)
+                throw new OokException($"Revit did not cut the beam end parallel to the column face (end at {U.F(dmin)} instead of {U.F(cutbackMm)}).");
+        }
+
         public static void RestoreBeam(Document doc, ConnectionRecord rec)
         {
             if (!rec.State.ContainsKey("end") || rec.Members.Count < 2) return;
             if (!(doc.GetElement(rec.Members[1]) is FamilyInstance fi)) return;
             int end = rec.State.I("end");
+            if (rec.State.B("coped") && doc.GetElement(rec.Members[0]) is FamilyInstance cutter && fi.GetCopingIds().Contains(cutter.Id)) fi.RemoveCoping(cutter);
+            if (rec.State.ContainsKey("cope0")) { var cd = fi.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE); if (cd != null && !cd.IsReadOnly) cd.Set(rec.State.D("cope0")); }
             if (rec.State.S("mode") == "curve" && fi.Location is LocationCurve lc)
             {
                 var orig = new XYZ(rec.State.D("ex"), rec.State.D("ey"), rec.State.D("ez"));
