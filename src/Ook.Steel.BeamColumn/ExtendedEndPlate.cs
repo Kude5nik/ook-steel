@@ -232,7 +232,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Column web stiffeners at the beam flange levels, both sides of the column web, between the column flanges.
         /// Hosted on the beam flange outer face plane (horizontal) with an offset so they are centred on the flange; cut to fit
         /// the column root radii by Revit coping (falls back to a plate kept clear of the radii).</summary>
-        static void Stiffeners(Document doc, BeamColumnCtx c, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes)
+        internal static void Stiffeners(Document doc, BeamColumnCtx c, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes)
         {
             var col = c.Col; var Up = c.V;
             double dLo = U.Mm(col.DMin + col.TfMin), dHi = U.Mm(col.DMax - col.TfMax), len = dHi - dLo;

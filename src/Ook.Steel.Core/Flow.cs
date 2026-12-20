@@ -84,6 +84,7 @@ namespace Ook.Steel.Core
                 type.Prepare(doc, p); // may load families in its own transactions
                 using (var t = new Transaction(doc, "Ook: " + type.Title))
                 {
+                    var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new WarningCollector()); t.SetFailureHandlingOptions(fo);
                     t.Start();
                     if (old != null) { type.Restore(doc, old); DeleteParts(doc, old); doc.Regenerate(); }
                     var ctx = type.Analyze(doc, members);
@@ -166,5 +167,23 @@ namespace Ook.Steel.Core
     public class EditConnectionCommand : IExternalCommand
     {
         public Result Execute(ExternalCommandData c, ref string m, ElementSet e) => Flow.Edit(c.Application);
+    }
+
+    /// <summary>Revit warnings raised while building a connection (e.g. identical instances) are collected into Flow.Warnings and
+    /// the log instead of interrupting with Revit's dialog; errors are left to Revit.</summary>
+    public class WarningCollector : IFailuresPreprocessor
+    {
+        public FailureProcessingResult PreprocessFailures(FailuresAccessor fa)
+        {
+            foreach (var f in fa.GetFailureMessages())
+                if (f.GetSeverity() == FailureSeverity.Warning)
+                {
+                    var txt = f.GetDescriptionText();
+                    Log.Write("Revit warning: " + txt);
+                    if (!Flow.Warnings.Contains("Revit: " + txt)) Flow.Warnings.Add("Revit: " + txt);
+                    fa.DeleteWarning(f);
+                }
+            return FailureProcessingResult.Continue;
+        }
     }
 }

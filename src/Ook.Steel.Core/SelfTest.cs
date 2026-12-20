@@ -43,6 +43,16 @@ namespace Ook.Steel.Core
                     }
                     catch (Exception ex) { fail++; Line("FAIL family preparation: " + ex.Message); }
 
+                    // existing connections on the test beams are removed first (rolled back with the test), so the test builds on bare members
+                    foreach (var beamId in pairs.Select(x => x.Item2.Id).Distinct())
+                        foreach (var cid in ConnectionStore.ConnectionsOfMember(doc, beamId))
+                        {
+                            var old = ConnectionStore.Load(doc, cid);
+                            if (old == null || !Registry.Types.TryGetValue(old.Kind, out var ot)) continue;
+                            using (var t = new Transaction(doc, "remove existing")) { t.Start(); ot.Restore(doc, old); Flow.DeleteParts(doc, old); t.Commit(); }
+                            Line($"Existing connection {old.Kind} on beam {Ids.Value(beamId)} removed for the test (restored afterwards)");
+                        }
+
                     foreach (var (col, beam) in pairs)
                         foreach (var type in Registry.Types.Values)
                         {
