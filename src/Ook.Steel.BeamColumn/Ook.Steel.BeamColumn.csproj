@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><RootNamespace>Ook.Steel.BeamColumn</RootNamespace><AssemblyName>Ook.Steel.BeamColumn</AssemblyName></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Ook.Steel.Core\Ook.Steel.Core.csproj"><Private>true</Private></ProjectReference></ItemGroup>
+</Project>

@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Ook.Steel.BeamColumn/Ook.Steel.BeamColumn.csproj" />
+    <Project Path="src/Ook.Steel.Core/Ook.Steel.Core.csproj" />
+  </Folder>
+</Solution>

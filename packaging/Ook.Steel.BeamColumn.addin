@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>Ook Steel Connections: Beam to Column</Name>
+    <Assembly>OokSteel\Ook.Steel.BeamColumn.dll</Assembly>
+    <AddInId>8f3a5c2e-1b7d-4e6a-9c0f-2d4b6e8a1c35</AddInId>
+    <FullClassName>Ook.Steel.BeamColumn.App</FullClassName>
+    <VendorId>OOK</VendorId>
+    <VendorDescription>Ook</VendorDescription>
+  </AddIn>
+</RevitAddIns>

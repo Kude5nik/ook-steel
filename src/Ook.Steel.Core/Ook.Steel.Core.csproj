@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><RootNamespace>Ook.Steel.Core</RootNamespace><AssemblyName>Ook.Steel.Core</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Plate.rfa" LogicalName="Ook.Steel.Core.Plate.rfa" />
+    <EmbeddedResource Include="Resources\Bolts.rfa" LogicalName="Ook.Steel.Core.Bolts.rfa" />
+  </ItemGroup>
+</Project>

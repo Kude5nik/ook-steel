@@ -1,0 +1,58 @@
+using System;
+using System.Globalization;
+using System.IO;
+using Autodesk.Revit.DB;
+
+namespace Ook.Steel.Core
+{
+    /// <summary>Unit conversion: Revit works in feet, the plugin in millimetres.</summary>
+    public static class U
+    {
+        public const double MmPerFt = 304.8;
+        public static double Ft(double mm) => mm / MmPerFt;
+        public static double Mm(double ft) => ft * MmPerFt;
+        public static double Ceil5(double mm) => Math.Ceiling(mm / 5.0 - 1e-9) * 5.0;
+        public static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        public static bool TryParse(string s, out double v) =>
+            double.TryParse((s ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+    }
+
+    public static class Ids
+    {
+#if REVIT2024_OR_GREATER
+        public static long Value(ElementId id) => id.Value;
+        public static ElementId Make(long v) => new ElementId(v);
+#else
+        public static long Value(ElementId id) => id.IntegerValue;
+        public static ElementId Make(long v) => new ElementId((int)v);
+#endif
+    }
+
+    /// <summary>Simple log next to the add-in, used during testing.</summary>
+    public static class Log
+    {
+        static string _path;
+        public static string PathName
+        {
+            get
+            {
+                if (_path != null) return _path;
+                try
+                {
+                    var dir = System.IO.Path.GetDirectoryName(typeof(Log).Assembly.Location);
+                    _path = System.IO.Path.Combine(dir, "OokSteel.log");
+                    File.AppendAllText(_path, "");
+                }
+                catch { _path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "OokSteel.log"); }
+                return _path;
+            }
+        }
+        public static void Write(string msg)
+        {
+            try { File.AppendAllText(PathName, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + msg + Environment.NewLine); } catch { }
+        }
+        public static string P(XYZ p) => p == null ? "null" : $"({U.F(U.Mm(p.X))}, {U.F(U.Mm(p.Y))}, {U.F(U.Mm(p.Z))})";
+    }
+
+    public class OokException : Exception { public OokException(string m) : base(m) { } }
+}

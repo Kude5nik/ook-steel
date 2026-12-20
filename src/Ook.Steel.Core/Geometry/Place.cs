@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Ook.Steel.Core.Families;
+
+namespace Ook.Steel.Core.Geometry
+{
+    /// <summary>Local right-handed frame: U, V, N unit vectors and origin O.</summary>
+    public class LocalFrame
+    {
+        public XYZ O, U, V, N;
+        public XYZ P(double xMm, double yMm, double zMm) => O + U * Core.U.Ft(xMm) + V * Core.U.Ft(yMm) + N * Core.U.Ft(zMm);
+    }
+
+    /// <summary>Places plates, bolts and welds on faces and corrects their position by measuring the result,
+    /// so the plugin does not depend on where a family has its origin.</summary>
+    public static class Place
+    {
+        static Parameter FindLengthParam(Element e, params string[] names)
+        {
+            foreach (var n in names) { var p = e.LookupParameter(n); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Double) return p; }
+            return null;
+        }
+
+        static List<Parameter> FreeLengthParams(FamilyInstance fi)
+        {
+            var res = new List<Parameter>();
+            foreach (Parameter p in fi.Parameters)
+            {
+                if (p.IsReadOnly || p.StorageType != StorageType.Double || p.Definition == null) continue;
+                if (p.Definition is InternalDefinition idf && idf.BuiltInParameter != BuiltInParameter.INVALID) continue;
+                try { if (p.Definition.GetDataType() != SpecTypeId.Length) continue; } catch { continue; }
+                res.Add(p);
+            }
+            return res;
+        }
+
+        /// <summary>Box plate: size along f.U = lenMm (from 0), along f.V = widMm (from 0), thickness along +f.N from host face.
+        /// The host face must contain f.O-plane with outward normal f.N... i.e. host face normal = f.N.</summary>
+        public static FamilyInstance Plate(Document doc, Element hostElem, LocalFrame f, double lenMm, double widMm, double tMm, XYZ insidePoint)
+        {
+            var sym = FamilyService.PlateType(doc, tMm);
+            var face = GeoUtil.FaceAt(hostElem, f.N, insidePoint, Core.U.Ft(2))
+                       ?? throw new OokException($"Host face for plate not found on element {Ids.Value(hostElem.Id)}.");
+            var loc = insidePoint - f.N * (insidePoint - face.Origin).DotProduct(f.N);
+            var fi = doc.Create.NewFamilyInstance(face.Ref, loc, f.U, sym);
+            var pl = FindLengthParam(fi, "Длина", "Length", "L");
+            var pw = FindLengthParam(fi, "Ширина", "Width", "B", "b");
+            if (pl == null || pw == null)
+            {
+                var free = FreeLengthParams(fi);
+                Log.Write("Plate params: " + string.Join(", ", free.Select(x => x.Definition.Name)));
+                if (pl == null) pl = free.FirstOrDefault(x => x.Definition.Name != pw?.Definition.Name);
+                if (pw == null) pw = free.FirstOrDefault(x => x.Definition.Name != pl?.Definition.Name);
+            }
+            if (pl == null || pw == null) throw new OokException("Plate family: length/width parameters not found.");
+            pl.Set(Core.U.Ft(lenMm)); pw.Set(Core.U.Ft(widMm));
+            doc.Regenerate();
+
+            var (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
+            double eu = Core.U.Mm(mx[0] - mn[0]), ev = Core.U.Mm(mx[1] - mn[1]);
+            if (Math.Abs(eu - widMm) < 0.5 && Math.Abs(ev - lenMm) < 0.5 && Math.Abs(lenMm - widMm) > 0.5)
+            {
+                pl.Set(Core.U.Ft(widMm)); pw.Set(Core.U.Ft(lenMm));
+                doc.Regenerate();
+                (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
+                Log.Write("Plate: swapped length/width parameters.");
+            }
+            // thickness must go away from the host face (+N)
+            double hostN = (face.Origin - f.O).DotProduct(f.N);
+            if (mn[2] < hostN - Core.U.Ft(0.5) && fi.CanFlipWorkPlane)
+            {
+                fi.IsWorkPlaneFlipped = !fi.IsWorkPlaneFlipped;
+                doc.Regenerate();
+                (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
+                Log.Write("Plate: flipped work plane.");
+            }
+            var move = f.U * (0 - mn[0]) + f.V * (0 - mn[1]);
+            if (move.GetLength() > 1e-6) ElementTransformUtils.MoveElement(doc, fi.Id, move);
+            doc.Regenerate();
+            (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
+            Log.Write($"Plate {Ids.Value(fi.Id)} box u[{Core.U.F(Core.U.Mm(mn[0]))};{Core.U.F(Core.U.Mm(mx[0]))}] v[{Core.U.F(Core.U.Mm(mn[1]))};{Core.U.F(Core.U.Mm(mx[1]))}] n[{Core.U.F(Core.U.Mm(mn[2]))};{Core.U.F(Core.U.Mm(mx[2]))}]");
+            return fi;
+        }
+
+        /// <summary>Bolt hosted on a plate face with outward normal n at point p; shank goes into the face.</summary>
+        public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double lengthMm)
+        {
+            var sym = FamilyService.BoltType(doc, dMm);
+            var face = GeoUtil.FaceAt(plate, n, p, Core.U.Ft(2)) ?? throw new OokException("Plate face for bolts not found.");
+            var loc = p - n * (p - face.Origin).DotProduct(n);
+            var fi = doc.Create.NewFamilyInstance(face.Ref, loc, refDir, sym);
+            var pl = FindLengthParam(fi, "Длина", "Length", "L");
+            if (pl != null) pl.Set(Core.U.Ft(lengthMm)); else Log.Write("Bolt: length parameter not found.");
+            doc.Regenerate();
+            var v = n.CrossProduct(refDir).Normalize();
+            var (mn, mx) = GeoUtil.Extents(fi, loc, refDir, v, n);
+            // shank must go into the plate: most of the bolt below the face
+            if (mx[2] > -mn[2] && fi.CanFlipWorkPlane)
+            {
+                fi.IsWorkPlaneFlipped = !fi.IsWorkPlaneFlipped;
+                doc.Regenerate();
+                (mn, mx) = GeoUtil.Extents(fi, loc, refDir, v, n);
+                Log.Write("Bolt: flipped work plane.");
+            }
+            var move = refDir * -((mn[0] + mx[0]) / 2) + v * -((mn[1] + mx[1]) / 2);
+            if (move.GetLength() > Core.U.Ft(0.1)) ElementTransformUtils.MoveElement(doc, fi.Id, move);
+            return fi;
+        }
+
+        /// <summary>Fillet weld on a host face (outward normal n), running from start along dir for lengthMm,
+        /// triangle on the side 'side' (unit vector in the face plane, perpendicular to dir).</summary>
+        public static FamilyInstance Weld(Document doc, Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double lengthMm, int legMm, bool site)
+        {
+            var sym = WeldFamily.Type(doc, site);
+            var mid = start + dir * Core.U.Ft(lengthMm / 2);
+            var face = GeoUtil.FaceAt(host, n, mid, Core.U.Ft(2)) ?? throw new OokException($"Host face for weld not found on element {Ids.Value(host.Id)}.");
+            // family local Y = Z x X = n x dir; choose dir sign so that Y points to 'side'
+            var x = dir; var s0 = start;
+            if (n.CrossProduct(x).DotProduct(side) < 0) { x = -dir; s0 = start + dir * Core.U.Ft(lengthMm); }
+            var loc = s0 - n * (s0 - face.Origin).DotProduct(n);
+            var fi = doc.Create.NewFamilyInstance(face.Ref, loc, x, sym);
+            fi.LookupParameter("Length")?.Set(Core.U.Ft(lengthMm));
+            fi.LookupParameter("Leg")?.Set(legMm);
+            return fi;
+        }
+    }
+}
