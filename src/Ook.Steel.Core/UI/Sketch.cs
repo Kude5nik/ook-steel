@@ -88,7 +88,14 @@ namespace Ook.Steel.Core.UI
         {
             if (!ShowWelds) return this;
             _items.Add(new Item { Kind = K.Tri, X1 = Math.Min(cx, cx + dx), Y1 = Math.Min(cy, cy + dy), X2 = Math.Max(cx, cx + dx), Y2 = Math.Max(cy, cy + dy),
-                C = Ink, Member = _member, Pts = new[] { cx, cy, cx + dx, cy, cx, cy + dy } });
+                C = Ink, FillC = Ink, FillA = 1, Member = _member, Pts = new[] { cx, cy, cx + dx, cy, cx, cy + dy } });
+            return this;
+        }
+        /// <summary>Triangle (haunch, gusset): outlined, filled like plates.</summary>
+        public Sketch Tri(double x1, double y1, double x2, double y2, double x3, double y3, Ink3 c)
+        {
+            _items.Add(new Item { Kind = K.Tri, X1 = Math.Min(x1, Math.Min(x2, x3)), Y1 = Math.Min(y1, Math.Min(y2, y3)), X2 = Math.Max(x1, Math.Max(x2, x3)), Y2 = Math.Max(y1, Math.Max(y2, y3)),
+                C = c, FillC = c, FillA = 0x50 / 255.0, Sw = 2, Member = _member, Pts = new[] { x1, y1, x2, y2, x3, y3 } });
             return this;
         }
         public Sketch Dot(double cx, double cy, double r, Ink3 c)
@@ -142,7 +149,7 @@ namespace Ook.Steel.Core.UI
                         sb.Append($"<line x1=\"{F(X(i.X1))}\" y1=\"{F(Y(ya))}\" x2=\"{F(X(i.X2))}\" y2=\"{F(Y(yb))}\" stroke=\"{i.C.Css}\" stroke-width=\"{F(i.Sw * sw)}\"{dash}/>");
                         break;
                     case K.Tri:
-                        sb.Append($"<polygon points=\"{F(X(i.Pts[0]))},{F(Y(i.Pts[1]))} {F(X(i.Pts[2]))},{F(Y(i.Pts[3]))} {F(X(i.Pts[4]))},{F(Y(i.Pts[5]))}\" fill=\"{i.C.Css}\"/>");
+                        sb.Append($"<polygon points=\"{F(X(i.Pts[0]))},{F(Y(i.Pts[1]))} {F(X(i.Pts[2]))},{F(Y(i.Pts[3]))} {F(X(i.Pts[4]))},{F(Y(i.Pts[5]))}\" fill=\"{i.FillC.Css}\"" + (i.FillA < 1 ? $" fill-opacity=\"{F(i.FillA)}\"" : "") + (i.Sw > 0 ? $" stroke=\"{i.C.Css}\" stroke-width=\"{F(i.Sw * sw)}\" stroke-linejoin=\"round\"" : "") + "/>");
                         break;
                     case K.Dot:
                         sb.Append($"<circle cx=\"{F(X((i.X1 + i.X2) / 2))}\" cy=\"{F(Y((i.Y1 + i.Y2) / 2))}\" r=\"{F(i.R * k)}\" fill=\"{i.C.Css}\"/>");
@@ -177,7 +184,7 @@ namespace Ook.Steel.Core.UI
                         if (i.Dashed) l.StrokeDashArray = new DoubleCollection { 4, 3 };
                         s = l; break;
                     case K.Tri:
-                        s = new Polygon { Fill = new SolidColorBrush(C(i.C)), Points = new PointCollection { new Point(X(i.Pts[0]), Y(i.Pts[1])), new Point(X(i.Pts[2]), Y(i.Pts[3])), new Point(X(i.Pts[4]), Y(i.Pts[5])) } };
+                        s = new Polygon { Fill = new SolidColorBrush(C(i.FillC, i.FillA)), Stroke = i.Sw > 0 ? new SolidColorBrush(C(i.C)) : null, StrokeThickness = i.Sw * sw, Points = new PointCollection { new Point(X(i.Pts[0]), Y(i.Pts[1])), new Point(X(i.Pts[2]), Y(i.Pts[3])), new Point(X(i.Pts[4]), Y(i.Pts[5])) } };
                         break;
                     default:
                         s = new Ellipse { Width = 2 * i.R * k, Height = 2 * i.R * k, Fill = new SolidColorBrush(C(i.C)) };
@@ -218,6 +225,21 @@ namespace Ook.Steel.Core.UI
             MemberRect(beamStartX, 70, 400 - beamStartX, 80, MemberKind.BeamI);
             Line(beamStartX, 77, 400, 77, ln).Line(beamStartX, 143, 400, 143, ln);
             return Members(false);
+        }
+
+        Sketch IBeamLeft(double beamEndX)
+        {
+            Members(true);
+            var (_, ln) = MemberColors(MemberKind.BeamI);
+            MemberRect(-70, 70, beamEndX + 70, 80, MemberKind.BeamI);
+            Line(-70, 77, beamEndX, 77, ln).Line(-70, 143, beamEndX, 143, ln);
+            return Members(false);
+        }
+        /// <summary>Beams on both sides of an I-column (column in the middle, seen on the flange or from the flange tips).</summary>
+        public static Sketch BeamColumnBeam(bool web, double gapL = 10, double gapR = 10)
+        {
+            var s = new Sketch().Column(130, web ? 163 : 139, web ? 167 : 191, web, MemberKind.ColumnI);
+            return s.IBeamLeft(130 - gapL).IBeam(200 + gapR);
         }
 
         /// <summary>I-column on the left (seen on the flange), I-beam on the right.</summary>
