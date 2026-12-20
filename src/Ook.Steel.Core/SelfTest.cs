@@ -51,6 +51,19 @@ namespace Ook.Steel.Core
                                 var rec = Flow.Run(doc, type, members, p, null, type.Title);
                                 errs.AddRange(Flow.Warnings.Select(w => "create: " + w));
                                 errs.AddRange(Verify(doc, rec, "create"));
+                                if (p.B("welds"))
+                                {
+                                    var symErr = new List<string>(); int drawn = 0, nv = 0;
+                                    var views = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Where(WeldSymbols.Supports).Take(12).ToList();
+                                    using (var t = new Transaction(doc, "weld symbols"))
+                                    {
+                                        t.Start();
+                                        foreach (var v in views) { int k = WeldSymbols.Update(doc, v, symErr); drawn += k; if (k > 0) nv++; }
+                                        t.Commit();
+                                    }
+                                    Log.Write($"TEST   weld symbols {name}: {drawn} weld(s) drawn in {nv} of {views.Count} views");
+                                    errs.AddRange(symErr.Select(x => "weld symbols: " + x));
+                                }
                                 var rec2 = Flow.Run(doc, type, members, p, ConnectionStore.Load(doc, rec.Id), type.Title);
                                 errs.AddRange(Verify(doc, rec2, "rebuild"));
                                 if (rec2.Parts.Count != rec.Parts.Count) errs.Add($"rebuild: {rec2.Parts.Count} parts instead of {rec.Parts.Count}");

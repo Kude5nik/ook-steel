@@ -36,7 +36,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>Removes and redraws the symbols in one view. Must run inside a transaction. Returns the number of welds drawn.</summary>
-        public static int Update(Document doc, View v)
+        public static int Update(Document doc, View v, List<string> errors = null)
         {
             if (!Supports(v)) return 0;
             var style = Style(doc);
@@ -55,7 +55,7 @@ namespace Ook.Steel.Core
             foreach (var w in welds)
             {
                 try { if (Draw(doc, v, w, vd, plane, s, style)) drawn++; }
-                catch (Exception ex) { Log.Write($"Weld symbols: weld {Ids.Value(w.Id)}: {ex.Message}"); }
+                catch (Exception ex) { Log.Write($"Weld symbols: weld {Ids.Value(w.Id)}: {ex.Message}"); errors?.Add($"weld {Ids.Value(w.Id)} in view '{v.Name}': {ex.Message}"); }
             }
             return drawn;
         }
