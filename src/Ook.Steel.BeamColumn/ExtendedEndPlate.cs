@@ -27,7 +27,7 @@ namespace Ook.Steel.BeamColumn
         public virtual Sketch Preview => Sketch.ColumnBeam(122).Solid(110, 40, 10, 140, Sketch.Plate).Rect(110, 40, 10, 140, Sketch.Plate)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
             .Weld(120, 70, 6, -6).Weld(120, 150, 6, 6)
-            .Dot(115, 55, 4, Sketch.Bolt).Dot(115, 92, 4, Sketch.Bolt).Dot(115, 128, 4, Sketch.Bolt).Dot(115, 165, 4, Sketch.Bolt);
+            .BoltH(120, 101, 55).BoltH(120, 101, 92).BoltH(120, 101, 128).BoltH(120, 101, 165);
         public IList<(string, BuiltInCategory)> MemberPrompts => new List<(string, BuiltInCategory)>
         { ("Select the column", BuiltInCategory.OST_StructuralColumns), ("Select the beam", BuiltInCategory.OST_StructuralFraming) };
 
@@ -307,6 +307,6 @@ namespace Ook.Steel.BeamColumn
         public override Sketch Preview => Sketch.ColumnBeam(122).Solid(110, 66, 10, 88, Sketch.Plate).Rect(110, 66, 10, 88, Sketch.Plate)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
             .Weld(120, 70, 6, -6).Weld(120, 150, 6, 6)
-            .Dot(115, 92, 4, Sketch.Bolt).Dot(115, 128, 4, Sketch.Bolt);
+            .BoltH(120, 101, 92).BoltH(120, 101, 128);
     }
 }

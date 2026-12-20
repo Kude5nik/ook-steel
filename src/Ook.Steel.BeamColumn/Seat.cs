@@ -240,7 +240,7 @@ namespace Ook.Steel.BeamColumn
         public override string Title => "Seat to column flange";
         public override string Description => "Pinned. Stiffened seat welded to the column flange, beam bolted to it; top restraint plate.";
         public override Sketch Preview => Sketch.ColumnBeam(120).Rect(110, 150, 45, 9, Sketch.Plate, true).Rect(110, 159, 30, 40, Sketch.Plate, true)
-            .Rect(110, 62, 30, 8, Sketch.Plate, true).Line(140, 139, 140, 165, Sketch.Bolt, 3).Line(128, 52, 128, 82, Sketch.Bolt, 3);
+            .Rect(110, 62, 30, 8, Sketch.Plate, true).BoltV(140, 159, 143).BoltV(128, 62, 77);
     }
 
     public class SeatToWeb : Seat
@@ -250,6 +250,6 @@ namespace Ook.Steel.BeamColumn
         public override string Title => "Seat to column web";
         public override string Description => "Pinned. Stiffened seat welded to the column web between the flanges, beam bolted to it; top restraint plate.";
         public override Sketch Preview => Sketch.ColumnWebBeam(87).Rect(77, 150, 45, 9, Sketch.Plate, true).Rect(77, 159, 30, 40, Sketch.Plate, true)
-            .Rect(77, 62, 30, 8, Sketch.Plate, true).Line(107, 139, 107, 165, Sketch.Bolt, 3).Line(95, 52, 95, 82, Sketch.Bolt, 3);
+            .Rect(77, 62, 30, 8, Sketch.Plate, true).BoltV(107, 159, 143).BoltV(95, 62, 77);
     }
 }

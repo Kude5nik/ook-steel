@@ -197,7 +197,7 @@ namespace Ook.Steel.BeamColumn
         public override string Description => "Pinned. Partial depth plate welded to the beam web, bolted to the column flange.";
         public override Sketch Preview => Sketch.ColumnBeam(118).Solid(110, 86, 8, 48, Sketch.Plate).Rect(110, 86, 8, 48, Sketch.Plate)
             .Solid(118, 86, 3, 48, Sketch.Ink)
-            .Dot(114, 96, 4, Sketch.Bolt).Dot(114, 110, 4, Sketch.Bolt).Dot(114, 124, 4, Sketch.Bolt);
+            .BoltH(118, 101, 96, 3.5).BoltH(118, 101, 110, 3.5).BoltH(118, 101, 124, 3.5);
     }
 
     public class EndPlateToWeb : EndPlate
@@ -207,6 +207,6 @@ namespace Ook.Steel.BeamColumn
         public override string Title => "Short end plate to column web";
         public override string Description => "Pinned. Partial depth plate welded to the beam web, bolted to the column web between the flanges.";
         public override Sketch Preview => Sketch.ColumnWebBeam(85).Solid(77, 86, 8, 48, Sketch.Plate).Rect(77, 86, 8, 48, Sketch.Plate)
-            .Dot(81, 96, 4, Sketch.Bolt).Dot(81, 110, 4, Sketch.Bolt).Dot(81, 124, 4, Sketch.Bolt);
+            .BoltH(85, 73, 96, 3.5).BoltH(85, 73, 110, 3.5).BoltH(85, 73, 124, 3.5);
     }
 }

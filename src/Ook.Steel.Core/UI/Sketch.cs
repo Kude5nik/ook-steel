@@ -98,6 +98,24 @@ namespace Ook.Steel.Core.UI
                 C = c, FillC = c, FillA = 0x50 / 255.0, Sw = 2, Member = _member, Pts = new[] { x1, y1, x2, y2, x3, y3 } });
             return this;
         }
+        /// <summary>Bolt seen from the side, axis horizontal in the picture: head outside xHead, nut outside xNut, shank between.</summary>
+        public Sketch BoltH(double xHead, double xNut, double y, double r = 4)
+        {
+            double s = xNut > xHead ? 1 : -1, hk = 0.75 * r + 1, nk = 0.9 * r + 1;
+            Line(xHead, y, xNut + s * (nk + 2), y, Bolt, 0.6 * r);
+            Solid(s > 0 ? xHead - hk : xHead, y - 1.6 * r, hk, 3.2 * r, Bolt);   // head
+            Solid(s > 0 ? xNut : xNut - nk, y - 1.6 * r, nk, 3.2 * r, Bolt);     // nut (+ washer)
+            return this;
+        }
+        /// <summary>Bolt seen from the side, axis vertical in the picture: head outside yHead, nut outside yNut.</summary>
+        public Sketch BoltV(double x, double yHead, double yNut, double r = 4)
+        {
+            double s = yNut > yHead ? 1 : -1, hk = 0.75 * r + 1, nk = 0.9 * r + 1;
+            Line(x, yHead, x, yNut + s * (nk + 2), Bolt, 0.6 * r);
+            Solid(x - 1.6 * r, s > 0 ? yHead - hk : yHead, 3.2 * r, hk, Bolt);
+            Solid(x - 1.6 * r, s > 0 ? yNut : yNut - nk, 3.2 * r, nk, Bolt);
+            return this;
+        }
         public Sketch Dot(double cx, double cy, double r, Ink3 c)
         {
             _items.Add(new Item { Kind = K.Dot, X1 = cx - r, Y1 = cy - r, X2 = cx + r, Y2 = cy + r, R = r, C = c, Member = _member });

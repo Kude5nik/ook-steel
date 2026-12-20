@@ -27,7 +27,7 @@ namespace Ook.Steel.BeamColumn
         public virtual Sketch Preview => Sketch.ColumnBeam(118)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
             .Rect(110, 61, 95, 9, Sketch.Plate, true).Rect(110, 150, 95, 9, Sketch.Plate, true)
-            .Line(160, 56, 160, 82, Sketch.Bolt, 3).Line(190, 56, 190, 82, Sketch.Bolt, 3).Line(160, 138, 160, 164, Sketch.Bolt, 3).Line(190, 138, 190, 164, Sketch.Bolt, 3)
+            .BoltV(160, 61, 77).BoltV(190, 61, 77).BoltV(160, 159, 143).BoltV(190, 159, 143)
             .Rect(110, 92, 45, 36, Sketch.Plate, true).Dot(142, 102, 4, Sketch.Bolt).Dot(142, 118, 4, Sketch.Bolt);
         public IList<(string, BuiltInCategory)> MemberPrompts => _fin.MemberPrompts;
 
@@ -197,7 +197,7 @@ namespace Ook.Steel.BeamColumn
         public override string Description => "Rigid. Plates between the column flanges welded to the web and flanges, bolted to the beam flanges; web on a fin plate.";
         public override Sketch Preview => Sketch.ColumnWebBeam(122)
             .Rect(73, 61, 130, 9, Sketch.Plate, true).Rect(73, 150, 130, 9, Sketch.Plate, true)
-            .Line(160, 56, 160, 82, Sketch.Bolt, 3).Line(190, 56, 190, 82, Sketch.Bolt, 3).Line(160, 138, 160, 164, Sketch.Bolt, 3).Line(190, 138, 190, 164, Sketch.Bolt, 3)
+            .BoltV(160, 61, 77).BoltV(190, 61, 77).BoltV(160, 159, 143).BoltV(190, 159, 143)
             .Rect(73, 92, 80, 36, Sketch.Plate, true).Dot(142, 102, 4, Sketch.Bolt).Dot(142, 118, 4, Sketch.Bolt);
     }
 }
