@@ -1,48 +1,175 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+#if !SKETCH_NO_WPF
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+#endif
 
 namespace Ook.Steel.Core.UI
 {
-    /// <summary>Tiny vector sketch (viewBox 330 x 220) used for subtype previews and ribbon icons.</summary>
+    /// <summary>Colour (sRGB) of a sketch item. Kept free of WPF so the same pictures can also be written as SVG.</summary>
+    public struct Ink3
+    {
+        public readonly byte R, G, B;
+        public Ink3(byte r, byte g, byte b) { R = r; G = g; B = b; }
+        public static Ink3 Hex(int rgb) => new Ink3((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        public string Css => $"#{R:x2}{G:x2}{B:x2}";
+    }
+
+    /// <summary>Sections of members in the pictures. Every kind always has the same pale colour in every picture.</summary>
+    public enum MemberKind { ColumnI, ColumnRoundTube, ColumnSquareTube, BeamI, BeamChannel, BeamTube }
+
+    /// <summary>Tiny vector sketch (drawing space 330 x 220) used for subtype previews.
+    /// Members (columns, beams) are drawn pale, by section kind; connection parts (plates, bolts, welds) are strong.
+    /// The picture is zoomed to the connection: members are cut off a little beyond the connection parts.</summary>
     public class Sketch
     {
         public const double W = 330, H = 220;
-        public static readonly Color Ink = Color.FromRgb(0x10, 0x13, 0x1a), Plate = Color.FromRgb(0xc1, 0x12, 0x1f), Bolt = Color.FromRgb(0x0b, 0x4f, 0x8a);
-        readonly List<System.Func<Shape>> _items = new List<System.Func<Shape>>();
+        public static readonly Ink3 Ink = Ink3.Hex(0x10131a), Plate = Ink3.Hex(0xc1121f), Bolt = Ink3.Hex(0x0b4f8a);
+        public static readonly Ink3 Background = Ink3.Hex(0xffffff);
 
-        public Sketch Rect(double x, double y, double w, double h, Color c, bool fill = false, double sw = 2)
+        /// <summary>Pale fill and outline of each member kind (one fixed pair per kind, the same in all plugins).</summary>
+        public static (Ink3 fill, Ink3 line) MemberColors(MemberKind k)
         {
-            _items.Add(() => { var r = new Rectangle { Width = w, Height = h, Stroke = new SolidColorBrush(c), StrokeThickness = sw };
-                if (fill) r.Fill = new SolidColorBrush(Color.FromArgb(0x50, c.R, c.G, c.B));
-                Canvas.SetLeft(r, x); Canvas.SetTop(r, y); return r; });
-            return this;
-        }
-        public Sketch Solid(double x, double y, double w, double h, Color c)
-        {
-            _items.Add(() => { var r = new Rectangle { Width = w, Height = h, Fill = new SolidColorBrush(c) }; Canvas.SetLeft(r, x); Canvas.SetTop(r, y); return r; });
-            return this;
-        }
-        public Sketch Line(double x1, double y1, double x2, double y2, Color c, double sw = 1.5, bool dashed = false)
-        {
-            _items.Add(() => { var l = new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = new SolidColorBrush(c), StrokeThickness = sw };
-                if (dashed) l.StrokeDashArray = new DoubleCollection { 4, 3 };
-                return l; });
-            return this;
-        }
-        public Sketch Dot(double cx, double cy, double r, Color c)
-        {
-            _items.Add(() => { var e = new Ellipse { Width = 2 * r, Height = 2 * r, Fill = new SolidColorBrush(c) }; Canvas.SetLeft(e, cx - r); Canvas.SetTop(e, cy - r); return e; });
-            return this;
+            switch (k)
+            {
+                case MemberKind.ColumnI: return (Ink3.Hex(0xdde7f1), Ink3.Hex(0x7d93a8));          // pale blue
+                case MemberKind.ColumnRoundTube: return (Ink3.Hex(0xdcecd9), Ink3.Hex(0x7fa07a));  // pale green
+                case MemberKind.ColumnSquareTube: return (Ink3.Hex(0xf1e6c8), Ink3.Hex(0xa8955f)); // pale sand
+                case MemberKind.BeamI: return (Ink3.Hex(0xebe6f2), Ink3.Hex(0x968fab));            // pale lilac
+                case MemberKind.BeamChannel: return (Ink3.Hex(0xf3e1e6), Ink3.Hex(0xa98591));      // pale rose
+                default: return (Ink3.Hex(0xe0ecee), Ink3.Hex(0x7c9ba1));                          // BeamTube: pale cyan
+            }
         }
 
+        enum K { Rect, Line, Dot }
+        class Item
+        {
+            public K Kind; public double X1, Y1, X2, Y2, R, Sw; public Ink3 C, FillC; public bool Fill, Dashed, Member; public double FillA;
+        }
+        readonly List<Item> _items = new List<Item>();
+        bool _member;
+
+        /// <summary>Following items are member geometry (pale, not used to find the zoom window).</summary>
+        Sketch Members(bool on) { _member = on; return this; }
+
+        public Sketch Rect(double x, double y, double w, double h, Ink3 c, bool fill = false, double sw = 2)
+        {
+            _items.Add(new Item { Kind = K.Rect, X1 = x, Y1 = y, X2 = x + w, Y2 = y + h, C = c, Sw = sw, Fill = fill, FillC = c, FillA = 0x50 / 255.0, Member = _member });
+            return this;
+        }
+        public Sketch Solid(double x, double y, double w, double h, Ink3 c)
+        {
+            _items.Add(new Item { Kind = K.Rect, X1 = x, Y1 = y, X2 = x + w, Y2 = y + h, C = c, Sw = 0, Fill = true, FillC = c, FillA = 1, Member = _member });
+            return this;
+        }
+        Sketch MemberRect(double x, double y, double w, double h, MemberKind k)
+        {
+            var (f, l) = MemberColors(k);
+            _items.Add(new Item { Kind = K.Rect, X1 = x, Y1 = y, X2 = x + w, Y2 = y + h, C = l, Sw = 1.5, Fill = true, FillC = f, FillA = 1, Member = true });
+            return this;
+        }
+        public Sketch Line(double x1, double y1, double x2, double y2, Ink3 c, double sw = 1.5, bool dashed = false)
+        {
+            _items.Add(new Item { Kind = K.Line, X1 = Math.Min(x1, x2), Y1 = Math.Min(y1, y2), X2 = Math.Max(x1, x2), Y2 = Math.Max(y1, y2), C = c, Sw = sw, Dashed = dashed, Member = _member,
+                R = (x2 - x1) * (y2 - y1) < 0 ? -1 : 1 }); // R: +1 / -1 = which diagonal of the box
+            return this;
+        }
+        public Sketch Dot(double cx, double cy, double r, Ink3 c)
+        {
+            _items.Add(new Item { Kind = K.Dot, X1 = cx - r, Y1 = cy - r, X2 = cx + r, Y2 = cy + r, R = r, C = c, Member = _member });
+            return this;
+        }
+
+        // ---- zoom window: connection parts + the column, with a margin, at the picture's aspect ratio ----
+        double _fx0 = double.NaN, _fx1, _fy0, _fy1;   // area that must stay visible (column width at the beam)
+        const double Pad = 18;
+
+        /// <summary>The visible window (x0, y0) and the zoom factor, in drawing units.</summary>
+        (double x0, double y0, double k) View()
+        {
+            var parts = _items.Where(i => !i.Member).ToList();
+            double x0 = parts.Count > 0 ? parts.Min(i => i.X1) : 0, x1 = parts.Count > 0 ? parts.Max(i => i.X2) : W;
+            double y0 = parts.Count > 0 ? parts.Min(i => i.Y1) : 0, y1 = parts.Count > 0 ? parts.Max(i => i.Y2) : H;
+            if (!double.IsNaN(_fx0)) { x0 = Math.Min(x0, _fx0); x1 = Math.Max(x1, _fx1); y0 = Math.Min(y0, _fy0); y1 = Math.Max(y1, _fy1); }
+            x0 -= Pad; x1 += Pad; y0 -= Pad; y1 += Pad;
+            x1 = Math.Max(x1, x0 + 1.25 * (y1 - y0));  // leave some beam visible on the right
+            double w = x1 - x0, h = y1 - y0;
+            if (w / h < W / H) { double nw = h * W / H; w = nw; } else { double nh = w * H / W; y0 -= (nh - h) / 2; h = nh; }
+            if (w > W) { w = W; h = H; }
+            x0 = Math.Max(0, Math.Min(W - w, x0)); y0 = Math.Max(0, Math.Min(H - h, y0));
+            return (x0, y0, W / w);
+        }
+
+        // ---- SVG (to show the same pictures outside Revit) ----
+        static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        public string ToSvg(double width)
+        {
+            var (vx, vy, k) = View();
+            double sw = Math.Min(k, 1.4);
+            var sb = new StringBuilder();
+            sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {F(W)} {F(H)}\" width=\"{F(width)}\" height=\"{F(width * H / W)}\">");
+            sb.Append($"<rect width=\"{F(W)}\" height=\"{F(H)}\" fill=\"{Background.Css}\"/>");
+            foreach (var i in _items)
+            {
+                double X(double x) => (x - vx) * k; double Y(double y) => (y - vy) * k;
+                switch (i.Kind)
+                {
+                    case K.Rect:
+                        sb.Append($"<rect x=\"{F(X(i.X1))}\" y=\"{F(Y(i.Y1))}\" width=\"{F((i.X2 - i.X1) * k)}\" height=\"{F((i.Y2 - i.Y1) * k)}\" fill=\"{(i.Fill ? i.FillC.Css : "none")}\""
+                            + (i.Fill && i.FillA < 1 ? $" fill-opacity=\"{F(i.FillA)}\"" : "")
+                            + (i.Sw > 0 ? $" stroke=\"{i.C.Css}\" stroke-width=\"{F(i.Sw * sw)}\"" : "") + "/>");
+                        break;
+                    case K.Line:
+                        double ya = i.R > 0 ? i.Y1 : i.Y2, yb = i.R > 0 ? i.Y2 : i.Y1;
+                        string dash = i.Dashed ? $" stroke-dasharray=\"{F(4 * sw)} {F(3 * sw)}\"" : "";
+                        sb.Append($"<line x1=\"{F(X(i.X1))}\" y1=\"{F(Y(ya))}\" x2=\"{F(X(i.X2))}\" y2=\"{F(Y(yb))}\" stroke=\"{i.C.Css}\" stroke-width=\"{F(i.Sw * sw)}\"{dash}/>");
+                        break;
+                    case K.Dot:
+                        sb.Append($"<circle cx=\"{F(X((i.X1 + i.X2) / 2))}\" cy=\"{F(Y((i.Y1 + i.Y2) / 2))}\" r=\"{F(i.R * k)}\" fill=\"{i.C.Css}\"/>");
+                        break;
+                }
+            }
+            return sb.Append("</svg>").ToString();
+        }
+
+#if !SKETCH_NO_WPF
+        static Color C(Ink3 c, double a = 1) => Color.FromArgb((byte)Math.Round(a * 255), c.R, c.G, c.B);
         public FrameworkElement ToElement(double width)
         {
-            var c = new Canvas { Width = W, Height = H, Background = new SolidColorBrush(Color.FromRgb(0xf3, 0xf5, 0xf8)), ClipToBounds = true };
-            foreach (var f in _items) c.Children.Add(f());
+            var (vx, vy, k) = View();
+            double sw = Math.Min(k, 1.4);
+            var c = new Canvas { Width = W, Height = H, Background = new SolidColorBrush(C(Background)), ClipToBounds = true };
+            foreach (var i in _items)
+            {
+                double X(double x) => (x - vx) * k; double Y(double y) => (y - vy) * k;
+                Shape s;
+                switch (i.Kind)
+                {
+                    case K.Rect:
+                        s = new Rectangle { Width = (i.X2 - i.X1) * k, Height = (i.Y2 - i.Y1) * k };
+                        if (i.Fill) s.Fill = new SolidColorBrush(C(i.FillC, i.FillA));
+                        if (i.Sw > 0) { s.Stroke = new SolidColorBrush(C(i.C)); s.StrokeThickness = i.Sw * sw; }
+                        Canvas.SetLeft(s, X(i.X1)); Canvas.SetTop(s, Y(i.Y1));
+                        break;
+                    case K.Line:
+                        double ya = i.R > 0 ? i.Y1 : i.Y2, yb = i.R > 0 ? i.Y2 : i.Y1;
+                        var l = new Line { X1 = X(i.X1), Y1 = Y(ya), X2 = X(i.X2), Y2 = Y(yb), Stroke = new SolidColorBrush(C(i.C)), StrokeThickness = i.Sw * sw };
+                        if (i.Dashed) l.StrokeDashArray = new DoubleCollection { 4, 3 };
+                        s = l; break;
+                    default:
+                        s = new Ellipse { Width = 2 * i.R * k, Height = 2 * i.R * k, Fill = new SolidColorBrush(C(i.C)) };
+                        Canvas.SetLeft(s, X(i.X1)); Canvas.SetTop(s, Y(i.Y1));
+                        break;
+                }
+                c.Children.Add(s);
+            }
             return new Viewbox { Child = c, Width = width, Height = width * H / W, Stretch = Stretch.Uniform };
         }
 
@@ -56,23 +183,37 @@ namespace Ook.Steel.Core.UI
             bmp.Freeze();
             return bmp;
         }
+#endif
 
-        /// <summary>Column on the left, beam on the right (common background of beam-to-column sketches).</summary>
-        public static Sketch ColumnBeam(double beamStartX = 120)
+        // ---- member backgrounds (pale, one colour per section kind) ----
+        Sketch Column(double x, double line1, double line2, bool dashed, MemberKind kind)
         {
-            var s = new Sketch();
-            s.Rect(40, 10, 70, 200, Ink).Line(49, 10, 49, 210, Ink).Line(101, 10, 101, 210, Ink);
-            s.Rect(beamStartX, 70, 330 - beamStartX + 5, 80, Ink).Line(beamStartX, 77, 330, 77, Ink).Line(beamStartX, 143, 330, 143, Ink);
-            return s;
+            Members(true);
+            var (_, ln) = MemberColors(kind);
+            MemberRect(x, -60, 70, 340, kind);   // runs past the picture edges: members are shown cut, never with an end
+            Line(line1, -60, line1, 280, ln, 1.5, dashed).Line(line2, -60, line2, 280, ln, 1.5, dashed);
+            _fx0 = x; _fx1 = x + 70; _fy0 = 70; _fy1 = 150;   // keep the whole column width beside the beam in view
+            return Members(false);
+        }
+        Sketch IBeam(double beamStartX)
+        {
+            Members(true);
+            var (_, ln) = MemberColors(MemberKind.BeamI);
+            MemberRect(beamStartX, 70, 400 - beamStartX, 80, MemberKind.BeamI);
+            Line(beamStartX, 77, 400, 77, ln).Line(beamStartX, 143, 400, 143, ln);
+            return Members(false);
         }
 
-        /// <summary>Column seen from the flange tips (web in the middle, dashed), beam on the right framing into the web.</summary>
-        public static Sketch ColumnWebBeam(double beamStartX = 122)
-        {
-            var s = new Sketch();
-            s.Rect(40, 10, 70, 200, Ink).Line(73, 10, 73, 210, Ink, 1.5, true).Line(77, 10, 77, 210, Ink, 1.5, true);
-            s.Rect(beamStartX, 70, 330 - beamStartX + 5, 80, Ink).Line(beamStartX, 77, 330, 77, Ink).Line(beamStartX, 143, 330, 143, Ink);
-            return s;
-        }
+        /// <summary>I-column on the left (seen on the flange), I-beam on the right.</summary>
+        public static Sketch ColumnBeam(double beamStartX = 120) => new Sketch().Column(40, 49, 101, false, MemberKind.ColumnI).IBeam(beamStartX);
+
+        /// <summary>I-column seen from the flange tips (web in the middle, dashed), I-beam framing into the web.</summary>
+        public static Sketch ColumnWebBeam(double beamStartX = 122) => new Sketch().Column(40, 73, 77, true, MemberKind.ColumnI).IBeam(beamStartX);
+
+        /// <summary>Round tube column (wall lines), I-beam on the right.</summary>
+        public static Sketch RoundTubeBeam(double beamStartX = 120) => new Sketch().Column(40, 46, 104, true, MemberKind.ColumnRoundTube).IBeam(beamStartX);
+
+        /// <summary>Square tube column (wall lines), I-beam on the right.</summary>
+        public static Sketch SquareTubeBeam(double beamStartX = 120) => new Sketch().Column(40, 46, 104, true, MemberKind.ColumnSquareTube).IBeam(beamStartX);
     }
 }
