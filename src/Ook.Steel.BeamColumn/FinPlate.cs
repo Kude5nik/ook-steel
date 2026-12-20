@@ -381,7 +381,7 @@ namespace Ook.Steel.BeamColumn
             double plateBot = c.hb - top - H, botInner = c.tfBot + c.r;
             L.Add(Check.Rule(top >= c.tfTop + c.r - 1e-9, Severity.Error, $"Plate top clears top flange and root radius (≥ {U.F(c.tfTop + c.r)} below beam top)"));
             L.Add(Check.Rule(plateBot >= botInner - 1e-9, Severity.Error, $"Plate bottom clears bottom flange and root radius (plate bottom {U.F(plateBot)} ≥ {U.F(botInner)} above beam bottom)"));
-            L.Add(Check.Rule(H >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate height {U.F(H)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (torsional restraint)"));
+            L.Add(Check.Rule(H >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate height {U.F(H)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (needed for nominal torsional restraint of the beam end, SCI P358)"));
         }
 
         /// <summary>Part placed on the column face between lo and hi (along ColA, mm, welds included) stays on the flange width / flat part of the web.</summary>
@@ -483,17 +483,18 @@ namespace Ook.Steel.BeamColumn
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
                 new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = sizes, Sym = "d" },
-                new FieldDef("Bolts", "rows", "Bolt rows", FieldKind.Number, "") { Sym = "n" },
+                new FieldDef("Bolts", "rows", "Number of bolts", FieldKind.Number, "") { Sym = "n" },
                 new FieldDef("Bolts", "p1", "Pitch") { Sym = "p1" },
-                new FieldDef("Bolts", "e1", "Plate end distance") { Sym = "e1" },
+                new FieldDef("Bolts", "e1", "Bolt to plate edge (vertical)") { Sym = "e1" },
                 new FieldDef("Bolts", "eb", "Bolt to beam end") { Sym = "eb" },
-                new FieldDef("Bolts", "e2", "Plate edge distance") { Sym = "e2" },
+                new FieldDef("Bolts", "e2", "Bolt to plate edge (horizontal)") { Sym = "e2" },
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
                 new FieldDef("Plate", "tp", "Thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList(), Sym = "tp" },
                 new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
                 new FieldDef("Plate", "side", "Side of the web", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },
                 new FieldDef("Plate", "gap", "Gap to column") { Sym = "g" },
-                new FieldDef("Plate", "info_plate", "Plate t × height × width", FieldKind.Info),
+                new FieldDef("Plate", "info_H", "Plate height", FieldKind.Info),
+                new FieldDef("Plate", "info_W", "Plate width", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kf", "Weld leg") { Sym = "kf" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
@@ -545,6 +546,8 @@ namespace Ook.Steel.BeamColumn
             for (int i = 0; i < n; i++)
                 g.Bolts.Add(g.Pend - c.O * U.Ft(eb) + c.V * U.Ft(c.yTop - top - e1 - i * p1) + g.Nv * U.Ft(g.Zin));
             double xA = g.X0, xB = g.Bolts.Max(X) + e2, yA = g.Bolts.Min(Y) - e1, yB = g.Bolts.Max(Y) + e1;
+            // whole millimetres (the far edge / the top edge take the rounding; e2, e1 grow by under 1 mm)
+            xB = xA + Math.Ceiling(xB - xA - 0.01); yB = yA + Math.Ceiling(yB - yA - 0.01);
             g.W = xB - xA; g.H = yB - yA;
             g.NearX = g.Bolts.Min(X) - xA; g.FarX = g.Bolts.Max(X) - xA;
             g.F = new LocalFrame { O = g.Pw + g.Ux * U.Ft(xA) + Up * U.Ft(yA), U = g.Ux, V = Up, N = g.Nv };
@@ -595,6 +598,8 @@ namespace Ook.Steel.BeamColumn
             p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}"
                 + (c.Square ? "" : $"\nslope {U.F(c.SlopeDeg)}°, in plan {U.F(c.SkewDeg)}°{(c.Round ? $", round column D={U.F(2 * c.ColRadius)}" : "")}");
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(W)}";
+            p["info_H"] = $"{U.F(H)} = 2·e1 + (n − 1)·p1";
+            p["info_W"] = $"{U.F(W)} = g + eb + e2" + (c.Square ? "" : " (along the beam)") + ", rounded up to whole mm";
             p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)})";
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
@@ -617,7 +622,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(fb >= -1e-6, Severity.Error, $"Plate clears the beam bottom flange and root radius: free {U.F(fb)} ≥ 0"));
             }
             double depth = (n - 1) * p1 + 2 * e1;
-            L.Add(Check.Rule(depth >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate depth {U.F(depth)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (torsional restraint)"));
+            L.Add(Check.Rule(depth >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate depth {U.F(depth)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (needed for nominal torsional restraint of the beam end, SCI P358)"));
             double nt = g.Bolts.Min(b => topIn - V(b)), nb = g.Bolts.Min(b => V(b) - botIn);
             L.Add(Check.Rule(nt >= nut, Severity.Warning, $"Nut/head clears top flange root: {U.F(nt)} ≥ {U.F(nut)}"));
             L.Add(Check.Rule(nb >= nut, Severity.Warning, $"Nut/head clears bottom flange root: {U.F(nb)} ≥ {U.F(nut)}"));

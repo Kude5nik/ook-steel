@@ -15,7 +15,7 @@ namespace Ook.Steel.Core
         /// in height between its bottom and top). Each beam end goes to the nearest such column only. Order: column, beam.</summary>
         /// <summary>How far a beam end may stop short of a column and still be connected (the beam is then lengthened along
         /// its own axis; Pavel 2026-12-20). The same value for one connection and for mass placement.</summary>
-        public const double ReachMm = 1000;
+        public const double ReachMm = 250;
 
         public static List<IList<Element>> ColumnBeam(Document doc, IList<Element> sel)
         {

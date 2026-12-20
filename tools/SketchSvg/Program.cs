@@ -3,11 +3,11 @@ var sb = new StringBuilder();
 void Add((string c, string t, Sketch s)[] list) { foreach (var (c, t, s) in list) sb.Append($"<figure data-class=\"{c}\">{s.ToSvg(330)}<figcaption>{t}</figcaption></figure>\n"); }
 if (args.Length > 1 && args[1] == "dims")
 {
-    foreach (var (n, set) in new[] { ("П1", Ook.Steel.BeamColumn.DimSketches.FinPlate(false)) })
+    foreach (var (n, set) in new[] { ("П1", Ook.Steel.BeamColumn.DimSketches.FinPlate(false)), ("П2", Ook.Steel.BeamColumn.DimSketches.EndPlate(false, false)), ("П7", Ook.Steel.BeamColumn.DimSketches.EndPlate(false, true)), ("Ж1", Ook.Steel.BeamColumn.DimSketches.ExtendedEndPlate(false, false)), ("Ж2", Ook.Steel.BeamColumn.DimSketches.ExtendedEndPlate(true, false)), ("Ж5", Ook.Steel.BeamColumn.DimSketches.ExtendedEndPlate(false, true)), ("П3", Ook.Steel.BeamColumn.DimSketches.Seat(false)), ("П6", Ook.Steel.BeamColumn.DimSketches.BearingSeat()), ("Ж3", Ook.Steel.BeamColumn.DimSketches.Welded()), ("Ж4", Ook.Steel.BeamColumn.DimSketches.FlangePlates(false, false)), ("Ж7", Ook.Steel.BeamColumn.DimSketches.FlangePlates(false, true)) })
         foreach (var (v, sk) in set)
         {
             sb.Append($"<figure>{sk.ToSvg(520)}<figcaption>{n} {v}</figcaption></figure>\n");
-            foreach (var k in sk.DimKeys) sb.Append($"<figure>{sk.ToSvg(520, k)}<figcaption>{n} {v}: {k}</figcaption></figure>\n");
+            if (args.Length > 2) foreach (var k in sk.DimKeys) sb.Append($"<figure>{sk.ToSvg(520, k)}<figcaption>{n} {v}: {k}</figcaption></figure>\n");
         }
 }
 else if (args.Length > 1 && args[1] == "extra2") Add(TubeProposals.Extra2);

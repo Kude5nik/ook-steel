@@ -445,11 +445,11 @@ namespace Ook.Steel.Core.UI
                 _ok.IsEnabled = !checks.Any(c => c.Level == Severity.Error);
                 int nOk = checks.Count(c => c.Level == Severity.Ok), nW = checks.Count(c => c.Level == Severity.Warning), nE = checks.Count(c => c.Level == Severity.Error);
                 _sum.Inlines.Clear();
-                _sum.Inlines.Add(new System.Windows.Documents.Run(Look.Mark(Severity.Ok) + " " + nOk + " " + Lang.T("checks OK")) { Foreground = Look.For(Severity.Ok) });
+                _sum.Inlines.Add(new System.Windows.Documents.Run(Look.Mark(Severity.Ok) + " " + Lang.T("Checks OK") + ": " + nOk) { Foreground = Look.For(Severity.Ok) });
                 var worst = checks.Where(c => c.Level == Severity.Error).Concat(checks.Where(c => c.Level == Severity.Warning)).FirstOrDefault();
-                if (nE > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Error) + " " + nE + " " + Lang.T("errors")) { Foreground = Look.For(Severity.Error) });
-                if (nW > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Warning) + " " + nW + " " + Lang.T("warnings")) { Foreground = Look.For(Severity.Warning) });
-                if (worst != null) _sum.Inlines.Add(new System.Windows.Documents.Run(":  " + Lang.T(worst.Text)) { Foreground = Look.For(worst.Level) });
+                if (nE > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Error) + " " + Lang.T("Errors") + ": " + nE) { Foreground = Look.For(Severity.Error) });
+                if (nW > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Warning) + " " + Lang.T("Warnings") + ": " + nW) { Foreground = Look.For(Severity.Warning) });
+                if (worst != null) _sum.Inlines.Add(new System.Windows.Documents.Run("  ·  " + Lang.T(worst.Text)) { Foreground = Look.For(worst.Level) });
                 _sum.ToolTip = worst != null ? Lang.T(worst.Text) : null;
                 if (_tplNote != null)
                 {

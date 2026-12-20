@@ -14,7 +14,7 @@ namespace Ook.Steel.BeamColumn
     /// <summary>П6: beam end bearing stiffener (опорное ребро) resting on a thick seat (столик) welded to the column flange
     /// (series 2.440-1 / ЦНИИПСК practice). The rib is welded to the beam end, its planed lower end projects below the beam
     /// and bears on the seat; erection bolts through the rib into the column flange carry no design force. Pinned.</summary>
-    public class BearingSeat : IConnectionType
+    public class BearingSeat : IConnectionType, IDimViews
     {
         public string Kind => "BeamColumn.BearingSeat";
         public string Title => "Bearing stiffener on seat to column flange";
@@ -55,6 +55,8 @@ namespace Ook.Steel.BeamColumn
             return p;
         }
 
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.BearingSeat();
+
         public List<FieldDef> Fields(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx;
@@ -62,20 +64,20 @@ namespace Ook.Steel.BeamColumn
             return new List<FieldDef>
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
-                new FieldDef("Bearing stiffener", "tr", "Stiffener thickness", FieldKind.Choice) { Options = th },
-                new FieldDef("Bearing stiffener", "br", "Stiffener width"),
-                new FieldDef("Bearing stiffener", "ar", "Projection below the beam (planed end)"),
-                new FieldDef("Seat", "ts", "Seat thickness (projection from the column)", FieldKind.Choice) { Options = th },
-                new FieldDef("Seat", "bs", "Seat width"),
-                new FieldDef("Seat", "hs", "Seat height"),
-                new FieldDef("Erection bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c) },
-                new FieldDef("Erection bolts", "g", "Gauge"),
-                new FieldDef("Erection bolts", "bt", "Top row below the beam top"),
-                new FieldDef("Erection bolts", "bp", "Second row below the first (0 = one row)"),
+                new FieldDef("Bearing stiffener", "tr", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "tr" },
+                new FieldDef("Bearing stiffener", "br", "Stiffener width") { Sym = "br" },
+                new FieldDef("Bearing stiffener", "ar", "Projection below the beam (planed end)") { Sym = "ar" },
+                new FieldDef("Seat", "ts", "Seat thickness (projection from the column)", FieldKind.Choice) { Options = th, Sym = "ts" },
+                new FieldDef("Seat", "bs", "Seat width") { Sym = "bs" },
+                new FieldDef("Seat", "hs", "Seat height") { Sym = "hs" },
+                new FieldDef("Erection bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c), Sym = "d" },
+                new FieldDef("Erection bolts", "g", "Gauge") { Sym = "p2" },
+                new FieldDef("Erection bolts", "bt", "Top row below the beam top") { Sym = "c" },
+                new FieldDef("Erection bolts", "bp", "Second row below the first (0 = one row)") { Sym = "p1" },
                 new FieldDef("Erection bolts", "info_boltL", "Bolt length", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
-                new FieldDef("Welds", "kf", "Weld leg, stiffener to beam"),
-                new FieldDef("Welds", "kfs", "Weld leg, seat to column"),
+                new FieldDef("Welds", "kf", "Weld leg, stiffener to beam") { Sym = "kf" },
+                new FieldDef("Welds", "kfs", "Weld leg, seat to column") { Sym = "kfs" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             };
         }

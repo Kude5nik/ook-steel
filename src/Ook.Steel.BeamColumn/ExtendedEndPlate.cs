@@ -15,7 +15,7 @@ namespace Ook.Steel.BeamColumn
     /// (flanges and web), bolted to the column flange with 2 bolts per row: one row outside and one inside each beam flange,
     /// optional middle rows. Column web stiffeners opposite the beam flanges (both sides of the column web).
     /// No strength calculation: proportions follow common practice (SCI P398 / EN 1993-1-8 detailing rules).</summary>
-    public class ExtendedEndPlate : IConnectionType
+    public class ExtendedEndPlate : IConnectionType, IDimViews
     {
         /// <summary>Ж2 flush end plate: plate only slightly deeper than the beam, bolt rows only between the flanges.</summary>
         protected readonly bool Flush;
@@ -79,25 +79,31 @@ namespace Ook.Steel.BeamColumn
             return new List<FieldDef>
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
-                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c) },
-                new FieldDef("Bolts", "g", "Gauge p2 (between bolt lines)"),
-                new FieldDef("Bolts", "mx", "Bolt row to beam flange face"),
-                Flush ? new FieldDef("Plate", "ex", "Plate beyond the beam flanges") : new FieldDef("Bolts", "ex", "Plate edge beyond the outer rows"),
-                new FieldDef("Bolts", "e2", "Plate edge distance e2 (sides)"),
+                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c), Sym = "d" },
+                new FieldDef("Bolts", "g", "Gauge (horizontal)") { Sym = "p2" },
+                new FieldDef("Bolts", "mx", "Bolt row to beam flange face") { Sym = "mx" },
+                Flush ? new FieldDef("Plate", "ex", "Plate beyond the beam flanges") { Sym = "ex" } : new FieldDef("Bolts", "ex", "Plate edge beyond the outer rows") { Sym = "ex" },
+                new FieldDef("Bolts", "e2", "Bolt to plate edge (horizontal)") { Sym = "e2" },
                 new FieldDef("Bolts", "mid", "Middle bolt rows", FieldKind.Number, ""),
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
-                new FieldDef("Plate", "tp", "End plate thickness", FieldKind.Choice) { Options = th },
-                new FieldDef("Plate", "info_plate", "Plate t × height × width", FieldKind.Info),
+                new FieldDef("Plate", "tp", "End plate thickness", FieldKind.Choice) { Options = th, Sym = "tp" },
+                new FieldDef("Plate", "info_H", "Plate height", FieldKind.Info),
+                new FieldDef("Plate", "info_W", "Plate width", FieldKind.Info),
                 new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool),
-                new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th },
+                new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
                 new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options },
                 new FieldDef("Column", "trf", "Reinforcement thickness", FieldKind.Choice) { Options = th },
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
-                new FieldDef("Welds", "kff", "Weld leg, beam flanges"),
-                new FieldDef("Welds", "kfw", "Weld leg, beam web and stiffeners"),
+                new FieldDef("Welds", "kff", "Weld leg, beam flanges") { Sym = "kf1" },
+                new FieldDef("Welds", "kfw", "Weld leg, beam web and stiffeners") { Sym = "kf2" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             };
         }
+
+        public virtual IList<(string name, Sketch sketch)> DimViews => DimSketches.ExtendedEndPlate(Flush, false);
+
+        /// <summary>How the plate height follows from the other sizes (shown in the window).</summary>
+        protected virtual string HeightRule => Flush ? "h + 2·ex" : "h + 2·(mx + ex)";
 
         // ---- hooks for subtypes built on this one (Ж5 haunch) ----
         /// <summary>Bottom edge of the end plate, relative to the beam location line (mm).</summary>
@@ -135,11 +141,13 @@ namespace Ook.Steel.BeamColumn
             p.Set("flush", Flush);
             double ext = Flush ? ex : mx + ex, B = g + 2 * e2;
             p.Set("ext", ext);
-            double H = c.yTop + ext - PlateBottom(c, p);
+            double H = Math.Ceiling(c.yTop + ext - PlateBottom(c, p) - 0.01); // whole mm: the top edge takes the rounding
             var dims = BeamColumnAnalysis.Dims(c, d); double nut = dims.e / 2;
             double grip = tp + c.ColFaceTf, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, b={U.F(HalfL(c) + HalfR(c))}, tf={U.F(c.tfTop)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
+            p["info_H"] = $"{U.F(H)} = " + HeightRule + ", rounded up to whole mm";
+            p["info_W"] = $"{U.F(B)} = p2 + 2·e2";
             p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)}), {2 * BoltRows(c, p).Count(y => !double.IsNaN(y))} bolts";
             p.Set("H", H); p.Set("B", B); p.Set("ext", ext); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 

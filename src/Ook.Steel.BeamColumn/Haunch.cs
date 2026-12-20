@@ -34,6 +34,10 @@ namespace Ook.Steel.BeamColumn
             return (c.yBot - hH, (hH + Lh * tanS) / Lh, tanS);
         }
 
+        public override IList<(string name, Sketch sketch)> DimViews => DimSketches.ExtendedEndPlate(false, true);
+
+        protected override string HeightRule => "h + mx + ex + hH + exH";
+
         protected override double PlateBottom(BeamColumnCtx c, ParamSet p) => c.yBot - p.D("hH") - p.D("exH");
 
         protected override List<double> BoltRows(BeamColumnCtx c, ParamSet p)
@@ -74,15 +78,15 @@ namespace Ook.Steel.BeamColumn
         {
             var L = base.Fields(doc, ctx);
             var th = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList();
-            int i = L.FindIndex(f => f.Key == "info_plate") + 1;
+            int i = L.FindIndex(f => f.Key == "info_W") + 1;
             L.InsertRange(i, new[]
             {
-                new FieldDef("Haunch", "hH", "Haunch depth below the beam (at the end plate)"),
-                new FieldDef("Haunch", "Lh", "Haunch length (horizontal)"),
+                new FieldDef("Haunch", "hH", "Haunch depth below the beam (at the end plate)") { Sym = "hH" },
+                new FieldDef("Haunch", "Lh", "Haunch length (horizontal)") { Sym = "Lh" },
                 new FieldDef("Haunch", "tfH", "Haunch flange thickness", FieldKind.Choice) { Options = th },
                 new FieldDef("Haunch", "twH", "Haunch web thickness", FieldKind.Choice) { Options = th },
-                new FieldDef("Haunch", "exH", "End plate below the haunch flange"),
-                new FieldDef("Haunch", "mxH", "Lowest bolt row above the haunch flange"),
+                new FieldDef("Haunch", "exH", "End plate below the haunch flange") { Sym = "exH" },
+                new FieldDef("Haunch", "mxH", "Lowest bolt row above the haunch flange") { Sym = "mxH" },
                 new FieldDef("Haunch", "midH", "Bolt rows in the haunch zone", FieldKind.Number, ""),
                 new FieldDef("Haunch", "info_haunch", "Haunch flange", FieldKind.Info),
             });

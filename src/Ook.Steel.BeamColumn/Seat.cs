@@ -14,7 +14,7 @@ namespace Ook.Steel.BeamColumn
     /// <summary>P3: seated connection (опорный столик), pinned. Seat plate welded to the column with a stiffener under it
     /// in the plane of the beam web, 2 bolts through the beam bottom flange and the seat, a top restraint plate welded to the
     /// column and bolted to the top flange. All plates are rectangular (Pavel's plate family).</summary>
-    public abstract class Seat : IConnectionType
+    public abstract class Seat : IConnectionType, IDimViews
     {
         protected readonly bool Web;
         protected Seat(bool web) { Web = web; }
@@ -52,6 +52,8 @@ namespace Ook.Steel.BeamColumn
             return p;
         }
 
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.Seat(Web);
+
         public List<FieldDef> Fields(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx;
@@ -59,22 +61,22 @@ namespace Ook.Steel.BeamColumn
             return new List<FieldDef>
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
-                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c) },
-                new FieldDef("Bolts", "g", "Gauge across the beam flange"),
-                new FieldDef("Bolts", "eb", "Bolt to beam end"),
+                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c), Sym = "d" },
+                new FieldDef("Bolts", "g", "Gauge across the beam flange") { Sym = "p2" },
+                new FieldDef("Bolts", "eb", "Bolt to beam end") { Sym = "eb" },
                 new FieldDef("Bolts", "info_boltL", "Bolt length (seat / top)", FieldKind.Info),
-                new FieldDef("Seat", "gap", "Gap beam end to column"),
-                new FieldDef("Seat", "ts", "Seat thickness", FieldKind.Choice) { Options = th },
-                new FieldDef("Seat", "a", "Seat projection from the column"),
-                new FieldDef("Seat", "bs", "Seat width"),
-                new FieldDef("Seat", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th },
-                new FieldDef("Seat", "hs", "Stiffener height"),
+                new FieldDef("Seat", "gap", "Gap to column") { Sym = "g" },
+                new FieldDef("Seat", "ts", "Seat thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
+                new FieldDef("Seat", "a", "Seat projection from the column") { Sym = "a" },
+                new FieldDef("Seat", "bs", "Seat width") { Sym = "bs" },
+                new FieldDef("Seat", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "tst" },
+                new FieldDef("Seat", "hs", "Stiffener height") { Sym = "hs" },
                 new FieldDef("Top restraint", "top", "Top plate on the top flange", FieldKind.Bool),
-                new FieldDef("Top restraint", "tt", "Top plate thickness", FieldKind.Choice) { Options = th },
-                new FieldDef("Top restraint", "et", "Top plate end distance past the bolts"),
+                new FieldDef("Top restraint", "tt", "Top plate thickness", FieldKind.Choice) { Options = th, Sym = "tt" },
+                new FieldDef("Top restraint", "et", "Top plate end distance past the bolts") { Sym = "et" },
                 new FieldDef("Top restraint", "info_plates", "Plates", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
-                new FieldDef("Welds", "kf", "Weld leg"),
+                new FieldDef("Welds", "kf", "Weld leg") { Sym = "kf" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             };
         }

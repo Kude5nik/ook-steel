@@ -28,5 +28,150 @@ namespace Ook.Steel.BeamColumn
                 .DimV(178, 112, 124, "tp", "tp", 152).DimH(45, 70, 36, "gap", "g", 105).Tag(50, 128, 78, 150, "kf", "kf");
             return new List<(string, Sketch)> { ("Front", f), ("Top", t) };
         }
+
+        // I-beam cross-section seen from the column side (end view), flanges y0..y0+tf and y1-tf..y1, web centred on xc
+        static Sketch BeamSection(Sketch s, double xc, double y0, double y1, double bf, double tf = 8, double tw = 8)
+        {
+            var bm = MemberKind.BeamI;
+            return s.Mem(xc - bf / 2, y0, bf, tf, bm).Mem(xc - bf / 2, y1 - tf, bf, tf, bm).Mem(xc - tw / 2, y0 + tf, tw, y1 - y0 - 2 * tf, bm);
+        }
+        static Sketch Bolts(Sketch s, double[] xs, double[] ys)
+        {
+            foreach (var x in xs) foreach (var y in ys) s.Dot(x, y, 5, Sketch.Bolt).Dot(x, y, 2, Sketch.Background);
+            return s;
+        }
+
+        /// <summary>П2 / П2с / П7: end plate seen from the beam side (on the plate) and from the side.</summary>
+        public static IList<(string name, Sketch sketch)> EndPlate(bool web, bool full)
+        {
+            var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            double yt = full ? 20 : 50, yb = full ? 200 : 170;          // plate top / bottom
+            var rows = full ? new[] { 60.0, 110, 160 } : new[] { 70.0, 110, 150 };
+            var f = BeamSection(Sketch.Plain(), 165, 20, 200, 130).Rect(115, yt, 100, yb - yt, Sketch.Plate, true);
+            Bolts(f, new[] { 135.0, 195 }, rows);
+            f.DimH(115, 135, 10, "e2", "e2", yt).DimH(135, 195, 10, "g", "p2", rows[0]).DimH(195, 215, 10, "e2", "e2", yt)
+             .DimV(262, rows[0], rows[1], "p1", "p1", 200).DimV(262, rows[1], rows[2], "p1", "p1", 200);
+            if (!full) f.DimV(262, 20, yt, "top", "c", 230).DimV(262, yt, rows[0], "e1", "e1", 215).DimV(262, rows[2], yb, "e1", "e1", 215);
+            var t = Sketch.Plain().Mem(20, 0, 30, 220, col).MemLine(30, 0, 30, 220, col, web)
+                .Mem(60, 20, 270, 180, bm).MemLine(60, 28, 330, 28, bm).MemLine(60, 192, 330, 192, bm)
+                .Rect(50, yt, 10, yb - yt, Sketch.Plate, true).Solid(60, yt + (full ? 8 : 0), 3, yb - yt - (full ? 16 : 0), Sketch.Ink);
+            foreach (var y in rows) t.BoltH(30, 60, y, 3.5);
+            t.DimH(50, 60, 212, "tp", "tp", yb).Tag(62, yb - 12, 100, yb - 30, "kf", "kf");
+            return new List<(string, Sketch)> { ("On the plate", f), ("Side", t) };
+        }
+
+        /// <summary>Ж1 / Ж2 / Ж5: end plate on the column flange; Ж5 with the haunch under the beam.</summary>
+        public static IList<(string name, Sketch sketch)> ExtendedEndPlate(bool flush, bool haunch)
+        {
+            var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            double bt = haunch ? 30 : 50, bb = haunch ? 120 : 170;            // beam top / bottom (end view)
+            double pt = flush ? bt - 8 : bt - 30, pb = haunch ? 205 : flush ? bb + 8 : bb + 30;
+            var rows = new List<double>();
+            if (!flush) rows.Add(bt - 15);
+            rows.Add(bt + 8 + 15); rows.Add(bb - 8 - 15);
+            if (!flush && !haunch) rows.Add(bb + 15);
+            if (haunch) { rows.Add(bb + 15); rows.Add(pb - 6 - 22); }
+            var f = BeamSection(Sketch.Plain(), 165, bt, bb, 120).Rect(110, pt, 110, pb - pt, Sketch.Plate, true);
+            if (haunch) f.Rect(105, pb - 14, 120, 8, Sketch.Plate, true).Rect(161, bb, 8, pb - 14 - bb, Sketch.Plate, true);
+            Bolts(f, new[] { 135.0, 195 }, rows.ToArray());
+            f.DimH(110, 135, pt - 10, "e2", "e2", pt).DimH(135, 195, pt - 10, "g", "p2", rows[0]).DimH(195, 220, pt - 10, "e2", "e2", pt);
+            double x = 262;
+            if (!flush) f.DimV(x, pt, rows[0], "ex", "ex", 225).DimV(x, rows[0], bt, "mx", "mx", 225);
+            else f.DimV(x, pt, bt, "ex", "ex", 225);
+            f.DimV(x, bt + 8, rows[flush ? 0 : 1], "mx", "mx", 225);
+            if (haunch) f.DimV(x, rows[rows.Count - 1], pb - 14, "mxH", "mxH", 225).DimV(x, pb - 6, pb, "exH", "exH", 225).DimV(300, bb, pb - 6, "hH", "hH", 230);
+            // side: column with stiffeners, plate, beam (and haunch)
+            double st = haunch ? 30 : 50, sb = haunch ? 120 : 170;
+            var t = Sketch.Plain().Mem(0, 0, 50, 220, col).MemLine(10, 0, 10, 220, col).MemLine(40, 0, 40, 220, col)
+                .Mem(60, st, 270, sb - st, bm).MemLine(60, st + 8, 330, st + 8, bm).MemLine(60, sb - 8, 330, sb - 8, bm)
+                .Rect(50, pt, 10, pb - pt, Sketch.Plate, true)
+                .Rect(10, st, 30, 8, Sketch.Plate, true).Weld(60, st, 6, -6).Weld(60, sb, 6, 6);
+            if (haunch) t.Tri(60, sb, 60, pb - 14, 230, sb, Sketch.Plate).Rect(10, pb - 14, 30, 8, Sketch.Plate, true).DimH(60, 230, 214, "Lh", "Lh", sb);
+            else t.Rect(10, sb - 8, 30, 8, Sketch.Plate, true);
+            foreach (var y in rows) t.BoltH(10, 60, y, 3.5);
+            t.DimH(50, 60, haunch ? 12 : 16, "tp", "tp", pt).Tag(30, st, 80, st - 26, "tst", "ts")
+             .Tag(66, st - 4, 140, st - 12, "kff", "kf1").Tag(63, (st + sb) / 2, 110, (st + sb) / 2 + 20, "kfw", "kf2");
+            var list = new List<(string, Sketch)> { ("On the plate", f), ("Side", t) };
+            return list;
+        }
+
+        /// <summary>П3 / П3с: stiffened seat under the beam, top restraint plate.</summary>
+        public static IList<(string name, Sketch sketch)> Seat(bool web)
+        {
+            var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            var t = Sketch.Plain().Mem(0, 0, 40, 220, col).MemLine(20, 0, 20, 220, col, web)
+                .Mem(60, 40, 270, 100, bm).MemLine(60, 47, 330, 47, bm).MemLine(60, 133, 330, 133, bm)
+                .Rect(40, 140, 110, 10, Sketch.Plate, true)                     // seat plate
+                .Tri(40, 150, 40, 205, 140, 150, Sketch.Plate)                     // stiffener
+                .Rect(40, 30, 95, 8, Sketch.Plate, true)                           // top plate on the top flange
+                .BoltV(110, 150, 133, 3.5).BoltV(110, 38, 47, 3).Weld(40, 140, 6, -6).Weld(40, 150, 6, 6);
+            t.DimH(40, 60, 18, "gap", "g", 30).DimH(60, 110, 214, "eb", "eb", 150).DimH(40, 150, 196, "a", "a", 150)
+             .DimV(165, 140, 150, "ts", "ts", 150).DimV(20 + 6, 150, 205, "hs", "hs").DimV(165, 30, 38, "tt", "tt", 135)
+             .DimH(110, 135, 12, "et", "et", 30).Tag(80, 170, 120, 185, "tst", "tst").Tag(46, 138, 75, 118, "kf", "kf");
+            var e = BeamSection(Sketch.Plain(), 165, 40, 140, 140).Rect(105, 140, 120, 10, Sketch.Plate, true).Rect(160, 150, 10, 55, Sketch.Plate, true)
+                .Rect(115, 30, 100, 8, Sketch.Plate, true);
+            foreach (var x in new[] { 130.0, 200 }) e.BoltV(x, 150, 133, 3.5).BoltV(x, 38, 47, 3);
+            e.DimH(130, 200, 18, "g", "p2", 30).DimH(105, 225, 218, "bs", "bs", 150);
+            return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
+        }
+
+        /// <summary>П6: beam end bearing stiffener on a thick seat, erection bolts.</summary>
+        public static IList<(string name, Sketch sketch)> BearingSeat()
+        {
+            var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            var t = Sketch.Plain().Mem(0, 0, 40, 220, col).MemLine(20, 0, 20, 220, col)
+                .Mem(70, 30, 260, 120, bm).MemLine(70, 37, 330, 37, bm).MemLine(70, 143, 330, 143, bm)
+                .Rect(60, 30, 10, 135, Sketch.Plate, true)                        // bearing stiffener, planed end below the beam
+                .Rect(40, 165, 30, 40, Sketch.Plate, true)                        // seat
+                .BoltH(20, 60, 60, 3.5).BoltH(20, 60, 100, 3.5).Weld(70, 37, 5, 5).Weld(40, 165, 6, -6);
+            t.DimH(40, 70, 214, "ts", "ts", 205).DimV(85, 150, 165, "ar", "ar", 70).DimV(85, 165, 205, "hs", "hs", 70)
+             .DimV(110, 30, 60, "bt", "c", 70).DimV(110, 60, 100, "bp", "p1", 70).Tag(66, 120, 100, 125, "tr", "tr")
+             .Tag(74, 44, 120, 15, "kf", "kf").Tag(44, 160, 20, 140, "kfs", "kfs");
+            var e = BeamSection(Sketch.Plain(), 165, 30, 150, 120).Rect(110, 30, 110, 135, Sketch.Plate, true).Rect(100, 165, 130, 40, Sketch.Plate, true);
+            Bolts(e, new[] { 135.0, 195 }, new[] { 60.0, 100 });
+            e.DimH(135, 195, 46, "g", "p2", 60).DimH(110, 220, 18, "br", "br", 30).DimH(100, 230, 214, "bs", "bs", 205);
+            return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
+        }
+
+        /// <summary>Ж3: beam welded to the column flange, erection fin plate.</summary>
+        public static IList<(string name, Sketch sketch)> Welded()
+        {
+            var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            var t = Sketch.Plain().Mem(0, 0, 50, 220, col).MemLine(10, 0, 10, 220, col).MemLine(40, 0, 40, 220, col)
+                .Mem(65, 50, 265, 120, bm).MemLine(65, 58, 330, 58, bm).MemLine(65, 162, 330, 162, bm)
+                .Rect(10, 50, 30, 8, Sketch.Plate, true).Rect(10, 162, 30, 8, Sketch.Plate, true)
+                .Weld(50, 50, 8, -8).Weld(50, 170, 8, 8).Rect(50, 80, 60, 60, Sketch.Plate, false, 1);
+            t.DimH(50, 65, 30, "gap", "g", 50).Tag(25, 170, 80, 200, "tst", "ts").Tag(56, 46, 130, 30, "kff", "kf1").Tag(52, 150, 120, 190, "kfw", "kf2");
+            var list = new List<(string, Sketch)> { ("Side", t) };
+            foreach (var (n, sk) in FinPlate(false)) list.Add(("Erection plate: " + n, sk));
+            return list;
+        }
+
+        /// <summary>Ж4 / Ж4с / Ж7: flange plates (bolted or welded to the beam flanges), web on a fin plate.</summary>
+        public static IList<(string name, Sketch sketch)> FlangePlates(bool web, bool welded)
+        {
+            var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            // top view on the top flange plate
+            var p = Sketch.Plain().Mem(20, 10, 20, 200, col).Mem(65, 55, 265, 110, bm).Rect(40, 70, 200, 80, Sketch.Plate, true);
+            if (welded) p.Solid(160, 70, 80, 2, Sketch.Ink).Solid(160, 148, 80, 2, Sketch.Ink).Solid(238, 70, 2, 80, Sketch.Ink)
+                .DimH(160, 240, 196, "fLw", "Lw", 150).Tag(200, 150, 230, 185, "kfb", "kfb");
+            else
+            {
+                Bolts(p, new[] { 120.0, 165, 210 }, new[] { 90.0, 130 });
+                p.DimH(65, 120, 196, "feb", "eb", 150).DimH(120, 165, 196, "fp", "p1", 150).DimH(165, 210, 196, "fp", "p1", 150).DimH(210, 240, 196, "fe1", "e1", 150)
+                 .DimV(262, 90, 130, "fg", "p2", 215);
+            }
+            p.DimV(300, 70, 150, "fB", "b", 245).DimH(40, 65, 40, "gap", "g", 70);
+            // side
+            var t = Sketch.Plain().Mem(0, 0, 40, 220, col).MemLine(10, 0, 10, 220, col, web)
+                .Mem(65, 50, 265, 120, bm).MemLine(65, 58, 330, 58, bm).MemLine(65, 162, 330, 162, bm)
+                .Rect(40, 40, 200, 10, Sketch.Plate, true).Rect(40, 170, 200, 10, Sketch.Plate, true)
+                .Rect(10, 40, 30, 8, Sketch.Plate, true).Rect(10, 172, 30, 8, Sketch.Plate, true).Weld(40, 40, 6, -6).Weld(40, 180, 6, 6);
+            if (!welded) foreach (var x in new[] { 120.0, 165, 210 }) t.BoltV(x, 40, 58, 3).BoltV(x, 180, 162, 3);
+            t.DimV(255, 40, 50, "ft", "tf", 240).Tag(25, 180, 70, 205, "tst", "ts").Tag(44, 36, 120, 18, "kfp", "kfp");
+            var list = new List<(string, Sketch)> { ("Top", p), ("Side", t) };
+            foreach (var (n, sk) in FinPlate(web)) list.Add(("Web fin plate: " + n, sk));
+            return list;
+        }
     }
 }

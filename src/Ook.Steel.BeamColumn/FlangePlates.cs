@@ -13,7 +13,7 @@ namespace Ook.Steel.BeamColumn
 {
     /// <summary>Ж4: bolted flange plates (rigid). A plate on top of the top flange and one under the bottom flange, welded to the
     /// column flange and bolted to the beam flanges (2 bolt lines × n rows); beam web on a fin plate (P1 code); column stiffeners (Ж1 code).</summary>
-    public class FlangePlates : IConnectionType
+    public class FlangePlates : IConnectionType, IDimViews
     {
         /// <summary>To the column web: the beam sits between the column flanges; each flange plate spans between the column flanges
         /// (welded to the web and both flanges, so it is also the column stiffener on that side); stiffeners only on the back side.</summary>
@@ -71,6 +71,8 @@ namespace Ook.Steel.BeamColumn
             return p;
         }
 
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.FlangePlates(Web, WeldedPl);
+
         public List<FieldDef> Fields(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx;
@@ -78,31 +80,31 @@ namespace Ook.Steel.BeamColumn
             var L = new List<FieldDef>
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
-                new FieldDef("Flange plates", "ft", "Plate thickness", FieldKind.Choice) { Options = th },
-                Web ? new FieldDef("Flange plates", "fB", "Plate width (between the column flanges)", FieldKind.Info) : new FieldDef("Flange plates", "fB", "Plate width"),
+                new FieldDef("Flange plates", "ft", "Plate thickness", FieldKind.Choice) { Options = th, Sym = "tf" },
+                Web ? new FieldDef("Flange plates", "fB", "Plate width (between the column flanges)", FieldKind.Info) { Sym = "b" } : new FieldDef("Flange plates", "fB", "Plate width") { Sym = "b" },
             };
             if (WeldedPl)
             {
-                L.Add(new FieldDef("Flange plates", "fLw", "Plate on the beam flange (weld length)"));
+                L.Add(new FieldDef("Flange plates", "fLw", "Plate on the beam flange (weld length)") { Sym = "Lw" });
                 L.Add(new FieldDef("Flange plates", "info_fplate", "Plate t × length × width", FieldKind.Info));
-                L.Add(new FieldDef("Flange plates", "kfp", "Weld leg, plate to column"));
-                L.Add(new FieldDef("Flange plates", "kfb", "Weld leg, plate to beam flange"));
+                L.Add(new FieldDef("Flange plates", "kfp", "Weld leg, plate to column") { Sym = "kfp" });
+                L.Add(new FieldDef("Flange plates", "kfb", "Weld leg, plate to beam flange") { Sym = "kfb" });
             }
             else
             {
-                L.Add(new FieldDef("Flange plates", "fbolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c) });
+                L.Add(new FieldDef("Flange plates", "fbolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c), Sym = "d" });
                 L.Add(new FieldDef("Flange plates", "frows", "Bolt rows (2 bolts each)", FieldKind.Number, ""));
-                L.Add(new FieldDef("Flange plates", "fg", "Gauge across the flange"));
-                L.Add(new FieldDef("Flange plates", "fp", "Pitch along the beam"));
-                L.Add(new FieldDef("Flange plates", "feb", "First row to beam end"));
-                L.Add(new FieldDef("Flange plates", "fe1", "Last row to plate end"));
+                L.Add(new FieldDef("Flange plates", "fg", "Gauge across the flange") { Sym = "p2" });
+                L.Add(new FieldDef("Flange plates", "fp", "Pitch along the beam") { Sym = "p1" });
+                L.Add(new FieldDef("Flange plates", "feb", "First row to beam end") { Sym = "eb" });
+                L.Add(new FieldDef("Flange plates", "fe1", "Last row to plate end") { Sym = "e1" });
                 L.Add(new FieldDef("Flange plates", "info_fplate", "Plate t × length × width, bolts", FieldKind.Info));
-                L.Add(new FieldDef("Flange plates", "kfp", "Weld leg, plate to column"));
+                L.Add(new FieldDef("Flange plates", "kfp", "Weld leg, plate to column") { Sym = "kfp" });
             }
-            var keep = new HashSet<string> { "bolt", "rows", "p1", "e1", "eb", "e2", "info_boltL", "tp", "top", "side", "gap", "info_plate", "kf" };
+            var keep = new HashSet<string> { "bolt", "rows", "p1", "e1", "eb", "e2", "info_boltL", "tp", "top", "side", "gap", "info_H", "info_W", "kf" };
             foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key))) { if (f.Key != "gap") f.Group = "Web fin plate"; L.Add(f); }
             L.Add(new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool));
-            L.Add(new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th });
+            L.Add(new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" });
             if (!Web)
             {
                 L.Add(new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options });

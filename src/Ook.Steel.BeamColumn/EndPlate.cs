@@ -13,7 +13,7 @@ namespace Ook.Steel.BeamColumn
 {
     /// <summary>P2: short (partial depth) end plate, pinned. Plate welded to the beam web only (both sides),
     /// bolted to the column with two vertical bolt lines. Beam end bears on the plate.</summary>
-    public abstract class EndPlate : IConnectionType
+    public abstract class EndPlate : IConnectionType, IDimViews
     {
         protected readonly bool Web;
         /// <summary>П7: full depth end plate (SCI P358): plate as deep as the beam, welded to the web and both flanges,
@@ -77,21 +77,24 @@ namespace Ook.Steel.BeamColumn
             return new List<FieldDef>
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
-                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c) },
-                new FieldDef("Bolts", "rows", "Number of bolt rows", FieldKind.Number, ""),
-                new FieldDef("Bolts", "p1", "Bolt pitch p1 (vertical)"),
-                Full ? new FieldDef("Bolts", "e1", "Top row below the beam top (centred)", FieldKind.Info) : new FieldDef("Bolts", "e1", "Plate end distance e1 (top/bottom)"),
-                new FieldDef("Bolts", "g", "Gauge p2 (between bolt lines)"),
-                new FieldDef("Bolts", "e2", "Plate edge distance e2 (sides)"),
+                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c), Sym = "d" },
+                new FieldDef("Bolts", "rows", "Number of bolt rows (2 bolts each)", FieldKind.Number, "") { Sym = "n" },
+                new FieldDef("Bolts", "p1", "Pitch (vertical)") { Sym = "p1" },
+                Full ? new FieldDef("Bolts", "e1", "Top row below the beam top (centred)", FieldKind.Info) : new FieldDef("Bolts", "e1", "Bolt to plate edge (vertical)") { Sym = "e1" },
+                new FieldDef("Bolts", "g", "Gauge (horizontal)") { Sym = "p2" },
+                new FieldDef("Bolts", "e2", "Bolt to plate edge (horizontal)") { Sym = "e2" },
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
-                new FieldDef("Plate", "tp", "Plate thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList() },
-                Full ? null : new FieldDef("Plate", "top", "Plate top below beam top"),
-                new FieldDef("Plate", "info_plate", "Plate t × height × width", FieldKind.Info),
+                new FieldDef("Plate", "tp", "Thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList(), Sym = "tp" },
+                Full ? null : new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
+                new FieldDef("Plate", "info_H", "Plate height", FieldKind.Info),
+                new FieldDef("Plate", "info_W", "Plate width", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
-                new FieldDef("Welds", "kf", Full ? "Weld leg (plate to beam web and flanges)" : "Weld leg (plate to beam web, both sides)"),
+                new FieldDef("Welds", "kf", Full ? "Weld leg (plate to beam web and flanges)" : "Weld leg (plate to beam web, both sides)") { Sym = "kf" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             }.Where(f => f != null).ToList();
         }
+
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.EndPlate(Web, Full);
 
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
@@ -100,13 +103,15 @@ namespace Ook.Steel.BeamColumn
             int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), kf = p.D("kf");
             if (Full) { top = 0; p.Set("top", 0); e1 = Math.Round((c.hb - (n - 1) * p1) / 2, 1); p.Set("e1", e1); }
-            double H = Full ? c.hb : 2 * e1 + (n - 1) * p1, B = g + 2 * e2;
+            double H = Full ? Math.Ceiling(c.hb - 0.01) : 2 * e1 + (n - 1) * p1, B = g + 2 * e2; // whole mm (full depth: under 1 mm below the beam)
             var dims = BeamColumnAnalysis.Dims(c, d);
             double nut = dims.e / 2;
             double grip = tp + c.ColFaceTf;
             double boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
+            p["info_H"] = Full ? $"{U.F(H)} = beam depth h" : $"{U.F(H)} = 2·e1 + (n − 1)·p1";
+            p["info_W"] = $"{U.F(B)} = p2 + 2·e2";
             p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)})";
             p.Set("H", H); p.Set("B", B); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
@@ -199,7 +204,8 @@ namespace Ook.Steel.BeamColumn
                 int kf = p.I("kf"); bool site = p.S("weldType") == "Site";
                 try
                 {
-                    double w0 = Full ? c.tfBot + c.r : 0, wl = Full ? H - c.tfTop - c.tfBot - 2 * c.r : H;
+                    double vB = H - c.hb; // beam bottom on the plate (full depth: the plate is rounded up below it)
+                    double w0 = Full ? vB + c.tfBot + c.r : 0, wl = Full ? c.hb - c.tfTop - c.tfBot - 2 * c.r : H;
                     rec.Parts.Add(Place.Weld(doc, plate, f.P(B / 2 - c.tw / 2, w0, tp), c.V, N, -Uv, wl, kf, site).Id);
                     rec.Parts.Add(Place.Weld(doc, plate, f.P(B / 2 + c.tw / 2, w0, tp), c.V, N, Uv, wl, kf, site).Id);
                     if (Full)
@@ -216,9 +222,9 @@ namespace Ook.Steel.BeamColumn
                         double uL = B / 2 - (U.Mm(c.Bm.Outer(-c.Right)) + webC), uR = B / 2 + (U.Mm(c.Bm.Outer(c.Right)) - webC);
                         // flanges: outer faces (on the plate edge) full width, inner faces from the tips to the root radius
                         rec.Parts.Add(FW(f.P(uL, H, tp), c.V, uR - uL).Id);
-                        rec.Parts.Add(FW(f.P(uL, 0, tp), -c.V, uR - uL).Id);
+                        rec.Parts.Add(FW(f.P(uL, vB, tp), -c.V, uR - uL).Id);
                         double wL = B / 2 - c.tw / 2 - c.r, wR = B / 2 + c.tw / 2 + c.r;
-                        foreach (var (v, sd) in new[] { (H - c.tfTop, -1.0), (c.tfBot, 1.0) })
+                        foreach (var (v, sd) in new[] { (H - c.tfTop, -1.0), (vB + c.tfBot, 1.0) })
                         {
                             rec.Parts.Add(FW(f.P(uL, v, tp), c.V * sd, wL - uL).Id);
                             rec.Parts.Add(FW(f.P(wR, v, tp), c.V * sd, uR - wR).Id);

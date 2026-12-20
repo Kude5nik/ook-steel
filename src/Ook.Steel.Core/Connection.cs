@@ -11,7 +11,15 @@ namespace Ook.Steel.Core
     {
         public Severity Level; public string Text;
         public Check(Severity l, string t) { Level = l; Text = t; }
-        public static Check Rule(bool ok, Severity failLevel, string text) => new Check(ok ? Severity.Ok : failLevel, text);
+        /// <summary>A rule written as the requirement ("a ≥ b"). When it fails, the first comparison sign is turned round
+        /// so the text states what was found: "Not met: a < b".</summary>
+        public static Check Rule(bool ok, Severity failLevel, string text) => new Check(ok ? Severity.Ok : failLevel, ok ? text : "Not met: " + Negate(text));
+        public static string Negate(string text)
+        {
+            int i = text.IndexOfAny(new[] { '≥', '≤' });
+            if (i < 0) return text;
+            return text.Substring(0, i) + (text[i] == '≥' ? "<" : ">") + text.Substring(i + 1);
+        }
     }
 
     public enum FieldKind { Number, Choice, Bool, Info }
