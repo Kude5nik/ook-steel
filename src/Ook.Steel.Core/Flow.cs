@@ -131,7 +131,9 @@ namespace Ook.Steel.Core
         public static RibbonPanel Panel(UIControlledApplication app)
         {
             try { app.CreateRibbonTab(Tab); } catch { /* tab already exists (other Ook plugins) */ }
-            return app.GetRibbonPanels(Tab).FirstOrDefault(p => p.Name == PanelName) ?? app.CreateRibbonPanel(Tab, PanelName);
+            var panel = app.GetRibbonPanels(Tab).FirstOrDefault(p => p.Name == PanelName) ?? app.CreateRibbonPanel(Tab, PanelName);
+            KeepAlive(app); // every steel add-on gets the pyRevit-reload protection automatically
+            return panel;
         }
 
         public static void AddButton(RibbonPanel panel, string name, string text, string assembly, string cls, UI.Sketch icon, string tip)
@@ -140,6 +142,51 @@ namespace Ook.Steel.Core
             var d = new PushButtonData(name, text, assembly, cls) { ToolTip = tip };
             try { d.LargeImage = icon.ToBitmap(32); d.Image = icon.ToBitmap(16); } catch { }
             panel.AddItem(d);
+        }
+
+        static Autodesk.Windows.RibbonPanel _adPanel;
+        static bool _watching;
+        static DateTime _lastCheck;
+
+        /// <summary>pyRevit "Reload" rebuilds the Ook tab and drops panels it does not own.
+        /// While Revit is idle we check every 2 s and put our panel back if it is missing.</summary>
+        public static void KeepAlive(UIControlledApplication app)
+        {
+            if (_watching) return;
+            _watching = true;
+            try { _adPanel = FindAdPanel(); } catch (Exception ex) { Log.Write("Ribbon watch: " + ex.Message); }
+            app.Idling += (s, e) =>
+            {
+                if ((DateTime.Now - _lastCheck).TotalSeconds < 2) return;
+                _lastCheck = DateTime.Now;
+                try { Restore(); } catch (Exception ex) { Log.Write("Ribbon restore: " + ex.Message); }
+            };
+        }
+
+        static Autodesk.Windows.RibbonTab AdTab() =>
+            Autodesk.Windows.ComponentManager.Ribbon?.Tabs.FirstOrDefault(t => t.Id == Tab || t.Title == Tab);
+
+        static Autodesk.Windows.RibbonPanel FindAdPanel() =>
+            AdTab()?.Panels.FirstOrDefault(p => p.Source != null && p.Source.Title == PanelName);
+
+        static void Restore()
+        {
+            var ribbon = Autodesk.Windows.ComponentManager.Ribbon;
+            if (ribbon == null) return;
+            if (_adPanel == null) { _adPanel = FindAdPanel(); return; }
+            var tab = AdTab();
+            if (tab == null)
+            {
+                tab = new Autodesk.Windows.RibbonTab { Id = Tab, Title = Tab };
+                ribbon.Tabs.Add(tab);
+                Log.Write("Ribbon: Ook tab recreated");
+            }
+            if (!tab.Panels.Contains(_adPanel))
+            {
+                tab.Panels.Add(_adPanel);
+                Log.Write("Ribbon: Steel Connections panel restored");
+            }
+            if (!tab.IsVisible) tab.IsVisible = true;
         }
 
         public static void AddEdit(RibbonPanel panel)
