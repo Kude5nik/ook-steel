@@ -46,6 +46,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("kff", Detailing.DefaultLeg(Math.Min(Math.Min(c.tfTop, c.tfBot), c.ColFaceTf)));
             p.Set("kfw", Detailing.DefaultLeg(Math.Min(c.tw, c.ColFaceTf)));
             p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
+            p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col.Tw)));
             Evaluate(ctx, p);
             return p;
         }
@@ -60,6 +61,8 @@ namespace Ook.Steel.BeamColumn
             var th = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList();
             L.Add(new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool));
             L.Add(new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th });
+            L.Add(new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options });
+            L.Add(new FieldDef("Column", "trf", "Reinforcement thickness", FieldKind.Choice) { Options = th });
             L.Add(new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool));
             L.Add(new FieldDef("Welds", "kff", "Weld leg, beam flanges"));
             L.Add(new FieldDef("Welds", "kfw", "Weld leg, beam web and stiffeners"));
@@ -87,6 +90,7 @@ namespace Ook.Steel.BeamColumn
             if (p.B("stiff"))
                 L.Add(Check.Rule(tst >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tst)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
             else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
+            ColumnWeb.Evaluate(L, c, p, p.B("stiff"));
             return L;
         }
 
@@ -136,6 +140,7 @@ namespace Ook.Steel.BeamColumn
                 }
             }
             if (p.B("stiff")) ExtendedEndPlate.Stiffeners(doc, c, p.D("tst"), welds, p.I("kfw"), site, rec, notes);
+            ColumnWeb.Build(doc, c, p, welds, p.I("kfw"), site, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some welds were not created: " + notes.First());
             return main ?? (rec.Parts.Count > 0 ? doc.GetElement(rec.Parts[0]) : c.Beam);
         }

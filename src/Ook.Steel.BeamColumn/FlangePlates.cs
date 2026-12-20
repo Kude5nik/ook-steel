@@ -18,9 +18,12 @@ namespace Ook.Steel.BeamColumn
         /// <summary>To the column web: the beam sits between the column flanges; each flange plate spans between the column flanges
         /// (welded to the web and both flanges, so it is also the column stiffener on that side); stiffeners only on the back side.</summary>
         protected readonly bool Web;
+        /// <summary>Ж7: flange plates welded to the beam flanges (no flange bolts): narrower than the flange, fillet welds
+        /// along both plate edges and across the plate end.</summary>
+        protected readonly bool WeldedPl;
         readonly FinPlate _fin;
         public FlangePlates() : this(false) { }
-        protected FlangePlates(bool web) { Web = web; _fin = web ? (FinPlate)new FinPlateToWeb() : new FinPlateToFlange(); }
+        protected FlangePlates(bool web, bool welded = false) { Web = web; WeldedPl = welded; _fin = web ? (FinPlate)new FinPlateToWeb() : new FinPlateToFlange(); }
         public virtual string Kind => "BeamColumn.FlangePlates";
         public virtual string Title => "Flange plates to column flange";
         public virtual string Description => "Rigid. Plates on the beam flanges welded to the column flange and bolted to the beam; web on a fin plate; column stiffeners.";
@@ -55,7 +58,15 @@ namespace Ook.Steel.BeamColumn
             p["ft"] = U.F(Thick(tf + 2)); p.Set("fB", Web ? c.ColFlangeInHi - c.ColFlangeInLo : bf);
             if (Web) p.Set("gap", 10);
             p.Set("kfp", Detailing.DefaultLeg(Math.Min(Thick(tf + 2), c.ColFaceTf)));
+            if (WeldedPl)
+            {
+                double kfb = Detailing.DefaultLeg(Math.Min(Thick(tf + 2), tf));
+                p.Set("kfb", kfb);
+                p.Set("fB", Math.Floor((bf - 2 * (kfb + 5)) / 5) * 5);   // room for the side welds on the flange
+                p.Set("fLw", U.Ceil5(Math.Max(150, bf)));                  // weld length along the beam ≥ plate width
+            }
             p.Set("stiff", true); p["tst"] = U.F(Thick(tf));
+            p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
             Evaluate(ctx, p);
             return p;
         }
@@ -69,19 +80,34 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
                 new FieldDef("Flange plates", "ft", "Plate thickness", FieldKind.Choice) { Options = th },
                 Web ? new FieldDef("Flange plates", "fB", "Plate width (between the column flanges)", FieldKind.Info) : new FieldDef("Flange plates", "fB", "Plate width"),
-                new FieldDef("Flange plates", "fbolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c) },
-                new FieldDef("Flange plates", "frows", "Bolt rows (2 bolts each)", FieldKind.Number, ""),
-                new FieldDef("Flange plates", "fg", "Gauge across the flange"),
-                new FieldDef("Flange plates", "fp", "Pitch along the beam"),
-                new FieldDef("Flange plates", "feb", "First row to beam end"),
-                new FieldDef("Flange plates", "fe1", "Last row to plate end"),
-                new FieldDef("Flange plates", "info_fplate", "Plate t × length × width, bolts", FieldKind.Info),
-                new FieldDef("Flange plates", "kfp", "Weld leg, plate to column"),
             };
+            if (WeldedPl)
+            {
+                L.Add(new FieldDef("Flange plates", "fLw", "Plate on the beam flange (weld length)"));
+                L.Add(new FieldDef("Flange plates", "info_fplate", "Plate t × length × width", FieldKind.Info));
+                L.Add(new FieldDef("Flange plates", "kfp", "Weld leg, plate to column"));
+                L.Add(new FieldDef("Flange plates", "kfb", "Weld leg, plate to beam flange"));
+            }
+            else
+            {
+                L.Add(new FieldDef("Flange plates", "fbolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c) });
+                L.Add(new FieldDef("Flange plates", "frows", "Bolt rows (2 bolts each)", FieldKind.Number, ""));
+                L.Add(new FieldDef("Flange plates", "fg", "Gauge across the flange"));
+                L.Add(new FieldDef("Flange plates", "fp", "Pitch along the beam"));
+                L.Add(new FieldDef("Flange plates", "feb", "First row to beam end"));
+                L.Add(new FieldDef("Flange plates", "fe1", "Last row to plate end"));
+                L.Add(new FieldDef("Flange plates", "info_fplate", "Plate t × length × width, bolts", FieldKind.Info));
+                L.Add(new FieldDef("Flange plates", "kfp", "Weld leg, plate to column"));
+            }
             var keep = new HashSet<string> { "bolt", "rows", "p1", "e1", "eb", "e2", "info_boltL", "tp", "top", "side", "gap", "info_plate", "kf" };
             foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key))) { if (f.Key != "gap") f.Group = "Web fin plate"; L.Add(f); }
             L.Add(new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool));
             L.Add(new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th });
+            if (!Web)
+            {
+                L.Add(new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options });
+                L.Add(new FieldDef("Column", "trf", "Reinforcement thickness", FieldKind.Choice) { Options = th });
+            }
             L.Add(new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool));
             L.Add(new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
             return L;
@@ -95,6 +121,28 @@ namespace Ook.Steel.BeamColumn
             double d0 = Detailing.D0(d), nut = BeamColumnAnalysis.Dims(c, d).e / 2;
             int n = p.I("frows"); double g = p.D("fg"), fp = p.D("fp"), feb = p.D("feb"), fe1 = p.D("fe1"), ft = p.D("ft"), fB = p.D("fB"), gap = p.D("gap"), kfp = p.D("kfp");
             double Lp = gap + feb + (n - 1) * fp + fe1, bf = Bf(c), tf = Math.Min(c.tfTop, c.tfBot);
+            if (WeldedPl)
+            {
+                double Lw = p.D("fLw"), kfb = p.D("kfb");
+                Lp = gap + Lw; p.Set("fL", Lp);
+                p["info_fplate"] = $"{U.F(ft)} × {U.F(Lp)} × {U.F(fB)}, welded to the beam flange over {U.F(Lw)}";
+                L.Add(Check.Rule(fB <= bf - 2 * (kfb + 3) + 1e-6, Severity.Error, $"Plate narrower than the beam flange for the side welds: {U.F(fB)} ≤ {U.F(bf - 2 * (kfb + 3))}"));
+                L.Add(Check.Rule(Lw >= fB - 1e-6, Severity.Warning, $"Weld length along the beam {U.F(Lw)} ≥ plate width {U.F(fB)}"));
+                L.Add(Check.Rule(ft >= tf - 1e-6, Severity.Warning, $"Flange plate t = {U.F(ft)} ≥ beam flange t = {U.F(tf)}"));
+                if (p.B("welds")) Detailing.FilletWeld(L, "Plate to beam flange weld", kfb, Math.Min(ft, tf), Lw);
+                double webC0 = BeamColumnAnalysis.WebCenterRight(c), pc0 = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * webC0;
+                double m0 = p.B("welds") ? p.D("kfp") : 0;
+                BeamColumnAnalysis.OnColumnFace(L, c, false, m0 > 0 ? "Flange plates + welds" : "Flange plates", pc0 - fB / 2 - m0, pc0 + fB / 2 + m0);
+                if (p.B("welds"))
+                {
+                    Detailing.FilletWeld(L, "Flange plate to column weld", p.D("kfp"), Math.Min(ft, c.ColFaceTf), fB);
+                    L.Add(new Check(Severity.Info, "Flange plates are usually full penetration butt welded to the column; modelled as fillet welds, confirm by calculation"));
+                }
+                if (p.B("stiff")) L.Add(Check.Rule(p.D("tst") >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {p.S("tst")} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
+                else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
+                ColumnWeb.Evaluate(L, c, p, p.B("stiff"));
+                return L;
+            }
             double grip = ft + tf, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p.Set("fL", Lp); p.Set("fgrip", Math.Round(grip, 2)); p.Set("fboltL", boltL);
             p["info_fplate"] = $"{U.F(ft)} × {U.F(Lp)} × {U.F(fB)}, 2 × {4 * n} M{d} L={U.F(boltL)} (grip {U.F(grip)})";
@@ -128,6 +176,7 @@ namespace Ook.Steel.BeamColumn
             if (p.B("stiff"))
                 L.Add(Check.Rule(p.D("tst") >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {p.S("tst")} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
             else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
+            if (!Web) ColumnWeb.Evaluate(L, c, p, p.B("stiff"));
             return L;
         }
 
@@ -153,13 +202,14 @@ namespace Ook.Steel.BeamColumn
                 double vb = Web ? c.BeamLineOnColA + R.DotProduct(c.ColA) * webC - c.ColFlangeInLo : fB / 2; // beam web centre on the plate
                 var o = c.Pc + Up * U.Ft(y) + V * U.Ft(v0);
                 var f = new LocalFrame { O = o, U = Out, V = V, N = nrm };
-                var plate = Place.Plate(doc, c.Beam, f, Lp, fB, ft, f.P(gap + feb, vb, 0));
+                var plate = Place.Plate(doc, c.Beam, f, Lp, fB, ft, f.P(WeldedPl ? gap + p.D("fLw") / 2 : gap + feb, vb, 0));
                 rec.Parts.Add(plate.Id);
                 doc.Regenerate();
                 bool coped = false;
                 if (Web && c.ColR > 0.5)
                     try { plate.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0); plate.AddCoping((FamilyInstance)c.Column); doc.Regenerate(); coped = true; }
                     catch (Exception ex) { Log.Write("Flange plate coping: " + ex.Message); notes.Add("flange plate not fitted to the column root radius"); }
+                if (!WeldedPl)
                 for (int i = 0; i < n; i++)
                     foreach (var s in new[] { -1, 1 })
                         rec.Parts.Add(Place.Bolt(doc, plate, f.P(gap + feb + i * fp, vb + s * g / 2, ft), nrm, Out, d, p.D("fgrip"), p.D("fboltL")).Id);
@@ -175,12 +225,21 @@ namespace Ook.Steel.BeamColumn
                             rec.Parts.Add(Place.Weld(doc, plate, f.P(r0, 0, ft), Out, nrm, V, c.ColOutstand - r0, kfp, site).Id);
                             rec.Parts.Add(Place.Weld(doc, plate, f.P(r0, fB, ft), Out, nrm, -V, c.ColOutstand - r0, kfp, site).Id);
                         }
+                        if (WeldedPl)
+                        {
+                            // to the beam flange: along both plate edges and across the plate end (hosted on the beam flange face)
+                            int kfb = p.I("kfb"); double Lw = p.D("fLw");
+                            rec.Parts.Add(Place.Weld(doc, c.Beam, f.P(gap, 0, 0), Out, nrm, -V, Lw, kfb, site).Id);
+                            rec.Parts.Add(Place.Weld(doc, c.Beam, f.P(gap, fB, 0), Out, nrm, V, Lw, kfb, site).Id);
+                            rec.Parts.Add(Place.Weld(doc, c.Beam, f.P(Lp, 0, 0), V, nrm, Out, fB, kfb, site).Id);
+                        }
                     }
                     catch (Exception ex) { Log.Write("Flange plate weld: " + ex.Message); notes.Add(ex.Message); }
             }
             // stiffeners in line with the flange plates; to the web only on the back side (the flange plates stiffen the beam side)
             if (p.B("stiff")) ExtendedEndPlate.Stiffeners(doc, c, p.D("tst"), welds, p.I("kf"), site, rec, notes,
                 Web ? -Math.Sign(c.N.DotProduct(c.Col.W)) : 0, (Math.Max(c.tfTop, c.tfBot) + ft) / 2);
+            if (!Web) ColumnWeb.Build(doc, c, p, welds, p.I("kf"), site, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some welds were not created: " + notes.First());
             return main;
         }
@@ -199,5 +258,19 @@ namespace Ook.Steel.BeamColumn
             .Rect(73, 61, 130, 9, Sketch.Plate, true).Rect(73, 150, 130, 9, Sketch.Plate, true)
             .BoltV(160, 61, 77).BoltV(190, 61, 77).BoltV(160, 159, 143).BoltV(190, 159, 143)
             .Rect(73, 92, 80, 36, Sketch.Plate, true).Dot(142, 102, 4, Sketch.Bolt).Dot(142, 118, 4, Sketch.Bolt);
+    }
+
+    /// <summary>Ж7: flange plates welded to the beam flanges (welded Ж4), to the column flange.</summary>
+    public class FlangePlatesWelded : FlangePlates
+    {
+        public FlangePlatesWelded() : base(false, true) { }
+        public override string Kind => "BeamColumn.FlangePlatesWelded";
+        public override string Title => "Welded flange plates to column flange";
+        public override string Description => "Rigid. Plates welded to the column flange and to the beam flanges; web on a fin plate; column stiffeners.";
+        public override Sketch Preview => Sketch.ColumnBeam(122)
+            .Line(49, 65, 101, 65, Sketch.Plate, 4).Line(49, 155, 101, 155, Sketch.Plate, 4)
+            .Rect(110, 61, 85, 9, Sketch.Plate, true).Rect(110, 150, 85, 9, Sketch.Plate, true)
+            .Weld(195, 70, 6, -6).Weld(195, 150, 6, 6).Weld(110, 61, 6, -6).Weld(110, 159, 6, 6)
+            .Solid(110, 92, 3, 36, Sketch.Ink).Rect(110, 92, 45, 36, Sketch.Plate, true).Dot(142, 102, 4, Sketch.Bolt).Dot(142, 118, 4, Sketch.Bolt);
     }
 }

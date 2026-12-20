@@ -34,7 +34,7 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, Title);
+            BeamColumnAnalysis.Require(c, false, 15, 0.5, false, Title, Title);
             return c;
         }
 
@@ -45,7 +45,7 @@ namespace Ook.Steel.BeamColumn
 
         public ParamSet Defaults(Document doc, object ctx)
         {
-            var c = (BeamColumnCtx)ctx; var p = new ParamSet();
+            var c = ((BeamColumnCtx)ctx).Plumb(20); var p = new ParamSet();
             int d = Math.Max(20, BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes));
             if (c.BoltSizes.Count > 0 && !c.BoltSizes.Contains(d)) d = c.BoltSizes.OrderBy(x => Math.Abs(x - d)).First();
             double d0 = Detailing.D0(d);
@@ -67,6 +67,7 @@ namespace Ook.Steel.BeamColumn
             p["tp"] = U.F(tp);
             p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("welds", true); p.Set("kff", kff); p.Set("kfw", kfw); p["weldType"] = "Shop";
+            p["webRf"] = "None"; p["trf"] = U.F(Thick(U.Mm(c.Col.Tw)));
             Evaluate(ctx, p);
             return p;
         }
@@ -89,6 +90,8 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Plate", "info_plate", "Plate t × height × width", FieldKind.Info),
                 new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool),
                 new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th },
+                new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options },
+                new FieldDef("Column", "trf", "Reinforcement thickness", FieldKind.Choice) { Options = th },
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kff", "Weld leg, beam flanges"),
                 new FieldDef("Welds", "kfw", "Weld leg, beam web and stiffeners"),
@@ -110,7 +113,8 @@ namespace Ook.Steel.BeamColumn
 
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
-            var c = (BeamColumnCtx)ctx; var L = new List<Check>();
+            var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp")); var L = new List<Check>();
+            if (c.PlumbCut) L.Add(new Check(Severity.Info, $"Sloped beam {U.F(((BeamColumnCtx)ctx).SlopeDeg)}°: beam end cut parallel to the column face; depths measured vertically in that cut"));
             int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
             double g = p.D("g"), mx = p.D("mx"), ex = p.D("ex"), e2 = p.D("e2"), tp = p.D("tp"), tst = p.D("tst"), kff = p.D("kff"), kfw = p.D("kfw");
             int mid = p.I("mid"); bool welds = p.B("welds"), stiff = p.B("stiff");
@@ -163,6 +167,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(outst - c.ColR >= 30, Severity.Error, $"Column flange outstand {U.F(outst)} leaves room for a stiffener"));
             }
             else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
+            ColumnWeb.Evaluate(L, c, p, stiff);
 
             if (welds)
             {
@@ -178,16 +183,21 @@ namespace Ook.Steel.BeamColumn
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
-            var c = (BeamColumnCtx)ctx;
-            Evaluate(c, p);
+            Evaluate(ctx, p);
+            var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp"));
             int d = BeamColumnAnalysis.BoltD(p);
             double g = p.D("g"), tp = p.D("tp"), tst = p.D("tst"), H = p.D("H"), B = p.D("B"), ext = p.D("ext");
             bool welds = p.B("welds"), site = p.S("weldType") == "Site";
             int kff = p.I("kff"), kfw = p.I("kfw");
 
-            BeamColumnAnalysis.TrimBeam(doc, c, tp, rec);
+            if (c.PlumbCut) BeamColumnAnalysis.TrimBeamPlumb(doc, (BeamColumnCtx)ctx, tp, rec);
+            else BeamColumnAnalysis.TrimBeam(doc, c, tp, rec);
 
             var N = -c.O; var Uv = c.Right; var Up = c.V;
+            // sloped beam: the flange faces leave the plate at the slope; a flange weld on the side the flange turns toward is
+            // lifted by kf·tanθ so it does not run into the flange (the other side keeps a small gap, filled in reality)
+            var c0 = (BeamColumnCtx)ctx;
+            double tanS = c.PlumbCut ? Math.Tan(c0.SlopeDeg * Math.PI / 180) * Math.Sign((-c0.O).DotProduct(c0.Up)) : 0;
             double webC = BeamColumnAnalysis.WebCenterRight(c);
             double yPB = c.yBot - ext;
             var f = new LocalFrame { O = c.Pc + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = N };
@@ -203,6 +213,8 @@ namespace Ook.Steel.BeamColumn
             void Weld(Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double len, int leg)
             {
                 if (len < 10) return;
+                double sUp = side.DotProduct(Up);
+                if (Math.Abs(sUp) > 0.9 && sUp * tanS > 0) start += side * U.Ft(leg * Math.Abs(tanS));
                 try { rec.Parts.Add(Place.Weld(doc, host, start, dir, n, side, len, leg, site).Id); }
                 catch (Exception ex) { Log.Write("Weld: " + ex.Message); notes.Add(ex.Message); }
             }
@@ -224,7 +236,8 @@ namespace Ook.Steel.BeamColumn
                 Weld(plate, f.P(wR, w0, tp), Up, N, Uv, w1 - w0, kfw);
             }
 
-            if (p.B("stiff")) Stiffeners(doc, c, tst, welds, kfw, site, rec, notes);
+            if (p.B("stiff")) Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null);
+            ColumnWeb.Build(doc, c, p, welds, kfw, site, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some welds were not created: " + notes.First());
             return plate;
         }
@@ -232,7 +245,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Column web stiffeners at the beam flange levels, both sides of the column web, between the column flanges.
         /// Hosted on the beam flange outer face plane (horizontal) with an offset so they are centred on the flange; cut to fit
         /// the column root radii by Revit coping (falls back to a plate kept clear of the radii).</summary>
-        internal static void Stiffeners(Document doc, BeamColumnCtx c, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes, int onlySide = 0, double outMm = 0)
+        internal static void Stiffeners(Document doc, BeamColumnCtx c, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes, int onlySide = 0, double outMm = 0, Element host = null)
         {
             var col = c.Col; var Up = c.V;
             double dLo = U.Mm(col.DMin + col.TfMin), dHi = U.Mm(col.DMax - col.TfMax), len = dHi - dLo;
@@ -251,7 +264,7 @@ namespace Ook.Steel.BeamColumn
                     var o = basePt + Up * (hostPt - basePt).DotProduct(Up);
                     var fs = new LocalFrame { O = o, U = col.D, V = Wd, N = n };
                     FamilyInstance st;
-                    try { st = Place.Plate(doc, c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), -(tf / 2 + tst / 2) + outMm); }
+                    try { st = Place.Plate(doc, host ?? c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), -(tf / 2 + tst / 2) + outMm); }
                     catch (Exception ex) { Log.Write("Stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                     rec.Parts.Add(st.Id);
                     bool coped = false;

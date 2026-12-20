@@ -39,13 +39,25 @@ namespace Ook.Steel.Core.Geometry
 
         /// <summary>Box plate: size along f.U = lenMm (from 0), along f.V = widMm (from 0), thickness along +f.N from host face.
         /// The host face must contain f.O-plane with outward normal f.N... i.e. host face normal = f.N.</summary>
+        public static bool DiagPlateCuts = true;
         public static FamilyInstance Plate(Document doc, Element hostElem, LocalFrame f, double lenMm, double widMm, double tMm, XYZ insidePoint, double nOffsetMm = 0)
         {
             var sym = FamilyService.PlateType(doc, tMm);
-            var face = GeoUtil.FaceAt(hostElem, f.N, insidePoint, Core.U.Ft(2))
-                       ?? throw new OokException($"Host face for plate not found on element {Ids.Value(hostElem.Id)}.");
-            var loc = insidePoint - f.N * (insidePoint - face.Origin).DotProduct(f.N);
-            var fi = doc.Create.NewFamilyInstance(face.Ref, loc, f.U, sym);
+            // host: a face of hostElem in the plate plane; with no host element, an invisible sketch plane through insidePoint
+            Reference hostRef; XYZ faceOrigin;
+            if (hostElem != null)
+            {
+                var face = GeoUtil.FaceAt(hostElem, f.N, insidePoint, Core.U.Ft(2))
+                           ?? throw new OokException($"Host face for plate not found on element {Ids.Value(hostElem.Id)}.");
+                hostRef = face.Ref; faceOrigin = face.Origin;
+            }
+            else
+            {
+                var sp = SketchPlane.Create(doc, Plane.CreateByNormalAndOrigin(f.N, insidePoint));
+                hostRef = sp.GetPlaneReference(); faceOrigin = insidePoint;
+            }
+            var loc = insidePoint - f.N * (insidePoint - faceOrigin).DotProduct(f.N);
+            var fi = doc.Create.NewFamilyInstance(hostRef, loc, f.U, sym);
             var pl = FindLengthParam(fi, "Рзм.Длина", "Длина", "Length", "L");
             var pw = FindLengthParam(fi, "Рзм.Ширина", "Ширина", "Width", "B", "b");
             if (pl == null || pw == null)
@@ -58,6 +70,36 @@ namespace Ook.Steel.Core.Geometry
             if (pl == null || pw == null) throw new OokException("Plate family: length/width parameters not found.");
             pl.Set(Core.U.Ft(lenMm)); pw.Set(Core.U.Ft(widMm));
             doc.Regenerate();
+            if (DiagPlateCuts)
+            {
+                DiagPlateCuts = false;
+                try
+                {
+                    double Vol() { var v = fi.get_Parameter(BuiltInParameter.HOST_VOLUME_COMPUTED); return v == null ? double.NaN : v.AsDouble() * 28316846.592; }
+                    Log.Write($"PLATEDIAG size {lenMm}x{widMm}x{tMm} vol={Vol():0}");
+                    foreach (Parameter prm in fi.Parameters)
+                        Log.Write($"PLATEDIAG param '{prm.Definition.Name}' {prm.StorageType} ro={prm.IsReadOnly} val={(prm.StorageType == StorageType.Double ? Core.U.Mm(prm.AsDouble()).ToString("0.#") : prm.AsValueString())}");
+                    foreach (Parameter prm in fi.Parameters)
+                    {
+                        if (prm.IsReadOnly || prm.StorageType != StorageType.Double || !prm.Definition.Name.StartsWith("Вырез")) continue;
+                        double old = prm.AsDouble();
+                        try { prm.Set(Core.U.Ft(40)); doc.Regenerate(); Log.Write($"PLATEDIAG {prm.Definition.Name}=40 -> vol {Vol():0}"); }
+                        catch (Exception ex) { Log.Write($"PLATEDIAG {prm.Definition.Name}: {ex.Message}"); }
+                        prm.Set(old); doc.Regenerate();
+                    }
+                    // pairs: same letter both 40/80
+                    foreach (var k in new[] { "А", "В", "С", "D" })
+                    {
+                        var p1 = fi.LookupParameter("Вырез " + k + "1"); var p2 = fi.LookupParameter("Вырез " + k + "2");
+                        if (p1 == null || p2 == null || p1.IsReadOnly || p2.IsReadOnly) continue;
+                        double o1 = p1.AsDouble(), o2 = p2.AsDouble();
+                        try { p1.Set(Core.U.Ft(40)); p2.Set(Core.U.Ft(80)); doc.Regenerate(); Log.Write($"PLATEDIAG {k}1=40,{k}2=80 -> vol {Vol():0}"); }
+                        catch (Exception ex) { Log.Write($"PLATEDIAG {k} pair: {ex.Message}"); }
+                        p1.Set(o1); p2.Set(o2); doc.Regenerate();
+                    }
+                }
+                catch (Exception ex) { Log.Write("PLATEDIAG failed: " + ex.Message); }
+            }
 
             var (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
             double eu = Core.U.Mm(mx[0] - mn[0]), ev = Core.U.Mm(mx[1] - mn[1]);
@@ -70,7 +112,7 @@ namespace Ook.Steel.Core.Geometry
             }
             // thickness must go away from the host face (+N): shift with the host offset if the plate sits in or across the face
             // thickness starts at the host face, or nOffsetMm from it along +N (e.g. a stiffener centred on a beam web, hosted on the web face)
-            double hostN = (face.Origin - f.O).DotProduct(f.N) + Core.U.Ft(nOffsetMm);
+            double hostN = (faceOrigin - f.O).DotProduct(f.N) + Core.U.Ft(nOffsetMm);
             if (Math.Abs(mn[2] - hostN) > Core.U.Ft(0.1))
             {
                 var off = fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM);
