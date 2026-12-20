@@ -55,6 +55,22 @@ namespace Ook.Steel.BeamColumn
             return c;
         }
 
+        /// <summary>Copy with the column face plane moved mm out along the beam (Ж6: the stub end plate takes the place of the column face).</summary>
+        public BeamColumnCtx Shifted(double mm)
+        {
+            var c = (BeamColumnCtx)MemberwiseClone();
+            c.Pc = Pc - O * U.Ft(mm / Math.Max(0.1, -O.DotProduct(N)));
+            return c;
+        }
+
+        /// <summary>Copy with another section (Ж6: the welded stub, no root radius).</summary>
+        public BeamColumnCtx WithSection(double tf, double tw)
+        {
+            var c = (BeamColumnCtx)MemberwiseClone();
+            c.tfTop = tf; c.tfBot = tf; c.tw = tw; c.r = 0;
+            return c;
+        }
+
         public BeamColumnCtx Plumb(double atMm)
         {
             if (SlopeDeg < 0.5) return this;

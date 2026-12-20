@@ -48,6 +48,12 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Rect(110, 62, 30, 8, Sketch.Plate, true).BoltV(140, 159, 143).BoltV(128, 62, 77)),
   ("SeatToWeb","Seat to column web",Sketch.ColumnWebBeam(87).Rect(77, 150, 45, 9, Sketch.Plate, true).Rect(77, 159, 30, 40, Sketch.Plate, true)
             .Rect(77, 62, 30, 8, Sketch.Plate, true).BoltV(107, 159, 143).BoltV(95, 62, 77)),
+  ("StubSplice","Beam stub on column flange, end plate splice",Sketch.ColumnBeam(177)
+            .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
+            .Rect(110, 77, 55, 66, Sketch.Plate, true, 1).Rect(110, 70, 55, 7, Sketch.Plate, true).Rect(110, 143, 55, 7, Sketch.Plate, true)
+            .Solid(165, 56, 6, 108, Sketch.Plate).Rect(165, 56, 6, 108, Sketch.Plate).Solid(171, 56, 6, 108, Sketch.Plate).Rect(171, 56, 6, 108, Sketch.Plate).Line(171, 56, 171, 164, Sketch.Ink, 1)
+            .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Weld(177, 70, 6, -6).Weld(177, 150, 6, 6)
+            .BoltH(165, 177, 63, 3).BoltH(165, 177, 88, 3).BoltH(165, 177, 132, 3).BoltH(165, 177, 157, 3)),
   ("WeldedBeam","Welded beam to column flange",Sketch.ColumnBeam(114)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
             .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Solid(110, 95, 3, 30, Sketch.Ink)

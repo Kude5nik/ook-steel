@@ -118,6 +118,12 @@ namespace Ook.Steel.BeamColumn
         protected virtual BeamColumnCtx ForColumnWeb(BeamColumnCtx c, ParamSet p) => c;
         /// <summary>Extra parts after the end plate, bolts and welds (inside the same transaction).</summary>
         protected virtual void BuildExtra(Document doc, BeamColumnCtx c, BeamColumnCtx c0, ParamSet p, ConnectionRecord rec, FamilyInstance plate, List<string> notes) { }
+        /// <summary>false: the end plate is bolted to another plate, not to the column (Ж6 stub splice); column-side bolt checks are skipped.</summary>
+        protected virtual bool BoltsToColumn => true;
+        /// <summary>Clamped thickness of the bolts (mm).</summary>
+        protected virtual double Grip(BeamColumnCtx c, ParamSet p) => p.D("tp") + c.ColFaceTf;
+        /// <summary>The beam as the end plate sees it (Ж6: the face moved out to the stub end).</summary>
+        protected virtual BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) => c;
 
         /// <summary>Bolt row heights relative to the beam location line (mm), top to bottom.</summary>
         protected static List<double> Rows(BeamColumnCtx c, ParamSet p)
@@ -143,7 +149,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("ext", ext);
             double H = Math.Ceiling(c.yTop + ext - PlateBottom(c, p) - 0.01); // whole mm: the top edge takes the rounding
             var dims = BeamColumnAnalysis.Dims(c, d); double nut = dims.e / 2;
-            double grip = tp + c.ColFaceTf, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
+            double grip = Grip(c, p), boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, b={U.F(HalfL(c) + HalfR(c))}, tf={U.F(c.tfTop)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
             p["info_H"] = $"{U.F(H)} = " + HeightRule + ", rounded up to whole mm";
@@ -175,18 +181,21 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(B >= bfMin - 1e-6, Severity.Warning, $"Plate width {U.F(B)} ≥ beam flange width {U.F(bfMin)} (flange welded over its full width)"));
 
             // column side
-            double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA);
-            double pc = c.BeamLineOnColA + sgn * webC;
-            BeamColumnAnalysis.OnColumnFace(L, c, false, "Plate", pc - B / 2, pc + B / 2);
-            double wc = U.Mm(c.Col.WebCenter);
-            Detailing.ClearOfRoot(L, "Column web", Math.Min(Math.Abs(pc - g / 2 - wc), Math.Abs(pc + g / 2 - wc)) - ColWebZone(c), d, nut);
-            Detailing.EdgeMin(L, "Column flange edge distance", Math.Min(pc - g / 2 - c.ColAMin, c.ColAMax - (pc + g / 2)), d);
+            if (BoltsToColumn)
+            {
+                double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA);
+                double pc = c.BeamLineOnColA + sgn * webC;
+                BeamColumnAnalysis.OnColumnFace(L, c, false, "Plate", pc - B / 2, pc + B / 2);
+                double wc = U.Mm(c.Col.WebCenter);
+                Detailing.ClearOfRoot(L, "Column web", Math.Min(Math.Abs(pc - g / 2 - wc), Math.Abs(pc + g / 2 - wc)) - ColWebZone(c), d, nut);
+                Detailing.EdgeMin(L, "Column flange edge distance", Math.Min(pc - g / 2 - c.ColAMin, c.ColAMax - (pc + g / 2)), d);
+            }
 
             if (stiff)
             {
                 L.Add(Check.Rule(tst >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tst)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
                 double headGap = mx + Math.Min(c.tfTop, c.tfBot) / 2 - tst / 2 - (welds ? kfw : 0) - nut;
-                L.Add(Check.Rule(headGap >= 2, Severity.Warning, $"Bolt heads inside the column clear the stiffeners{(welds ? " and their welds" : "")}: {U.F(headGap)} ≥ 2"));
+                if (BoltsToColumn) L.Add(Check.Rule(headGap >= 2, Severity.Warning, $"Bolt heads inside the column clear the stiffeners{(welds ? " and their welds" : "")}: {U.F(headGap)} ≥ 2"));
                 double outst = U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin));
                 L.Add(Check.Rule(outst - c.ColR >= 30, Severity.Error, $"Column flange outstand {U.F(outst)} leaves room for a stiffener"));
             }
@@ -215,8 +224,9 @@ namespace Ook.Steel.BeamColumn
             bool welds = p.B("welds"), site = p.S("weldType") == "Site";
             int kff = p.I("kff"), kfw = p.I("kfw");
 
+            var cp = AtPlate(c, p);
             if (c.PlumbCut) BeamColumnAnalysis.TrimBeamPlumb(doc, (BeamColumnCtx)ctx, tp, rec);
-            else BeamColumnAnalysis.TrimBeam(doc, c, tp, rec);
+            else BeamColumnAnalysis.TrimBeam(doc, cp, tp, rec);
 
             var N = -c.O; var Uv = c.Right; var Up = c.V;
             // sloped beam: the flange faces leave the plate at the slope; a flange weld on the side the flange turns toward is
@@ -225,7 +235,7 @@ namespace Ook.Steel.BeamColumn
             double tanS = c.PlumbCut ? Math.Tan(c0.SlopeDeg * Math.PI / 180) * Math.Sign((-c0.O).DotProduct(c0.Up)) : 0;
             double webC = BeamColumnAnalysis.WebCenterRight(c);
             double yPB = PlateBottom(c, p);
-            var f = new LocalFrame { O = c.Pc + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = N };
+            var f = new LocalFrame { O = cp.Pc + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = N };
             var plate = Place.Plate(doc, c.Column, f, B, H, tp, f.P(B / 2, H / 2, 0));
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
@@ -235,6 +245,22 @@ namespace Ook.Steel.BeamColumn
                     rec.Parts.Add(Place.Bolt(doc, plate, f.P(B / 2 + s * g / 2, y - yPB, tp), N, Up, d, p.D("grip"), p.D("boltL")).Id);
 
             var notes = new List<string>();
+            if (welds) PlateWelds(doc, c, p, plate, f, B, yPB, UnderFlangeGap(c, p), tanS, rec, notes);
+
+            if (p.B("stiff")) Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (c.yTop, c.tfTop, Up) });
+            BuildExtra(doc, c, c0, p, rec, plate, notes);
+            ColumnWeb.Build(doc, ForColumnWeb(c, p), p, welds, kfw, site, rec, notes);
+            if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
+            return plate;
+        }
+
+        /// <summary>Fillet welds of the beam (or stub) section to an end plate: flanges outside and inside, web both sides.
+        /// f: plate frame (U across, V up, N out of the plate toward the welded member); the welds sit on the face at z = tp.</summary>
+        protected static void PlateWelds(Document doc, BeamColumnCtx c, ParamSet p, Element plate, LocalFrame f, double B, double yPB, double gap, double tanS, ConnectionRecord rec, List<string> notes, bool shop = false)
+        {
+            double tp = p.D("tp"); int kff = p.I("kff"), kfw = p.I("kfw"); bool site = !shop && p.S("weldType") == "Site";
+            var N = f.N; var Uv = f.U; var Up = f.V;
+            double webC = BeamColumnAnalysis.WebCenterRight(c);
             void Weld(Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double len, int leg)
             {
                 if (len < 10) return;
@@ -243,31 +269,25 @@ namespace Ook.Steel.BeamColumn
                 try { rec.Parts.Add(Place.Weld(doc, host, start, dir, n, side, len, leg, site).Id); }
                 catch (Exception ex) { Log.Write("Weld: " + ex.Message); notes.Add(ex.Message); }
             }
-            if (welds)
-            {
-                double uL = B / 2 - (HalfL(c) + webC), uR = B / 2 + (HalfR(c) - webC); // flange edges on the plate (u), web at B/2
-                double wL = B / 2 - c.tw / 2, wR = B / 2 + c.tw / 2;
-                double vTop = c.yTop - yPB, vBot = c.yBot - yPB;
-                // flanges: outside full width, inside from the tips to the root radius
-                Weld(plate, f.P(uL, vTop, tp), Uv, N, Up, uR - uL, kff);
-                double gap = UnderFlangeGap(c, p);
-                if (gap <= 0) Weld(plate, f.P(uL, vBot, tp), Uv, N, -Up, uR - uL, kff);
-                else { Weld(plate, f.P(uL, vBot, tp), Uv, N, -Up, B / 2 - gap - uL, kff); Weld(plate, f.P(B / 2 + gap, vBot, tp), Uv, N, -Up, uR - B / 2 - gap, kff); }
-                Weld(plate, f.P(uL, vTop - c.tfTop, tp), Uv, N, -Up, wL - c.r - uL, kff);
-                Weld(plate, f.P(wR + c.r, vTop - c.tfTop, tp), Uv, N, -Up, uR - wR - c.r, kff);
-                Weld(plate, f.P(uL, vBot + c.tfBot, tp), Uv, N, Up, wL - c.r - uL, kff);
-                Weld(plate, f.P(wR + c.r, vBot + c.tfBot, tp), Uv, N, Up, uR - wR - c.r, kff);
-                // web, both sides
-                double w0 = vBot + c.tfBot + c.r, w1 = vTop - c.tfTop - c.r;
-                Weld(plate, f.P(wL, w0, tp), Up, N, -Uv, w1 - w0, kfw);
-                Weld(plate, f.P(wR, w0, tp), Up, N, Uv, w1 - w0, kfw);
-            }
+            // flange edges on the plate (u, along f.U), web at B/2
+            double a1 = HalfL(c) + webC, a2 = HalfR(c) - webC;
+            if (Uv.DotProduct(c.Right) < 0) { var t = a1; a1 = a2; a2 = t; }
+            double uL = B / 2 - a1, uR = B / 2 + a2;
+            double wL = B / 2 - c.tw / 2, wR = B / 2 + c.tw / 2;
+            double vTop = c.yTop - yPB, vBot = c.yBot - yPB;
 
-            if (p.B("stiff")) Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (c.yTop, c.tfTop, Up) });
-            BuildExtra(doc, c, c0, p, rec, plate, notes);
-            ColumnWeb.Build(doc, ForColumnWeb(c, p), p, welds, kfw, site, rec, notes);
-            if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
-            return plate;
+            // flanges: outside full width, inside from the tips to the root radius
+            Weld(plate, f.P(uL, vTop, tp), Uv, N, Up, uR - uL, kff);
+            if (gap <= 0) Weld(plate, f.P(uL, vBot, tp), Uv, N, -Up, uR - uL, kff);
+            else { Weld(plate, f.P(uL, vBot, tp), Uv, N, -Up, B / 2 - gap - uL, kff); Weld(plate, f.P(B / 2 + gap, vBot, tp), Uv, N, -Up, uR - B / 2 - gap, kff); }
+            Weld(plate, f.P(uL, vTop - c.tfTop, tp), Uv, N, -Up, wL - c.r - uL, kff);
+            Weld(plate, f.P(wR + c.r, vTop - c.tfTop, tp), Uv, N, -Up, uR - wR - c.r, kff);
+            Weld(plate, f.P(uL, vBot + c.tfBot, tp), Uv, N, Up, wL - c.r - uL, kff);
+            Weld(plate, f.P(wR + c.r, vBot + c.tfBot, tp), Uv, N, Up, uR - wR - c.r, kff);
+            // web, both sides
+            double w0 = vBot + c.tfBot + c.r, w1 = vTop - c.tfTop - c.r;
+            Weld(plate, f.P(wL, w0, tp), Up, N, -Uv, w1 - w0, kfw);
+            Weld(plate, f.P(wR, w0, tp), Up, N, Uv, w1 - w0, kfw);
         }
 
         /// <summary>Column web stiffeners at the beam flange levels, both sides of the column web, between the column flanges.

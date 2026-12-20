@@ -95,6 +95,27 @@ namespace Ook.Steel.BeamColumn
             return list;
         }
 
+        /// <summary>Ж6: stub welded to the column flange, beam spliced to it with two extended end plates.</summary>
+        public static IList<(string name, Sketch sketch)> StubSplice()
+        {
+            var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            var front = ExtendedEndPlate(false, false)[0].sketch;
+            const double bt = 50, bb = 170, pt = 20, pb = 200;
+            var rows = new[] { 35.0, 73, 147, 185 };
+            var t = Sketch.Plain().Mem(0, 0, 50, 220, col).MemLine(10, 0, 10, 220, col).MemLine(40, 0, 40, 220, col)
+                .Mem(190, bt, 140, bb - bt, bm).MemLine(190, bt + 8, 330, bt + 8, bm).MemLine(190, bb - 8, 330, bb - 8, bm)
+                .Rect(50, bt + 8, 120, bb - bt - 16, Sketch.Plate, true, 1)                       // stub web
+                .Rect(50, bt, 120, 8, Sketch.Plate, true).Rect(50, bb - 8, 120, 8, Sketch.Plate, true) // stub flanges
+                .Rect(170, pt, 10, pb - pt, Sketch.Plate, true).Rect(180, pt, 10, pb - pt, Sketch.Plate, true)
+                .Rect(10, bt, 30, 8, Sketch.Plate, true).Rect(10, bb - 8, 30, 8, Sketch.Plate, true)
+                .Weld(50, bt, 6, -6).Weld(50, bb, 6, 6).Weld(170, bt, -6, -6).Weld(170, bb, -6, 6).Weld(190, bt, 6, -6).Weld(190, bb, 6, 6);
+            foreach (var y in rows) t.BoltH(170, 190, y, 3.5);
+            t.DimH(50, 170, 212, "Ls", "Ls", bb).DimH(170, 180, 10, "tp", "tp", pt).DimH(180, 190, 10, "tp", "tp", pt)
+             .Tag(30, bt, 25, 28, "tst", "ts").Tag(110, bt + 4, 120, 28, "tfs", "tfs").Tag(110, 100, 120, 120, "tws", "tws")
+             .Tag(196, bt - 4, 250, 30, "kff", "kf1").Tag(193, 110, 250, 125, "kfw", "kf2");
+            return new List<(string, Sketch)> { ("On the plate", front), ("Side", t) };
+        }
+
         /// <summary>П3 / П3с: stiffened seat under the beam, top restraint plate.</summary>
         public static IList<(string name, Sketch sketch)> Seat(bool web)
         {
