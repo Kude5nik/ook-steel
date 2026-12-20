@@ -48,10 +48,10 @@ namespace Ook.Steel.Core.UI
             }
         }
 
-        enum K { Rect, Line, Dot }
+        enum K { Rect, Line, Dot, Tri }
         class Item
         {
-            public K Kind; public double X1, Y1, X2, Y2, R, Sw; public Ink3 C, FillC; public bool Fill, Dashed, Member; public double FillA;
+            public K Kind; public double X1, Y1, X2, Y2, R, Sw; public double[] Pts; public Ink3 C, FillC; public bool Fill, Dashed, Member; public double FillA;
         }
         readonly List<Item> _items = new List<Item>();
         bool _member;
@@ -79,6 +79,16 @@ namespace Ook.Steel.Core.UI
         {
             _items.Add(new Item { Kind = K.Line, X1 = Math.Min(x1, x2), Y1 = Math.Min(y1, y2), X2 = Math.Max(x1, x2), Y2 = Math.Max(y1, y2), C = c, Sw = sw, Dashed = dashed, Member = _member,
                 R = (x2 - x1) * (y2 - y1) < 0 ? -1 : 1 }); // R: +1 / -1 = which diagonal of the box
+            return this;
+        }
+        /// <summary>Show fillet welds (filled triangles of the weld section) in the pictures.</summary>
+        public static bool ShowWelds = true;
+        /// <summary>Fillet weld seen in section: filled triangle in the corner (cx, cy), legs dx along x and dy along y (signed).</summary>
+        public Sketch Weld(double cx, double cy, double dx, double dy)
+        {
+            if (!ShowWelds) return this;
+            _items.Add(new Item { Kind = K.Tri, X1 = Math.Min(cx, cx + dx), Y1 = Math.Min(cy, cy + dy), X2 = Math.Max(cx, cx + dx), Y2 = Math.Max(cy, cy + dy),
+                C = Ink, Member = _member, Pts = new[] { cx, cy, cx + dx, cy, cx, cy + dy } });
             return this;
         }
         public Sketch Dot(double cx, double cy, double r, Ink3 c)
@@ -131,6 +141,9 @@ namespace Ook.Steel.Core.UI
                         string dash = i.Dashed ? $" stroke-dasharray=\"{F(4 * sw)} {F(3 * sw)}\"" : "";
                         sb.Append($"<line x1=\"{F(X(i.X1))}\" y1=\"{F(Y(ya))}\" x2=\"{F(X(i.X2))}\" y2=\"{F(Y(yb))}\" stroke=\"{i.C.Css}\" stroke-width=\"{F(i.Sw * sw)}\"{dash}/>");
                         break;
+                    case K.Tri:
+                        sb.Append($"<polygon points=\"{F(X(i.Pts[0]))},{F(Y(i.Pts[1]))} {F(X(i.Pts[2]))},{F(Y(i.Pts[3]))} {F(X(i.Pts[4]))},{F(Y(i.Pts[5]))}\" fill=\"{i.C.Css}\"/>");
+                        break;
                     case K.Dot:
                         sb.Append($"<circle cx=\"{F(X((i.X1 + i.X2) / 2))}\" cy=\"{F(Y((i.Y1 + i.Y2) / 2))}\" r=\"{F(i.R * k)}\" fill=\"{i.C.Css}\"/>");
                         break;
@@ -163,6 +176,9 @@ namespace Ook.Steel.Core.UI
                         var l = new Line { X1 = X(i.X1), Y1 = Y(ya), X2 = X(i.X2), Y2 = Y(yb), Stroke = new SolidColorBrush(C(i.C)), StrokeThickness = i.Sw * sw };
                         if (i.Dashed) l.StrokeDashArray = new DoubleCollection { 4, 3 };
                         s = l; break;
+                    case K.Tri:
+                        s = new Polygon { Fill = new SolidColorBrush(C(i.C)), Points = new PointCollection { new Point(X(i.Pts[0]), Y(i.Pts[1])), new Point(X(i.Pts[2]), Y(i.Pts[3])), new Point(X(i.Pts[4]), Y(i.Pts[5])) } };
+                        break;
                     default:
                         s = new Ellipse { Width = 2 * i.R * k, Height = 2 * i.R * k, Fill = new SolidColorBrush(C(i.C)) };
                         Canvas.SetLeft(s, X(i.X1)); Canvas.SetTop(s, Y(i.Y1));

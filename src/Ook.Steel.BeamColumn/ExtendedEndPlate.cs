@@ -26,7 +26,7 @@ namespace Ook.Steel.BeamColumn
         public virtual string Description => "Rigid. Plate extended above and below the beam, welded to the beam, bolted to the column flange; column stiffeners.";
         public virtual Sketch Preview => Sketch.ColumnBeam(122).Solid(110, 40, 10, 140, Sketch.Plate).Rect(110, 40, 10, 140, Sketch.Plate)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
-            .Line(120, 70, 126, 64, Sketch.Ink, 3).Line(120, 150, 126, 156, Sketch.Ink, 3)
+            .Weld(120, 70, 6, -6).Weld(120, 150, 6, 6)
             .Dot(115, 55, 4, Sketch.Bolt).Dot(115, 92, 4, Sketch.Bolt).Dot(115, 128, 4, Sketch.Bolt).Dot(115, 165, 4, Sketch.Bolt);
         public IList<(string, BuiltInCategory)> MemberPrompts => new List<(string, BuiltInCategory)>
         { ("Select the column", BuiltInCategory.OST_StructuralColumns), ("Select the beam", BuiltInCategory.OST_StructuralFraming) };
@@ -306,7 +306,7 @@ namespace Ook.Steel.BeamColumn
         public override string Description => "Rigid. Plate about the beam depth, welded to the beam, bolted inside the beam flanges to the column flange; column stiffeners.";
         public override Sketch Preview => Sketch.ColumnBeam(122).Solid(110, 66, 10, 88, Sketch.Plate).Rect(110, 66, 10, 88, Sketch.Plate)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
-            .Line(120, 70, 126, 64, Sketch.Ink, 3).Line(120, 150, 126, 156, Sketch.Ink, 3)
+            .Weld(120, 70, 6, -6).Weld(120, 150, 6, 6)
             .Dot(115, 92, 4, Sketch.Bolt).Dot(115, 128, 4, Sketch.Bolt);
     }
 }

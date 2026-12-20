@@ -1,17 +1,17 @@
 using Ook.Steel.Core.UI;
 static class Previews { public static (string,string,Sketch)[] All => new (string,string,Sketch)[] {
   ("EndPlateToFlange","Short end plate to column flange",Sketch.ColumnBeam(118).Solid(110, 86, 8, 48, Sketch.Plate).Rect(110, 86, 8, 48, Sketch.Plate)
-            .Line(118, 90, 122, 86, Sketch.Ink, 3).Line(118, 130, 122, 134, Sketch.Ink, 3)
+            .Solid(118, 86, 3, 48, Sketch.Ink)
             .Dot(114, 96, 4, Sketch.Bolt).Dot(114, 110, 4, Sketch.Bolt).Dot(114, 124, 4, Sketch.Bolt)),
   ("EndPlateToWeb","Short end plate to column web",Sketch.ColumnWebBeam(85).Solid(77, 86, 8, 48, Sketch.Plate).Rect(77, 86, 8, 48, Sketch.Plate)
             .Dot(81, 96, 4, Sketch.Bolt).Dot(81, 110, 4, Sketch.Bolt).Dot(81, 124, 4, Sketch.Bolt)),
   ("ExtendedEndPlate","Extended end plate to column flange",Sketch.ColumnBeam(122).Solid(110, 40, 10, 140, Sketch.Plate).Rect(110, 40, 10, 140, Sketch.Plate)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
-            .Line(120, 70, 126, 64, Sketch.Ink, 3).Line(120, 150, 126, 156, Sketch.Ink, 3)
+            .Weld(120, 70, 6, -6).Weld(120, 150, 6, 6)
             .Dot(115, 55, 4, Sketch.Bolt).Dot(115, 92, 4, Sketch.Bolt).Dot(115, 128, 4, Sketch.Bolt).Dot(115, 165, 4, Sketch.Bolt)),
   ("FlushEndPlate","Flush end plate to column flange",Sketch.ColumnBeam(122).Solid(110, 66, 10, 88, Sketch.Plate).Rect(110, 66, 10, 88, Sketch.Plate)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
-            .Line(120, 70, 126, 64, Sketch.Ink, 3).Line(120, 150, 126, 156, Sketch.Ink, 3)
+            .Weld(120, 70, 6, -6).Weld(120, 150, 6, 6)
             .Dot(115, 92, 4, Sketch.Bolt).Dot(115, 128, 4, Sketch.Bolt)),
   ("FinPlateToFlange","Fin plate to column flange",Sketch.ColumnBeam(120).Rect(110, 86, 50, 48, Sketch.Plate, true).Solid(110, 86, 4, 48, Sketch.Ink)
             .Dot(140, 96, 5, Sketch.Bolt).Dot(140, 110, 5, Sketch.Bolt).Dot(140, 124, 5, Sketch.Bolt)),
@@ -32,7 +32,7 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Rect(77, 62, 30, 8, Sketch.Plate, true).Line(107, 139, 107, 165, Sketch.Bolt, 3).Line(95, 52, 95, 82, Sketch.Bolt, 3)),
   ("WeldedBeam","Welded beam to column flange",Sketch.ColumnBeam(114)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
-            .Line(112, 70, 118, 64, Sketch.Ink, 3).Line(112, 150, 118, 156, Sketch.Ink, 3).Line(112, 100, 118, 94, Sketch.Ink, 3)
+            .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Solid(110, 95, 3, 30, Sketch.Ink)
             .Rect(110, 95, 40, 30, Sketch.Plate, true).Dot(136, 104, 4, Sketch.Bolt).Dot(136, 116, 4, Sketch.Bolt)),
   ("Legend1","Round tube column (colour sample)",Sketch.RoundTubeBeam(120)),
   ("Legend2","Square tube column (colour sample)",Sketch.SquareTubeBeam(120)),

@@ -196,7 +196,7 @@ namespace Ook.Steel.BeamColumn
         public override string Title => "Short end plate to column flange";
         public override string Description => "Pinned. Partial depth plate welded to the beam web, bolted to the column flange.";
         public override Sketch Preview => Sketch.ColumnBeam(118).Solid(110, 86, 8, 48, Sketch.Plate).Rect(110, 86, 8, 48, Sketch.Plate)
-            .Line(118, 90, 122, 86, Sketch.Ink, 3).Line(118, 130, 122, 134, Sketch.Ink, 3)
+            .Solid(118, 86, 3, 48, Sketch.Ink)
             .Dot(114, 96, 4, Sketch.Bolt).Dot(114, 110, 4, Sketch.Bolt).Dot(114, 124, 4, Sketch.Bolt);
     }
 

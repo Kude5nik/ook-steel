@@ -22,7 +22,7 @@ namespace Ook.Steel.BeamColumn
         public string Description => "Rigid. Beam flanges and web welded to the column flange, erection fin plate with bolts; column stiffeners.";
         public Sketch Preview => Sketch.ColumnBeam(114)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
-            .Line(112, 70, 118, 64, Sketch.Ink, 3).Line(112, 150, 118, 156, Sketch.Ink, 3).Line(112, 100, 118, 94, Sketch.Ink, 3)
+            .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Solid(110, 95, 3, 30, Sketch.Ink)
             .Rect(110, 95, 40, 30, Sketch.Plate, true).Dot(136, 104, 4, Sketch.Bolt).Dot(136, 116, 4, Sketch.Bolt);
         public IList<(string, BuiltInCategory)> MemberPrompts => _fin.MemberPrompts;
 
