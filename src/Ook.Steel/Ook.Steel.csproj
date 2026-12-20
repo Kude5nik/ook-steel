@@ -5,6 +5,7 @@
   <ItemGroup>
     <Compile Include="..\Ook.Steel.Core\**\*.cs" Exclude="..\Ook.Steel.Core\obj\**" />
     <Compile Include="..\Ook.Steel.BeamColumn\**\*.cs" Exclude="..\Ook.Steel.BeamColumn\obj\**" />
+    <Compile Include="..\Ook.Steel.Colors\**\*.cs" Exclude="..\Ook.Steel.Colors\obj\**" />
     <EmbeddedResource Include="..\Ook.Steel.Core\Resources\Plate.rfa" LogicalName="Ook.Steel.Core.Plate.rfa" />
     <EmbeddedResource Include="..\Ook.Steel.Core\Resources\Bolts.rfa" LogicalName="Ook.Steel.Core.Bolts.rfa" />
   </ItemGroup>

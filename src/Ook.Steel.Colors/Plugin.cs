@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using Ook.Steel.Core;
+
+namespace Ook.Steel.Colors
+{
+    public class Plugin : IOokPlugin
+    {
+        public void Register()
+        {
+            Loader.Commands["SectionColors"] = Run;
+            Loader.Commands["ColorsTest"] = ColorsTest.Run;
+            Flow.AfterBuild -= OnBuilt;   // Register may run again after a reload
+            Flow.AfterBuild += OnBuilt;
+        }
+
+        static void OnBuilt(Document doc, Ook.Steel.Core.Storage.ConnectionRecord rec) => ColorService.AfterBuild(doc, rec);
+
+        public static Result Run(UIApplication uiapp)
+        {
+            var uidoc = uiapp.ActiveUIDocument;
+            if (uidoc == null) return Result.Cancelled;
+            var doc = uidoc.Document;
+            try
+            {
+                var map = ColorService.Load(doc);
+                var targets = ColorService.AllTargets(doc);
+                var keys = new HashSet<string>(targets.Select(t => t.Key));
+                var orphans = map.Values.Where(v => !keys.Contains(v.Key)).ToList();
+                var rows = targets.Select(t => new ColorRow { Target = t, Current = map.TryGetValue(t.Key, out var e) ? e.Color : (Rgb?)null }).ToList();
+                var win = new ColorsWindow(rows, orphans.Count);
+                win.PickColor = start =>
+                {
+                    using (var dlg = new ColorSelectionDialog())
+                    {
+                        dlg.OriginalColor = new Color(start.R, start.G, start.B);
+                        if (dlg.Show() != ItemSelectionDialogResult.Confirmed) return null;
+                        var c = dlg.SelectedColor;
+                        return new Rgb(c.Red, c.Green, c.Blue);
+                    }
+                };
+                if (win.ShowDialog() != true) return Result.Cancelled;
+                Apply(doc, win, map, orphans);
+                return Result.Succeeded;
+            }
+            catch (OokException ex) { TaskDialog.Show("Ook", ex.Message); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", "Error: " + ex.Message + "\n\nDetails are in " + Log.PathName); return Result.Failed; }
+        }
+
+        static void Apply(Document doc, ColorsWindow w, Dictionary<string, ColorEntry> map, List<ColorEntry> orphans)
+        {
+            int created = 0, changed = 0, removed = 0, views = 0;
+            using (var t = new Transaction(doc, "Ook: section colors"))
+            {
+                t.Start();
+                var toDelete = new List<ElementId>();
+                foreach (var r in w.Rows.Where(r => r.Action == RowAction.Remove && map.ContainsKey(r.Target.Key)))
+                { toDelete.Add(map[r.Target.Key].FilterId); map.Remove(r.Target.Key); removed++; }
+                if (w.RemoveUnused) foreach (var o in orphans) { toDelete.Add(o.FilterId); map.Remove(o.Key); removed++; }
+
+                // explicit colours first, then palette colours, so the palette skips colours just chosen
+                foreach (var r in w.Rows.Where(r => r.Action == RowAction.SetColor))
+                {
+                    if (map.TryGetValue(r.Target.Key, out var e)) { e.Color = r.NewColor; changed++; }
+                    else { map[r.Target.Key] = ColorService.CreateFilter(doc, r.Target, r.NewColor); created++; }
+                }
+                foreach (var r in w.Rows.Where(r => r.Action == RowAction.Palette))
+                {
+                    if (map.TryGetValue(r.Target.Key, out var e))
+                    {
+                        map.Remove(r.Target.Key);                       // exclude its own colour from "used"
+                        e.Color = ColorService.NextColor(r.Target.Group, map, doc);
+                        map[r.Target.Key] = e; changed++;
+                    }
+                    else { map[r.Target.Key] = ColorService.CreateFilter(doc, r.Target, ColorService.NextColor(r.Target.Group, map, doc)); created++; }
+                }
+                if (w.ColorNew)
+                    foreach (var r in w.Rows.Where(r => r.Target.Count > 0 && r.Action == RowAction.None && !map.ContainsKey(r.Target.Key)))
+                    { map[r.Target.Key] = ColorService.CreateFilter(doc, r.Target, ColorService.NextColor(r.Target.Group, map, doc)); created++; }
+
+                if (toDelete.Count > 0) doc.Delete(toDelete);
+                ColorService.Save(doc, map);
+
+                // views chosen in the window plus every view that already shows colours
+                var holders = new Dictionary<long, View>();
+                void Add(View v) { var h = ColorService.FilterHolder(doc, v); if (h != null) holders[Ids.Value(h.Id)] = h; }
+                foreach (var v in new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Where(ColorService.CanColor))
+                {
+                    var vt = v.ViewType;
+                    if ((w.To3D && vt == ViewType.ThreeD)
+                        || (w.ToPlans && (vt == ViewType.FloorPlan || vt == ViewType.EngineeringPlan || vt == ViewType.CeilingPlan || vt == ViewType.AreaPlan))
+                        || (w.ToSections && (vt == ViewType.Section || vt == ViewType.Elevation || vt == ViewType.Detail)))
+                        Add(v);
+                }
+                if (w.ToActive && ColorService.CanColor(doc.ActiveView)) Add(doc.ActiveView);
+                foreach (var h in ColorService.ColoredHolders(doc, map)) holders[Ids.Value(h.Id)] = h;
+                foreach (var h in holders.Values) { ColorService.ApplyTo(doc, h, map.Values, true); views++; }
+                t.Commit();
+            }
+            Log.Write($"Colors window: {created} new, {changed} changed, {removed} removed, {views} views/templates updated");
+            TaskDialog.Show("Section Colors", $"New colours: {created}\nChanged: {changed}\nRemoved: {removed}\nViews and templates updated: {views}");
+        }
+    }
+}
