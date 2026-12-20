@@ -83,32 +83,64 @@ namespace Ook.Steel.BeamColumn
             return c;
         }
 
+        static Parameter ExtParam(FamilyInstance fi, int end) =>
+            fi.get_Parameter(end == 0 ? BuiltInParameter.START_EXTENSION : BuiltInParameter.END_EXTENSION);
+
+        /// <summary>Shortens the beam so its end is 'gap' from the column face. The beam keeps its axis and slope:
+        /// we use the end extension parameter, or (if Revit keeps it read-only) move the end of the location line along the axis.</summary>
         public static void TrimBeam(Document doc, BeamColumnCtx c, double gapMm, ConnectionRecord rec)
         {
             var fi = (FamilyInstance)c.Beam;
-            var p = fi.get_Parameter(c.End == 0 ? BuiltInParameter.START_EXTENSION : BuiltInParameter.END_EXTENSION)
-                    ?? throw new OokException("Beam extension parameter not found.");
-            if (!rec.State.ContainsKey("ext"))
+            var p = ExtParam(fi, c.End);
+            if (!rec.State.ContainsKey("end"))
             {
-                rec.State.Set("ext", p.AsDouble());
-                rec.State.Set("join", StructuralFramingUtils.IsJoinAllowedAtEnd(fi, c.End));
                 rec.State["end"] = c.End.ToString();
+                rec.State.Set("join", StructuralFramingUtils.IsJoinAllowedAtEnd(fi, c.End));
+                if (p != null) rec.State.Set("ext", p.AsDouble());
+                var lc = (LocationCurve)fi.Location;
+                var ep = lc.Curve.GetEndPoint(c.End);
+                rec.State.Set("ex", ep.X); rec.State.Set("ey", ep.Y); rec.State.Set("ez", ep.Z);
             }
-            if (StructuralFramingUtils.IsJoinAllowedAtEnd(fi, c.End)) StructuralFramingUtils.DisallowJoinAtEnd(fi, c.End);
+            if (StructuralFramingUtils.IsJoinAllowedAtEnd(fi, c.End)) { StructuralFramingUtils.DisallowJoinAtEnd(fi, c.End); doc.Regenerate(); }
+            p = ExtParam(fi, c.End);
             var ext = (c.Pc - c.EndPt).DotProduct(c.O) - U.Ft(gapMm);
-            p.Set(ext);
+            if (p != null && !p.IsReadOnly)
+            {
+                p.Set(ext);
+                rec.State["mode"] = "ext";
+                Log.Write($"Beam trimmed by extension {U.F(U.Mm(ext))} mm");
+            }
+            else
+            {
+                if (p != null && Math.Abs(p.AsDouble()) > 1e-9) Log.Write("Extension parameter read-only and not zero: " + U.F(U.Mm(p.AsDouble())));
+                var lc = (LocationCurve)fi.Location;
+                var a = lc.Curve.GetEndPoint(0); var b = lc.Curve.GetEndPoint(1);
+                var newEnd = c.EndPt + c.O * ext;
+                lc.Curve = c.End == 0 ? Line.CreateBound(newEnd, b) : Line.CreateBound(a, newEnd);
+                rec.State["mode"] = "curve";
+                Log.Write($"Beam trimmed by moving the end of its axis {U.F(U.Mm(ext))} mm");
+            }
             doc.Regenerate();
-            Log.Write($"Beam trimmed: extension {U.F(U.Mm(ext))} mm");
         }
 
         public static void RestoreBeam(Document doc, ConnectionRecord rec)
         {
-            if (!rec.State.ContainsKey("ext") || rec.Members.Count < 2) return;
+            if (!rec.State.ContainsKey("end") || rec.Members.Count < 2) return;
             if (!(doc.GetElement(rec.Members[1]) is FamilyInstance fi)) return;
             int end = rec.State.I("end");
-            var p = fi.get_Parameter(end == 0 ? BuiltInParameter.START_EXTENSION : BuiltInParameter.END_EXTENSION);
-            p?.Set(rec.State.D("ext"));
+            if (rec.State.S("mode") == "curve" && fi.Location is LocationCurve lc)
+            {
+                var orig = new XYZ(rec.State.D("ex"), rec.State.D("ey"), rec.State.D("ez"));
+                var a = lc.Curve.GetEndPoint(0); var b = lc.Curve.GetEndPoint(1);
+                lc.Curve = end == 0 ? Line.CreateBound(orig, b) : Line.CreateBound(a, orig);
+            }
+            else if (rec.State.ContainsKey("ext"))
+            {
+                var p = ExtParam(fi, end);
+                if (p != null && !p.IsReadOnly) p.Set(rec.State.D("ext"));
+            }
             if (rec.State.B("join") && !StructuralFramingUtils.IsJoinAllowedAtEnd(fi, end)) StructuralFramingUtils.AllowJoinAtEnd(fi, end);
+            doc.Regenerate();
         }
 
         public static int HoleClearance(int d) => d <= 14 ? 1 : d <= 24 ? 2 : 3; // EN 1090-2 normal holes
