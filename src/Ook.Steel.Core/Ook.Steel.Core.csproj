@@ -3,5 +3,6 @@
   <ItemGroup>
     <EmbeddedResource Include="Resources\Plate.rfa" LogicalName="Ook.Steel.Core.Plate.rfa" />
     <EmbeddedResource Include="Resources\Bolts.rfa" LogicalName="Ook.Steel.Core.Bolts.rfa" />
+    <EmbeddedResource Include="Lang\*.txt" LogicalName="Ook.Steel.Core.Lang.%(Filename).txt" />
   </ItemGroup>
 </Project>

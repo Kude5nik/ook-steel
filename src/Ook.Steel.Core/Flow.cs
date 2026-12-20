@@ -27,7 +27,7 @@ namespace Ook.Steel.Core
         public static event Action<Document, ConnectionRecord> AfterBuild;
         static void ShowWarnings()
         {
-            if (Warnings.Count > 0 && !Quiet) TaskDialog.Show("Ook", "The connection was created with notes:\n\n" + string.Join("\n", Warnings) + "\n\nDetails are in " + Log.PathName);
+            if (Warnings.Count > 0 && !Quiet) TaskDialog.Show("Ook", Lang.T("The connection was created with notes") + ":\n\n" + Lang.T(string.Join("\n", Warnings)) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName);
             Warnings.Clear();
         }
         /// <summary>Members first (pre-selection or picking), then only the subtypes that fit them are offered
@@ -45,7 +45,7 @@ namespace Ook.Steel.Core
                 {
                     var hit = pre.FirstOrDefault(e => e.Category != null && Ids.Value(e.Category.Id) == (long)cat && !members.Contains(e));
                     if (hit != null && pre.Count == prompts.Count) { members.Add(hit); continue; }
-                    var r = uidoc.Selection.PickObject(ObjectType.Element, new CategoryFilter(cat), prompt);
+                    var r = uidoc.Selection.PickObject(ObjectType.Element, new CategoryFilter(cat), Lang.T(prompt));
                     members.Add(doc.GetElement(r));
                 }
                 var ctxs = new Dictionary<IConnectionType, object>();
@@ -68,8 +68,8 @@ namespace Ook.Steel.Core
                 return Result.Succeeded;
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
-            catch (OokException ex) { TaskDialog.Show("Ook", ex.Message); return Result.Cancelled; }
-            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", "Error: " + ex.Message + "\n\nDetails are in " + Log.PathName); return Result.Failed; }
+            catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
         }
 
         /// <summary>Builds (or rebuilds when old != null) one connection as a single undo step.</summary>
@@ -130,7 +130,7 @@ namespace Ook.Steel.Core
                 string id = uidoc.Selection.GetElementIds().Select(x => ConnectionStore.IdOf(doc.GetElement(x))).FirstOrDefault(x => x != null);
                 if (id == null)
                 {
-                    var r = uidoc.Selection.PickObject(ObjectType.Element, "Select a plate, bolt or weld of the connection (or a member)");
+                    var r = uidoc.Selection.PickObject(ObjectType.Element, Lang.T("Select a plate, bolt or weld of the connection (or a member)"));
                     var e = doc.GetElement(r);
                     id = ConnectionStore.IdOf(e);
                     if (id == null)
@@ -158,8 +158,8 @@ namespace Ook.Steel.Core
                 return Result.Succeeded;
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
-            catch (OokException ex) { TaskDialog.Show("Ook", ex.Message); return Result.Cancelled; }
-            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", "Error: " + ex.Message + "\n\nDetails are in " + Log.PathName); return Result.Failed; }
+            catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
         }
     }
 

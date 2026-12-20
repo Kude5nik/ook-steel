@@ -173,7 +173,8 @@ namespace Ook.Steel.BeamColumn
             {
                 Detailing.FilletWeld(L, "Beam flange weld", kff, Math.Min(tp, Math.Min(c.tfTop, c.tfBot)), (bfMin - c.tw) / 2 - c.r);
                 Detailing.FilletWeld(L, "Beam web weld", kfw, Math.Min(tp, c.tw), c.hb - c.tfTop - c.tfBot - 2 * c.r);
-                if (stiff) Detailing.FilletWeld(L, "Stiffener weld", kfw, Math.Min(tst, Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf)), 30);
+                if (stiff) Detailing.FilletWeld(L, "Stiffener weld", kfw, Math.Min(tst, Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf)),
+                    U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin)) - c.ColR); // shortest run: along the flange, clear of the root radius
                 L.Add(new Check(Severity.Info, "Flange welds of a rigid joint are usually full strength (often butt welds): fillet welds are modelled; check by calculation"));
             }
             return L;

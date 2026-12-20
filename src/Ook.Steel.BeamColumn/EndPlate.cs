@@ -203,15 +203,24 @@ namespace Ook.Steel.BeamColumn
                     rec.Parts.Add(Place.Weld(doc, plate, f.P(B / 2 + c.tw / 2, w0, tp), c.V, N, Uv, wl, kf, site).Id);
                     if (Full)
                     {
+                        // sloped beam: a flange weld on the side the flange turns toward is lifted by kf·tanθ (as in Ж1/Ж2)
+                        var c0 = (BeamColumnCtx)ctx;
+                        double tanS = c.PlumbCut ? Math.Tan(c0.SlopeDeg * Math.PI / 180) * Math.Sign((-c0.O).DotProduct(c0.Up)) : 0;
+                        Element FW(XYZ start, XYZ side, double len)
+                        {
+                            double sUp = side.DotProduct(c.V);
+                            if (Math.Abs(sUp) > 0.9 && sUp * tanS > 0) start += side * U.Ft(kf * Math.Abs(tanS));
+                            return Place.Weld(doc, plate, start, Uv, N, side, len, kf, site);
+                        }
                         double uL = B / 2 - (U.Mm(c.Bm.Outer(-c.Right)) + webC), uR = B / 2 + (U.Mm(c.Bm.Outer(c.Right)) - webC);
                         // flanges: outer faces (on the plate edge) full width, inner faces from the tips to the root radius
-                        rec.Parts.Add(Place.Weld(doc, plate, f.P(uL, H, tp), Uv, N, c.V, uR - uL, kf, site).Id);
-                        rec.Parts.Add(Place.Weld(doc, plate, f.P(uL, 0, tp), Uv, N, -c.V, uR - uL, kf, site).Id);
+                        rec.Parts.Add(FW(f.P(uL, H, tp), c.V, uR - uL).Id);
+                        rec.Parts.Add(FW(f.P(uL, 0, tp), -c.V, uR - uL).Id);
                         double wL = B / 2 - c.tw / 2 - c.r, wR = B / 2 + c.tw / 2 + c.r;
                         foreach (var (v, sd) in new[] { (H - c.tfTop, -1.0), (c.tfBot, 1.0) })
                         {
-                            rec.Parts.Add(Place.Weld(doc, plate, f.P(uL, v, tp), Uv, N, c.V * sd, wL - uL, kf, site).Id);
-                            rec.Parts.Add(Place.Weld(doc, plate, f.P(wR, v, tp), Uv, N, c.V * sd, uR - wR, kf, site).Id);
+                            rec.Parts.Add(FW(f.P(uL, v, tp), c.V * sd, wL - uL).Id);
+                            rec.Parts.Add(FW(f.P(wR, v, tp), c.V * sd, uR - wR).Id);
                         }
                     }
                 }

@@ -23,10 +23,11 @@ namespace Ook.Steel.Core
             try
             {
                 Init(folder);
-                if (!Commands.TryGetValue(command, out var f)) { TaskDialog.Show("Ook", "Unknown command: " + command); return; }
+                Lang.Init(ui.Application, folder, AppDomain.CurrentDomain.GetData("OokSteel.Locale") as string);
+                if (!Commands.TryGetValue(command, out var f)) { TaskDialog.Show("Ook", Lang.T("Unknown command") + ": " + command); return; }
                 f(ui);
             }
-            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", "Error: " + ex.Message); }
+            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message)); }
         }
 
         static bool _init;

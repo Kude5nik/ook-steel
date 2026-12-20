@@ -109,7 +109,7 @@ namespace Ook.Steel.Core
         public static Result Command(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document; var v = doc.ActiveView;
-            if (!Supports(v)) { TaskDialog.Show("Ook", "Weld symbols are drawn in plans, sections, elevations and detail views. Open one of them and run Update Welds again."); return Result.Cancelled; }
+            if (!Supports(v)) { TaskDialog.Show("Ook", Lang.T("Weld symbols are drawn in plans, sections, elevations and detail views. Open one of them and run Update Welds again.")); return Result.Cancelled; }
             int n;
             using (var t = new Transaction(doc, "Ook: update weld symbols"))
             {

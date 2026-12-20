@@ -8,5 +8,6 @@
     <Compile Include="..\Ook.Steel.Colors\**\*.cs" Exclude="..\Ook.Steel.Colors\obj\**" />
     <EmbeddedResource Include="..\Ook.Steel.Core\Resources\Plate.rfa" LogicalName="Ook.Steel.Core.Plate.rfa" />
     <EmbeddedResource Include="..\Ook.Steel.Core\Resources\Bolts.rfa" LogicalName="Ook.Steel.Core.Bolts.rfa" />
+    <EmbeddedResource Include="..\Ook.Steel.Core\Lang\*.txt" LogicalName="Ook.Steel.Core.Lang.%(Filename).txt" />
   </ItemGroup>
 </Project>

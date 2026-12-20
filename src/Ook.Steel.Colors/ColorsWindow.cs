@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Ook.Steel.Core;
 
 namespace Ook.Steel.Colors
 {
@@ -40,7 +41,7 @@ namespace Ook.Steel.Colors
         public ColorsWindow(List<ColorRow> rows, int orphanCount)
         {
             Rows = rows;
-            Title = "Section Colors"; FontFamily = Font; Width = 960; Height = 720;
+            Title = Lang.T("Section Colors"); FontFamily = Font; Width = 960; Height = 720;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             var root = new DockPanel { Margin = new Thickness(12) };
 
@@ -48,10 +49,10 @@ namespace Ook.Steel.Colors
             top.Children.Add(new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, Margin = new Thickness(0, 0, 0, 8),
-                Text = "Every type of columns, framing and structural connections gets its own colour through a view filter. " +
-                       "Materials and parameters are not changed. Existing colours stay as they are; new types get the next free colour of the palette."
+                Text = Lang.T("Every type of columns, framing and structural connections gets its own colour through a view filter. ") +
+                       Lang.T("Materials and parameters are not changed. Existing colours stay as they are; new types get the next free colour of the palette.")
             });
-            _onlyUsed = new CheckBox { Content = "Show only types placed in the model", IsChecked = true, Margin = new Thickness(0, 0, 0, 6) };
+            _onlyUsed = new CheckBox { Content = Lang.T("Show only types placed in the model"), IsChecked = true, Margin = new Thickness(0, 0, 0, 6) };
             _onlyUsed.Click += (s, e) => Fill();
             top.Children.Add(_onlyUsed);
             DockPanel.SetDock(top, Dock.Top); root.Children.Add(top);
@@ -66,26 +67,26 @@ namespace Ook.Steel.Colors
             acts.Children.Add(Btn("Undo changes", (s, e) => Mark(RowAction.None)));
             bottom.Children.Add(acts);
 
-            _new = new CheckBox { Content = "Give a colour to every placed type that has none", IsChecked = true, Margin = new Thickness(0, 8, 0, 0) };
+            _new = new CheckBox { Content = Lang.T("Give a colour to every placed type that has none"), IsChecked = true, Margin = new Thickness(0, 8, 0, 0) };
             bottom.Children.Add(_new);
-            _unused = new CheckBox { Content = $"Delete colour filters of types that no longer exist ({orphanCount})", IsChecked = false, IsEnabled = orphanCount > 0, Margin = new Thickness(0, 4, 0, 0) };
+            _unused = new CheckBox { Content = Lang.T($"Delete colour filters of types that no longer exist ({orphanCount})"), IsChecked = false, IsEnabled = orphanCount > 0, Margin = new Thickness(0, 4, 0, 0) };
             bottom.Children.Add(_unused);
-            bottom.Children.Add(new TextBlock { Text = "Show the colours in:", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) });
+            bottom.Children.Add(new TextBlock { Text = Lang.T("Show the colours in:"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) });
             var views = new WrapPanel();
             _active = Chk("Active view", true); _v3d = Chk("All 3D views", true); _plans = Chk("All plans", true); _sections = Chk("All sections and elevations", false);
             views.Children.Add(_active); views.Children.Add(_v3d); views.Children.Add(_plans); views.Children.Add(_sections);
             bottom.Children.Add(views);
-            _hlr = new CheckBox { Content = "Switch the active view to Hidden Line (colours are not shown in Realistic style)", IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
+            _hlr = new CheckBox { Content = Lang.T("Switch the active view to Hidden Line (colours are not shown in Realistic style)"), IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
             bottom.Children.Add(_hlr);
             bottom.Children.Add(new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, FontSize = 11, Margin = new Thickness(0, 4, 0, 0),
-                Text = "If a view template controls filters, the colours are added to the template. Colours show at Medium and Fine detail level."
+                Text = Lang.T("If a view template controls filters, the colours are added to the template. Colours show at Medium and Fine detail level.")
             });
             var okRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-            var ok = new Button { Content = "Apply", Width = 100, Padding = new Thickness(4), IsDefault = true };
+            var ok = new Button { Content = Lang.T("Apply"), Width = 100, Padding = new Thickness(4), IsDefault = true };
             ok.Click += (s, e) => DialogResult = true;
-            var cancel = new Button { Content = "Cancel", Width = 100, Padding = new Thickness(4), Margin = new Thickness(8, 0, 0, 0), IsCancel = true };
+            var cancel = new Button { Content = Lang.T("Cancel"), Width = 100, Padding = new Thickness(4), Margin = new Thickness(8, 0, 0, 0), IsCancel = true };
             okRow.Children.Add(ok); okRow.Children.Add(cancel);
             bottom.Children.Add(okRow);
             DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
@@ -102,13 +103,13 @@ namespace Ook.Steel.Colors
             Fill();
         }
 
-        static CheckBox Chk(string t, bool on) => new CheckBox { Content = t, IsChecked = on, Margin = new Thickness(0, 0, 16, 0) };
-        static Button Btn(string t, RoutedEventHandler h) { var b = new Button { Content = t, Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 0) }; b.Click += h; return b; }
+        static CheckBox Chk(string t, bool on) => new CheckBox { Content = Lang.T(t), IsChecked = on, Margin = new Thickness(0, 0, 16, 0) };
+        static Button Btn(string t, RoutedEventHandler h) { var b = new Button { Content = Lang.T(t), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 0) }; b.Click += h; return b; }
 
         IEnumerable<ColorRow> Visible() => Rows.Where(r => _onlyUsed.IsChecked != true || r.Target.Count > 0);
         IEnumerable<ColorRow> Picked() => Visible().Where(r => r.Pick.IsChecked == true);
 
-        static string GroupName(ColorGroup g) => g == ColorGroup.Profile ? "Sections" : g == ColorGroup.Plate ? "Plates" : g == ColorGroup.Bolt ? "Bolts" : "Welds";
+        static string GroupName(ColorGroup g) => Lang.T(g == ColorGroup.Profile ? "Sections" : g == ColorGroup.Plate ? "Plates" : g == ColorGroup.Bolt ? "Bolts" : "Welds");
 
         void Fill()
         {
@@ -126,7 +127,7 @@ namespace Ook.Steel.Colors
                 Detach(r.Pick); Detach(r.Swatch); Detach(r.Status);
                 Put(g, r.Pick, 0); Put(g, r.Swatch, 1);
                 Put(g, Txt(r.Target.CategoryName), 2); Put(g, Txt(r.Target.Family), 3);
-                Put(g, Txt(r.Target.TypeName == "" ? "(all types)" : r.Target.TypeName), 4);
+                Put(g, Txt(r.Target.TypeName == "" ? Lang.T("(all types)") : r.Target.TypeName), 4);
                 Put(g, Txt(r.Target.Count.ToString()), 5); Put(g, r.Status, 6);
                 _list.Children.Add(g);
             }
@@ -142,19 +143,19 @@ namespace Ook.Steel.Colors
         {
             switch (r.Action)
             {
-                case RowAction.SetColor: r.Swatch.Background = Brush(r.NewColor); r.Status.Text = "new colour"; break;
-                case RowAction.Palette: r.Swatch.Background = Brushes.White; r.Status.Text = "palette colour"; break;
-                case RowAction.Remove: r.Swatch.Background = Brushes.White; r.Status.Text = "remove colour"; break;
+                case RowAction.SetColor: r.Swatch.Background = Brush(r.NewColor); r.Status.Text = Lang.T("new colour"); break;
+                case RowAction.Palette: r.Swatch.Background = Brushes.White; r.Status.Text = Lang.T("palette colour"); break;
+                case RowAction.Remove: r.Swatch.Background = Brushes.White; r.Status.Text = Lang.T("remove colour"); break;
                 default:
                     r.Swatch.Background = r.Current.HasValue ? (Brush)Brush(r.Current.Value) : Brushes.White;
-                    r.Status.Text = r.Current.HasValue ? "" : "no colour"; break;
+                    r.Status.Text = r.Current.HasValue ? "" : Lang.T("no colour"); break;
             }
         }
 
         void Mark(RowAction a)
         {
             var picked = Picked().ToList();
-            if (picked.Count == 0) { MessageBox.Show(this, "Tick one or more types first.", "Section Colors"); return; }
+            if (picked.Count == 0) { MessageBox.Show(this, Lang.T("Tick one or more types first."), Lang.T("Section Colors")); return; }
             foreach (var r in picked)
             {
                 if (a == RowAction.Remove && !r.Current.HasValue) continue;
@@ -165,7 +166,7 @@ namespace Ook.Steel.Colors
         void ChangeColor()
         {
             var picked = Picked().ToList();
-            if (picked.Count == 0) { MessageBox.Show(this, "Tick one or more types first.", "Section Colors"); return; }
+            if (picked.Count == 0) { MessageBox.Show(this, Lang.T("Tick one or more types first."), Lang.T("Section Colors")); return; }
             var start = picked[0].Action == RowAction.SetColor ? picked[0].NewColor : picked[0].Current ?? Palette.Profile(0);
             var c = PickColor?.Invoke(start);
             if (c == null) return;

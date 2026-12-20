@@ -87,6 +87,31 @@ namespace Ook.Steel.Core.Geometry
                         catch (Exception ex) { Log.Write($"PLATEDIAG {prm.Definition.Name}: {ex.Message}"); }
                         prm.Set(old); doc.Regenerate();
                     }
+                    // cut switches ("Вырез A", "Вырез B" are Yes/No): switch each on, then vary every cut size (volume + extents)
+                    foreach (Parameter sw in fi.Parameters)
+                    {
+                        if (sw.IsReadOnly || sw.StorageType != StorageType.Integer || !sw.Definition.Name.StartsWith("Вырез")) continue;
+                        int o = sw.AsInteger();
+                        try
+                        {
+                            sw.Set(1); doc.Regenerate();
+                            var (a0, b0) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
+                            Log.Write($"PLATEDIAG switch {sw.Definition.Name}=1 -> vol {Vol():0} u[{Core.U.F(Core.U.Mm(a0[0]))};{Core.U.F(Core.U.Mm(b0[0]))}] v[{Core.U.F(Core.U.Mm(a0[1]))};{Core.U.F(Core.U.Mm(b0[1]))}]");
+                            foreach (Parameter prm in fi.Parameters)
+                            {
+                                if (prm.IsReadOnly || prm.StorageType != StorageType.Double || !prm.Definition.Name.StartsWith("Вырез")) continue;
+                                double old = prm.AsDouble();
+                                foreach (var mm in new[] { 20.0, 40.0 })
+                                {
+                                    try { prm.Set(Core.U.Ft(mm)); doc.Regenerate(); Log.Write($"PLATEDIAG   {sw.Definition.Name}=1 {prm.Definition.Name}={mm} -> vol {Vol():0}"); }
+                                    catch (Exception ex) { Log.Write($"PLATEDIAG   {prm.Definition.Name}: {ex.Message}"); }
+                                }
+                                prm.Set(old); doc.Regenerate();
+                            }
+                        }
+                        catch (Exception ex) { Log.Write($"PLATEDIAG switch {sw.Definition.Name}: {ex.Message}"); }
+                        sw.Set(o); doc.Regenerate();
+                    }
                     // pairs: same letter both 40/80
                     foreach (var k in new[] { "А", "В", "С", "D" })
                     {
