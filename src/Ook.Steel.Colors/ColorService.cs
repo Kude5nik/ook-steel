@@ -259,6 +259,15 @@ namespace Ook.Steel.Colors
             return n;
         }
 
+        /// <summary>Hidden Line shows the filter colours (Realistic does not); Coarse draws framing as lines, so go to Fine.</summary>
+        public static void ShowColorsIn(View view)
+        {
+            try { if (view.DisplayStyle != DisplayStyle.HLR) view.DisplayStyle = DisplayStyle.HLR; }
+            catch (Exception ex) { Log.Write("Colors: cannot switch to Hidden Line (view template?): " + ex.Message); }
+            try { if (view.DetailLevel == ViewDetailLevel.Coarse) view.DetailLevel = ViewDetailLevel.Fine; }
+            catch (Exception ex) { Log.Write("Colors: cannot change detail level: " + ex.Message); }
+        }
+
         /// <summary>Views (or their templates) that already show any OOK colour filter.</summary>
         public static List<View> ColoredHolders(Document doc, Dictionary<string, ColorEntry> map)
         {
@@ -308,10 +317,7 @@ namespace Ook.Steel.Colors
                 {
                     var holder = FilterHolder(doc, view);
                     ApplyTo(doc, holder, map.Values, false);
-                    try { if (view.DisplayStyle != DisplayStyle.HLR) view.DisplayStyle = DisplayStyle.HLR; }
-                    catch (Exception ex) { Log.Write("Colors: cannot switch to Hidden Line (view template?): " + ex.Message); }
-                    try { if (view.DetailLevel == ViewDetailLevel.Coarse) view.DetailLevel = ViewDetailLevel.Fine; }
-                    catch (Exception ex) { Log.Write("Colors: cannot change detail level: " + ex.Message); }
+                    ShowColorsIn(view);
                 }
                 if (added.Count > 0)
                     foreach (var h in ColoredHolders(doc, map)) ApplyTo(doc, h, added, false);

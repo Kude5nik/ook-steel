@@ -30,16 +30,17 @@ namespace Ook.Steel.Colors
         public bool ToPlans => _plans.IsChecked == true;
         public bool ToSections => _sections.IsChecked == true;
         public bool RemoveUnused => _unused.IsChecked == true;
+        public bool HiddenLine => _hlr.IsChecked == true;
         public Func<Rgb, Rgb?> PickColor;   // Revit colour dialog, set by the command
 
         readonly StackPanel _list = new StackPanel();
-        readonly CheckBox _onlyUsed, _new, _active, _v3d, _plans, _sections, _unused;
+        readonly CheckBox _onlyUsed, _new, _active, _v3d, _plans, _sections, _unused, _hlr;
         static readonly FontFamily Font = new FontFamily("Segoe UI");
 
         public ColorsWindow(List<ColorRow> rows, int orphanCount)
         {
             Rows = rows;
-            Title = "Section Colors"; FontFamily = Font; Width = 820; Height = 720;
+            Title = "Section Colors"; FontFamily = Font; Width = 960; Height = 720;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             var root = new DockPanel { Margin = new Thickness(12) };
 
@@ -74,6 +75,8 @@ namespace Ook.Steel.Colors
             _active = Chk("Active view", true); _v3d = Chk("All 3D views", true); _plans = Chk("All plans", true); _sections = Chk("All sections and elevations", false);
             views.Children.Add(_active); views.Children.Add(_v3d); views.Children.Add(_plans); views.Children.Add(_sections);
             bottom.Children.Add(views);
+            _hlr = new CheckBox { Content = "Switch the active view to Hidden Line (colours are not shown in Realistic style)", IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
+            bottom.Children.Add(_hlr);
             bottom.Children.Add(new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, FontSize = 11, Margin = new Thickness(0, 4, 0, 0),
@@ -119,7 +122,7 @@ namespace Ook.Steel.Colors
                     _list.Children.Add(new TextBlock { Text = GroupName(r.Target.Group), FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 8, 0, 2) });
                 }
                 var g = new Grid { Margin = new Thickness(6, 1, 6, 1) };
-                foreach (var w in new[] { 26.0, 56, 150, 250, 170, 60, 110 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
+                foreach (var w in new[] { 26.0, 56, 170, 340, 170, 60, 110 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
                 Detach(r.Pick); Detach(r.Swatch); Detach(r.Status);
                 Put(g, r.Pick, 0); Put(g, r.Swatch, 1);
                 Put(g, Txt(r.Target.CategoryName), 2); Put(g, Txt(r.Target.Family), 3);
