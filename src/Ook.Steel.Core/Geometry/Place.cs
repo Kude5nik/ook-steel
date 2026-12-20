@@ -45,14 +45,14 @@ namespace Ook.Steel.Core.Geometry
                        ?? throw new OokException($"Host face for plate not found on element {Ids.Value(hostElem.Id)}.");
             var loc = insidePoint - f.N * (insidePoint - face.Origin).DotProduct(f.N);
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, f.U, sym);
-            var pl = FindLengthParam(fi, "Длина", "Length", "L");
-            var pw = FindLengthParam(fi, "Ширина", "Width", "B", "b");
+            var pl = FindLengthParam(fi, "Рзм.Длина", "Длина", "Length", "L");
+            var pw = FindLengthParam(fi, "Рзм.Ширина", "Ширина", "Width", "B", "b");
             if (pl == null || pw == null)
             {
                 var free = FreeLengthParams(fi);
                 Log.Write("Plate params: " + string.Join(", ", free.Select(x => x.Definition.Name)));
-                if (pl == null) pl = free.FirstOrDefault(x => x.Definition.Name != pw?.Definition.Name);
-                if (pw == null) pw = free.FirstOrDefault(x => x.Definition.Name != pl?.Definition.Name);
+                if (pl == null) pl = free.FirstOrDefault(x => x.Definition.Name.IndexOf("Длин", StringComparison.OrdinalIgnoreCase) >= 0 || x.Definition.Name.IndexOf("Length", StringComparison.OrdinalIgnoreCase) >= 0);
+                if (pw == null) pw = free.FirstOrDefault(x => x.Definition.Name.IndexOf("Шир", StringComparison.OrdinalIgnoreCase) >= 0 || x.Definition.Name.IndexOf("Width", StringComparison.OrdinalIgnoreCase) >= 0);
             }
             if (pl == null || pw == null) throw new OokException("Plate family: length/width parameters not found.");
             pl.Set(Core.U.Ft(lenMm)); pw.Set(Core.U.Ft(widMm));
@@ -67,14 +67,27 @@ namespace Ook.Steel.Core.Geometry
                 (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
                 Log.Write("Plate: swapped length/width parameters.");
             }
-            // thickness must go away from the host face (+N)
+            // thickness must go away from the host face (+N): shift with the host offset if the plate sits in or across the face
             double hostN = (face.Origin - f.O).DotProduct(f.N);
-            if (mn[2] < hostN - Core.U.Ft(0.5) && fi.CanFlipWorkPlane)
+            if (Math.Abs(mn[2] - hostN) > Core.U.Ft(0.1))
             {
-                fi.IsWorkPlaneFlipped = !fi.IsWorkPlaneFlipped;
-                doc.Regenerate();
-                (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
-                Log.Write("Plate: flipped work plane.");
+                var off = fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM);
+                if (off != null && !off.IsReadOnly)
+                {
+                    double d = hostN - mn[2];
+                    off.Set(off.AsDouble() + d);
+                    doc.Regenerate();
+                    (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
+                    if (Math.Abs(mn[2] - hostN) > Core.U.Ft(0.1)) // offset acts the other way
+                    {
+                        off.Set(off.AsDouble() - 2 * d);
+                        doc.Regenerate();
+                        (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
+                    }
+                    Log.Write($"Plate: host offset {Core.U.F(Core.U.Mm(off.AsDouble()))} mm");
+                }
+                else Log.Write("Plate: host offset parameter not available.");
+                if (Math.Abs(mn[2] - hostN) > Core.U.Ft(0.1)) throw new OokException("Plate could not be placed on the face (thickness side).");
             }
             var move = f.U * (0 - mn[0]) + f.V * (0 - mn[1]);
             if (move.GetLength() > 1e-6) ElementTransformUtils.MoveElement(doc, fi.Id, move);
