@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shipping assembly: the shared core and all connection plugins compiled into one DLL,
+       so loading from bytes needs no cross-assembly resolution. The other projects keep the source modular. -->
+  <PropertyGroup><RootNamespace>Ook.Steel</RootNamespace><AssemblyName>Ook.Steel</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Ook.Steel.Core\**\*.cs" Exclude="..\Ook.Steel.Core\obj\**" />
+    <Compile Include="..\Ook.Steel.BeamColumn\**\*.cs" Exclude="..\Ook.Steel.BeamColumn\obj\**" />
+    <EmbeddedResource Include="..\Ook.Steel.Core\Resources\Plate.rfa" LogicalName="Ook.Steel.Core.Plate.rfa" />
+    <EmbeddedResource Include="..\Ook.Steel.Core\Resources\Bolts.rfa" LogicalName="Ook.Steel.Core.Bolts.rfa" />
+  </ItemGroup>
+</Project>
