@@ -22,6 +22,13 @@ namespace Ook.Steel.Core.UI
         {
             try { var h = Main(); if (h != IntPtr.Zero) new System.Windows.Interop.WindowInteropHelper(w).Owner = h; }
             catch { }
+            FitScreen(w);
+        }
+        /// <summary>Never larger than the screen work area (small laptop screens at 125-150 % scaling); content scrolls instead.</summary>
+        public static void FitScreen(Window w)
+        {
+            var a = SystemParameters.WorkArea;
+            w.MaxWidth = Math.Max(400, a.Width - 16); w.MaxHeight = Math.Max(300, a.Height - 16);
         }
         /// <summary>A Revit TaskDialog re-enables the Revit window when it closes, even under our modal window; disable it again.</summary>
         public static void KeepModal(Window w)
@@ -62,7 +69,7 @@ namespace Ook.Steel.Core.UI
                 b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; DialogResult = true; };
                 wrap.Children.Add(b);
             }
-            Content = new ScrollViewer { Content = wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 760 };
+            Content = new ScrollViewer { Content = wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Min(760, SystemParameters.WorkArea.Height - 80) };
             PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { DialogResult = false; e.Handled = true; } };
         }
     }

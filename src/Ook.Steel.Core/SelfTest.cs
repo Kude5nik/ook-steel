@@ -89,7 +89,10 @@ namespace Ook.Steel.Core
             else { fail++; Line("FAIL templates"); foreach (var e in errs) Line("   - " + e); }
         }
 
-        public static Result Run(UIApplication ui)
+        public static Result Run(UIApplication ui) => Run(ui, true);
+
+        /// <summary>show = false: run from the command file (no dialog; results only in the log).</summary>
+        public static Result Run(UIApplication ui, bool show)
         {
             var doc = ui.ActiveUIDocument.Document;
             var rep = new StringBuilder(); int pass = 0, fail = 0, skip = 0;
@@ -182,7 +185,7 @@ namespace Ook.Steel.Core
                 finally { Flow.Quiet = false; tg.RollBack(); }
             }
             Line($"Result: {pass} passed, {fail} failed, {skip} not applicable. Model unchanged.");
-            TaskDialog.Show("Ook self test", rep.ToString());
+            if (show) TaskDialog.Show("Ook self test", rep.ToString());
             return fail == 0 ? Result.Succeeded : Result.Failed;
         }
 
