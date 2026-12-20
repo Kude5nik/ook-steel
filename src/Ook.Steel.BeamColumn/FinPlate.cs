@@ -165,7 +165,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         public static int BoltD(ParamSet p) => int.TryParse(p.S("bolt", "M16").TrimStart('M', 'М'), out var d) ? d : 16;
-        public static double Pitch(int d) => d <= 10 ? 1.5 : d <= 12 ? 1.75 : d <= 16 ? 2 : d <= 22 ? 2.5 : d <= 27 ? 3 : 3.5;
+        public static double Pitch(int d) => Detailing.ThreadPitch(d);
         public static (double e, double m, double h) Dims(BeamColumnCtx c, int d) => c.BoltDims.TryGetValue(d, out var bd) ? bd : (1.8 * d, 0.8 * d, 0.2 * d);
         public static List<string> SizeOptions(BeamColumnCtx c) => (c.BoltSizes.Count > 0 ? c.BoltSizes : new List<int> { 12, 16, 20, 24 }).Select(x => "M" + x).ToList();
         /// <summary>Beam web centre measured from the beam location line along c.Right (mm).</summary>
@@ -179,14 +179,46 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Next standard bolt length (ISO 4014 series) not shorter than the required length.</summary>
-        public static double NominalBoltLength(double req)
+        public static double NominalBoltLength(double req) => Detailing.NominalBoltLength(req);
+        /// <summary>Nominal length for a grip with this connection's bolt dimensions (washer + nut + 2 thread pitches).</summary>
+        public static double BoltLength(BeamColumnCtx c, int d, double grip) { var dm = Dims(c, d); return Detailing.BoltLength(grip, dm.h, dm.m, d); }
+        public static int HoleClearance(int d) => Detailing.HoleClearance(d);
+
+        // ---------- checks shared by all beam-to-column types ----------
+        public static void BoltAvailable(List<Check> L, BeamColumnCtx c, int d)
         {
-            double[] series = { 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 240, 260, 280, 300 };
-            foreach (var x in series) if (x >= req - 1e-6) return x;
-            return Math.Ceiling(req / 20) * 20;
+            if (!c.BoltSizes.Contains(d) && c.BoltSizes.Count > 0 && !FamilyService.Creatable.Contains(d)) L.Add(new Check(Severity.Error, $"Bolt family has no M{d}."));
         }
 
-        public static int HoleClearance(int d) => d <= 14 ? 1 : d <= 24 ? 2 : 3; // EN 1090-2 normal holes
+        /// <summary>A plate on the beam web stays clear of both flanges and their root radii. top: plate top below the beam top; H: plate height.</summary>
+        public static void BetweenBeamFlanges(List<Check> L, BeamColumnCtx c, double top, double H)
+        {
+            double plateBot = c.hb - top - H, botInner = c.tfBot + c.r;
+            L.Add(Check.Rule(top >= c.tfTop + c.r - 1e-9, Severity.Error, $"Plate top clears top flange and root radius (≥ {U.F(c.tfTop + c.r)} below beam top)"));
+            L.Add(Check.Rule(plateBot >= botInner - 1e-9, Severity.Error, $"Plate bottom clears bottom flange and root radius (plate bottom {U.F(plateBot)} ≥ {U.F(botInner)} above beam bottom)"));
+            L.Add(Check.Rule(H >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate height {U.F(H)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (torsional restraint)"));
+        }
+
+        /// <summary>Part placed on the column face between lo and hi (along ColA, mm, welds included) stays on the flange width / flat part of the web.</summary>
+        public static void OnColumnFace(List<Check> L, BeamColumnCtx c, bool web, string what, double lo, double hi)
+        {
+            double room = Math.Min(lo - c.ColAMin, c.ColAMax - hi);
+            L.Add(Check.Rule(room >= -1e-6, Severity.Error, web
+                ? $"{what} on the flat part of the column web (clear of root radii): free {U.F(room)} ≥ 0"
+                : $"{what} within the column flange width {U.F(c.ColAMax - c.ColAMin)}: free edge {U.F(room)} ≥ 0"));
+        }
+
+        /// <summary>Web connections: the beam end enters between the column flanges. endGap: beam end to the column web (mm).</summary>
+        public static void BeamBetweenColumnFlanges(List<Check> L, BeamColumnCtx c, double endGap)
+        {
+            double clr = BeamFlangeClearance(c);
+            L.Add(Check.Rule(clr >= 0, Severity.Error, $"Beam fits between the column flanges: clearance {U.F(clr)} ≥ 0 (otherwise the beam flanges must be coped)"));
+            if (clr < 0) return;
+            L.Add(Check.Rule(clr >= 5, Severity.Warning, $"Beam flange to column flange clearance {U.F(clr)} ≥ 5 (erection)"));
+            double r = c.ColR;
+            bool fillet = endGap < r && clr < r && (r - endGap) * (r - endGap) + (r - clr) * (r - clr) > r * r;
+            L.Add(Check.Rule(!fillet, Severity.Error, $"Beam flange corner clears the column root radius r = {U.F(r)} (beam end {U.F(endGap)} from the web, {U.F(clr)} from the flange)"));
+        }
         public static readonly double[] Thicknesses = { 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 30, 32, 36, 40 };
         public static int DefaultBolt(double hb, List<int> avail)
         {
@@ -288,33 +320,27 @@ namespace Ook.Steel.BeamColumn
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = (BeamColumnCtx)ctx; var L = new List<Check>();
-            int d = BoltD(p); double d0 = d + BeamColumnAnalysis.HoleClearance(d);
+            int d = BoltD(p);
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), eb = p.D("eb"), e2 = p.D("e2"), gap = p.D("gap"), tp = p.D("tp"), top = p.D("top"), kf = p.D("kf");
             double H = 2 * e1 + (n - 1) * p1, W = gap + eb + e2;
-            var dims = c.BoltDims.TryGetValue(d, out var bd) ? bd : (1.8 * d, 0.8 * d, 0.2 * d);
-            double nut = dims.Item1 / 2;
-            double grip = tp + c.tw, boltL = BeamColumnAnalysis.NominalBoltLength(grip + dims.Item3 + dims.Item2 + 2 * Pitch(d));
+            double nut = BeamColumnAnalysis.Dims(c, d).e / 2;
+            double grip = tp + c.tw, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(W)}";
             p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)})";
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
-            if (!c.BoltSizes.Contains(d) && c.BoltSizes.Count > 0) L.Add(new Check(Severity.Error, $"Bolt family has no M{d}."));
+            BeamColumnAnalysis.BoltAvailable(L, c, d);
             L.Add(Check.Rule(n >= 2, Severity.Error, $"At least 2 bolts (now {n})"));
-            L.Add(Check.Rule(e1 >= 1.2 * d0, Severity.Error, $"e1 = {U.F(e1)} ≥ 1.2·d0 = {U.F(1.2 * d0)} (EN 1993-1-8 Tab. 3.3)"));
-            L.Add(Check.Rule(e2 >= 1.2 * d0, Severity.Error, $"e2 = {U.F(e2)} ≥ 1.2·d0 = {U.F(1.2 * d0)}"));
-            L.Add(Check.Rule(eb >= 1.2 * d0, Severity.Error, $"Bolt to beam end {U.F(eb)} ≥ 1.2·d0 = {U.F(1.2 * d0)}"));
-            if (n >= 2) L.Add(Check.Rule(p1 >= 2.2 * d0, Severity.Error, $"p1 = {U.F(p1)} ≥ 2.2·d0 = {U.F(2.2 * d0)}"));
             double tmin = Math.Min(tp, c.tw);
-            L.Add(Check.Rule(Math.Max(e1, e2) <= 4 * tp + 40, Severity.Warning, $"Plate edge distances ≤ 4t + 40 = {U.F(4 * tp + 40)}"));
-            L.Add(Check.Rule(eb <= 4 * c.tw + 40, Severity.Warning, $"Beam end distance ≤ 4tw + 40 = {U.F(4 * c.tw + 40)}"));
-            if (n >= 2) L.Add(Check.Rule(p1 <= Math.Min(14 * tmin, 200), Severity.Warning, $"p1 ≤ min(14t; 200) = {U.F(Math.Min(14 * tmin, 200))}"));
-            L.Add(Check.Rule(tp <= 0.5 * d + 1e-9, Severity.Warning, $"Plate t = {U.F(tp)} ≤ 0.5d = {U.F(0.5 * d)} (rotation capacity of a pinned joint)"));
-            L.Add(Check.Rule(H >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate height {U.F(H)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (torsional restraint)"));
+            Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, tp);
+            Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, tp);
+            Detailing.EdgeMin(L, "Bolt to beam end", eb, d); Detailing.EdgeMax(L, "Bolt to beam end", eb, c.tw);
+            if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, tmin);
+            Detailing.PinnedPlate(L, tp, d);
 
-            double topInner = c.hb - c.tfTop - c.r, plateTop = c.hb - top, plateBot = plateTop - H, botInner = c.tfBot + c.r; // from beam bottom
-            L.Add(Check.Rule(top >= c.tfTop + c.r - 1e-9, Severity.Error, $"Plate top clears top flange and root radius (≥ {U.F(c.tfTop + c.r)} below beam top)"));
-            L.Add(Check.Rule(plateBot >= botInner - 1e-9, Severity.Error, $"Plate bottom clears bottom flange and root radius (plate bottom {U.F(plateBot)} ≥ {U.F(botInner)} above beam bottom)"));
+            double topInner = c.hb - c.tfTop - c.r, plateTop = c.hb - top, botInner = c.tfBot + c.r; // from beam bottom
+            BeamColumnAnalysis.BetweenBeamFlanges(L, c, top, H);
             double bTop = plateTop - e1, bBot = plateTop - e1 - (n - 1) * p1;
             L.Add(Check.Rule(topInner - bTop >= nut, Severity.Warning, $"Nut/head clears top flange root: {U.F(topInner - bTop)} ≥ {U.F(nut)}"));
             L.Add(Check.Rule(bBot - botInner >= nut, Severity.Warning, $"Nut/head clears bottom flange root: {U.F(bBot - botInner)} ≥ {U.F(nut)}"));
@@ -326,22 +352,14 @@ namespace Ook.Steel.BeamColumn
             double sgn = nvec.DotProduct(c.ColA); // ±1, no units
             double w1 = c.BeamLineOnColA + sgn * zin, w2 = c.BeamLineOnColA + sgn * (zin + tp);
             double margin = p.B("welds") ? kf : 0;
-            double lo = Math.Min(w1, w2) - margin, hi = Math.Max(w1, w2) + margin;
-            double room = Math.Min(lo - c.ColAMin, c.ColAMax - hi);
-            L.Add(Check.Rule(room >= -1e-6, Severity.Error, Web
-                ? $"Plate{(margin > 0 ? " + welds" : "")} on the flat part of the column web (clear of root radii): free {U.F(room)} ≥ 0"
-                : $"Plate{(margin > 0 ? " + welds" : "")} within the column flange width {U.F(c.ColAMax - c.ColAMin)}: free edge {U.F(room)} ≥ 0"));
+            BeamColumnAnalysis.OnColumnFace(L, c, Web, margin > 0 ? "Plate + welds" : "Plate", Math.Min(w1, w2) - margin, Math.Max(w1, w2) + margin);
 
             if (Web)
             {
-                double sR = c.Right.DotProduct(c.ColA); // ±1
-                double b1 = c.BeamLineOnColA + sR * U.Mm(c.Bm.Outer(c.Right)), b2 = c.BeamLineOnColA - sR * U.Mm(c.Bm.Outer(-c.Right));
-                double clr = Math.Min(Math.Min(b1, b2) - c.ColFlangeInLo, c.ColFlangeInHi - Math.Max(b1, b2));
                 if (gap < c.ColOutstand)
                 {
-                    L.Add(Check.Rule(clr >= 0, Severity.Error, $"Beam end enters between the column flanges: beam flange clearance {U.F(clr)} ≥ 0 (otherwise increase the gap to {U.F(U.Ceil5(c.ColOutstand + 10))} or cope the beam)"));
-                    if (clr >= 0) L.Add(Check.Rule(clr >= 5, Severity.Warning, $"Beam flange to column flange clearance {U.F(clr)} ≥ 5 (erection)"));
-                    if (clr >= 0 && gap < c.ColR) L.Add(Check.Rule(clr >= c.ColR, Severity.Warning, $"Beam flange corner clears the column root radius r = {U.F(c.ColR)}"));
+                    BeamColumnAnalysis.BeamBetweenColumnFlanges(L, c, gap);
+                    if (BeamColumnAnalysis.BeamFlangeClearance(c) < 0) L.Add(new Check(Severity.Info, $"Or increase the gap to {U.F(U.Ceil5(c.ColOutstand + 10))} (extended fin plate)"));
                     double access = gap + eb - c.ColOutstand;
                     L.Add(Check.Rule(access >= nut + 10, Severity.Warning, $"Bolts outside the column flanges for tightening: {U.F(access)} ≥ {U.F(nut + 10)} (SCI P358: use an extended plate)"));
                 }
@@ -352,12 +370,7 @@ namespace Ook.Steel.BeamColumn
 
             if (p.B("welds"))
             {
-                double a = 0.7 * kf;
-                L.Add(Check.Rule(kf >= WeldFamily.MinLeg && kf <= WeldFamily.MaxLeg && Math.Abs(kf - Math.Round(kf)) < 1e-9, Severity.Error, $"Weld leg is a whole number {WeldFamily.MinLeg}…{WeldFamily.MaxLeg} mm"));
-                L.Add(Check.Rule(a >= 3 - 1e-9, Severity.Error, $"Weld throat a = 0.7·kf = {U.F(a)} ≥ 3 mm (EN 1993-1-8 4.5.2)"));
-                double tminW = Math.Min(tp, c.ColFaceTf);
-                L.Add(Check.Rule(kf <= 1.2 * tminW + 1e-9, Severity.Error, $"kf = {U.F(kf)} ≤ 1.2·t min = {U.F(1.2 * tminW)} (DBN V.2.6-198)"));
-                L.Add(Check.Rule(H >= Math.Max(30, 6 * a), Severity.Error, $"Weld length {U.F(H)} ≥ max(30; 6a) = {U.F(Math.Max(30, 6 * a))}"));
+                Detailing.FilletWeld(L, "Plate-to-column weld", kf, Math.Min(tp, c.ColFaceTf), H);
                 L.Add(Check.Rule(kf < gap, Severity.Warning, $"Weld leg {U.F(kf)} < gap {U.F(gap)} (weld next to the beam web must not hit the beam end)"));
                 L.Add(Check.Rule(gap + eb - nut >= kf + 2, Severity.Warning, "Nut/head clears the weld at the column face"));
                 L.Add(new Check(Severity.Info, "Minimum leg by DBN table (thicker element) is not checked yet"));

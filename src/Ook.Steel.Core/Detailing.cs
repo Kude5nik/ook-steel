@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using Ook.Steel.Core.Families;
+
+namespace Ook.Steel.Core
+{
+    /// <summary>
+    /// Detailing rules shared by every connection type (EN 1993-1-8 Table 3.3, 4.5; DBN V.2.6-198), so a change here
+    /// applies to all connections at once. Each method appends checks to the list.
+    /// </summary>
+    public static class Detailing
+    {
+        public static int HoleClearance(int d) => d <= 14 ? 1 : d <= 24 ? 2 : 3; // EN 1090-2 normal holes
+        public static double D0(int d) => d + HoleClearance(d);
+
+        /// <summary>End or edge distance in a plate/flange: error below 1.2·d0.</summary>
+        public static void EdgeMin(List<Check> L, string what, double e, int d) =>
+            L.Add(Check.Rule(e >= 1.2 * D0(d) - 1e-6, Severity.Error, $"{what} = {U.F(e)} ≥ 1.2·d0 = {U.F(1.2 * D0(d))} (EN 1993-1-8 Tab. 3.3)"));
+
+        /// <summary>Edge distance upper limit 4t + 40 (warning).</summary>
+        public static void EdgeMax(List<Check> L, string what, double e, double t) =>
+            L.Add(Check.Rule(e <= 4 * t + 40 + 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≤ 4t + 40 = {U.F(4 * t + 40)}"));
+
+        /// <summary>Pitch in the force direction (p1, factor 2.2) or across it (p2, factor 2.4), plus the 14t / 200 upper limit.</summary>
+        public static void Pitch(List<Check> L, string what, double p, int d, bool across, double tmin)
+        {
+            double f = across ? 2.4 : 2.2;
+            L.Add(Check.Rule(p >= f * D0(d) - 1e-6, Severity.Error, $"{what} = {U.F(p)} ≥ {U.F(f)}·d0 = {U.F(f * D0(d))}"));
+            double mx = Math.Min(14 * tmin, 200);
+            L.Add(Check.Rule(p <= mx + 1e-6, Severity.Warning, $"{what} ≤ min(14t; 200) = {U.F(mx)}"));
+        }
+
+        /// <summary>Thin plate for rotation capacity of a pinned joint (SCI P358: t ≤ d/2).</summary>
+        public static void PinnedPlate(List<Check> L, double tp, int d) =>
+            L.Add(Check.Rule(tp <= 0.5 * d + 1e-9, Severity.Warning, $"Plate t = {U.F(tp)} ≤ 0.5d = {U.F(0.5 * d)} (rotation capacity of a pinned joint)"));
+
+        /// <summary>Hole and bolt head clear of a root radius: free distance from the hole centre to the start of the radius.</summary>
+        public static void ClearOfRoot(List<Check> L, string what, double free, int d, double nutHalf)
+        {
+            L.Add(Check.Rule(free >= D0(d) / 2 - 1e-6, Severity.Error, $"{what}: hole clear of the root radius {U.F(free)} ≥ d0/2 = {U.F(D0(d) / 2)}"));
+            L.Add(Check.Rule(free >= nutHalf - 1e-6, Severity.Warning, $"{what}: bolt head/nut clear of the root radius {U.F(free)} ≥ {U.F(nutHalf)}"));
+        }
+
+        /// <summary>Fillet weld rules. tThin/tThick: thinner/thicker joined part; length: shortest weld run.</summary>
+        public static void FilletWeld(List<Check> L, string what, double kf, double tThin, double length)
+        {
+            double a = 0.7 * kf;
+            L.Add(Check.Rule(kf >= WeldFamily.MinLeg && kf <= WeldFamily.MaxLeg && Math.Abs(kf - Math.Round(kf)) < 1e-9, Severity.Error,
+                $"{what}: leg is a whole number {WeldFamily.MinLeg}…{WeldFamily.MaxLeg} mm"));
+            L.Add(Check.Rule(a >= 3 - 1e-9, Severity.Error, $"{what}: throat a = 0.7·kf = {U.F(a)} ≥ 3 mm (EN 1993-1-8 4.5.2)"));
+            L.Add(Check.Rule(kf <= 1.2 * tThin + 1e-9, Severity.Error, $"{what}: kf = {U.F(kf)} ≤ 1.2·t min = {U.F(1.2 * tThin)} (DBN V.2.6-198)"));
+            L.Add(Check.Rule(length >= Math.Max(30, 6 * a) - 1e-6, Severity.Error, $"{what}: length {U.F(length)} ≥ max(30; 6a) = {U.F(Math.Max(30, 6 * a))}"));
+        }
+
+        /// <summary>Nominal bolt length (ISO 4014 series) for a grip: grip + washer + nut + 2 thread pitches.</summary>
+        public static double BoltLength(double grip, double washer, double nut, int d) =>
+            NominalBoltLength(grip + washer + nut + 2 * ThreadPitch(d));
+
+        public static double ThreadPitch(int d) => d <= 10 ? 1.5 : d <= 12 ? 1.75 : d <= 16 ? 2 : d <= 22 ? 2.5 : d <= 27 ? 3 : 3.5;
+
+        public static double NominalBoltLength(double req)
+        {
+            double[] series = { 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 240, 260, 280, 300 };
+            foreach (var x in series) if (x >= req - 1e-6) return x;
+            return Math.Ceiling(req / 20) * 20;
+        }
+
+        /// <summary>Default fillet leg ≈ 0.8·t of the thinner part, at least 5 (rounded up to a whole mm).</summary>
+        public static double DefaultLeg(double tThin) => Math.Max(5, Math.Ceiling(0.8 * tThin - 1e-9));
+
+        /// <summary>Default edge distance ≈ 2·d0 and pitch ≈ 3·d0, rounded up to 5 mm.</summary>
+        public static double DefaultEdge(int d) => U.Ceil5(2 * D0(d));
+        public static double DefaultPitch(int d) => U.Ceil5(3 * D0(d));
+    }
+}
