@@ -31,6 +31,18 @@ namespace Ook.Steel.Core
                 tg.Start();
                 try
                 {
+                    // the same family preparation as a real build (incl. freeing the bolt length parameter); rolled back with the test
+                    try
+                    {
+                        Families.FamilyService.PrepareStandard(doc, true);
+                        var bolt = new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
+                            .FirstOrDefault(x => Families.FamilyService.BoltNames.Contains(x.Symbol.FamilyName));
+                        var np = bolt?.LookupParameter(Families.FamilyService.BoltNominalParam);
+                        Line($"Families ready; bolt '{Families.FamilyService.BoltNominalParam}' " + (np == null ? "not checked (no bolts in the model)" : np.IsReadOnly ? "is still READ-ONLY" : "is writable"));
+                        if (np != null && np.IsReadOnly) fail++;
+                    }
+                    catch (Exception ex) { fail++; Line("FAIL family preparation: " + ex.Message); }
+
                     foreach (var (col, beam) in pairs)
                         foreach (var type in Registry.Types.Values)
                         {

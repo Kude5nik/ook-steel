@@ -355,7 +355,8 @@ namespace Ook.Steel.BeamColumn
             double H = 2 * e + (n - 1) * pitch;
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", e); p.Set("e2", e);
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
-            p["side"] = "Right"; p.Set("welds", true); p.Set("kf", Math.Max(5, Math.Ceiling(0.8 * tp - 1e-9))); p["weldType"] = "Shop";
+            p["side"] = "Right"; p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp)); p["weldType"] = "Shop";
+            if (!c.Square) Fit(c, p);
             Evaluate(ctx, p);
             return p;
         }
@@ -441,6 +442,31 @@ namespace Ook.Steel.BeamColumn
             return g;
         }
 
+        /// <summary>Free distance from the plate to the beam flange root radii (top, bottom), only where the plate lies over the beam.</summary>
+        static (double top, double bot) Margins(BeamColumnCtx c, Geo g)
+        {
+            double topIn = c.yTop - c.tfTop - c.r, botIn = c.yBot + c.tfBot + c.r;
+            double V(XYZ q) => U.Mm((q - c.Pc).DotProduct(c.V));
+            var over = g.Outline.Where(q => (q - g.Pend).DotProduct(-c.O) >= -1e-6).ToList();
+            if (over.Count == 0) return (double.MaxValue, double.MaxValue);
+            return (over.Min(q => topIn - V(q)), over.Min(q => V(q) - botIn));
+        }
+
+        /// <summary>Default plate position for any slope: centre the plate between the flange roots, drop bolt rows until it fits.</summary>
+        static void Fit(BeamColumnCtx c, ParamSet p)
+        {
+            for (int it = 0; it < 12; it++)
+            {
+                var (ft, fb) = Margins(c, Geom(c, p));
+                if (ft == double.MaxValue) return;
+                double shift = (fb - ft) / 2;
+                if (Math.Abs(shift) > 0.25) { p.Set("top", Math.Round((p.D("top") + shift) * 2) / 2); continue; }
+                if (ft >= 0 && fb >= 0) return;
+                if (p.I("rows") <= 2) return;
+                p.Set("rows", p.I("rows") - 1);
+            }
+        }
+
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = (BeamColumnCtx)ctx; var L = new List<Check>();
@@ -468,10 +494,9 @@ namespace Ook.Steel.BeamColumn
             // plate and bolts between the beam flanges (only where the plate lies over the beam)
             double topIn = c.yTop - c.tfTop - c.r, botIn = c.yBot + c.tfBot + c.r;
             double V(XYZ q) => U.Mm((q - c.Pc).DotProduct(c.V));
-            var over = g.Outline.Where(q => (q - g.Pend).DotProduct(-c.O) >= -1e-6).ToList();
-            if (over.Count > 0)
+            var (ft, fb) = Margins(c, g);
+            if (ft != double.MaxValue)
             {
-                double ft = over.Min(q => topIn - V(q)), fb = over.Min(q => V(q) - botIn);
                 L.Add(Check.Rule(ft >= -1e-6, Severity.Error, $"Plate clears the beam top flange and root radius: free {U.F(ft)} ≥ 0"));
                 L.Add(Check.Rule(fb >= -1e-6, Severity.Error, $"Plate clears the beam bottom flange and root radius: free {U.F(fb)} ≥ 0"));
             }
@@ -556,9 +581,24 @@ namespace Ook.Steel.BeamColumn
                 int kf = p.I("kf"); bool site = p.S("weldType") == "Site";
                 try
                 {
-                    // fillet welds on both plate faces along the column edge (hosted on the plate, so they also work on a round column)
-                    rec.Parts.Add(Place.Weld(doc, plate, f.P(0, 0, 0), f.V, -g.Nv, f.U, g.H, kf, site).Id);
-                    rec.Parts.Add(Place.Weld(doc, plate, f.P(0, 0, tp), f.V, g.Nv, f.U, g.H, kf, site).Id);
+                    // fillet welds on both plate faces along the column edge. Square beam or round column: hosted on the plate.
+                    // Beam at an angle in plan: acute side - right triangle inside the corner (root moved along the plate so it does
+                    // not cut into the column); obtuse side - hosted on the column face at the plate end.
+                    foreach (var (z, n) in new[] { (0.0, -g.Nv), (tp, g.Nv) })
+                    {
+                        var root = f.P(0, 0, z);
+                        double nN = n.DotProduct(c.N), uN = f.U.DotProduct(c.N);
+                        if (c.Round || c.SkewDeg < 0.5)
+                            rec.Parts.Add(Place.Weld(doc, plate, root, f.V, n, f.U, g.H, kf, site).Id);
+                        else if (nN < 0)
+                            rec.Parts.Add(Place.Weld(doc, plate, root + f.U * U.Ft(-kf * nN / uN), f.V, n, f.U, g.H, kf, site).Id);
+                        else
+                        {
+                            var rootF = root - f.U * ((root - c.F).DotProduct(c.N) / uN);
+                            var along = (n - c.N * nN).Normalize();
+                            rec.Parts.Add(Place.Weld(doc, c.Column, rootF, f.V, c.N, along, g.H, kf, site).Id);
+                        }
+                    }
                 }
                 catch (Exception ex) { Log.Write("Welds: " + ex); Flow.Warnings.Add("Welds were not created: " + ex.Message); }
             }
