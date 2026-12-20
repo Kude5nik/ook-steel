@@ -1,3 +1,13 @@
-title: "Beam to\nColumn"
-tooltip: Create a beam-to-column steel connection. Pick the connection type, then the column and the beam.
+title:
+  en_us: "Beam to\nColumn"
+  ru: "Балка к\nколонне"
+  de_de: "Träger an\nStütze"
+  fr_fr: "Poutre sur\npoteau"
+  pl: "Belka do\nsłupa"
+tooltip:
+  en_us: "Create a beam-to-column steel connection. Pick the connection type, then the column and the beam."
+  ru: "Создать узел балки к колонне. Выберите тип узла, затем колонну и балку."
+  de_de: "Träger-Stützen-Anschluss erstellen. Anschlusstyp wählen, dann Stütze und Träger."
+  fr_fr: "Créer un assemblage poutre-poteau. Choisissez le type, puis le poteau et la poutre."
+  pl: "Utwórz połączenie belki ze słupem. Wybierz typ połączenia, potem słup i belkę."
 author: Ook

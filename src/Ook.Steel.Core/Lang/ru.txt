@@ -445,3 +445,4 @@ Top bolts clear the top flange weld => Верхние болты не задев
 round column => круглая колонна
 round => круглая
 Update Welds => Обновить швы
+The beam frames into the column web: this connection is for a column flange. => Балка примыкает к стенке колонны: этот узел только для полки колонны.

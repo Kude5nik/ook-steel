@@ -424,3 +424,4 @@ Top bolts clear the top flange weld => Boulons supérieurs dégagés de la soudu
 round column => poteau rond
 round => rond
 Update Welds => Mettre à jour les soudures
+The beam frames into the column web: this connection is for a column flange. => La poutre arrive sur l'âme du poteau : cet assemblage est réservé à la semelle du poteau.

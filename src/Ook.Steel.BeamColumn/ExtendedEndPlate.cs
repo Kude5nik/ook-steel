@@ -34,7 +34,7 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, false, 15, 0.5, false, Title, Title);
+            BeamColumnAnalysis.Require(c, false, 15, 0.5, false, Title, null);
             return c;
         }
 

@@ -424,3 +424,4 @@ Top bolts clear the top flange weld => Obere Schrauben frei von der Obergurtnaht
 round column => Rundstütze
 round => rund
 Update Welds => Nähte aktualisieren
+The beam frames into the column web: this connection is for a column flange. => Der Träger schließt an den Stützensteg an: dieser Anschluss ist nur für den Stützenflansch.

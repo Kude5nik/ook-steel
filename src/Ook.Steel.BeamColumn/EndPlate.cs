@@ -30,7 +30,7 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, Web, Web ? 0.5 : 15, 0.5, false, "Short end plate to column flange", "Short end plate to column web");
+            BeamColumnAnalysis.Require(c, Web, Web ? 0.5 : 15, 0.5, false, "Short end plate to column flange", Full ? null : "Short end plate to column web");
             return c;
         }
 

@@ -25,5 +25,12 @@ def run(uiapp, command):
         core = Assembly.Load(File.ReadAllBytes(core_path))
         dom.SetData('OokSteel.Core', core)
         dom.SetData('OokSteel.Stamp', stamp)
+    # interface language: pyRevit's choice (which follows Revit unless the user picked one in pyRevit settings)
+    try:
+        from pyrevit.coreutils import applocales
+        loc = applocales.get_current_applocale()
+        dom.SetData('OokSteel.Locale', loc.locale_code if loc else None)
+    except Exception:
+        dom.SetData('OokSteel.Locale', None)
     loader = core.GetType('Ook.Steel.Core.Loader')
     loader.GetMethod('Run').Invoke(None, Array[Object]([uiapp, folder, command]))

@@ -424,3 +424,4 @@ Top bolts clear the top flange weld => Górne śruby nie kolidują ze spoiną pa
 round column => słup okrągły
 round => okrągły
 Update Welds => Aktualizuj spoiny
+The beam frames into the column web: this connection is for a column flange. => Belka dochodzi do środnika słupa: to połączenie jest tylko do pasa słupa.

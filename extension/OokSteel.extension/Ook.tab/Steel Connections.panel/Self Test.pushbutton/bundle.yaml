@@ -1,3 +1,13 @@
-title: "Self\nTest"
-tooltip: Developer test. Builds every connection type on all column-beam pairs (or the selected pair), checks geometry, rebuilds and deletes. The model is not changed.
+title:
+  en_us: "Self\nTest"
+  ru: "Само-\nтест"
+  de_de: "Selbst-\ntest"
+  fr_fr: "Auto-\ntest"
+  pl: "Auto-\ntest"
+tooltip:
+  en_us: "Developer test. Builds every connection type on all column-beam pairs (or the selected pair), checks geometry, rebuilds and deletes. The model is not changed."
+  ru: "Тест разработчика. Строит все типы узлов на всех парах колонна-балка, проверяет геометрию, перестраивает и удаляет. Модель не меняется."
+  de_de: "Entwicklertest. Erstellt alle Anschlusstypen an allen Stützen-Träger-Paaren, prüft, baut neu und löscht. Das Modell bleibt unverändert."
+  fr_fr: "Test développeur. Crée chaque type d'assemblage sur toutes les paires, vérifie, reconstruit et supprime. Le modèle n'est pas modifié."
+  pl: "Test deweloperski. Tworzy każdy typ połączenia na wszystkich parach, sprawdza, przebudowuje i usuwa. Model nie jest zmieniany."
 author: Ook

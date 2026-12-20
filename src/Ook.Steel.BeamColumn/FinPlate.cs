@@ -171,7 +171,8 @@ namespace Ook.Steel.BeamColumn
         {
             if (c.Round && !roundOk) throw new OokException("Round columns are not supported by this connection.");
             if (web && c.ToFlange) throw new OokException(c.Round ? "Round column: no web." : $"The beam frames into the column flange: use '{flangeTitle}'.");
-            if (!web && !c.ToFlange) throw new OokException($"The beam frames into the column web: use '{webTitle}'.");
+            if (!web && !c.ToFlange) throw new OokException(webTitle == null ? "The beam frames into the column web: this connection is for a column flange."
+                : $"The beam frames into the column web: use '{webTitle}'.");
             if (c.SlopeDeg > maxSlopeDeg + 0.01) throw new OokException(maxSlopeDeg < 0.6 ? $"Sloped beam ({U.F(c.SlopeDeg)}°): only horizontal beams." : $"Beam slope {U.F(c.SlopeDeg)}° > {U.F(maxSlopeDeg)}°.");
             if (c.SkewDeg > maxSkewDeg + 0.01) throw new OokException(maxSkewDeg < 0.6 ? $"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face." : $"Beam angle in plan {U.F(c.SkewDeg)}° > {U.F(maxSkewDeg)}°.");
         }
