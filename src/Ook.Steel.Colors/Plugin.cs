@@ -98,6 +98,7 @@ namespace Ook.Steel.Colors
                 if (w.ToActive && ColorService.CanColor(doc.ActiveView)) Add(doc.ActiveView);
                 foreach (var h in ColorService.ColoredHolders(doc, map)) holders[Ids.Value(h.Id)] = h;
                 foreach (var h in holders.Values) { ColorService.ApplyTo(doc, h, map.Values, true); views++; }
+                if (w.HiddenLine && ColorService.CanColor(doc.ActiveView)) ColorService.ShowColorsIn(doc.ActiveView);
                 t.Commit();
             }
             Log.Write($"Colors window: {created} new, {changed} changed, {removed} removed, {views} views/templates updated");

@@ -68,6 +68,39 @@ namespace Ook.Steel.Colors
                         else errs.Add($"active view '{view?.Name}' cannot show filters");
                         t.Commit();
                     }
+
+                    // the after-build hook on a fake connection: one column, one beam and every bolt/weld/plate instance
+                    var doc2 = doc;
+                    var rec = new Ook.Steel.Core.Storage.ConnectionRecord();
+                    foreach (var bic in new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming })
+                    {
+                        var m = new FilteredElementCollector(doc2).OfCategory(bic).WhereElementIsNotElementType().FirstElementId();
+                        if (m != null && m != ElementId.InvalidElementId) rec.Members.Add(m);
+                    }
+                    rec.Parts.AddRange(new FilteredElementCollector(doc2).OfCategory(BuiltInCategory.OST_StructConnections).WhereElementIsNotElementType().ToElementIds());
+                    using (var t = new Transaction(doc2, "reset"))
+                    {
+                        // start from a clean state: no colour filters and a Realistic, Coarse view
+                        t.Start();
+                        var old = ColorService.Load(doc2);
+                        if (old.Count > 0) doc2.Delete(old.Values.Select(v => v.FilterId).ToList());
+                        ColorService.Save(doc2, new Dictionary<string, ColorEntry>());
+                        try { doc2.ActiveView.DisplayStyle = DisplayStyle.Realistic; doc2.ActiveView.DetailLevel = ViewDetailLevel.Coarse; } catch { }
+                        t.Commit();
+                    }
+                    ColorService.AfterBuild(doc2, rec);
+                    var after = ColorService.Load(doc2);
+                    var want = new HashSet<string>(rec.Members.Concat(rec.Parts).Select(id => ColorService.TargetOf(doc2.GetElement(doc2.GetElement(id).GetTypeId()) as FamilySymbol)?.Key).Where(k => k != null));
+                    if (!want.SetEquals(after.Keys)) errs.Add($"after build: colours for [{string.Join(", ", after.Keys)}], expected [{string.Join(", ", want)}]");
+                    var av = doc2.ActiveView;
+                    if (ColorService.CanColor(av))
+                    {
+                        var h2 = ColorService.FilterHolder(doc2, av);
+                        var on2 = new HashSet<long>(h2.GetFilters().Select(Ids.Value));
+                        if (after.Values.Any(v => !on2.Contains(Ids.Value(v.FilterId)))) errs.Add("after build: filters not added to the active view");
+                        if (av.DisplayStyle != DisplayStyle.HLR) errs.Add($"after build: view style is {av.DisplayStyle}, not Hidden Line");
+                        if (av.DetailLevel == ViewDetailLevel.Coarse) errs.Add("after build: view is still Coarse");
+                    }
                 }
                 catch (Exception ex) { errs.Add("exception: " + ex); }
                 finally { tg.RollBack(); }
