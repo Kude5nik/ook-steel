@@ -240,7 +240,7 @@ namespace Ook.Steel.BeamColumn
             if (p.B("stiff")) ExtendedEndPlate.Stiffeners(doc, c, p.D("tst"), welds, p.I("kf"), site, rec, notes,
                 Web ? -Math.Sign(c.N.DotProduct(c.Col.W)) : 0, (Math.Max(c.tfTop, c.tfBot) + ft) / 2);
             if (!Web) ColumnWeb.Build(doc, c, p, welds, p.I("kf"), site, rec, notes);
-            if (notes.Count > 0) Flow.Warnings.Add("Some welds were not created: " + notes.First());
+            if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return main;
         }
 

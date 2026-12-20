@@ -37,9 +37,72 @@ namespace Ook.Steel.Core.Geometry
             return res;
         }
 
-        /// <summary>Box plate: size along f.U = lenMm (from 0), along f.V = widMm (from 0), thickness along +f.N from host face.
-        /// The host face must contain f.O-plane with outward normal f.N... i.e. host face normal = f.N.</summary>
-        public static bool DiagPlateCuts = true;
+        /// <summary>Chamfers one corner of a plate (family switches "Вырез A..D", legs X1 along family X, X2 along family Y;
+        /// A=(-X,+Y), B=(+X,+Y), C=(+X,-Y), D=(-X,-Y), verified in Revit 2022). corner: a model point at (or near) that corner;
+        /// dir1: model direction of leg1 along a plate edge from the corner. Legs are kept 0.3 mm short of a full edge.</summary>
+        public static void Chamfer(Document doc, FamilyInstance fi, XYZ corner, XYZ dir1, double leg1Mm, double leg2Mm)
+        {
+            var T = fi.GetTransform();
+            var loc = T.Inverse.OfPoint(corner);
+            var bb = GeoUtil.Solids(fi).SelectMany(so => so.Edges.Cast<Edge>().SelectMany(e => e.Tessellate())).Select(q => T.Inverse.OfPoint(q)).ToList();
+            double cx = (bb.Min(q => q.X) + bb.Max(q => q.X)) / 2, cy = (bb.Min(q => q.Y) + bb.Max(q => q.Y)) / 2;
+            double w = Core.U.Mm(bb.Max(q => q.X) - bb.Min(q => q.X)), h = Core.U.Mm(bb.Max(q => q.Y) - bb.Min(q => q.Y));
+            bool px = loc.X > cx, py = loc.Y > cy;
+            string k = !px && py ? "A" : px && py ? "B" : px && !py ? "C" : "D";
+            string cyr = k == "A" ? "А" : k == "B" ? "В" : k == "C" ? "С" : "D";
+            bool leg1AlongX = Math.Abs(dir1.Normalize().DotProduct(T.BasisX)) > 0.5;
+            double lx = leg1AlongX ? leg1Mm : leg2Mm, ly = leg1AlongX ? leg2Mm : leg1Mm;
+            lx = Math.Min(lx, w - 0.3); ly = Math.Min(ly, h - 0.3);
+            var sw = fi.LookupParameter("Вырез " + k); var p1 = fi.LookupParameter("Вырез " + cyr + "1"); var p2 = fi.LookupParameter("Вырез " + cyr + "2");
+            if (sw == null || p1 == null || p2 == null) throw new OokException("Plate family: corner cut parameters not found (Вырез " + k + ").");
+            sw.Set(1); p1.Set(Core.U.Ft(lx)); p2.Set(Core.U.Ft(ly));
+            doc.Regenerate();
+        }
+
+        /// <summary>One-off diagnostic: which corner each "Вырез A..D" switch cuts and which leg (X1/X2) runs along which
+        /// family axis, in the family's own coordinates (independent of how the plate was placed). Logged as PLATECUT.</summary>
+        static void ProbeCuts(Document doc, FamilyInstance fi)
+        {
+            var T = fi.GetTransform();
+            var sol = GeoUtil.Solids(fi);
+            var pts = new List<XYZ>();
+            foreach (var so in sol) foreach (Edge e in so.Edges) pts.AddRange(e.Tessellate());
+            var loc = pts.Select(q => T.Inverse.OfPoint(q)).ToList();
+            double x0 = loc.Min(q => q.X), x1 = loc.Max(q => q.X), y0 = loc.Min(q => q.Y), y1 = loc.Max(q => q.Y), z0 = loc.Min(q => q.Z), z1 = loc.Max(q => q.Z);
+            Log.Write($"PLATECUT local box x[{Core.U.F(Core.U.Mm(x0))};{Core.U.F(Core.U.Mm(x1))}] y[{Core.U.F(Core.U.Mm(y0))};{Core.U.F(Core.U.Mm(y1))}] z[{Core.U.F(Core.U.Mm(z0))};{Core.U.F(Core.U.Mm(z1))}] mirrored={fi.Mirrored}");
+            bool Solid(double lx, double ly)
+            {
+                var a = T.OfPoint(new XYZ(lx, ly, z0 - Core.U.Ft(5))); var b = T.OfPoint(new XYZ(lx, ly, z1 + Core.U.Ft(5)));
+                var ln = Line.CreateBound(a, b);
+                foreach (var so in GeoUtil.Solids(fi)) { var r = so.IntersectWithCurve(ln, new SolidCurveIntersectionOptions()); if (r != null && r.SegmentCount > 0) return true; }
+                return false;
+            }
+            var cyr = new Dictionary<string, string> { ["A"] = "А", ["B"] = "В", ["C"] = "С", ["D"] = "D" };
+            double e4 = Core.U.Ft(4), e50 = Core.U.Ft(50);
+            foreach (var k in new[] { "A", "B", "C", "D" })
+            {
+                var sw = fi.LookupParameter("Вырез " + k);
+                var l1 = fi.LookupParameter("Вырез " + cyr[k] + "1"); var l2 = fi.LookupParameter("Вырез " + cyr[k] + "2");
+                if (sw == null || l1 == null || l2 == null) { Log.Write($"PLATECUT {k}: parameters missing"); continue; }
+                int o = sw.AsInteger(); double o1 = l1.AsDouble(), o2 = l2.AsDouble();
+                sw.Set(1); l1.Set(Core.U.Ft(80)); l2.Set(Core.U.Ft(20)); doc.Regenerate();
+                var corners = new[] { ("x0y0", x0, y0, 1, 1), ("x1y0", x1, y0, -1, 1), ("x0y1", x0, y1, 1, -1), ("x1y1", x1, y1, -1, -1) };
+                var cut = corners.Where(c => !Solid(c.Item2 + c.Item4 * e4, c.Item3 + c.Item5 * e4)).ToList();
+                var sb = new System.Text.StringBuilder($"PLATECUT {k}: cut corners [{string.Join(",", cut.Select(c => c.Item1))}]");
+                foreach (var c in cut)
+                {
+                    bool alongX = !Solid(c.Item2 + c.Item4 * e50, c.Item3 + c.Item5 * e4);
+                    bool alongY = !Solid(c.Item2 + c.Item4 * e4, c.Item3 + c.Item5 * e50);
+                    sb.Append($" {c.Item1}: 80mm leg (X1) along {(alongX ? "X" : alongY ? "Y" : "?")}");
+                }
+                Log.Write(sb.ToString());
+                sw.Set(o); l1.Set(o1); l2.Set(o2); doc.Regenerate();
+            }
+        }
+
+        /// <summary>Box plate: size along f.U = lenMm (from 0), along f.V = widMm (from 0), thickness along +f.N from the plane
+        /// through f.O (plus nOffsetMm). Hosted on a face of hostElem with normal f.N, at any distance (the host offset moves it).</summary>
+        public static bool DiagPlateCuts = false; // true: log PLATECUT corner map once (diagnostic)
         public static FamilyInstance Plate(Document doc, Element hostElem, LocalFrame f, double lenMm, double widMm, double tMm, XYZ insidePoint, double nOffsetMm = 0)
         {
             var sym = FamilyService.PlateType(doc, tMm);
@@ -47,8 +110,13 @@ namespace Ook.Steel.Core.Geometry
             Reference hostRef; XYZ faceOrigin;
             if (hostElem != null)
             {
-                var face = GeoUtil.FaceAt(hostElem, f.N, insidePoint, Core.U.Ft(2))
-                           ?? throw new OokException($"Host face for plate not found on element {Ids.Value(hostElem.Id)}.");
+                // any parallel face within 2 m will do: the position across the face is set from the f.O plane with the host offset
+                var face = GeoUtil.FaceAt(hostElem, f.N, insidePoint, Core.U.Ft(2000)) ?? GeoUtil.FaceAt(hostElem, -f.N, insidePoint, Core.U.Ft(2000));
+                if (face == null)
+                {
+                    Log.Write($"Plate host faces of {Ids.Value(hostElem.Id)} (wanted n={f.N}): " + string.Join("; ", GeoUtil.PlanarFaces(hostElem).Select(x => $"{x.Normal} ref={(x.Ref != null)} d={Core.U.F(Core.U.Mm((insidePoint - x.Origin).DotProduct(x.Normal)))}")));
+                    throw new OokException($"Host face for plate not found on element {Ids.Value(hostElem.Id)}.");
+                }
                 hostRef = face.Ref; faceOrigin = face.Origin;
             }
             else
@@ -70,62 +138,6 @@ namespace Ook.Steel.Core.Geometry
             if (pl == null || pw == null) throw new OokException("Plate family: length/width parameters not found.");
             pl.Set(Core.U.Ft(lenMm)); pw.Set(Core.U.Ft(widMm));
             doc.Regenerate();
-            if (DiagPlateCuts)
-            {
-                DiagPlateCuts = false;
-                try
-                {
-                    double Vol() { var v = fi.get_Parameter(BuiltInParameter.HOST_VOLUME_COMPUTED); return v == null ? double.NaN : v.AsDouble() * 28316846.592; }
-                    Log.Write($"PLATEDIAG size {lenMm}x{widMm}x{tMm} vol={Vol():0}");
-                    foreach (Parameter prm in fi.Parameters)
-                        Log.Write($"PLATEDIAG param '{prm.Definition.Name}' {prm.StorageType} ro={prm.IsReadOnly} val={(prm.StorageType == StorageType.Double ? Core.U.Mm(prm.AsDouble()).ToString("0.#") : prm.AsValueString())}");
-                    foreach (Parameter prm in fi.Parameters)
-                    {
-                        if (prm.IsReadOnly || prm.StorageType != StorageType.Double || !prm.Definition.Name.StartsWith("Вырез")) continue;
-                        double old = prm.AsDouble();
-                        try { prm.Set(Core.U.Ft(40)); doc.Regenerate(); Log.Write($"PLATEDIAG {prm.Definition.Name}=40 -> vol {Vol():0}"); }
-                        catch (Exception ex) { Log.Write($"PLATEDIAG {prm.Definition.Name}: {ex.Message}"); }
-                        prm.Set(old); doc.Regenerate();
-                    }
-                    // cut switches ("Вырез A", "Вырез B" are Yes/No): switch each on, then vary every cut size (volume + extents)
-                    foreach (Parameter sw in fi.Parameters)
-                    {
-                        if (sw.IsReadOnly || sw.StorageType != StorageType.Integer || !sw.Definition.Name.StartsWith("Вырез")) continue;
-                        int o = sw.AsInteger();
-                        try
-                        {
-                            sw.Set(1); doc.Regenerate();
-                            var (a0, b0) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
-                            Log.Write($"PLATEDIAG switch {sw.Definition.Name}=1 -> vol {Vol():0} u[{Core.U.F(Core.U.Mm(a0[0]))};{Core.U.F(Core.U.Mm(b0[0]))}] v[{Core.U.F(Core.U.Mm(a0[1]))};{Core.U.F(Core.U.Mm(b0[1]))}]");
-                            foreach (Parameter prm in fi.Parameters)
-                            {
-                                if (prm.IsReadOnly || prm.StorageType != StorageType.Double || !prm.Definition.Name.StartsWith("Вырез")) continue;
-                                double old = prm.AsDouble();
-                                foreach (var mm in new[] { 20.0, 40.0 })
-                                {
-                                    try { prm.Set(Core.U.Ft(mm)); doc.Regenerate(); Log.Write($"PLATEDIAG   {sw.Definition.Name}=1 {prm.Definition.Name}={mm} -> vol {Vol():0}"); }
-                                    catch (Exception ex) { Log.Write($"PLATEDIAG   {prm.Definition.Name}: {ex.Message}"); }
-                                }
-                                prm.Set(old); doc.Regenerate();
-                            }
-                        }
-                        catch (Exception ex) { Log.Write($"PLATEDIAG switch {sw.Definition.Name}: {ex.Message}"); }
-                        sw.Set(o); doc.Regenerate();
-                    }
-                    // pairs: same letter both 40/80
-                    foreach (var k in new[] { "А", "В", "С", "D" })
-                    {
-                        var p1 = fi.LookupParameter("Вырез " + k + "1"); var p2 = fi.LookupParameter("Вырез " + k + "2");
-                        if (p1 == null || p2 == null || p1.IsReadOnly || p2.IsReadOnly) continue;
-                        double o1 = p1.AsDouble(), o2 = p2.AsDouble();
-                        try { p1.Set(Core.U.Ft(40)); p2.Set(Core.U.Ft(80)); doc.Regenerate(); Log.Write($"PLATEDIAG {k}1=40,{k}2=80 -> vol {Vol():0}"); }
-                        catch (Exception ex) { Log.Write($"PLATEDIAG {k} pair: {ex.Message}"); }
-                        p1.Set(o1); p2.Set(o2); doc.Regenerate();
-                    }
-                }
-                catch (Exception ex) { Log.Write("PLATEDIAG failed: " + ex.Message); }
-            }
-
             var (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
             double eu = Core.U.Mm(mx[0] - mn[0]), ev = Core.U.Mm(mx[1] - mn[1]);
             if (Math.Abs(eu - widMm) < 0.5 && Math.Abs(ev - lenMm) < 0.5 && Math.Abs(lenMm - widMm) > 0.5)
@@ -137,7 +149,8 @@ namespace Ook.Steel.Core.Geometry
             }
             // thickness must go away from the host face (+N): shift with the host offset if the plate sits in or across the face
             // thickness starts at the host face, or nOffsetMm from it along +N (e.g. a stiffener centred on a beam web, hosted on the web face)
-            double hostN = (faceOrigin - f.O).DotProduct(f.N) + Core.U.Ft(nOffsetMm);
+            // measured from the f.O plane (not from the face found): any parallel face of the host can carry the plate
+            double hostN = Core.U.Ft(nOffsetMm);
             if (Math.Abs(mn[2] - hostN) > Core.U.Ft(0.1))
             {
                 var off = fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM);
@@ -163,6 +176,7 @@ namespace Ook.Steel.Core.Geometry
             doc.Regenerate();
             (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
             Log.Write($"Plate {Ids.Value(fi.Id)} box u[{Core.U.F(Core.U.Mm(mn[0]))};{Core.U.F(Core.U.Mm(mx[0]))}] v[{Core.U.F(Core.U.Mm(mn[1]))};{Core.U.F(Core.U.Mm(mx[1]))}] n[{Core.U.F(Core.U.Mm(mn[2]))};{Core.U.F(Core.U.Mm(mx[2]))}]");
+            if (DiagPlateCuts) { DiagPlateCuts = false; try { ProbeCuts(doc, fi); } catch (Exception ex) { Log.Write("PLATECUT failed: " + ex.Message); } }
             return fi;
         }
 

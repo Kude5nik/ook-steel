@@ -143,7 +143,9 @@ namespace Ook.Steel.Core
                                 var beamState = MemberState(beam);
                                 Flow.Warnings.Clear();
                                 var rec = Flow.Run(doc, type, members, p, null, type.Title);
-                                errs.AddRange(Flow.Warnings.Select(w => "create: " + w));
+                                // parts that could not be built are errors; Revit warnings are notes
+                                errs.AddRange(Flow.Warnings.Where(w => w.Contains("not created")).Select(w => "create: " + w));
+                                foreach (var w in Flow.Warnings.Where(w => !w.Contains("not created")).Distinct()) Line($"  note {name}: {w}");
                                 errs.AddRange(Verify(doc, rec, "create"));
                                 if (p.B("welds"))
                                 {

@@ -32,7 +32,7 @@ namespace Ook.Steel.Core
         {
             if (Batch) BatchNotes.AddRange(Warnings);
             else if (Warnings.Count > 0 && !Quiet) TaskDialog.Show("Ook", Lang.T("The connection was created with notes") + ":\n\n" + Lang.T(string.Join("\n", Warnings)) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName);
-            Warnings.Clear();
+            if (!Quiet) Warnings.Clear(); // the self test (Quiet) reads them after each build
         }
         /// <summary>Members first (pre-selection or picking), then only the subtypes that fit them are offered
         /// (the others are greyed out with the reason), then the dimensions window.</summary>

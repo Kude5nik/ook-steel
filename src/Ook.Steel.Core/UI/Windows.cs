@@ -10,6 +10,9 @@ namespace Ook.Steel.Core.UI
 {
     static class Look
     {
+        /// <summary>Revit's main window (from UIApplication). Process.MainWindowHandle can point to another top-level window, e.g. a pyRevit output window, which hid our dialogs.</summary>
+        public static IntPtr RevitHwnd;
+        static IntPtr Main() => RevitHwnd != IntPtr.Zero ? RevitHwnd : System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle;
         public static readonly FontFamily Font = new FontFamily("Segoe UI");
         public static Brush For(Severity l) => l == Severity.Error ? new SolidColorBrush(Color.FromRgb(0xc1, 0x12, 0x1f))
             : l == Severity.Warning ? new SolidColorBrush(Color.FromRgb(0xb3, 0x6b, 0x00))
@@ -17,13 +20,13 @@ namespace Ook.Steel.Core.UI
         /// <summary>Keeps plugin windows above Revit (a Revit TaskDialog closing must not drop them behind the main window).</summary>
         public static void OwnByRevit(Window w)
         {
-            try { var h = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle; if (h != IntPtr.Zero) new System.Windows.Interop.WindowInteropHelper(w).Owner = h; }
+            try { var h = Main(); if (h != IntPtr.Zero) new System.Windows.Interop.WindowInteropHelper(w).Owner = h; }
             catch { }
         }
         /// <summary>A Revit TaskDialog re-enables the Revit window when it closes, even under our modal window; disable it again.</summary>
         public static void KeepModal(Window w)
         {
-            try { var h = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle; if (h != IntPtr.Zero) EnableWindow(h, false); w.Activate(); }
+            try { var h = Main(); if (h != IntPtr.Zero) EnableWindow(h, false); w.Activate(); }
             catch { }
         }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnableWindow(IntPtr hWnd, bool enable);

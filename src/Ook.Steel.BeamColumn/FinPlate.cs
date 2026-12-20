@@ -47,6 +47,14 @@ namespace Ook.Steel.BeamColumn
         /// <summary>For a sloped beam whose end is cut parallel to the column face: the beam as seen in that vertical cut plane.
         /// Depths are vertical (h/cos θ etc.), V = column axis, O = -N, Pc = beam axis height at the plane atMm from the face.
         /// Code written for a horizontal beam then works unchanged for parts that sit on the cut face (end plates).</summary>
+        /// <summary>Copy with another bottom (compression) flange level, e.g. a haunch flange for column web checks.</summary>
+        public BeamColumnCtx WithBottom(double yBotMm, double tfBotMm)
+        {
+            var c = (BeamColumnCtx)MemberwiseClone();
+            c.yBot = yBotMm; c.tfBot = tfBotMm; c.hb = yTop - yBotMm;
+            return c;
+        }
+
         public BeamColumnCtx Plumb(double atMm)
         {
             if (SlopeDeg < 0.5) return this;

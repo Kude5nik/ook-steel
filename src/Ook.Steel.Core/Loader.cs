@@ -23,6 +23,7 @@ namespace Ook.Steel.Core
             try
             {
                 Init(folder);
+                try { UI.Look.RevitHwnd = ui.MainWindowHandle; } catch { }
                 Lang.Init(ui.Application, folder, AppDomain.CurrentDomain.GetData("OokSteel.Locale") as string);
                 if (!Commands.TryGetValue(command, out var f)) { TaskDialog.Show("Ook", Lang.T("Unknown command") + ": " + command); return; }
                 f(ui);

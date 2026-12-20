@@ -62,6 +62,7 @@ namespace Ook.Steel.BeamColumn
                 n = Math.Max(2, (int)Math.Floor(free / pitch) + 1);
             }
             double H = 2 * e1 + (n - 1) * pitch;
+            if (Full) { double bfm = 2 * Math.Min(U.Mm(c.Bm.Outer(-c.Right)), U.Mm(c.Bm.Outer(c.Right))); e2 = Math.Max(e2, Math.Ceiling((bfm - g) / 2 - 1e-9)); } // flanges welded over their full width
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e1); p.Set("g", g); p.Set("e2", e2);
             p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p.Set("welds", true); p.Set("kf", kf); p["weldType"] = "Shop";

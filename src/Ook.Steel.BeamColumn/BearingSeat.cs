@@ -184,7 +184,7 @@ namespace Ook.Steel.BeamColumn
                 W(seat, fs.P(0, 0, 0), Up, -Uv, N, hs, kfs);
                 W(seat, fs.P(bs, 0, 0), Up, Uv, N, hs, kfs);
                 W(seat, fs.P(0, 0, 0), Uv, -Up, N, bs, kfs);
-                if (notes.Count > 0) Flow.Warnings.Add("Some welds were not created: " + notes.First());
+                if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             }
             return rib;
         }
