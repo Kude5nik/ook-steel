@@ -188,7 +188,7 @@ namespace Ook.Steel.BeamColumn
             double H = 2 * e1 + (n - 1) * p1, W = gap + eb + e2;
             var dims = c.BoltDims.TryGetValue(d, out var bd) ? bd : (1.8 * d, 0.8 * d, 0.2 * d);
             double grip = tp + c.tw, boltL = U.Ceil5(grip + dims.Item3 + dims.Item2 + 2 * Pitch(d));
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}   (beam h={U.F(c.hb)}, tw={U.F(c.tw)})";
+            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(W)}";
             p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)})";
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL);
@@ -218,10 +218,13 @@ namespace Ook.Steel.BeamColumn
             var side = p.S("side") == "Left" ? -1 : 1;
             var nvec = c.Right * side;
             double zin = c.WebPos(nvec);
-            double w1 = c.BeamLineOnColW + U.Mm(nvec.DotProduct(c.Col.W)) * zin, w2 = c.BeamLineOnColW + U.Mm(nvec.DotProduct(c.Col.W)) * (zin + tp);
-            double lo = Math.Min(w1, w2), hi = Math.Max(w1, w2);
+            double sgn = nvec.DotProduct(c.Col.W); // ±1, no units
+            double w1 = c.BeamLineOnColW + sgn * zin, w2 = c.BeamLineOnColW + sgn * (zin + tp);
             double margin = p.B("welds") ? kf : 0;
-            L.Add(Check.Rule(lo >= c.ColWMin + margin - 1e-6 && hi <= c.ColWMax - margin + 1e-6, Severity.Error, "Plate and welds fit on the column flange width"));
+            double lo = Math.Min(w1, w2) - margin, hi = Math.Max(w1, w2) + margin;
+            double room = Math.Min(lo - c.ColWMin, c.ColWMax - hi);
+            L.Add(Check.Rule(room >= -1e-6, Severity.Error,
+                $"Plate{(margin > 0 ? " + welds" : "")} within the column flange width {U.F(c.ColWMax - c.ColWMin)}: free edge {U.F(room)} ≥ 0"));
 
             if (p.B("welds"))
             {

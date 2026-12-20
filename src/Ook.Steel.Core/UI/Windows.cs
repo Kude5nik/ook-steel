@@ -115,12 +115,13 @@ namespace Ook.Steel.Core.UI
                         var ch = new CheckBox { IsChecked = Values.B(f.Key), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 0, 4) };
                         ch.Checked += (s, e) => Refresh(); ch.Unchecked += (s, e) => Refresh(); input = ch; break;
                     case FieldKind.Info:
-                        input = new TextBlock { Text = val, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 2, 0, 2) }; break;
+                        input = new TextBlock { Text = val, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 2, 0, 2) }; break;
                     default:
                         var tb = new TextBox { Text = U.TryParse(val, out var d) ? U.F(d) : val, Margin = new Thickness(0, 2, 0, 2), Padding = new Thickness(2) };
                         tb.TextChanged += (s, e) => Refresh(); input = tb; break;
                 }
                 _inputs[f.Key] = input;
+                if (f.Kind == FieldKind.Info) { AddRow(lbl, input, null); Grid.SetColumnSpan(input, 2); continue; }
                 AddRow(lbl, input, new TextBlock { Text = f.Unit, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 0, 0, 0) });
             }
             root.Children.Add(new ScrollViewer { Content = grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
