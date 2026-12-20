@@ -131,6 +131,30 @@ namespace Ook.Steel.Core.Storage
             return r;
         }
 
+        /// <summary>Every connection in the model (from the main parts).</summary>
+        public static List<ConnectionRecord> All(Document doc)
+        {
+            var sc = Schema.Lookup(SchemaGuid); var res = new Dictionary<string, ConnectionRecord>(); var parts = new Dictionary<string, List<ElementId>>();
+            if (sc == null) return new List<ConnectionRecord>();
+            foreach (var e in new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).ToElements())
+            {
+                var ent = e.GetEntity(sc); if (!ent.IsValid()) continue;
+                var id = ent.Get<string>(FId);
+                if (!parts.TryGetValue(id, out var l)) parts[id] = l = new List<ElementId>();
+                l.Add(e.Id);
+                if (ent.Get<string>(FRole) == "main")
+                    res[id] = new ConnectionRecord
+                    {
+                        Id = id, Kind = ent.Get<string>(FKind),
+                        Params = ParamSet.Parse(ent.Get<string>(FParams)),
+                        State = ParamSet.Parse(ent.Get<string>(FState)),
+                        Members = Split(ent.Get<string>(FMembers))
+                    };
+            }
+            foreach (var r in res.Values) r.Parts = parts[r.Id];
+            return res.Values.ToList();
+        }
+
         /// <summary>Connection ids that use the given member element.</summary>
         public static List<string> ConnectionsOfMember(Document doc, ElementId member)
         {

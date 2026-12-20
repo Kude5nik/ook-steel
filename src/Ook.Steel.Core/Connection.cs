@@ -52,5 +52,8 @@ namespace Ook.Steel.Core
     {
         public static readonly Dictionary<string, IConnectionType> Types = new Dictionary<string, IConnectionType>();
         public static void Add(IConnectionType t) => Types[t.Kind] = t;
+        /// <summary>Short subtype codes used in names and template series (e.g. "BeamColumn.ExtendedEndPlate" → "Ж1").</summary>
+        public static readonly Dictionary<string, string> Codes = new Dictionary<string, string>();
+        public static string Code(string kind) => kind != null && Codes.TryGetValue(kind, out var c) ? c : null;
     }
 }

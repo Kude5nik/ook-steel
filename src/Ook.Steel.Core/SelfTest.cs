@@ -17,6 +17,50 @@ namespace Ook.Steel.Core
     /// </summary>
     public static class SelfTest
     {
+        /// <summary>Templates: one template on several fin plates, then the template is changed and all of them are rebuilt.</summary>
+        static void TemplateTest(Document doc, List<(Element, Element)> pairs, Action<string> Line, ref int pass, ref int fail)
+        {
+            const string kind = "BeamColumn.FinPlate";
+            if (!Registry.Types.TryGetValue(kind, out var type)) return;
+            var errs = new List<string>();
+            try
+            {
+                var use = new List<(List<Element> m, object ctx)>();
+                foreach (var (col, beam) in pairs)
+                {
+                    var m = new List<Element> { col, beam };
+                    try { var ctx = type.Analyze(doc, m); if (!type.Evaluate(ctx, type.Defaults(doc, ctx)).Any(c => c.Level == Severity.Error)) use.Add((m, ctx)); }
+                    catch (OokException) { }
+                    if (use.Count == 3) break;
+                }
+                if (use.Count < 2) { Line("SKIP templates: fewer than 2 pairs fit a fin plate"); return; }
+                var fields = type.Fields(doc, use[0].ctx);
+                var t = new ConnTemplate { Kind = kind, Name = "TEST-1", Values = new ParamSet() };
+                var d0 = type.Defaults(doc, use[0].ctx);
+                foreach (var f in fields.Where(f => f.Kind != FieldKind.Info)) t.Values[f.Key] = d0.S(f.Key);
+                foreach (var f in fields.Where(f => f.Kind == FieldKind.Number)) t.Auto.Add(f.Key);
+                using (var tr = new Transaction(doc, "template")) { tr.Start(); Templates.Save(doc, t); tr.Commit(); }
+                if (Templates.Find(doc, kind, "TEST-1") == null) errs.Add("template not found after saving");
+                var ids = new List<string>();
+                foreach (var (m, ctx) in use) ids.Add(Flow.Run(doc, type, m, t.Resolve(type.Defaults(doc, ctx)), null, type.Title).Id);
+                t.Values["weldType"] = "Site";
+                using (var tr = new Transaction(doc, "template")) { tr.Start(); Templates.Save(doc, t); tr.Commit(); }
+                Flow.RebuildTemplate(doc, t, null);
+                foreach (var id in ids)
+                {
+                    var r = ConnectionStore.Load(doc, id);
+                    if (r == null) { errs.Add($"connection {id} lost after the template rebuild"); continue; }
+                    if (r.Params.S(Templates.Key) != "TEST-1") errs.Add($"connection {id}: template name lost");
+                    if (r.Params.S("weldType") != "Site") errs.Add($"connection {id}: template change not applied (weldType={r.Params.S("weldType")})");
+                    errs.AddRange(Verify(doc, r, "template rebuild"));
+                }
+                if (Templates.Of(doc, kind).Count(x => x.Name == "TEST-1") != 1) errs.Add("template stored more than once");
+            }
+            catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
+            if (errs.Count == 0) { pass++; Line("PASS templates: save, build 2-3 fin plates from a template, change it, rebuild all"); }
+            else { fail++; Line("FAIL templates"); foreach (var e in errs) Line("   - " + e); }
+        }
+
         public static Result Run(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document;
@@ -103,6 +147,7 @@ namespace Ook.Steel.Core
                             if (errs.Count == 0) { pass++; Line($"PASS {name}"); }
                             else { fail++; Line($"FAIL {name}"); foreach (var e in errs) Line("   - " + e); }
                         }
+                    TemplateTest(doc, pairs, Line, ref pass, ref fail);
                 }
                 finally { Flow.Quiet = false; tg.RollBack(); }
             }

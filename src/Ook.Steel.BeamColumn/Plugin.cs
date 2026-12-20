@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Ook.Steel.Core;
 
 namespace Ook.Steel.BeamColumn
@@ -8,6 +9,12 @@ namespace Ook.Steel.BeamColumn
         public void Register()
         {
             foreach (var t in Types) Registry.Add(t);
+            foreach (var kv in new Dictionary<string, string> {
+                ["BeamColumn.FinPlate"] = "П1", ["BeamColumn.FinPlateWeb"] = "П1с", ["BeamColumn.EndPlate"] = "П2", ["BeamColumn.EndPlateWeb"] = "П2с",
+                ["BeamColumn.Seat"] = "П3", ["BeamColumn.SeatWeb"] = "П3с", ["BeamColumn.BearingSeat"] = "П6", ["BeamColumn.EndPlateFull"] = "П7",
+                ["BeamColumn.ExtendedEndPlate"] = "Ж1", ["BeamColumn.FlushEndPlate"] = "Ж2", ["BeamColumn.Welded"] = "Ж3",
+                ["BeamColumn.FlangePlates"] = "Ж4", ["BeamColumn.FlangePlatesWeb"] = "Ж4с", ["BeamColumn.FlangePlatesWelded"] = "Ж7" })
+                Registry.Codes[kv.Key] = kv.Value;
             Loader.Commands["BeamColumn"] = ui => Flow.Create(ui, "Beam to Column", Types);
         }
     }

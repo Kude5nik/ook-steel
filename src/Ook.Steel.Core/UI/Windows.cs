@@ -33,7 +33,7 @@ namespace Ook.Steel.Core.UI
                 string why = null; reasons?.TryGetValue(t, out why);
                 var sp = new StackPanel();
                 sp.Children.Add(t.Preview.ToElement(240));
-                sp.Children.Add(new TextBlock { Text = Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
+                sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(new TextBlock { Text = Lang.T(t.Description), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11 });
                 if (why != null)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Not for these members") + ": " + Lang.T(why), Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
@@ -48,22 +48,39 @@ namespace Ook.Steel.Core.UI
 
     public enum ParamResult { Cancel, Ok, Delete }
 
-    /// <summary>Step 2: dimensions with defaults and live detailing checks.</summary>
+    /// <summary>What the dimensions window needs to offer templates: the subtype's list, member-based defaults, and saving.</summary>
+    public class TemplateHost
+    {
+        public string Kind, Code;
+        public List<ConnTemplate> List = new List<ConnTemplate>();
+        public Func<ParamSet> Defaults;               // values computed from the members of this connection
+        public Action<ConnTemplate> Save;             // writes a template to the project (own transaction)
+        public Func<string> NextName;                 // e.g. "Ж6-3"
+    }
+
+    /// <summary>Step 2: dimensions with defaults and live detailing checks; template list on top, "Auto" tick per value.</summary>
     public class ParamWindow : Window
     {
         readonly List<FieldDef> _fields;
         readonly Func<ParamSet, List<Check>> _evaluate;
         readonly Dictionary<string, FrameworkElement> _inputs = new Dictionary<string, FrameworkElement>();
+        readonly Dictionary<string, CheckBox> _auto = new Dictionary<string, CheckBox>();
         readonly StackPanel _checks = new StackPanel();
         readonly Button _ok;
+        readonly TemplateHost _host;
+        ComboBox _tplBox;
+        TextBlock _tplNote;
+        bool _loading;
         public ParamSet Values { get; private set; }
+        public HashSet<string> AutoKeys => new HashSet<string>(_auto.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key));
         public ParamResult Result { get; private set; } = ParamResult.Cancel;
+        const string NoTemplate = "(no template)";
 
-        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit)
+        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null)
         {
-            _fields = fields; _evaluate = evaluate; Values = new ParamSet(initial);
-            Title = Lang.T(edit ? "Edit connection:" : "New connection:") + " " + Lang.T(type.Title);
-            FontFamily = Look.Font; Width = 900; Height = 720; WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial);
+            Title = Lang.T(edit ? "Edit connection:" : "New connection:") + " " + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
+            FontFamily = Look.Font; Width = 960; Height = 740; WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var root = new DockPanel { Margin = new Thickness(12) };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
@@ -80,6 +97,24 @@ namespace Ook.Steel.Core.UI
             buttons.Children.Add(_ok); buttons.Children.Add(cancel);
             root.Children.Add(buttons);
 
+            if (host != null)
+            {
+                // one row: Template [list] [Save as template…]  note
+                var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+                bar.Children.Add(new TextBlock { Text = Lang.T("Template"), VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 8, 0) });
+                _tplBox = new ComboBox { Width = 160, Margin = new Thickness(0, 0, 8, 0) };
+                bar.Children.Add(_tplBox);
+                var saveAs = new Button { Content = Lang.T("Save as template…"), Padding = new Thickness(10, 2, 10, 2) };
+                saveAs.Click += (s, e) => SaveAsTemplate();
+                bar.Children.Add(saveAs);
+                _tplNote = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(12, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
+                bar.Children.Add(_tplNote);
+                DockPanel.SetDock(bar, Dock.Top);
+                root.Children.Add(bar);
+                FillTemplates(Values.S(Templates.Key));
+                _tplBox.SelectionChanged += (s, e) => { if (!_loading) ApplyTemplate(_tplBox.SelectedItem as string); };
+            }
+
             var left = new StackPanel { Width = 330, Margin = new Thickness(0, 0, 12, 0) };
             left.Children.Add(type.Preview.ToElement(330));
             left.Children.Add(new TextBlock { Text = Lang.T("Detailing checks"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 4) });
@@ -91,15 +126,24 @@ namespace Ook.Steel.Core.UI
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(host != null ? 52 : 0) });
             int row = 0; string group = null;
-            void AddRow(UIElement a, UIElement b, UIElement c)
+            void AddRow(UIElement a, UIElement b, UIElement c, UIElement d = null)
             {
                 grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 if (a != null) { Grid.SetRow(a, row); Grid.SetColumn(a, 0); grid.Children.Add(a); }
                 if (b != null) { Grid.SetRow(b, row); Grid.SetColumn(b, 1); grid.Children.Add(b); }
                 if (c != null) { Grid.SetRow(c, row); Grid.SetColumn(c, 2); grid.Children.Add(c); }
+                if (d != null) { Grid.SetRow(d, row); Grid.SetColumn(d, 3); grid.Children.Add(d); }
                 row++;
             }
+            if (host != null)
+            {
+                var ah = new TextBlock { Text = Lang.T("Auto"), Foreground = Brushes.DimGray, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center,
+                    ToolTip = Lang.T("Ticked: the value is taken from the beam and column sizes of each connection. Unticked: the value is fixed in the template.") };
+                AddRow(null, null, null, ah);
+            }
+            var autoNow = AutoFrom(Values.S(Templates.Key));
             foreach (var f in fields)
             {
                 if (f.Group != group)
@@ -111,28 +155,145 @@ namespace Ook.Steel.Core.UI
                 var lbl = new TextBlock { Text = Lang.T(f.Label), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 2, 8, 2), TextWrapping = TextWrapping.Wrap };
                 FrameworkElement input;
                 var val = Values.S(f.Key);
+                string key = f.Key;
                 switch (f.Kind)
                 {
                     case FieldKind.Choice:
                         var cb = new ComboBox { ItemsSource = f.Options.Select(Lang.T).ToList(), SelectedIndex = f.Options.Contains(val) ? f.Options.IndexOf(val) : (f.Options.Count > 0 ? 0 : -1), Margin = new Thickness(0, 2, 0, 2) };
-                        cb.SelectionChanged += (s, e) => Refresh(); input = cb; break;
+                        cb.SelectionChanged += (s, e) => UserChanged(key); input = cb; break;
                     case FieldKind.Bool:
                         var ch = new CheckBox { IsChecked = Values.B(f.Key), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 0, 4) };
-                        ch.Checked += (s, e) => Refresh(); ch.Unchecked += (s, e) => Refresh(); input = ch; break;
+                        ch.Checked += (s, e) => UserChanged(key); ch.Unchecked += (s, e) => UserChanged(key); input = ch; break;
                     case FieldKind.Info:
                         input = new TextBlock { Text = Lang.T(val), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 2, 0, 2) }; break;
                     default:
                         var tb = new TextBox { Text = U.TryParse(val, out var d) ? U.F(d) : val, Margin = new Thickness(0, 2, 0, 2), Padding = new Thickness(2) };
-                        tb.TextChanged += (s, e) => Refresh(); input = tb; break;
+                        tb.TextChanged += (s, e) => UserChanged(key); input = tb; break;
                 }
                 _inputs[f.Key] = input;
                 if (f.Kind == FieldKind.Info) { AddRow(lbl, input, null); Grid.SetColumnSpan(input, 2); continue; }
-                AddRow(lbl, input, new TextBlock { Text = Lang.T(f.Unit), VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 0, 0, 0) });
+                CheckBox auto = null;
+                if (host != null)
+                {
+                    auto = new CheckBox { IsChecked = autoNow.Contains(f.Key), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                    auto.Checked += (s, e) => AutoTicked(key);
+                    auto.Unchecked += (s, e) => { if (!_loading) Refresh(); };
+                    _auto[f.Key] = auto;
+                }
+                AddRow(lbl, input, new TextBlock { Text = Lang.T(f.Unit), VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 0, 0, 0) }, auto);
             }
             root.Children.Add(new ScrollViewer { Content = grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             Content = root;
             Loaded += (s, e) => Refresh();
         }
+
+        /// <summary>Auto ticks: from the template if there is one, otherwise sizes (numbers) follow the members and choices are fixed.</summary>
+        HashSet<string> AutoFrom(string tplName)
+        {
+            var t = _host?.List.FirstOrDefault(x => x.Name == tplName);
+            if (t != null) return new HashSet<string>(t.Auto);
+            return new HashSet<string>(_fields.Where(f => f.Kind == FieldKind.Number).Select(f => f.Key));
+        }
+
+        void FillTemplates(string select)
+        {
+            _loading = true;
+            var items = new List<string> { Lang.T(NoTemplate) };
+            items.AddRange(_host.List.Select(t => t.Name));
+            _tplBox.ItemsSource = items;
+            _tplBox.SelectedItem = !string.IsNullOrEmpty(select) && items.Contains(select) ? select : items[0];
+            _loading = false;
+        }
+
+        ConnTemplate CurrentTemplate => _host?.List.FirstOrDefault(t => t.Name == (_tplBox?.SelectedItem as string));
+
+        void ApplyTemplate(string name)
+        {
+            var t = _host.List.FirstOrDefault(x => x.Name == name);
+            var p = t != null ? t.Resolve(_host.Defaults()) : new ParamSet(Values) { [Templates.Key] = "" };
+            if (t == null) p.Remove(Templates.Key);
+            _loading = true;
+            try
+            {
+                foreach (var f in _fields.Where(x => x.Kind != FieldKind.Info)) SetInput(f, p.S(f.Key));
+                foreach (var kv in _auto) kv.Value.IsChecked = t != null ? t.Auto.Contains(kv.Key) : kv.Value.IsChecked;
+            }
+            finally { _loading = false; }
+            Values = p;
+            Refresh();
+        }
+
+        void SetInput(FieldDef f, string val)
+        {
+            switch (_inputs[f.Key])
+            {
+                case ComboBox cb: cb.SelectedIndex = f.Options.Contains(val) ? f.Options.IndexOf(val) : (f.Options.Count > 0 ? 0 : -1); break;
+                case CheckBox ch: ch.IsChecked = val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase); break;
+                case TextBox tb: tb.Text = U.TryParse(val, out var d) ? U.F(d) : val; break;
+            }
+        }
+
+        /// <summary>A value typed or picked by hand is no longer automatic.</summary>
+        void UserChanged(string key)
+        {
+            if (_loading) return;
+            if (_auto.TryGetValue(key, out var a) && a.IsChecked == true) { _loading = true; a.IsChecked = false; _loading = false; }
+            Refresh();
+        }
+
+        /// <summary>Ticking Auto puts back the value computed from the members.</summary>
+        void AutoTicked(string key)
+        {
+            if (_loading) return;
+            var def = _host.Defaults();
+            var f = _fields.First(x => x.Key == key);
+            _loading = true; try { SetInput(f, def.S(key)); } finally { _loading = false; }
+            Refresh();
+        }
+
+        void SaveAsTemplate()
+        {
+            Read();
+            var name = Prompt.Ask(this, Lang.T("Save as template…"), Lang.T("Template name"), _host.NextName());
+            if (string.IsNullOrWhiteSpace(name)) return;
+            name = name.Trim();
+            var existing = _host.List.FirstOrDefault(t => t.Name == name);
+            if (existing != null && MessageBox.Show(this, Lang.T("A template with this name exists. Replace it?") + "\n" + name, Lang.T("Template"),
+                    MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            var t = new ConnTemplate { Kind = _host.Kind, Name = name, Values = TemplateValues(), Auto = AutoKeys };
+            try { _host.Save(t); }
+            catch (Exception ex) { MessageBox.Show(this, Lang.T(ex.Message), Lang.T("Template")); return; }
+            if (existing != null) _host.List.Remove(existing);
+            _host.List.Add(t);
+            _host.List.Sort((a, b) => NaturalComparer.Instance.Compare(a.Name, b.Name));
+            Values[Templates.Key] = name;
+            FillTemplates(name);
+            Refresh();
+        }
+
+        /// <summary>The values a template keeps: what is in the window, without derived (info) values.</summary>
+        public ParamSet TemplateValues()
+        {
+            var v = new ParamSet();
+            foreach (var f in _fields.Where(x => x.Kind != FieldKind.Info)) v[f.Key] = Values.S(f.Key);
+            return v;
+        }
+
+        /// <summary>True when the window differs from its template (a fixed value or an Auto tick changed).</summary>
+        public bool DiffersFromTemplate(ConnTemplate t)
+        {
+            if (t == null) return false;
+            var auto = AutoKeys;
+            foreach (var f in _fields.Where(x => x.Kind != FieldKind.Info))
+            {
+                if (auto.Contains(f.Key) != t.Auto.Contains(f.Key)) return true;
+                if (!auto.Contains(f.Key) && !Same(Values.S(f.Key), t.Values.S(f.Key))) return true;
+            }
+            return false;
+        }
+
+        static bool Same(string a, string b) =>
+            U.TryParse(a, out var x) && U.TryParse(b, out var y) ? Math.Abs(x - y) < 1e-6 : (a ?? "") == (b ?? "");
 
         void Read()
         {
@@ -142,6 +303,11 @@ namespace Ook.Steel.Core.UI
                 if (el is TextBox tb) Values[f.Key] = U.TryParse(tb.Text, out var d) ? d.ToString("R", System.Globalization.CultureInfo.InvariantCulture) : tb.Text;
                 else if (el is ComboBox cb) Values[f.Key] = cb.SelectedIndex >= 0 && cb.SelectedIndex < f.Options.Count ? f.Options[cb.SelectedIndex] : "";
                 else if (el is CheckBox ch) Values.Set(f.Key, ch.IsChecked == true);
+            }
+            if (_tplBox != null)
+            {
+                var t = CurrentTemplate;
+                if (t != null) Values[Templates.Key] = t.Name; else Values.Remove(Templates.Key);
             }
         }
 
@@ -161,8 +327,36 @@ namespace Ook.Steel.Core.UI
                 foreach (var c in checks.OrderByDescending(x => x.Level))
                     _checks.Children.Add(new TextBlock { Text = Look.Mark(c.Level) + "  " + Lang.T(c.Text), Foreground = Look.For(c.Level), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) });
                 _ok.IsEnabled = !checks.Any(c => c.Level == Severity.Error);
+                if (_tplNote != null)
+                {
+                    var t = CurrentTemplate;
+                    _tplNote.Text = t == null ? "" : DiffersFromTemplate(t) ? Lang.T("Changed against the template") : "";
+                    _tplNote.Foreground = new SolidColorBrush(Color.FromRgb(0xb3, 0x6b, 0x00));
+                }
             }
             finally { _busy = false; }
+        }
+    }
+
+    /// <summary>Small one-line text input dialog.</summary>
+    public static class Prompt
+    {
+        public static string Ask(Window owner, string title, string label, string value)
+        {
+            var w = new Window { Title = title, Owner = owner, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = Look.Font };
+            var sp = new StackPanel { Margin = new Thickness(12) };
+            sp.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 4) });
+            var tb = new TextBox { Text = value, Width = 260, Padding = new Thickness(2) };
+            sp.Children.Add(tb);
+            var bp = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            var ok = new Button { Content = "OK", Width = 80, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            var cancel = new Button { Content = Lang.T("Cancel"), Width = 80, IsCancel = true };
+            ok.Click += (s, e) => w.DialogResult = true;
+            bp.Children.Add(ok); bp.Children.Add(cancel); sp.Children.Add(bp);
+            w.Content = sp;
+            w.Loaded += (s, e) => { tb.Focus(); tb.SelectAll(); };
+            return w.ShowDialog() == true ? tb.Text : null;
         }
     }
 }

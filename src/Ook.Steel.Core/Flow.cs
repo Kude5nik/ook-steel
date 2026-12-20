@@ -23,11 +23,15 @@ namespace Ook.Steel.Core
     {
         public static readonly List<string> Warnings = new List<string>();
         public static bool Quiet;
+        /// <summary>Set while many connections are rebuilt at once: no dialog or weld symbols per connection, notes go to BatchNotes.</summary>
+        public static bool Batch;
+        public static readonly List<string> BatchNotes = new List<string>();
         /// <summary>Raised after a connection is built or rebuilt, inside its undo group (e.g. section colours). Not raised in self test.</summary>
         public static event Action<Document, ConnectionRecord> AfterBuild;
         static void ShowWarnings()
         {
-            if (Warnings.Count > 0 && !Quiet) TaskDialog.Show("Ook", Lang.T("The connection was created with notes") + ":\n\n" + Lang.T(string.Join("\n", Warnings)) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName);
+            if (Batch) BatchNotes.AddRange(Warnings);
+            else if (Warnings.Count > 0 && !Quiet) TaskDialog.Show("Ook", Lang.T("The connection was created with notes") + ":\n\n" + Lang.T(string.Join("\n", Warnings)) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName);
             Warnings.Clear();
         }
         /// <summary>Members first (pre-selection or picking), then only the subtypes that fit them are offered
@@ -62,10 +66,10 @@ namespace Ook.Steel.Core
                 var type = win.Selected;
                 var ctx = ctxs[type];
                 var p = type.Defaults(doc, ctx);
-                var pw = new ParamWindow(type, type.Fields(doc, ctx), p, v => type.Evaluate(ctx, v), false);
+                var host = MakeHost(doc, type, ctx);
+                var pw = new ParamWindow(type, type.Fields(doc, ctx), p, v => type.Evaluate(ctx, v), false, host);
                 if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return Result.Cancelled;
-                Run(doc, type, members, pw.Values, null, title);
-                return Result.Succeeded;
+                return Commit(doc, type, members, pw, host, null);
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
@@ -101,7 +105,7 @@ namespace Ook.Steel.Core
                         // a failure here must never undo the connection itself
                         try { h(doc, result); } catch (Exception ex) { Log.Write("AfterBuild: " + ex); }
                     }
-                if (!Quiet && WeldSymbols.Supports(doc.ActiveView))
+                if (!Quiet && !Batch && WeldSymbols.Supports(doc.ActiveView))
                 {
                     try
                     {
@@ -114,6 +118,95 @@ namespace Ook.Steel.Core
             }
             ShowWarnings();
             return result;
+        }
+
+        static TemplateHost MakeHost(Document doc, IConnectionType type, object ctx) => new TemplateHost
+        {
+            Kind = type.Kind,
+            Code = Registry.Code(type.Kind),
+            List = Templates.Of(doc, type.Kind),
+            Defaults = () => type.Defaults(doc, ctx),
+            Save = t => { using (var tr = new Transaction(doc, "Ook: template " + t.Name)) { tr.Start(); Templates.Save(doc, t); tr.Commit(); } },
+            NextName = () => Templates.NextName(doc, type.Kind, Registry.Code(type.Kind) ?? "T")
+        };
+
+        /// <summary>Builds the connection from the window. If it uses a template and the values were changed, asks whether the
+        /// change is for this connection only (it leaves the template) or for the template (all its connections are rebuilt).</summary>
+        static Result Commit(Document doc, IConnectionType type, IList<Element> members, ParamWindow pw, TemplateHost host, ConnectionRecord old)
+        {
+            var p = pw.Values;
+            var t = host.List.FirstOrDefault(x => x.Name == p.S(Templates.Key));
+            if (t == null || !pw.DiffersFromTemplate(t)) { Run(doc, type, members, p, old, type.Title); return Result.Succeeded; }
+
+            int others = ConnectionStore.All(doc).Count(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name && r.Id != old?.Id);
+            var td = new TaskDialog("Ook")
+            {
+                MainInstruction = Lang.T("The values differ from the template") + " " + t.Name,
+                CommonButtons = TaskDialogCommonButtons.Cancel
+            };
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Change the template") + " " + t.Name,
+                Lang.T("Its other connections are rebuilt too") + ": " + others);
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Only this connection"),
+                Lang.T("This connection no longer follows the template."));
+            var answer = td.Show();
+            if (answer == TaskDialogResult.CommandLink2)
+            {
+                p.Remove(Templates.Key);
+                Run(doc, type, members, p, old, type.Title);
+                return Result.Succeeded;
+            }
+            if (answer != TaskDialogResult.CommandLink1) return Result.Cancelled;
+
+            t.Values = pw.TemplateValues(); t.Auto = pw.AutoKeys;
+            using (var tg = new TransactionGroup(doc, "Ook: template " + t.Name))
+            {
+                tg.Start();
+                host.Save(t);
+                var rec = Run(doc, type, members, p, old, type.Title);
+                RebuildTemplate(doc, t, rec?.Id);
+                tg.Assimilate();
+            }
+            return Result.Succeeded;
+        }
+
+        /// <summary>Rebuilds every connection of a template with its current values (members keep their own Auto values).
+        /// A connection whose checks fail with the new values is left as it is and listed in the report.</summary>
+        public static void RebuildTemplate(Document doc, ConnTemplate t, string skipId)
+        {
+            if (!Registry.Types.TryGetValue(t.Kind, out var type)) return;
+            var list = ConnectionStore.All(doc).Where(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name && r.Id != skipId).ToList();
+            if (list.Count == 0) return;
+            int done = 0; var skipped = new List<string>();
+            Batch = true; BatchNotes.Clear();
+            try
+            {
+                foreach (var r in list)
+                {
+                    string where = string.Join(" / ", r.Members.Select(m => Ids.Value(m).ToString()));
+                    try
+                    {
+                        var members = r.Members.Select(doc.GetElement).ToList();
+                        if (members.Any(m => m == null)) { skipped.Add(where + ": " + Lang.T("A member of this connection was deleted.")); continue; }
+                        var ctx = type.Analyze(doc, members);
+                        var p = t.Resolve(type.Defaults(doc, ctx));
+                        var err = type.Evaluate(ctx, p).FirstOrDefault(c => c.Level == Severity.Error);
+                        if (err != null) { skipped.Add(where + ": " + Lang.T(err.Text)); continue; }
+                        Run(doc, type, members, p, r, type.Title);
+                        done++;
+                    }
+                    catch (OokException ex) { skipped.Add(where + ": " + Lang.T(ex.Message)); }
+                    catch (Exception ex) { Log.Write(ex.ToString()); skipped.Add(where + ": " + ex.Message); }
+                }
+            }
+            finally { Batch = false; }
+            if (WeldSymbols.Supports(doc.ActiveView))
+                try { using (var tr = new Transaction(doc, "Ook: weld symbols")) { tr.Start(); WeldSymbols.Update(doc, doc.ActiveView); tr.Commit(); } }
+                catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
+            var msg = Lang.T("Template") + " " + t.Name + ": " + Lang.T("connections rebuilt") + " " + done + " / " + list.Count;
+            if (skipped.Count > 0) msg += "\n\n" + Lang.T("Left unchanged (the checks fail with the new values)") + ":\n" + string.Join("\n", skipped.Take(30));
+            if (BatchNotes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", BatchNotes.Distinct().Take(15)));
+            Log.Write(msg);
+            if (!Quiet) TaskDialog.Show("Ook", msg);
         }
 
         public static void DeleteParts(Document doc, ConnectionRecord r)
@@ -146,7 +239,10 @@ namespace Ook.Steel.Core
                 var members = rec.Members.Select(doc.GetElement).ToList();
                 if (members.Any(m => m == null)) throw new OokException("A member of this connection was deleted.");
                 var ctx = type.Analyze(doc, members);
-                var pw = new ParamWindow(type, type.Fields(doc, ctx), rec.Params, v => type.Evaluate(ctx, v), true);
+                var host = MakeHost(doc, type, ctx);
+                if (!string.IsNullOrEmpty(rec.Params.S(Templates.Key)) && !host.List.Any(t => t.Name == rec.Params.S(Templates.Key)))
+                    rec.Params.Remove(Templates.Key); // its template was deleted
+                var pw = new ParamWindow(type, type.Fields(doc, ctx), rec.Params, v => type.Evaluate(ctx, v), true, host);
                 if (pw.ShowDialog() != true) return Result.Cancelled;
                 if (pw.Result == ParamResult.Delete)
                 {
@@ -154,7 +250,7 @@ namespace Ook.Steel.Core
                     { t.Start(); type.Restore(doc, rec); DeleteParts(doc, rec); t.Commit(); }
                     return Result.Succeeded;
                 }
-                if (pw.Result == ParamResult.Ok) Run(doc, type, members, pw.Values, rec, type.Title);
+                if (pw.Result == ParamResult.Ok) return Commit(doc, type, members, pw, host, rec);
                 return Result.Succeeded;
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
