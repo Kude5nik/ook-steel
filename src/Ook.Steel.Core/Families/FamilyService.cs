@@ -67,23 +67,77 @@ namespace Ook.Steel.Core.Families
             return p.AsDouble();
         }
 
-        /// <summary>Bolt diameters (mm) available in the bolt family, read from type parameter "d".</summary>
+        /// <summary>ISO dimensions (mm) per bolt size: s (across flats), e (across corners), k (head), m (nut, ISO 4032), h (washer, ISO 7089).</summary>
+        public static readonly Dictionary<int, (double s, double e, double k, double m, double h)> Iso = new Dictionary<int, (double, double, double, double, double)>
+        {
+            [10] = (16, 17.77, 6.4, 8.4, 2), [12] = (18, 20.03, 7.5, 10.8, 2.5), [16] = (24, 26.75, 10, 14.8, 3),
+            [20] = (30, 33.53, 12.5, 18, 3), [24] = (36, 39.98, 15, 21.5, 4), [27] = (41, 45.2, 17, 23.8, 4), [30] = (46, 50.85, 18.7, 25.6, 4),
+        };
+        /// <summary>Sizes the plugin can add to the bolt family by duplicating the largest existing type.</summary>
+        public static readonly int[] Creatable = { 27, 30 };
+
+        static int? SymD(FamilySymbol s) { var d = TypeLength(s, "d"); return d.HasValue ? (int?)(int)Math.Round(U.Mm(d.Value)) : null; }
+
+        /// <summary>Bolt diameters (mm) available in the bolt family (type parameter "d"), plus sizes the plugin can create.</summary>
         public static List<int> BoltSizes(Document doc)
         {
             var f = Find(doc, BoltNames);
-            if (f == null) return new List<int> { 10, 12, 16, 20, 24 }; // embedded family
-            return Symbols(f).Select(s => TypeLength(s, "d")).Where(d => d.HasValue)
-                .Select(d => (int)Math.Round(U.Mm(d.Value))).Distinct().OrderBy(x => x).ToList();
+            var list = f == null ? new List<int> { 10, 12, 16, 20, 24 } // embedded family
+                : Symbols(f).Select(SymD).Where(d => d.HasValue).Select(d => d.Value).ToList();
+            if (list.Count > 0) list.AddRange(Creatable);
+            return list.Distinct().OrderBy(x => x).ToList();
         }
 
         public static FamilySymbol BoltType(Document doc, int dMm)
         {
             var f = EnsureBolts(doc);
-            var s = Symbols(f).FirstOrDefault(x => { var d = TypeLength(x, "d"); return d.HasValue && Math.Abs(U.Mm(d.Value) - dMm) < 0.1; })
-                    ?? Symbols(f).FirstOrDefault(x => x.Name.Replace("М", "M").Trim() == "M" + dMm);
+            var syms = Symbols(f).ToList();
+            var s = syms.FirstOrDefault(x => SymD(x) == dMm)
+                    ?? syms.FirstOrDefault(x => x.Name.Replace("М", "M").Trim() == "M" + dMm);
+            if (s == null && Creatable.Contains(dMm)) s = CreateBoltType(syms, dMm);
             if (s == null) throw new OokException($"Bolt family has no type for M{dMm}.");
             if (!s.IsActive) s.Activate();
             return s;
+        }
+
+        /// <summary>Adds M27/M30 to the bolt family: duplicates the largest type, scales its length parameters by d,
+        /// then sets the ISO head, nut and washer sizes. Must be called inside a transaction.</summary>
+        static FamilySymbol CreateBoltType(List<FamilySymbol> syms, int dMm)
+        {
+            var src = syms.Where(x => SymD(x).HasValue).OrderByDescending(x => SymD(x).Value).FirstOrDefault();
+            if (src == null) return null;
+            int d0 = SymD(src).Value;
+            string name = "M" + dMm;
+            if (syms.Any(x => x.Name == name)) name += "_ook";
+            var ns = (FamilySymbol)src.Duplicate(name);
+            double k = (double)dMm / d0;
+            var iso = Iso[dMm];
+            var srcIso = Iso.TryGetValue(d0, out var si) ? si : default;
+            foreach (Parameter p in ns.Parameters)
+            {
+                if (p.IsReadOnly || p.Definition == null) continue;
+                try
+                {
+                    if (p.StorageType == StorageType.Double && p.Definition.GetDataType() == SpecTypeId.Length)
+                    {
+                        string n = p.Definition.Name;
+                        double v = U.Mm(p.AsDouble());
+                        double nv = n == "d" ? dMm : n == "s" ? iso.s : n == "e" ? iso.e : n == "k" ? iso.k : n == "m" ? iso.m
+                                  : n == "h" && srcIso.h > 0 && Math.Abs(v - srcIso.h) < 0.01 ? iso.h : Math.Round(v * k, 1);
+                        if (Math.Abs(nv - v) > 1e-6) p.Set(U.Ft(nv));
+                    }
+                    else if (p.StorageType == StorageType.String)
+                    {
+                        var v = p.AsString();
+                        if (string.IsNullOrEmpty(v)) continue;
+                        var nv = v.Replace("M" + d0, "M" + dMm).Replace("М" + d0, "М" + dMm);
+                        if (nv != v) p.Set(nv);
+                    }
+                }
+                catch (Exception ex) { Log.Write($"Bolt type {name}: parameter {p.Definition.Name} not set ({ex.Message})"); }
+            }
+            Log.Write($"Created bolt type {name} from M{d0}");
+            return ns;
         }
 
         /// <summary>Plate type with the given thickness (mm); duplicates an existing type when missing.</summary>

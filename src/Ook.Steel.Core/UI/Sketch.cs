@@ -26,9 +26,11 @@ namespace Ook.Steel.Core.UI
             _items.Add(() => { var r = new Rectangle { Width = w, Height = h, Fill = new SolidColorBrush(c) }; Canvas.SetLeft(r, x); Canvas.SetTop(r, y); return r; });
             return this;
         }
-        public Sketch Line(double x1, double y1, double x2, double y2, Color c, double sw = 1.5)
+        public Sketch Line(double x1, double y1, double x2, double y2, Color c, double sw = 1.5, bool dashed = false)
         {
-            _items.Add(() => new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = new SolidColorBrush(c), StrokeThickness = sw });
+            _items.Add(() => { var l = new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = new SolidColorBrush(c), StrokeThickness = sw };
+                if (dashed) l.StrokeDashArray = new DoubleCollection { 4, 3 };
+                return l; });
             return this;
         }
         public Sketch Dot(double cx, double cy, double r, Color c)
@@ -60,6 +62,15 @@ namespace Ook.Steel.Core.UI
         {
             var s = new Sketch();
             s.Rect(40, 10, 70, 200, Ink).Line(49, 10, 49, 210, Ink).Line(101, 10, 101, 210, Ink);
+            s.Rect(beamStartX, 70, 330 - beamStartX + 5, 80, Ink).Line(beamStartX, 77, 330, 77, Ink).Line(beamStartX, 143, 330, 143, Ink);
+            return s;
+        }
+
+        /// <summary>Column seen from the flange tips (web in the middle, dashed), beam on the right framing into the web.</summary>
+        public static Sketch ColumnWebBeam(double beamStartX = 122)
+        {
+            var s = new Sketch();
+            s.Rect(40, 10, 70, 200, Ink).Line(73, 10, 73, 210, Ink, 1.5, true).Line(77, 10, 77, 210, Ink, 1.5, true);
             s.Rect(beamStartX, 70, 330 - beamStartX + 5, 80, Ink).Line(beamStartX, 77, 330, 77, Ink).Line(beamStartX, 143, 330, 143, Ink);
             return s;
         }
