@@ -287,6 +287,59 @@ namespace Ook.Steel.BeamColumn
         public static (double e, double m, double h) Dims(BeamColumnCtx c, int d) => c.BoltDims.TryGetValue(d, out var bd) ? bd : (1.8 * d, 0.8 * d, 0.2 * d);
         public static List<string> SizeOptions(BeamColumnCtx c) => (c.BoltSizes.Count > 0 ? c.BoltSizes : new List<int> { 12, 16, 20, 24 }).Select(x => "M" + x).ToList();
         /// <summary>Beam web centre measured from the beam location line along c.Right (mm).</summary>
+        // ---- round (CHS) columns: positions on the tube ----
+        /// <summary>Round column: how far the tube surface lies behind the tangent face plane at ColA position a (mm).</summary>
+        public static double TubeDepth(BeamColumnCtx c, double a)
+        {
+            if (!c.Round) return 0;
+            double R = c.ColRadius; return R - Math.Sqrt(Math.Max(0, R * R - a * a));
+        }
+        /// <summary>Round column: deepest point of the tube behind the face plane across a strip r1..r2 (along Right, from the beam line).</summary>
+        public static double TubeDepthAcross(BeamColumnCtx c, double r1, double r2)
+        {
+            if (!c.Round) return 0;
+            double s = c.Right.DotProduct(c.ColA), a1 = c.BeamLineOnColA + s * r1, a2 = c.BeamLineOnColA + s * r2;
+            return Math.Max(TubeDepth(c, a1), TubeDepth(c, a2));
+        }
+        /// <summary>Round column: a strip r1..r2 (along Right) stays on the tube within ±maxDeg of the tangent point.</summary>
+        public static void OnTube(List<Check> L, BeamColumnCtx c, string what, double r1, double r2, double maxDeg = 50)
+        {
+            double s = c.Right.DotProduct(c.ColA), lim = c.ColRadius * Math.Sin(maxDeg * Math.PI / 180);
+            double am = Math.Max(Math.Abs(c.BeamLineOnColA + s * r1), Math.Abs(c.BeamLineOnColA + s * r2));
+            L.Add(Check.Rule(am <= lim + 1e-6, Severity.Error, $"{what} on the tube D={U.F(2 * c.ColRadius)}: edge {U.F(am)} from the tube centre line ≤ {U.F(lim)} (±{U.F(maxDeg)}°)"));
+        }
+        /// <summary>Fit a plate to the column surface (round tube or root radii) with Revit coping. False if Revit refused.</summary>
+        public static bool CopeToColumn(Document doc, BeamColumnCtx c, FamilyInstance plate, string what)
+        {
+            try
+            {
+                plate.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0);
+                plate.AddCoping((FamilyInstance)c.Column); doc.Regenerate(); return true;
+            }
+            catch (Exception ex) { Log.Write(what + " coping: " + ex.Message); Flow.Warnings.Add($"{what} was not fitted to the column surface."); return false; }
+        }
+        /// <summary>Round column: fillet weld along the tube where a horizontal plate face (normal n = ±Up, through planePt)
+        /// meets the tube, between ColA positions a1..a2. Straight segments tangent to the tube (clear of the column).</summary>
+        public static void TubeWeld(Document doc, BeamColumnCtx c, Element host, XYZ planePt, XYZ n, double a1, double a2, int kf, bool site, ConnectionRecord rec)
+        {
+            double R = c.ColRadius;
+            double f1 = Math.Asin(Math.Max(-1, Math.Min(1, Math.Min(a1, a2) / R))), f2 = Math.Asin(Math.Max(-1, Math.Min(1, Math.Max(a1, a2) / R)));
+            if (f2 - f1 < 1e-4) return;
+            int ns = Math.Max(1, (int)Math.Ceiling(R * (f2 - f1) / 30));
+            double df = (f2 - f1) / ns;
+            var ax = c.ColAxisPt + c.Up * (planePt - c.ColAxisPt).DotProduct(c.Up);
+            for (int i = 0; i < ns; i++)
+            {
+                double fm = f1 + (i + 0.5) * df;
+                var radial = (c.ColA * Math.Sin(fm) + c.N * Math.Cos(fm)).Normalize();
+                var tan = (c.ColA * Math.Cos(fm) - c.N * Math.Sin(fm)).Normalize();
+                double len = 2 * R * Math.Tan(df / 2);
+                var start = ax + radial * U.Ft(R) - tan * U.Ft(len / 2);
+                try { rec.Parts.Add(Place.Weld(doc, host, start, tan, n, radial, len, kf, site).Id); }
+                catch (Exception ex) { Log.Write("Tube weld: " + ex); Flow.Warnings.Add("A weld was not created: " + ex.Message); return; }
+            }
+        }
+
         public static double WebCenterRight(BeamColumnCtx c) => U.Mm(c.Bm.WebCenter) * c.Right.DotProduct(c.Bm.W);
         /// <summary>Beam flange clearance to the inner faces of the column flanges when the beam end sits between them (web connections), mm.</summary>
         public static double BeamFlangeClearance(BeamColumnCtx c)

@@ -28,7 +28,7 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, false, "Seat to column flange", "Seat to column web");
+            BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, true, "Seat to column flange", "Seat to column web");
             return c;
         }
 
@@ -124,7 +124,12 @@ namespace Ook.Steel.BeamColumn
             double sgn = c.Right.DotProduct(c.ColA);
             double pc = c.BeamLineOnColA + sgn * webC;
             double m = welds ? kf : 0;
-            BeamColumnAnalysis.OnColumnFace(L, c, Web, m > 0 ? "Seat + welds" : "Seat", pc - bs / 2 - m, pc + bs / 2 + m);
+            if (c.Round)
+            {
+                BeamColumnAnalysis.OnTube(L, c, "Seat", webC - bs / 2, webC + bs / 2);
+                L.Add(new Check(Severity.Info, $"Seat on a tube (wall {U.F(c.ColFaceTf)}): check the tube wall for local bending; add a collar/ring plate if needed"));
+            }
+            else BeamColumnAnalysis.OnColumnFace(L, c, Web, m > 0 ? "Seat + welds" : "Seat", pc - bs / 2 - m, pc + bs / 2 + m);
             if (Web) BeamColumnAnalysis.BeamBetweenColumnFlanges(L, c, gap);
 
             if (welds)
@@ -152,16 +157,20 @@ namespace Ook.Steel.BeamColumn
             double webC = BeamColumnAnalysis.WebCenterRight(c);
             XYZ P(double x, double y, double r) => c.Pc + Out * U.Ft(x) + Vv * U.Ft(y) + R * U.Ft(r); // x from column face, y from beam line, r along Right
 
+            // round column: plates start behind the tangent plane (deepest tube point across their width + 1) and are coped by the tube
+            double xS = -(c.Round ? BeamColumnAnalysis.TubeDepthAcross(c, webC - bs / 2, webC + bs / 2) + 1 : 0);
+            double xSt = -(c.Round ? BeamColumnAnalysis.TubeDepthAcross(c, webC - tst / 2, webC + tst / 2) + 1 : 0);
             // seat: hosted on the underside of the beam bottom flange, thickness downwards
-            var fs = new LocalFrame { O = P(0, c.yBot, webC - bs / 2), U = Out, V = R, N = -Vv };
-            var seat = Place.Plate(doc, c.Beam, fs, a, bs, ts, P(gap + (a - gap) / 2, c.yBot, webC), 0);
+            var fs = new LocalFrame { O = P(xS, c.yBot, webC - bs / 2), U = Out, V = R, N = -Vv };
+            var seat = Place.Plate(doc, c.Beam, fs, a - xS, bs, ts, P(gap + (a - gap) / 2, c.yBot, webC), 0);
             rec.Parts.Add(seat.Id);
             // stiffener under the seat, centred on the web plane: hosted on the web face (+Right side), shifted back by tw/2 + tst/2
             double ySt = c.yBot - ts - hs;
-            var fst = new LocalFrame { O = P(0, ySt, webC + c.tw / 2), U = Out, V = Vv, N = R };
-            var stiff = Place.Plate(doc, c.Beam, fst, a, hs, tst, P(gap + (a - gap) / 2, (c.yTop + c.yBot) / 2, webC + c.tw / 2), -(c.tw + tst) / 2);
+            var fst = new LocalFrame { O = P(xSt, ySt, webC + c.tw / 2), U = Out, V = Vv, N = R };
+            var stiff = Place.Plate(doc, c.Beam, fst, a - xSt, hs, tst, P(gap + (a - gap) / 2, (c.yTop + c.yBot) / 2, webC + c.tw / 2), -(c.tw + tst) / 2);
             rec.Parts.Add(stiff.Id);
             doc.Regenerate();
+            if (c.Round) { BeamColumnAnalysis.CopeToColumn(doc, c, seat, "Seat"); BeamColumnAnalysis.CopeToColumn(doc, c, stiff, "Seat stiffener"); }
 
             foreach (var s in new[] { -1, 1 })
                 rec.Parts.Add(Place.Bolt(doc, seat, P(gap + eb, c.yBot - ts, webC + s * g / 2), -Vv, Out, d, p.D("gripS"), p.D("LS")).Id);
@@ -169,10 +178,11 @@ namespace Ook.Steel.BeamColumn
             FamilyInstance topPl = null;
             if (p.B("top"))
             {
-                var ft = new LocalFrame { O = P(0, c.yTop, webC - bt / 2), U = Out, V = R, N = Vv };
-                topPl = Place.Plate(doc, c.Beam, ft, at, bt, tt, P(gap + (at - gap) / 2, c.yTop, webC), 0);
+                var ft = new LocalFrame { O = P(xS, c.yTop, webC - bt / 2), U = Out, V = R, N = Vv };
+                topPl = Place.Plate(doc, c.Beam, ft, at - xS, bt, tt, P(gap + (at - gap) / 2, c.yTop, webC), 0);
                 rec.Parts.Add(topPl.Id);
                 doc.Regenerate();
+                if (c.Round) BeamColumnAnalysis.CopeToColumn(doc, c, topPl, "Top plate");
                 foreach (var s in new[] { -1, 1 })
                     rec.Parts.Add(Place.Bolt(doc, topPl, P(gap + eb, c.yTop + tt, webC + s * g / 2), Vv, Out, d, p.D("gripT"), p.D("LT")).Id);
             }
@@ -187,6 +197,24 @@ namespace Ook.Steel.BeamColumn
                     catch (Exception ex) { Log.Write("Weld: " + ex); Flow.Warnings.Add("A weld was not created: " + ex.Message); }
                 }
                 double seg = (bs - tst) / 2 - kf;
+                if (c.Round)
+                {
+                    double sA = R.DotProduct(c.ColA); double Acol(double r) => c.BeamLineOnColA + sA * r;
+                    // seat to tube, under the seat, both sides of the stiffener
+                    BeamColumnAnalysis.TubeWeld(doc, c, seat, P(0, c.yBot - ts, 0), -Vv, Acol(webC - bs / 2), Acol(webC - tst / 2 - kf), kf, site, rec);
+                    BeamColumnAnalysis.TubeWeld(doc, c, seat, P(0, c.yBot - ts, 0), -Vv, Acol(webC + tst / 2 + kf), Acol(webC + bs / 2), kf, site, rec);
+                    foreach (var sd in new[] { -1, 1 })
+                    {
+                        double rf = webC + sd * tst / 2;   // stiffener face
+                        double x0 = -Math.Min(BeamColumnAnalysis.TubeDepth(c, Acol(rf)), BeamColumnAnalysis.TubeDepth(c, Acol(rf + sd * kf)));
+                        // stiffener to tube (hosted on the stiffener face, leg along the tube), stiffener to seat
+                        W(stiff, P(x0, ySt, rf), Vv, R * sd, Out, hs);
+                        double xs = -BeamColumnAnalysis.TubeDepth(c, Acol(rf)) + kf;
+                        W(seat, P(xs, c.yBot - ts, rf), Out, -Vv, R * sd, a - xs);
+                    }
+                    if (topPl != null) BeamColumnAnalysis.TubeWeld(doc, c, topPl, P(0, c.yTop + tt, 0), Vv, Acol(webC - bt / 2), Acol(webC + bt / 2), kf, site, rec);
+                    return seat;
+                }
                 // seat to column, under the seat, both sides of the stiffener (stops kf short of the stiffener welds)
                 W(c.Column, P(0, c.yBot - ts, webC - bs / 2), R, nF, -Vv, seg);
                 W(c.Column, P(0, c.yBot - ts, webC + tst / 2 + kf), R, nF, -Vv, seg);
