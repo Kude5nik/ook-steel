@@ -36,6 +36,7 @@ namespace Ook.Steel.Core
             _init = true;
             Log.SetFolder(folder);
             Commands["Edit"] = Flow.Edit;
+            Commands["SelfTest"] = SelfTest.Run;
             var asm = typeof(Loader).Assembly;
             foreach (var t in asm.GetTypes().Where(t => typeof(IOokPlugin).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface))
                 ((IOokPlugin)Activator.CreateInstance(t)).Register();

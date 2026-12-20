@@ -1,0 +1,3 @@
+title: "Self\nTest"
+tooltip: Developer test. Builds every connection type on all column-beam pairs (or the selected pair), checks geometry, rebuilds and deletes. The model is not changed.
+author: Ook
