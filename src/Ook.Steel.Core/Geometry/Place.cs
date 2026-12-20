@@ -39,7 +39,7 @@ namespace Ook.Steel.Core.Geometry
 
         /// <summary>Box plate: size along f.U = lenMm (from 0), along f.V = widMm (from 0), thickness along +f.N from host face.
         /// The host face must contain f.O-plane with outward normal f.N... i.e. host face normal = f.N.</summary>
-        public static FamilyInstance Plate(Document doc, Element hostElem, LocalFrame f, double lenMm, double widMm, double tMm, XYZ insidePoint)
+        public static FamilyInstance Plate(Document doc, Element hostElem, LocalFrame f, double lenMm, double widMm, double tMm, XYZ insidePoint, double nOffsetMm = 0)
         {
             var sym = FamilyService.PlateType(doc, tMm);
             var face = GeoUtil.FaceAt(hostElem, f.N, insidePoint, Core.U.Ft(2))
@@ -69,7 +69,8 @@ namespace Ook.Steel.Core.Geometry
                 Log.Write("Plate: swapped length/width parameters.");
             }
             // thickness must go away from the host face (+N): shift with the host offset if the plate sits in or across the face
-            double hostN = (face.Origin - f.O).DotProduct(f.N);
+            // thickness starts at the host face, or nOffsetMm from it along +N (e.g. a stiffener centred on a beam web, hosted on the web face)
+            double hostN = (face.Origin - f.O).DotProduct(f.N) + Core.U.Ft(nOffsetMm);
             if (Math.Abs(mn[2] - hostN) > Core.U.Ft(0.1))
             {
                 var off = fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM);

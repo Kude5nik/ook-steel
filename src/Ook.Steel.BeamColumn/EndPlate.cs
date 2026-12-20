@@ -48,7 +48,7 @@ namespace Ook.Steel.BeamColumn
             double kf = Math.Max(5, Math.Ceiling(0.8 * Math.Min(tp, c.tw) - 1e-9));
             // gauge: nut clear of the web weld on the plate side, head clear of the column web and root radius
             double half = Math.Max(c.tw / 2 + kf + dims.e / 2 + 2, Web ? 0 : ColWebZone(c) + dims.e / 2 + 2);
-            double g = Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0));
+            double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0))); // SCI P358: gauge 90…140
             double clear = c.hb - c.tfTop - c.tfBot - 2 * c.r;
             int nmax = (int)Math.Floor((clear - 2 * e1) / pitch) + 1;
             int ntarget = (int)Math.Ceiling((0.6 * c.hb - 2 * e1) / pitch - 1e-9) + 1;
