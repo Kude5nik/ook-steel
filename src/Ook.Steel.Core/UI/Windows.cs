@@ -22,18 +22,23 @@ namespace Ook.Steel.Core.UI
     {
         public IConnectionType Selected { get; private set; }
 
-        public SubtypeWindow(string title, IEnumerable<IConnectionType> types)
+        /// <param name="reasons">Subtypes that do not fit the selected members, with the reason; shown greyed out.</param>
+        public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null)
         {
             Title = title; FontFamily = Look.Font; SizeToContent = SizeToContent.WidthAndHeight;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; ResizeMode = ResizeMode.NoResize;
             var wrap = new WrapPanel { Margin = new Thickness(12), MaxWidth = 900 };
             foreach (var t in types)
             {
+                string why = null; reasons?.TryGetValue(t, out why);
                 var sp = new StackPanel();
                 sp.Children.Add(t.Preview.ToElement(240));
                 sp.Children.Add(new TextBlock { Text = t.Title, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(new TextBlock { Text = t.Description, Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11 });
-                var b = new Button { Content = sp, Margin = new Thickness(6), Padding = new Thickness(8), Background = Brushes.White, Tag = t };
+                if (why != null)
+                    sp.Children.Add(new TextBlock { Text = "Not for these members: " + why, Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
+                var b = new Button { Content = sp, Margin = new Thickness(6), Padding = new Thickness(8), Background = Brushes.White, Tag = t, IsEnabled = why == null };
+                if (why != null) { b.Opacity = 0.55; ToolTipService.SetShowOnDisabled(b, true); b.ToolTip = why; }
                 b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; DialogResult = true; };
                 wrap.Children.Add(b);
             }

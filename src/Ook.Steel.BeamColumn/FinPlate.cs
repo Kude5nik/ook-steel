@@ -164,6 +164,20 @@ namespace Ook.Steel.BeamColumn
             doc.Regenerate();
         }
 
+        public static int BoltD(ParamSet p) => int.TryParse(p.S("bolt", "M16").TrimStart('M', 'М'), out var d) ? d : 16;
+        public static double Pitch(int d) => d <= 10 ? 1.5 : d <= 12 ? 1.75 : d <= 16 ? 2 : d <= 22 ? 2.5 : d <= 27 ? 3 : 3.5;
+        public static (double e, double m, double h) Dims(BeamColumnCtx c, int d) => c.BoltDims.TryGetValue(d, out var bd) ? bd : (1.8 * d, 0.8 * d, 0.2 * d);
+        public static List<string> SizeOptions(BeamColumnCtx c) => (c.BoltSizes.Count > 0 ? c.BoltSizes : new List<int> { 12, 16, 20, 24 }).Select(x => "M" + x).ToList();
+        /// <summary>Beam web centre measured from the beam location line along c.Right (mm).</summary>
+        public static double WebCenterRight(BeamColumnCtx c) => U.Mm(c.Bm.WebCenter) * c.Right.DotProduct(c.Bm.W);
+        /// <summary>Beam flange clearance to the inner faces of the column flanges when the beam end sits between them (web connections), mm.</summary>
+        public static double BeamFlangeClearance(BeamColumnCtx c)
+        {
+            double sR = c.Right.DotProduct(c.ColA);
+            double b1 = c.BeamLineOnColA + sR * U.Mm(c.Bm.Outer(c.Right)), b2 = c.BeamLineOnColA - sR * U.Mm(c.Bm.Outer(-c.Right));
+            return Math.Min(Math.Min(b1, b2) - c.ColFlangeInLo, c.ColFlangeInHi - Math.Max(b1, b2));
+        }
+
         /// <summary>Next standard bolt length (ISO 4014 series) not shorter than the required length.</summary>
         public static double NominalBoltLength(double req)
         {
@@ -269,7 +283,7 @@ namespace Ook.Steel.BeamColumn
             };
         }
 
-        static int BoltD(ParamSet p) => int.TryParse(p.S("bolt", "M16").TrimStart('M', 'М'), out var d) ? d : 16;
+        static int BoltD(ParamSet p) => BeamColumnAnalysis.BoltD(p);
 
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
@@ -351,7 +365,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        static double Pitch(int d) => d <= 10 ? 1.5 : d <= 12 ? 1.75 : d <= 16 ? 2 : d <= 22 ? 2.5 : d <= 27 ? 3 : 3.5;
+        static double Pitch(int d) => BeamColumnAnalysis.Pitch(d);
 
         public void Prepare(Document doc, ParamSet p)
         {

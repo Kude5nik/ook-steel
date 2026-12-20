@@ -30,21 +30,37 @@ namespace Ook.Steel.Core
             if (Warnings.Count > 0 && !Quiet) TaskDialog.Show("Ook", "The connection was created with notes:\n\n" + string.Join("\n", Warnings) + "\n\nDetails are in " + Log.PathName);
             Warnings.Clear();
         }
+        /// <summary>Members first (pre-selection or picking), then only the subtypes that fit them are offered
+        /// (the others are greyed out with the reason), then the dimensions window.</summary>
         public static Result Create(UIApplication uiapp, string title, IEnumerable<IConnectionType> types)
         {
             var uidoc = uiapp.ActiveUIDocument; var doc = uidoc.Document;
             try
             {
-                var win = new SubtypeWindow(title, types);
-                if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
-                var type = win.Selected;
+                var list = types.ToList();
+                var prompts = list[0].MemberPrompts;
                 var members = new List<Element>();
-                foreach (var (prompt, cat) in type.MemberPrompts)
+                var pre = uidoc.Selection.GetElementIds().Select(doc.GetElement).Where(e => e != null).ToList();
+                foreach (var (prompt, cat) in prompts)
                 {
+                    var hit = pre.FirstOrDefault(e => e.Category != null && Ids.Value(e.Category.Id) == (long)cat && !members.Contains(e));
+                    if (hit != null && pre.Count == prompts.Count) { members.Add(hit); continue; }
                     var r = uidoc.Selection.PickObject(ObjectType.Element, new CategoryFilter(cat), prompt);
                     members.Add(doc.GetElement(r));
                 }
-                var ctx = type.Analyze(doc, members);
+                var ctxs = new Dictionary<IConnectionType, object>();
+                var reasons = new Dictionary<IConnectionType, string>();
+                foreach (var t in list)
+                {
+                    try { ctxs[t] = t.Analyze(doc, members); }
+                    catch (OokException ex) { reasons[t] = ex.Message; }
+                }
+                if (ctxs.Count == 0)
+                    throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
+                var win = new SubtypeWindow(title, list, reasons);
+                if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
+                var type = win.Selected;
+                var ctx = ctxs[type];
                 var p = type.Defaults(doc, ctx);
                 var pw = new ParamWindow(type, type.Fields(doc, ctx), p, v => type.Evaluate(ctx, v), false);
                 if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return Result.Cancelled;
