@@ -594,3 +594,25 @@ already has a connection: delete it first. => hat bereits einen Anschluss: zuers
 Common bolts: beam tops at the same level, difference => Gemeinsame Schrauben: Trägeroberkanten auf gleicher Höhe, Differenz
 Common bolts: beam webs in one line, offset => Gemeinsame Schrauben: Trägerstege in einer Linie, Versatz
 Select the column and a beam. => Stütze und Träger wählen.
+
+# ---- Quadratrohr (ПТ1–ПТ3) ----
+Fin plate to square tube => Fahnenblech an Quadratrohr
+Through fin plate (square tube) => Durchgestecktes Fahnenblech (Quadratrohr)
+Seat to square tube => Knagge an Quadratrohr
+Pinned. Plate welded to the tube wall, beam web bolted to it. Local bending of the tube wall to be checked. => Gelenkig. Blech an die Rohrwand geschweißt, Trägersteg angeschraubt. Örtliche Biegung der Rohrwand ist nachzuweisen.
+Pinned. Plate passes through slots in both tube walls and is welded to both walls; beam web bolted to it. => Gelenkig. Blech durch Schlitze in beiden Rohrwänden geführt und an beide Wände geschweißt; Trägersteg angeschraubt.
+Pinned. Stiffened seat welded to the tube wall, beam bolted to it; top restraint plate. Local bending of the tube wall to be checked. => Gelenkig. Ausgesteifte Knagge an die Rohrwand geschweißt, Träger angeschraubt; obere Halteplatte. Örtliche Biegung der Rohrwand ist nachzuweisen.
+Tube beams are not supported (I or H beams only). => Rohrträger werden nicht unterstützt (nur I- oder H-Träger).
+Square tube column: use the subtypes for square tubes (ПТ). => Stütze aus Quadratrohr: Untertypen für Quadratrohre (ПТ) verwenden.
+This connection is for a square or rectangular tube column. => Dieser Anschluss ist für Stützen aus Quadrat- oder Rechteckrohr.
+Projection beyond the far wall => Überstand über die hintere Wand
+(room for the weld) => (Platz für die Naht)
+tube section => Rohrquerschnitt
+Tube wall slenderness b0/t0 = => Schlankheit der Rohrwand b0/t0 =
+(EN 1993-1-8 7.5, range of validity; a slender wall bends locally) => (EN 1993-1-8 7.5, Anwendungsbereich; eine schlanke Wand biegt sich örtlich)
+(punching shear of the tube wall, EN 1993-1-8 Table 7.13, S355) => (Durchstanzen der Rohrwand, EN 1993-1-8 Tabelle 7.13, S355)
+Through plate: slots in both tube walls (t0 = => Durchgestecktes Blech: Schlitze in beiden Rohrwänden (t0 =
+), the reaction is shared by both walls => ), die Auflagerkraft verteilt sich auf beide Wände
+Local bending of the tube wall (t0 = => Örtliche Biegung der Rohrwand (t0 =
+) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2 => ) unter der Auflagerkraft wird nicht geprüft: nachweisen (EN 1993-1-8 7.5) oder durchgestecktes Blech ПТ2 verwenden
+Slots in the column for the through plate were not created. => Schlitze in der Stütze für das durchgesteckte Blech wurden nicht erzeugt.

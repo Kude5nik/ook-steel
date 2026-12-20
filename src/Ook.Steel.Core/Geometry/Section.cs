@@ -16,6 +16,10 @@ namespace Ook.Steel.Core.Geometry
         public double Web1, Web2;                 // web face positions along W (Web1 < Web2)
         public double TfMax, TfMin;               // flange thickness at DMax side and DMin side
         public double R;                          // root radius (0 if none)
+        /// <summary>Square/rectangular hollow section (SHS/RHS): the "web faces" found are the inner faces of the side walls.</summary>
+        public bool Box;
+        public double WallT;                      // box: wall thickness
+        public double CornerR;                    // box: outer corner radius (0 if sharp)
 
         public double H => DMax - DMin;
         public double B => WMax - WMin;
@@ -109,6 +113,17 @@ namespace Ook.Steel.Core.Geometry
             s.TfMin = innerD.Min() - s.DMin;
 
             var radii = GeoUtil.CylinderRadii(e, axis);
+            // hollow box: inner wall faces lie close to the outer faces on all four sides (an I-section has its web faces near the middle)
+            double tW1 = s.Web1 - s.WMin, tW2 = s.WMax - s.Web2;
+            if (tW1 < 0.3 * s.B && tW2 < 0.3 * s.B && s.TfMax < 0.3 * s.H && s.TfMin < 0.3 * s.H
+                && Math.Abs(tW1 - tW2) < tol && Math.Abs(tW1 - s.TfMax) < tol && Math.Abs(tW1 - s.TfMin) < tol)
+            {
+                s.Box = true; s.WallT = tW1; s.R = 0;
+                var outer = radii.Where(x => x < Math.Min(s.H, s.B) / 2 - 1e-6).ToList();
+                s.CornerR = outer.Count > 0 ? outer.Max() : 0;
+                if (s.CornerR > s.WallT * 3.5) s.CornerR = 0; // not a corner (should not happen)
+                return s;
+            }
             s.R = radii.Count > 0 ? radii.Min() : 0;
             if (s.R > s.H / 4) s.R = 0;
             return s;

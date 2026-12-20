@@ -25,6 +25,10 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Dot(140, 96, 5, Sketch.Bolt).Dot(140, 110, 5, Sketch.Bolt).Dot(140, 124, 5, Sketch.Bolt)),
   ("FinPlateToWeb","Fin plate to column web",Sketch.ColumnWebBeam(122).Rect(77, 86, 90, 48, Sketch.Plate, true).Solid(73, 86, 4, 48, Sketch.Ink)
             .Dot(146, 96, 5, Sketch.Bolt).Dot(146, 110, 5, Sketch.Bolt).Dot(146, 124, 5, Sketch.Bolt)),
+  ("FinPlateToTube","Fin plate to square tube",Sketch.SquareTubeBeam(120).Rect(110, 86, 50, 48, Sketch.Plate, true).Solid(110, 86, 4, 48, Sketch.Ink)
+            .Dot(140, 96, 5, Sketch.Bolt).Dot(140, 110, 5, Sketch.Bolt).Dot(140, 124, 5, Sketch.Bolt)),
+  ("FinPlateThroughTube","Through fin plate (square tube)",Sketch.SquareTubeBeam(120).Rect(34, 86, 126, 48, Sketch.Plate, true).Solid(110, 86, 4, 48, Sketch.Ink).Solid(36, 86, 4, 48, Sketch.Ink)
+            .Dot(140, 96, 5, Sketch.Bolt).Dot(140, 110, 5, Sketch.Bolt).Dot(140, 124, 5, Sketch.Bolt)),
   ("FlangePlates","Flange plates to column flange",Sketch.ColumnBeam(118)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
             .Rect(110, 61, 95, 9, Sketch.Plate, true).Rect(110, 150, 95, 9, Sketch.Plate, true)
@@ -46,6 +50,9 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .BoltH(120, 101, 55).BoltH(120, 101, 92).BoltH(120, 101, 128).BoltH(120, 101, 165).BoltH(120, 101, 188)),
   ("SeatToFlange","Seat to column flange",Sketch.ColumnBeam(120).Rect(110, 150, 45, 9, Sketch.Plate, true).Rect(110, 159, 30, 40, Sketch.Plate, true)
             .Rect(110, 62, 30, 8, Sketch.Plate, true).BoltV(140, 159, 143).BoltV(128, 62, 77)),
+  ("SeatToTube","Seat to square tube",Sketch.SquareTubeBeam(120).Rect(110, 150, 45, 9, Sketch.Plate, true).Rect(110, 159, 30, 40, Sketch.Plate, true)
+            .Rect(110, 62, 30, 8, Sketch.Plate, true).BoltV(140, 159, 143).BoltV(128, 62, 77)
+            .Weld(110, 159, 6, 6).Weld(110, 62, 6, -6).Solid(110, 159, 3, 40, Sketch.Ink)),
   ("SeatToWeb","Seat to column web",Sketch.ColumnWebBeam(87).Rect(77, 150, 45, 9, Sketch.Plate, true).Rect(77, 159, 30, 40, Sketch.Plate, true)
             .Rect(77, 62, 30, 8, Sketch.Plate, true).BoltV(107, 159, 143).BoltV(95, 62, 77)),
   ("StubSplice","Beam stub on column flange, end plate splice",Sketch.ColumnBeam(177)

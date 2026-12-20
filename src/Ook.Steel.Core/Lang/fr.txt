@@ -594,3 +594,25 @@ already has a connection: delete it first. => a déjà un assemblage : le suppri
 Common bolts: beam tops at the same level, difference => Boulons communs : dessus des poutres au même niveau, écart
 Common bolts: beam webs in one line, offset => Boulons communs : âmes des poutres alignées, décalage
 Select the column and a beam. => Sélectionner le poteau et une poutre.
+
+# ---- Tube carré (ПТ1–ПТ3) ----
+Fin plate to square tube => Gousset sur tube carré
+Through fin plate (square tube) => Gousset traversant (tube carré)
+Seat to square tube => Console sur tube carré
+Pinned. Plate welded to the tube wall, beam web bolted to it. Local bending of the tube wall to be checked. => Articulé. Gousset soudé à la paroi du tube, âme de la poutre boulonnée dessus. Flexion locale de la paroi à vérifier.
+Pinned. Plate passes through slots in both tube walls and is welded to both walls; beam web bolted to it. => Articulé. Gousset traversant les deux parois du tube par des lumières, soudé aux deux parois ; âme de la poutre boulonnée dessus.
+Pinned. Stiffened seat welded to the tube wall, beam bolted to it; top restraint plate. Local bending of the tube wall to be checked. => Articulé. Console raidie soudée à la paroi du tube, poutre boulonnée dessus ; platine de maintien supérieure. Flexion locale de la paroi à vérifier.
+Tube beams are not supported (I or H beams only). => Les poutres tubulaires ne sont pas prises en charge (profilés I ou H seulement).
+Square tube column: use the subtypes for square tubes (ПТ). => Poteau en tube carré : utilisez les sous-types pour tubes carrés (ПТ).
+This connection is for a square or rectangular tube column. => Cet assemblage est destiné aux poteaux en tube carré ou rectangulaire.
+Projection beyond the far wall => Dépassement au-delà de la paroi opposée
+(room for the weld) => (place pour la soudure)
+tube section => section du tube
+Tube wall slenderness b0/t0 = => Élancement de la paroi du tube b0/t0 =
+(EN 1993-1-8 7.5, range of validity; a slender wall bends locally) => (EN 1993-1-8 7.5, domaine de validité ; une paroi mince fléchit localement)
+(punching shear of the tube wall, EN 1993-1-8 Table 7.13, S355) => (poinçonnement de la paroi du tube, EN 1993-1-8 tableau 7.13, S355)
+Through plate: slots in both tube walls (t0 = => Platine traversante : lumières dans les deux parois du tube (t0 =
+), the reaction is shared by both walls => ), la réaction est répartie sur les deux parois
+Local bending of the tube wall (t0 = => Flexion locale de la paroi du tube (t0 =
+) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2 => ) sous la réaction de la poutre non vérifiée : la vérifier (EN 1993-1-8 7.5) ou utiliser le gousset traversant ПТ2
+Slots in the column for the through plate were not created. => Les lumières du poteau pour la platine traversante n'ont pas été créées.

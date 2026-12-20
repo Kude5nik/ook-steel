@@ -615,3 +615,25 @@ already has a connection: delete it first. => уже имеет узел: сна
 Common bolts: beam tops at the same level, difference => Общие болты: верх балок на одной отметке, разница
 Common bolts: beam webs in one line, offset => Общие болты: стенки балок на одной оси, смещение
 Select the column and a beam. => Выберите колонну и балку.
+
+# ---- Квадратная труба (ПТ1–ПТ3) ----
+Fin plate to square tube => Фасонка к квадратной трубе
+Through fin plate (square tube) => Сквозная фасонка через квадратную трубу
+Seat to square tube => Опорный столик к квадратной трубе
+Pinned. Plate welded to the tube wall, beam web bolted to it. Local bending of the tube wall to be checked. => Шарнир. Фасонка приварена к стенке трубы, стенка балки крепится к ней на болтах. Местный изгиб стенки трубы проверить.
+Pinned. Plate passes through slots in both tube walls and is welded to both walls; beam web bolted to it. => Шарнир. Фасонка проходит через прорези в обеих стенках трубы и приварена к обеим стенкам; стенка балки крепится к ней на болтах.
+Pinned. Stiffened seat welded to the tube wall, beam bolted to it; top restraint plate. Local bending of the tube wall to be checked. => Шарнир. Столик с ребром приварен к стенке трубы, балка крепится к нему на болтах; верхняя пластина раскрепления. Местный изгиб стенки трубы проверить.
+Tube beams are not supported (I or H beams only). => Балки из труб не поддерживаются (только двутавры).
+Square tube column: use the subtypes for square tubes (ПТ). => Колонна из квадратной трубы: используйте подтипы для квадратных труб (ПТ).
+This connection is for a square or rectangular tube column. => Этот узел для колонны из квадратной или прямоугольной трубы.
+Projection beyond the far wall => Выступ за дальнюю стенку
+(room for the weld) => (место для шва)
+tube section => сечение трубы
+Tube wall slenderness b0/t0 = => Гибкость стенки трубы b0/t0 =
+(EN 1993-1-8 7.5, range of validity; a slender wall bends locally) => (EN 1993-1-8 7.5, область применения; тонкая стенка изгибается местно)
+(punching shear of the tube wall, EN 1993-1-8 Table 7.13, S355) => (продавливание стенки трубы, EN 1993-1-8 табл. 7.13, S355)
+Through plate: slots in both tube walls (t0 = => Сквозная пластина: прорези в обеих стенках трубы (t0 =
+), the reaction is shared by both walls => ), опорная реакция передаётся на обе стенки
+Local bending of the tube wall (t0 = => Местный изгиб стенки трубы (t0 =
+) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2 => ) от опорной реакции балки не проверяется: проверьте его (EN 1993-1-8 7.5) или примените сквозную фасонку ПТ2
+Slots in the column for the through plate were not created. => Прорези в колонне для сквозной пластины не созданы.

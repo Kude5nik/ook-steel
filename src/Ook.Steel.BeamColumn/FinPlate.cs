@@ -28,6 +28,9 @@ namespace Ook.Steel.BeamColumn
         public double SkewDeg;      // beam angle in plan to the face normal, degrees (0 = square to the face)
         public bool ToFlange;       // true: flange face (always true for a round column)
         public bool Round;          // round hollow column
+        public bool Box;            // square/rectangular hollow column (SHS/RHS): every side is a "flange" face (ToFlange = true)
+        public double ColDepthN;    // box: outer size of the tube across the face (along N), mm
+        public double ColFaceB;     // box: outer width of the tube face the beam frames into (b0), mm
         public double ColRadius;    // round column: outer radius (mm)
         public XYZ ColAxisPt;       // point on the column axis (round) or the section origin
         public double ColFaceTf;    // thickness of the column plate/wall the connection is welded to (mm)
@@ -93,6 +96,7 @@ namespace Ook.Steel.BeamColumn
             if (!(beam.Location is LocationCurve lc) || !(lc.Curve is Line line)) throw new OokException("The beam must be straight.");
             var c = new BeamColumnCtx { Column = col, Beam = beam };
             c.Bm = Section.Read(beam);
+            if (c.Bm.Box) throw new OokException("Tube beams are not supported (I or H beams only).");
             var axis = Section.AxisOf(col, out var colOrigin, out _);
             c.Up = axis.Z < 0 ? -axis : axis;
             try { c.Col = Section.Read(col); c.ColAxisPt = c.Col.Origin; }
@@ -106,7 +110,7 @@ namespace Ook.Steel.BeamColumn
                 c.ColFaceTf = inner > 0 ? U.Mm(cyl[0].r - inner) : c.ColRadius;
                 c.ColAxisPt = cyl[0].origin;
             }
-            Log.Write($"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
+            Log.Write($"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.Box ? $"tube {U.F(U.Mm(c.Col.H))}x{U.F(U.Mm(c.Col.B))}x{U.F(U.Mm(c.Col.WallT))} r={U.F(U.Mm(c.Col.CornerR))}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
 
             double Dist(XYZ p) { var d = p - c.ColAxisPt; return (d - c.Up * d.DotProduct(c.Up)).GetLength(); }
             var e0 = line.GetEndPoint(0); var e1 = line.GetEndPoint(1);
@@ -140,7 +144,21 @@ namespace Ook.Steel.BeamColumn
                 c.N = nF;
                 c.SkewDeg = Math.Acos(Math.Max(-1, Math.Min(1, nF.DotProduct(-c.Oh)))) * 180 / Math.PI;
                 c.ToFlange = GeoUtil.Parallel(nF, c.Col.D, 0.99);
-                if (c.ToFlange)
+                if (c.Col.Box)
+                {
+                    // tube wall face: flat zone between the outer corner radii
+                    c.Box = true; c.ToFlange = true;
+                    bool alongD = GeoUtil.Parallel(nF, c.Col.D, 0.99);
+                    XYZ a = alongD ? c.Col.D : c.Col.W, w = alongD ? c.Col.W : c.Col.D;
+                    double lo = alongD ? c.Col.DMin : c.Col.WMin, hi = alongD ? c.Col.DMax : c.Col.WMax;
+                    double wlo = alongD ? c.Col.WMin : c.Col.DMin, whi = alongD ? c.Col.WMax : c.Col.DMax;
+                    c.F = c.Col.Origin + a * (nF.DotProduct(a) > 0 ? hi : lo);
+                    c.ColDepthN = U.Mm(hi - lo); c.ColFaceB = U.Mm(whi - wlo);
+                    c.ColFaceTf = U.Mm(c.Col.WallT);
+                    c.ColA = w;
+                    c.ColAMin = U.Mm(wlo + c.Col.CornerR); c.ColAMax = U.Mm(whi - c.Col.CornerR);
+                }
+                else if (c.ToFlange)
                 {
                     double pos = nF.DotProduct(c.Col.D) > 0 ? c.Col.DMax : c.Col.DMin;
                     c.F = c.Col.Origin + c.Col.D * pos;
@@ -191,9 +209,11 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Applicability filter shared by every beam-to-column type: face (flange/web), slope, skew and round columns.
         /// The message is shown on the greyed subtype button.</summary>
-        public static void Require(BeamColumnCtx c, bool web, double maxSlopeDeg, double maxSkewDeg, bool roundOk, string flangeTitle, string webTitle)
+        public static void Require(BeamColumnCtx c, bool web, double maxSlopeDeg, double maxSkewDeg, bool roundOk, string flangeTitle, string webTitle, bool tube = false)
         {
             if (c.Round && !roundOk) throw new OokException("Round columns are not supported by this connection.");
+            if (c.Box && !tube) throw new OokException("Square tube column: use the subtypes for square tubes (ПТ).");
+            if (tube && !c.Box) throw new OokException("This connection is for a square or rectangular tube column.");
             if (web && c.ToFlange) throw new OokException(c.Round ? "Round column: no web." : $"The beam frames into the column flange: use '{flangeTitle}'.");
             if (!web && !c.ToFlange) throw new OokException(webTitle == null ? "The beam frames into the column web: this connection is for a column flange."
                 : $"The beam frames into the column web: use '{webTitle}'.");
@@ -370,6 +390,53 @@ namespace Ook.Steel.BeamColumn
             }
         }
 
+        // ---- square / rectangular tube (SHS/RHS) columns ----
+        /// <summary>Tube wall under a plate welded to it (detailing proportions only, no resistance calculation).
+        /// tPlate: thickness of the plate that carries the load into the wall.</summary>
+        public static void TubeWall(List<Check> L, BeamColumnCtx c, string what, double tPlate, bool through = false)
+        {
+            double t0 = c.ColFaceTf, b0 = c.ColFaceB, lim = 2 * 490.0 / 355.0 * t0;
+            L.Add(Check.Rule(b0 <= 35 * t0 + 1e-6, Severity.Warning, $"Tube wall slenderness b0/t0 = {U.F(b0 / t0)} ≤ 35 (EN 1993-1-8 7.5, range of validity; a slender wall bends locally)"));
+            L.Add(Check.Rule(tPlate <= lim + 1e-6, Severity.Warning, $"{what} thickness {U.F(tPlate)} ≤ 2·t0·fu0/fyp = {U.F(lim)} (punching shear of the tube wall, EN 1993-1-8 Table 7.13, S355)"));
+            L.Add(new Check(Severity.Info, through
+                ? $"Through plate: slots in both tube walls (t0 = {U.F(t0)}), the reaction is shared by both walls"
+                : $"Local bending of the tube wall (t0 = {U.F(t0)}) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2"));
+        }
+
+        /// <summary>Cuts the column by a part that passes through it (slots for a through plate): Revit coping, else a solid-solid cut.</summary>
+        public static bool CutColumn(Document doc, BeamColumnCtx c, FamilyInstance part, string what)
+        {
+            if (!(c.Column is FamilyInstance col)) { Flow.Warnings.Add($"Slots for the {what} were not created: the column is not a family instance."); return false; }
+            string why = "";
+            try { col.AddCoping(part); doc.Regenerate(); Log.Write($"{what}: column coped by the part (slots)"); return true; }
+            catch (Exception ex) { why = ex.Message; Log.Write($"{what}: column coping refused: {ex.Message}"); }
+            try
+            {
+                if (SolidSolidCutUtils.CanElementCutElement(part, col, out var reason))
+                {
+                    SolidSolidCutUtils.AddCutBetweenSolids(doc, col, part); doc.Regenerate();
+                    Log.Write($"{what}: column cut by the part (solid-solid cut)"); return true;
+                }
+                why += "; solid cut: " + reason;
+            }
+            catch (Exception ex) { why += "; solid cut: " + ex.Message; }
+            Log.Write($"{what}: column not cut: {why}");
+            Flow.Warnings.Add($"Slots in the column for the {what} were not created.");
+            return false;
+        }
+
+        /// <summary>Removes the column cuts made by CutColumn (before the parts are deleted or rebuilt).</summary>
+        public static void UncutColumn(Document doc, ConnectionRecord rec)
+        {
+            if (rec.Members.Count < 1 || !(doc.GetElement(rec.Members[0]) is FamilyInstance col)) return;
+            foreach (var id in rec.Parts)
+            {
+                if (!(doc.GetElement(id) is FamilyInstance part)) continue;
+                try { if (col.GetCopingIds().Contains(id)) col.RemoveCoping(part); } catch (Exception ex) { Log.Write("Uncut (coping): " + ex.Message); }
+                try { if (SolidSolidCutUtils.CutExistsBetweenElements(col, part, out _)) SolidSolidCutUtils.RemoveCutBetweenSolids(doc, col, part); } catch (Exception ex) { Log.Write("Uncut (solid): " + ex.Message); }
+            }
+        }
+
         public static double WebCenterRight(BeamColumnCtx c) => U.Mm(c.Bm.WebCenter) * c.Right.DotProduct(c.Bm.W);
         /// <summary>Beam flange clearance to the inner faces of the column flanges when the beam end sits between them (web connections), mm.</summary>
         public static double BeamFlangeClearance(BeamColumnCtx c)
@@ -457,6 +524,8 @@ namespace Ook.Steel.BeamColumn
     {
         protected readonly bool Web;
         protected FinPlate(bool web) { Web = web; }
+        /// <summary>0: I-column (or round tube); 1: fin plate welded to a square tube wall (ПТ1); 2: plate through the tube (ПТ2).</summary>
+        protected virtual int Tube => 0;
         public abstract string Kind { get; }
         public abstract string Title { get; }
         public abstract string Description { get; }
@@ -467,7 +536,8 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, Web, 45, 45, true, "Fin plate to column flange", "Fin plate to column web");
+            if (Tube == 0) BeamColumnAnalysis.Require(c, Web, 45, 45, true, "Fin plate to column flange", "Fin plate to column web");
+            else BeamColumnAnalysis.Require(c, false, 45, Tube == 2 ? 0.5 : 45, false, Title, null, true);
             return c;
         }
 
@@ -486,6 +556,7 @@ namespace Ook.Steel.BeamColumn
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", e); p.Set("e2", e);
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = "Right"; p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp)); p["weldType"] = "Shop";
+            if (Tube == 2) p.Set("pr", U.Ceil5(p.D("kf") + 5));
             if (!c.Square) Fit(c, p);
             Evaluate(ctx, p);
             return p;
@@ -509,15 +580,16 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
                 new FieldDef("Plate", "side", "Side of the web", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },
                 new FieldDef("Plate", "gap", "Gap to column") { Sym = "g" },
+                Tube == 2 ? new FieldDef("Plate", "pr", "Projection beyond the far wall") { Sym = "a" } : null,
                 new FieldDef("Plate", "info_H", "Plate height", FieldKind.Info),
                 new FieldDef("Plate", "info_W", "Plate width", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kf", "Weld leg") { Sym = "kf" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
-            };
+            }.Where(f => f != null).ToList();
         }
 
-        public IList<(string name, Sketch sketch)> DimViews => DimSketches.FinPlate(Web);
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.FinPlate(Web, Tube);
 
         static int BoltD(ParamSet p) => BeamColumnAnalysis.BoltD(p);
 
@@ -527,12 +599,13 @@ namespace Ook.Steel.BeamColumn
         sealed class Geo
         {
             public LocalFrame F; public double W, H, X0, Bevel, NearX, FarX;
+            public double Face;   // plate local x of the (near) column face: 0, or tube depth + projection for a through plate
             public XYZ Pw, Pend, Nv, Ux; public double Zin;
             public List<XYZ> Bolts = new List<XYZ>();   // on the beam web face (plate inner face)
             public List<XYZ> Outline = new List<XYZ>(); // plate outline on the web face, sampled
         }
 
-        static Geo Geom(BeamColumnCtx c, ParamSet p)
+        Geo Geom(BeamColumnCtx c, ParamSet p)
         {
             var g = new Geo();
             int n = Math.Max(1, p.I("rows")); double p1 = p.D("p1"), e1 = p.D("e1"), eb = p.D("eb"), e2 = p.D("e2"), gap = p.D("gap"), tp = p.D("tp"), top = p.D("top");
@@ -561,11 +634,11 @@ namespace Ook.Steel.BeamColumn
             double Y(XYZ q) => U.Mm((q - g.Pw).DotProduct(Up));
             for (int i = 0; i < n; i++)
                 g.Bolts.Add(g.Pend - c.O * U.Ft(eb) + c.V * U.Ft(c.yTop - top - e1 - i * p1) + g.Nv * U.Ft(g.Zin));
-            double xA = g.X0, xB = g.Bolts.Max(X) + e2, yA = g.Bolts.Min(Y) - e1, yB = g.Bolts.Max(Y) + e1;
+            double xA = g.X0 - (Tube == 2 ? c.ColDepthN + p.D("pr") : 0), xB = g.Bolts.Max(X) + e2, yA = g.Bolts.Min(Y) - e1, yB = g.Bolts.Max(Y) + e1;
             // whole millimetres (the far edge / the top edge take the rounding; e2, e1 grow by under 1 mm)
             xB = xA + Math.Ceiling(xB - xA - 0.01); yB = yA + Math.Ceiling(yB - yA - 0.01);
             g.W = xB - xA; g.H = yB - yA;
-            g.NearX = g.Bolts.Min(X) - xA; g.FarX = g.Bolts.Max(X) - xA;
+            g.NearX = g.Bolts.Min(X) - g.X0; g.FarX = g.Bolts.Max(X) - g.X0; g.Face = g.X0 - xA;
             g.F = new LocalFrame { O = g.Pw + g.Ux * U.Ft(xA) + Up * U.Ft(yA), U = g.Ux, V = Up, N = g.Nv };
             const int k = 24;
             for (int i = 0; i <= k; i++)
@@ -588,7 +661,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Default plate position for any slope: centre the plate between the flange roots, drop bolt rows until it fits.</summary>
-        static void Fit(BeamColumnCtx c, ParamSet p)
+        void Fit(BeamColumnCtx c, ParamSet p)
         {
             for (int it = 0; it < 12; it++)
             {
@@ -612,10 +685,11 @@ namespace Ook.Steel.BeamColumn
             double nut = BeamColumnAnalysis.Dims(c, d).e / 2;
             double grip = tp + c.tw, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}"
+                + (c.Box ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "")
                 + (c.Square ? "" : $"\nslope {U.F(c.SlopeDeg)}°, in plan {U.F(c.SkewDeg)}°{(c.Round ? $", round column D={U.F(2 * c.ColRadius)}" : "")}");
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(W)}";
             p["info_H"] = $"{U.F(H)} = 2·e1 + (n − 1)·p1";
-            p["info_W"] = $"{U.F(W)} = g + eb + e2" + (c.Square ? "" : " (along the beam)") + ", rounded up to whole mm";
+            p["info_W"] = $"{U.F(W)} = " + (Tube == 2 ? "a + h0 + " : "") + "g + eb + e2" + (c.Square ? "" : " (along the beam)") + ", rounded up to whole mm";
             p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)})";
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
@@ -677,6 +751,9 @@ namespace Ook.Steel.BeamColumn
                     L.Add(Check.Rule(free >= 5, Severity.Error, $"Plate clears the column flanges inside: free {U.F(free)} ≥ 5"));
                 }
             }
+            if (Tube > 0) BeamColumnAnalysis.TubeWall(L, c, "Plate", tp, Tube == 2);
+            if (Tube == 2 && p.B("welds"))
+                L.Add(Check.Rule(p.D("pr") >= kf - 1e-6, Severity.Error, $"Projection beyond the far wall a = {U.F(p.D("pr"))} ≥ kf = {U.F(kf)} (room for the weld)"));
             double z = g.FarX;
             L.Add(Check.Rule(z <= tp / 0.15 + 1e-9, Severity.Warning, $"Bolt line from the weld z = {U.F(z)} ≤ tp / 0.15 = {U.F(tp / 0.15)}; longer plates need a lateral-torsional buckling check (SCI P358)"));
 
@@ -709,6 +786,7 @@ namespace Ook.Steel.BeamColumn
             var plate = Place.Plate(doc, c.Beam, f, g.W, g.H, tp, g.Bolts[g.Bolts.Count / 2]);
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
+            if (Tube == 2) BeamColumnAnalysis.CutColumn(doc, c, plate, "through plate");
 
             foreach (var b in g.Bolts)
                 rec.Parts.Add(Place.Bolt(doc, plate, b + g.Nv * U.Ft(tp), g.Nv, f.V, d, p.D("grip"), p.D("boltL")).Id);
@@ -723,7 +801,9 @@ namespace Ook.Steel.BeamColumn
                     // not cut into the column); obtuse side - hosted on the column face at the plate end.
                     foreach (var (z, n) in new[] { (0.0, -g.Nv), (tp, g.Nv) })
                     {
-                        var root = f.P(0, 0, z);
+                        // through plate: the same welds at the far wall, legs pointing away from the tube
+                        if (Tube == 2) rec.Parts.Add(Place.Weld(doc, plate, f.P(g.Face - c.ColDepthN, 0, z), f.V, n, -f.U, g.H, kf, site).Id);
+                        var root = f.P(g.Face, 0, z);
                         double nN = n.DotProduct(c.N), uN = f.U.DotProduct(c.N);
                         if (c.Round || c.SkewDeg < 0.5)
                             rec.Parts.Add(Place.Weld(doc, plate, root, f.V, n, f.U, g.H, kf, site).Id);
@@ -742,6 +822,34 @@ namespace Ook.Steel.BeamColumn
             return plate;
         }
 
-        public void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
+        public void Restore(Document doc, ConnectionRecord rec)
+        {
+            if (Tube == 2) BeamColumnAnalysis.UncutColumn(doc, rec);
+            BeamColumnAnalysis.RestoreBeam(doc, rec);
+        }
+    }
+
+    /// <summary>ПТ1: fin plate welded to the wall of a square/rectangular tube column, beam web bolted (pinned).</summary>
+    public class FinPlateToTube : FinPlate
+    {
+        public FinPlateToTube() : base(false) { }
+        protected override int Tube => 1;
+        public override string Kind => "BeamColumn.FinPlateTube";
+        public override string Title => "Fin plate to square tube";
+        public override string Description => "Pinned. Plate welded to the tube wall, beam web bolted to it. Local bending of the tube wall to be checked.";
+        public override Sketch Preview => Sketch.SquareTubeBeam(120).Rect(110, 86, 50, 48, Sketch.Plate, true).Solid(110, 86, 4, 48, Sketch.Ink)
+            .Dot(140, 96, 5, Sketch.Bolt).Dot(140, 110, 5, Sketch.Bolt).Dot(140, 124, 5, Sketch.Bolt);
+    }
+
+    /// <summary>ПТ2: fin plate passing through slots in both tube walls, welded to both walls on both sides (pinned).</summary>
+    public class FinPlateThroughTube : FinPlate
+    {
+        public FinPlateThroughTube() : base(false) { }
+        protected override int Tube => 2;
+        public override string Kind => "BeamColumn.FinPlateThrough";
+        public override string Title => "Through fin plate (square tube)";
+        public override string Description => "Pinned. Plate passes through slots in both tube walls and is welded to both walls; beam web bolted to it.";
+        public override Sketch Preview => Sketch.SquareTubeBeam(120).Rect(34, 86, 126, 48, Sketch.Plate, true).Solid(110, 86, 4, 48, Sketch.Ink).Solid(36, 86, 4, 48, Sketch.Ink)
+            .Dot(140, 96, 5, Sketch.Bolt).Dot(140, 110, 5, Sketch.Bolt).Dot(140, 124, 5, Sketch.Bolt);
     }
 }

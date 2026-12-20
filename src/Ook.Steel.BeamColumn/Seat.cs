@@ -18,6 +18,8 @@ namespace Ook.Steel.BeamColumn
     {
         protected readonly bool Web;
         protected Seat(bool web) { Web = web; }
+        /// <summary>Seat on the wall of a square/rectangular tube column (ПТ3).</summary>
+        protected virtual bool Tube => false;
         public abstract string Kind { get; }
         public abstract string Title { get; }
         public abstract string Description { get; }
@@ -28,7 +30,8 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, true, "Seat to column flange", "Seat to column web");
+            if (Tube) BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, true);
+            else BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, true, "Seat to column flange", "Seat to column web");
             return c;
         }
 
@@ -52,7 +55,7 @@ namespace Ook.Steel.BeamColumn
             return p;
         }
 
-        public IList<(string name, Sketch sketch)> DimViews => DimSketches.Seat(Web);
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.Seat(Web, Tube);
 
         public List<FieldDef> Fields(Document doc, object ctx)
         {
@@ -95,7 +98,8 @@ namespace Ook.Steel.BeamColumn
             double LT = BeamColumnAnalysis.BoltLength(c, d, gripT);
             double at = gap + eb + et, bt = bs;
             double bf = Bf(c);
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, b={U.F(bf)}, tw={U.F(c.tw)}";
+            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, b={U.F(bf)}, tw={U.F(c.tw)}"
+                + (c.Box ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "");
             p["info_boltL"] = $"{U.F(LS)} (grip {U.F(gripS)})" + (top ? $" / {U.F(LT)} (grip {U.F(gripT)})" : "");
             p["info_plates"] = $"seat {U.F(ts)}×{U.F(a)}×{U.F(bs)}, stiffener {U.F(tst)}×{U.F(hs)}×{U.F(a)}" + (top ? $", top {U.F(tt)}×{U.F(at)}×{U.F(bt)}" : "");
             p.Set("gripS", Math.Round(gripS, 2)); p.Set("gripT", Math.Round(gripT, 2)); p.Set("LS", LS); p.Set("LT", LT); p.Set("at", at); p.Set("bt", bt);
@@ -132,6 +136,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(new Check(Severity.Info, $"Seat on a tube (wall {U.F(c.ColFaceTf)}): check the tube wall for local bending; add a collar/ring plate if needed"));
             }
             else BeamColumnAnalysis.OnColumnFace(L, c, Web, m > 0 ? "Seat + welds" : "Seat", pc - bs / 2 - m, pc + bs / 2 + m);
+            if (c.Box) BeamColumnAnalysis.TubeWall(L, c, "Stiffener", tst);
             if (Web) BeamColumnAnalysis.BeamBetweenColumnFlanges(L, c, gap);
 
             if (welds)
@@ -243,6 +248,19 @@ namespace Ook.Steel.BeamColumn
         public override string Description => "Pinned. Stiffened seat welded to the column flange, beam bolted to it; top restraint plate.";
         public override Sketch Preview => Sketch.ColumnBeam(120).Rect(110, 150, 45, 9, Sketch.Plate, true).Rect(110, 159, 30, 40, Sketch.Plate, true)
             .Rect(110, 62, 30, 8, Sketch.Plate, true).BoltV(140, 159, 143).BoltV(128, 62, 77);
+    }
+
+    /// <summary>ПТ3: stiffened seat welded to the wall of a square/rectangular tube column (pinned).</summary>
+    public class SeatToTube : Seat
+    {
+        public SeatToTube() : base(false) { }
+        protected override bool Tube => true;
+        public override string Kind => "BeamColumn.SeatTube";
+        public override string Title => "Seat to square tube";
+        public override string Description => "Pinned. Stiffened seat welded to the tube wall, beam bolted to it; top restraint plate. Local bending of the tube wall to be checked.";
+        public override Sketch Preview => Sketch.SquareTubeBeam(120).Rect(110, 150, 45, 9, Sketch.Plate, true).Rect(110, 159, 30, 40, Sketch.Plate, true)
+            .Rect(110, 62, 30, 8, Sketch.Plate, true).BoltV(140, 159, 143).BoltV(128, 62, 77)
+            .Weld(110, 159, 6, 6).Weld(110, 62, 6, -6).Solid(110, 159, 3, 40, Sketch.Ink);
     }
 
     public class SeatToWeb : Seat
