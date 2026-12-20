@@ -67,7 +67,7 @@ namespace Ook.Steel.Core
         {
             var set = new HashSet<string>();
             foreach (var r in ConnectionStore.All(doc))
-                if (r.Members.Count >= 2) set.Add(Key(r.Members[0], r.Members[1]));
+                for (int i = 1; i < r.Members.Count; i++) set.Add(Key(r.Members[0], r.Members[i])); // two-sided: both beams
             return set;
         }
 

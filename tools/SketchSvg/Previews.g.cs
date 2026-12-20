@@ -54,6 +54,16 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Solid(165, 56, 6, 108, Sketch.Plate).Rect(165, 56, 6, 108, Sketch.Plate).Solid(171, 56, 6, 108, Sketch.Plate).Rect(171, 56, 6, 108, Sketch.Plate).Line(171, 56, 171, 164, Sketch.Ink, 1)
             .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Weld(177, 70, 6, -6).Weld(177, 150, 6, 6)
             .BoltH(165, 177, 63, 3).BoltH(165, 177, 88, 3).BoltH(165, 177, 132, 3).BoltH(165, 177, 157, 3)),
+  ("TwoSidedExtended","Two beams, extended end plates on both column flanges",Sketch.BeamColumnBeam(false, 10, 10)
+            .Solid(120, 40, 10, 140, Sketch.Plate).Solid(200, 40, 10, 140, Sketch.Plate)
+            .Line(139, 73, 191, 73, Sketch.Plate, 4).Line(139, 147, 191, 147, Sketch.Plate, 4)
+            .Weld(120, 70, -6, -6).Weld(120, 150, -6, 6).Weld(210, 70, 6, -6).Weld(210, 150, 6, 6)
+            .BoltH(120, 139, 55).BoltH(120, 139, 92).BoltH(120, 139, 128).BoltH(120, 139, 165)
+            .BoltH(210, 191, 55).BoltH(210, 191, 92).BoltH(210, 191, 128).BoltH(210, 191, 165)),
+  ("TwoSidedWebEndPlates","Two beams, end plates on both sides of the column web",Sketch.BeamColumnBeam(true, -25, -25)
+            .Solid(155, 86, 8, 48, Sketch.Plate).Solid(167, 86, 8, 48, Sketch.Plate)
+            .Solid(152, 86, 3, 48, Sketch.Ink).Solid(175, 86, 3, 48, Sketch.Ink)
+            .BoltH(152, 178, 96).BoltH(152, 178, 110).BoltH(152, 178, 124)),
   ("WeldedBeam","Welded beam to column flange",Sketch.ColumnBeam(114)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
             .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Solid(110, 95, 3, 30, Sketch.Ink)

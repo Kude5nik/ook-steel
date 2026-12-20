@@ -43,6 +43,14 @@ namespace Ook.Steel.Core
     }
 
     /// <summary>One connection subtype (e.g. fin plate beam-to-column).</summary>
+    /// <summary>A subtype that needs more members than a column-beam pair (two-sided nodes): the self test makes them
+    /// (inside its rolled-back transaction group) when the test model has none.</summary>
+    public interface ISelfTestSetup
+    {
+        /// <summary>Members for a test, with any element it had to create last; null when it cannot make them.</summary>
+        IList<Element> TestMembers(Document doc, IList<Element> members);
+    }
+
     public interface IConnectionType
     {
         string Kind { get; }

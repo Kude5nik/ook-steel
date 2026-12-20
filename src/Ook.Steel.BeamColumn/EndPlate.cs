@@ -106,7 +106,7 @@ namespace Ook.Steel.BeamColumn
             double H = Full ? Math.Ceiling(c.hb - 0.01) : 2 * e1 + (n - 1) * p1, B = g + 2 * e2; // whole mm (full depth: under 1 mm below the beam)
             var dims = BeamColumnAnalysis.Dims(c, d);
             double nut = dims.e / 2;
-            double grip = tp + c.ColFaceTf;
+            double grip = tp + c.ColFaceTf + p.D("gripAdd"); // Д2: the bolts also clamp the end plate of the opposite beam
             double boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
@@ -192,7 +192,7 @@ namespace Ook.Steel.BeamColumn
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
 
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < n && !p.B("noBolts"); i++) // Д2: the opposite plate shares the bolts of the first one
                 foreach (var s in new[] { -1, 1 })
                 {
                     var pt = f.P(B / 2 + s * g / 2, H - e1 - i * p1, tp);

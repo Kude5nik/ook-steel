@@ -134,10 +134,32 @@ namespace Ook.Steel.Core
                         foreach (var type in Registry.Types.Values)
                         {
                             var name = $"{type.Kind} col {Ids.Value(col.Id)} beam {Ids.Value(beam.Id)}";
-                            var members = new List<Element> { col, beam };
-                            object ctx;
+                            IList<Element> members = new List<Element> { col, beam };
+                            object ctx; ElementId made = null;
                             try { ctx = type.Analyze(doc, members); }
-                            catch (OokException ex) { skip++; Line($"SKIP {name}: {ex.Message}"); continue; }
+                            catch (OokException ex)
+                            {
+                                // two-sided subtypes: a mirrored copy of the beam on the opposite face (rolled back with the test)
+                                IList<Element> mm = null;
+                                if (type is ISelfTestSetup st)
+                                    try
+                                    {
+                                        using (var t = new Transaction(doc, "test members")) { t.Start(); mm = st.TestMembers(doc, members); if (mm != null) t.Commit(); else t.RollBack(); }
+                                    }
+                                    catch (Exception ex2) { Log.Write("Test members: " + ex2.Message); mm = null; }
+                                ctx = null;
+                                if (mm != null)
+                                {
+                                    made = mm.Last().Id; members = mm;
+                                    try { ctx = type.Analyze(doc, members); name += $" + mirrored beam {Ids.Value(made)}"; }
+                                    catch (OokException ex3) { ex = ex3; }
+                                }
+                                if (ctx == null)
+                                {
+                                    if (made != null) using (var t = new Transaction(doc, "test members")) { t.Start(); doc.Delete(made); t.Commit(); }
+                                    skip++; Line($"SKIP {name}: {ex.Message}"); continue;
+                                }
+                            }
                             var errs = new List<string>();
                             try
                             {
@@ -179,6 +201,9 @@ namespace Ook.Steel.Core
                                 if (after != beamState) errs.Add($"delete: beam not restored ({beamState} -> {after})");
                             }
                             catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
+                            if (made != null)
+                                try { using (var t = new Transaction(doc, "test members")) { t.Start(); doc.Delete(made); t.Commit(); } }
+                                catch (Exception ex) { Log.Write("Test members delete: " + ex.Message); }
                             if (errs.Count == 0) { pass++; Line($"PASS {name}"); }
                             else { fail++; Line($"FAIL {name}"); foreach (var e in errs) Line("   - " + e); }
                         }
