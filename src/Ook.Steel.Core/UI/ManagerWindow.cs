@@ -1,0 +1,163 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace Ook.Steel.Core.UI
+{
+    /// <summary>One line of the Connection Manager tree: a template of a subtype, the subtype's connections without a template,
+    /// or the connections whose member was deleted.</summary>
+    public class MgrRow
+    {
+        public string Kind;          // subtype
+        public string Template;      // template name, null = connections without a template
+        public bool Orphans;         // connections with a deleted member
+        public int Count;
+        public string Label;
+        public bool IsTemplate => Template != null;
+    }
+
+    public class MgrGroup { public string Title; public List<MgrRow> Rows = new List<MgrRow>(); }
+
+    /// <summary>Connection Manager: subtype → template → count; actions on the selected line.</summary>
+    public class ManagerWindow : Window
+    {
+        readonly Func<List<MgrGroup>> _load;
+        readonly Func<string, MgrRow, bool, bool> _act;   // action, row, only selected in model → close window
+        readonly TreeView _tree = new TreeView { MinWidth = 330 };
+        readonly TextBlock _info = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Width = 230 };
+        readonly Dictionary<string, Button> _btn = new Dictionary<string, Button>();
+        readonly CheckBox _onlySel;
+
+        public ManagerWindow(Func<List<MgrGroup>> load, int selectedInModel, Func<string, MgrRow, bool, bool> act)
+        {
+            _load = load; _act = act;
+            Look.OwnByRevit(this);
+            Title = Lang.T("Connection Manager"); FontFamily = Look.Font; Width = 680; Height = 560;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+            var root = new DockPanel { Margin = new Thickness(12) };
+            var bottom = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+            DockPanel.SetDock(bottom, Dock.Bottom);
+            var close = new Button { Content = Lang.T("Close"), Padding = new Thickness(14, 4, 14, 4), IsCancel = true };
+            close.Click += (s, e) => DialogResult = false;
+            DockPanel.SetDock(close, Dock.Right);
+            bottom.Children.Add(close);
+            var files = new StackPanel { Orientation = Orientation.Horizontal };
+            files.Children.Add(Btn("export", "Export templates…", false));
+            files.Children.Add(Btn("import", "Import templates…", false));
+            bottom.Children.Add(files);
+            root.Children.Add(bottom);
+
+            _onlySel = new CheckBox
+            {
+                Content = Lang.T("Only connections selected in the model") + " (" + selectedInModel + ")",
+                IsChecked = selectedInModel > 0, Visibility = selectedInModel > 0 ? Visibility.Visible : Visibility.Collapsed,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            _onlySel.Checked += (s, e) => Update(); _onlySel.Unchecked += (s, e) => Update();
+            DockPanel.SetDock(_onlySel, Dock.Top);
+            root.Children.Add(_onlySel);
+
+            var right = new StackPanel { Margin = new Thickness(12, 0, 0, 0) };
+            right.Children.Add(_info);
+            right.Children.Add(Btn("select", "Select in model"));
+            right.Children.Add(Btn("edit", "Edit template…"));
+            right.Children.Add(Btn("replace", "Replace with…"));
+            right.Children.Add(Btn("detach", "Detach from template"));
+            right.Children.Add(Btn("rename", "Rename template…"));
+            right.Children.Add(Btn("delete", "Delete template"));
+            right.Children.Add(Btn("orphans", "Delete these connections"));
+            DockPanel.SetDock(right, Dock.Right);
+            root.Children.Add(right);
+            root.Children.Add(_tree);
+            Content = root;
+
+            _tree.SelectedItemChanged += (s, e) => Update();
+            Fill(null);
+        }
+
+        Button Btn(string key, string text, bool stack = true)
+        {
+            var b = new Button { Content = Lang.T(text), Padding = new Thickness(10, 4, 10, 4), Margin = stack ? new Thickness(0, 0, 0, 6) : new Thickness(0, 0, 8, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
+            b.Click += (s, e) =>
+            {
+                var row = (_tree.SelectedItem as TreeViewItem)?.Tag as MgrRow;
+                bool closeIt;
+                try { closeIt = _act(key, row, _onlySel.IsChecked == true && _onlySel.Visibility == Visibility.Visible); }
+                catch (Exception ex) { Look.KeepModal(this); MessageBox.Show(this, Lang.T(ex.Message), "Ook"); return; }
+                if (closeIt) { DialogResult = true; return; }
+                Look.KeepModal(this);
+                Fill(row);
+            };
+            _btn[key] = b;
+            return b;
+        }
+
+        /// <summary>Reloads the tree and keeps the same line selected if it still exists.</summary>
+        void Fill(MgrRow keep)
+        {
+            _tree.Items.Clear();
+            TreeViewItem select = null;
+            foreach (var g in _load())
+            {
+                var gi = new TreeViewItem { Header = g.Title + "   (" + g.Rows.Sum(r => r.Count) + ")", IsExpanded = true, FontWeight = FontWeights.SemiBold };
+                foreach (var r in g.Rows)
+                {
+                    var ri = new TreeViewItem { Header = r.Label + "   (" + r.Count + ")", Tag = r, FontWeight = FontWeights.Normal };
+                    if (r.Orphans) ri.Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30));
+                    gi.Items.Add(ri);
+                    if (keep != null && r.Kind == keep.Kind && r.Template == keep.Template && r.Orphans == keep.Orphans) select = ri;
+                }
+                _tree.Items.Add(gi);
+            }
+            if (_tree.Items.Count == 0) _tree.Items.Add(new TreeViewItem { Header = Lang.T("There are no Ook connections or templates in this model."), IsEnabled = false });
+            if (select != null) select.IsSelected = true;
+            Update();
+        }
+
+        void Update()
+        {
+            var r = (_tree.SelectedItem as TreeViewItem)?.Tag as MgrRow;
+            bool any = r != null && r.Count > 0;
+            _btn["select"].IsEnabled = any;
+            _btn["edit"].IsEnabled = r != null && r.IsTemplate && r.Count > 0;
+            _btn["replace"].IsEnabled = any && !r.Orphans;
+            _btn["detach"].IsEnabled = any && r.IsTemplate;
+            _btn["rename"].IsEnabled = r != null && r.IsTemplate;
+            _btn["delete"].IsEnabled = r != null && r.IsTemplate && r.Count == 0;
+            _btn["orphans"].Visibility = r != null && r.Orphans ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var k in new[] { "select", "edit", "replace", "detach", "rename", "delete" })
+                _btn[k].Visibility = r != null && r.Orphans && k != "select" ? Visibility.Collapsed : Visibility.Visible;
+            _info.Text = r == null ? Lang.T("Select a line on the left.")
+                : r.Orphans ? Lang.T("A beam or column of these connections was deleted. Their plates, bolts and welds are still in the model.")
+                : r.IsTemplate ? (r.Count == 0 ? Lang.T("No connection uses this template yet. It is offered when you place a connection.") : Lang.T("Edit the template to rebuild all its connections at once."))
+                : Lang.T("Connections without a template. Each one is edited on its own (Edit Connection).");
+        }
+    }
+
+    /// <summary>Simple list choice dialog.</summary>
+    public static class Pick
+    {
+        public static int One(Window owner, string title, string label, IList<string> options)
+        {
+            var w = new Window { Title = title, Owner = owner, Width = 520, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = Look.Font };
+            var sp = new StackPanel { Margin = new Thickness(12) };
+            sp.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap });
+            var lb = new ListBox { Height = 300, ItemsSource = options };
+            if (options.Count > 0) lb.SelectedIndex = 0;
+            sp.Children.Add(lb);
+            var bp = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            var ok = new Button { Content = "OK", Width = 80, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            var cancel = new Button { Content = Lang.T("Cancel"), Width = 80, IsCancel = true };
+            ok.Click += (s, e) => w.DialogResult = lb.SelectedIndex >= 0;
+            lb.MouseDoubleClick += (s, e) => { if (lb.SelectedIndex >= 0) w.DialogResult = true; };
+            bp.Children.Add(ok); bp.Children.Add(cancel); sp.Children.Add(bp);
+            w.Content = sp;
+            return w.ShowDialog() == true ? lb.SelectedIndex : -1;
+        }
+    }
+}

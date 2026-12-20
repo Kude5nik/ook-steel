@@ -1,6 +1,7 @@
 layout:
   - Beam to Column
   - Edit Connection
+  - Connection Manager
   - Update Welds
   - Section Colors
   - Self Test

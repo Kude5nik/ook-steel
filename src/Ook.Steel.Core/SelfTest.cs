@@ -55,9 +55,37 @@ namespace Ook.Steel.Core
                     errs.AddRange(Verify(doc, r, "template rebuild"));
                 }
                 if (Templates.Of(doc, kind).Count(x => x.Name == "TEST-1") != 1) errs.Add("template stored more than once");
+
+                // export / import text round trip
+                var back = Manager.Parse(Manager.Serialize(new[] { t }));
+                if (back.Count != 1 || back[0].Name != t.Name || back[0].Kind != t.Kind || back[0].Values.S("weldType") != "Site" || !back[0].Auto.SetEquals(t.Auto))
+                    errs.Add("template export/import round trip changed the template");
+
+                // detach the first connection from the template (parameters only, no rebuild)
+                var r0 = ConnectionStore.Load(doc, ids[0]);
+                using (var tr = new Transaction(doc, "detach")) { tr.Start(); r0.Params.Remove(Templates.Key); ConnectionStore.UpdateParams(doc, r0); tr.Commit(); }
+                if (ConnectionStore.Load(doc, ids[0])?.Params.ContainsKey(Templates.Key) != false) errs.Add("detach did not remove the template name");
+
+                // replace the others with a short end plate (another subtype) on the same members
+                if (Registry.Types.TryGetValue("BeamColumn.EndPlate", out var ep))
+                {
+                    var rest = ids.Skip(1).Select(id => ConnectionStore.Load(doc, id)).Where(r => r != null).ToList();
+                    var (done, skipped) = Manager.ReplaceRecords(doc, rest, ep, null);
+                    foreach (var sk in skipped) Line("   replace skipped: " + sk);
+                    if (done + skipped.Count != rest.Count) errs.Add("replace lost connections");
+                    foreach (var r in rest)
+                    {
+                        var still = ConnectionStore.Load(doc, r.Id);
+                        var now = ConnectionStore.All(doc).Where(x => x.Members.SequenceEqual(r.Members)).ToList();
+                        if (now.Count != 1) errs.Add($"after replace the members of {r.Id} have {now.Count} connections");
+                        else if (still == null && now[0].Kind != ep.Kind) errs.Add($"replaced connection has kind {now[0].Kind}");
+                        else if (still == null) errs.AddRange(Verify(doc, now[0], "replace"));
+                    }
+                    if (done == 0) Line("   note: no connection could be replaced with an end plate on these members");
+                }
             }
             catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
-            if (errs.Count == 0) { pass++; Line("PASS templates: save, build 2-3 fin plates from a template, change it, rebuild all"); }
+            if (errs.Count == 0) { pass++; Line("PASS templates: save, build 2-3 fin plates from a template, change it, rebuild all, export/import, detach, replace"); }
             else { fail++; Line("FAIL templates"); foreach (var e in errs) Line("   - " + e); }
         }
 

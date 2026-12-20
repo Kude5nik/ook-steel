@@ -14,6 +14,19 @@ namespace Ook.Steel.Core.UI
         public static Brush For(Severity l) => l == Severity.Error ? new SolidColorBrush(Color.FromRgb(0xc1, 0x12, 0x1f))
             : l == Severity.Warning ? new SolidColorBrush(Color.FromRgb(0xb3, 0x6b, 0x00))
             : l == Severity.Info ? Brushes.DimGray : new SolidColorBrush(Color.FromRgb(0x1b, 0x7a, 0x3a));
+        /// <summary>Keeps plugin windows above Revit (a Revit TaskDialog closing must not drop them behind the main window).</summary>
+        public static void OwnByRevit(Window w)
+        {
+            try { var h = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle; if (h != IntPtr.Zero) new System.Windows.Interop.WindowInteropHelper(w).Owner = h; }
+            catch { }
+        }
+        /// <summary>A Revit TaskDialog re-enables the Revit window when it closes, even under our modal window; disable it again.</summary>
+        public static void KeepModal(Window w)
+        {
+            try { var h = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle; if (h != IntPtr.Zero) EnableWindow(h, false); w.Activate(); }
+            catch { }
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnableWindow(IntPtr hWnd, bool enable);
         public static string Mark(Severity l) => l == Severity.Error ? "✖" : l == Severity.Warning ? "▲" : l == Severity.Info ? "•" : "✔";
     }
 
@@ -26,6 +39,7 @@ namespace Ook.Steel.Core.UI
         /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
         public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null)
         {
+            Look.OwnByRevit(this);
             Title = Lang.T(title); FontFamily = Look.Font; SizeToContent = SizeToContent.WidthAndHeight;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; ResizeMode = ResizeMode.NoResize;
             var wrap = new WrapPanel { Margin = new Thickness(12), MaxWidth = 900 };
@@ -81,10 +95,13 @@ namespace Ook.Steel.Core.UI
         public ParamResult Result { get; private set; } = ParamResult.Cancel;
         const string NoTemplate = "(no template)";
 
-        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0)
+        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null)
         {
             _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0;
-            Title = Lang.T(edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
+            Look.OwnByRevit(this);
+            bool tplEdit = templateNote != null; // editing a template itself (Connection Manager)
+            Title = tplEdit ? Lang.T("Template") + " " + Values.S(Templates.Key) + " · " + Lang.T(type.Title) :
+                Lang.T(edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
             FontFamily = Look.Font; Width = 960; Height = 740; WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var root = new DockPanel { Margin = new Thickness(12) };
@@ -96,13 +113,19 @@ namespace Ook.Steel.Core.UI
                 del.Click += (s, e) => { Result = ParamResult.Delete; DialogResult = true; };
                 buttons.Children.Add(del);
             }
-            _ok = new Button { Content = Lang.T(edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : ""), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            _ok = new Button { Content = tplEdit ? Lang.T("Save and rebuild") : Lang.T(edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : ""), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
             _ok.Click += (s, e) => { Read(); Result = ParamResult.Ok; DialogResult = true; };
             var cancel = new Button { Content = Lang.T("Cancel"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
             buttons.Children.Add(_ok); buttons.Children.Add(cancel);
             root.Children.Add(buttons);
 
-            if (host != null)
+            if (tplEdit)
+            {
+                var note = new TextBlock { Text = templateNote, Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
+                DockPanel.SetDock(note, Dock.Top);
+                root.Children.Add(note);
+            }
+            else if (host != null)
             {
                 // one row: Template [list] [Save as template…]  note
                 var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };

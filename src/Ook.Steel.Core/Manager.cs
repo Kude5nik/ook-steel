@@ -1,0 +1,331 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using Ook.Steel.Core.Storage;
+using Ook.Steel.Core.UI;
+
+namespace Ook.Steel.Core
+{
+    /// <summary>Connection Manager: templates and their connections in the model. Edit a template (all its connections are
+    /// rebuilt), replace connections with another subtype or template, detach, rename, delete, export and import.</summary>
+    public static class Manager
+    {
+        public static Result Run(UIApplication ui)
+        {
+            var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document;
+            try
+            {
+                var sel = new HashSet<string>();
+                foreach (var id in uidoc.Selection.GetElementIds())
+                {
+                    var e = doc.GetElement(id);
+                    var c = ConnectionStore.IdOf(e);
+                    if (c != null) sel.Add(c);
+                    else if (e != null) foreach (var x in ConnectionStore.ConnectionsOfMember(doc, e.Id)) sel.Add(x);
+                }
+                ManagerWindow w = null;
+                w = new ManagerWindow(() => Load(doc), sel.Count, (a, row, only) => Act(uidoc, w, a, row, only ? sel : null));
+                w.ShowDialog();
+                return Result.Succeeded;
+            }
+            catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message)); return Result.Failed; }
+        }
+
+        static string TypeTitle(string kind) =>
+            (Registry.Code(kind) is string c ? c + " · " : "") + (Registry.Types.TryGetValue(kind, out var t) ? Lang.T(t.Title) : kind);
+
+        static bool IsOrphan(Document doc, ConnectionRecord r) => r.Members.Any(m => doc.GetElement(m) == null);
+
+        static List<MgrGroup> Load(Document doc)
+        {
+            var recs = ConnectionStore.All(doc);
+            var tpls = Templates.All(doc);
+            var order = Registry.Types.Keys.ToList();
+            var kinds = recs.Select(r => r.Kind).Concat(tpls.Select(t => t.Kind)).Distinct()
+                .OrderBy(k => order.IndexOf(k) < 0 ? int.MaxValue : order.IndexOf(k)).ToList();
+            var res = new List<MgrGroup>();
+            var live = recs.Where(r => !IsOrphan(doc, r)).ToList();
+            foreach (var k in kinds)
+            {
+                var g = new MgrGroup { Title = TypeTitle(k) };
+                var mine = live.Where(r => r.Kind == k).ToList();
+                var names = new HashSet<string>(tpls.Where(t => t.Kind == k).Select(t => t.Name));
+                foreach (var t in tpls.Where(t => t.Kind == k))
+                    g.Rows.Add(new MgrRow { Kind = k, Template = t.Name, Label = t.Name, Count = mine.Count(r => r.Params.S(Templates.Key) == t.Name) });
+                int none = mine.Count(r => !names.Contains(r.Params.S(Templates.Key)));
+                if (none > 0) g.Rows.Add(new MgrRow { Kind = k, Label = Lang.T("(no template)"), Count = none });
+                if (g.Rows.Count > 0) res.Add(g);
+            }
+            int orph = recs.Count(r => IsOrphan(doc, r));
+            if (orph > 0)
+            {
+                var g = new MgrGroup { Title = Lang.T("Connections with a deleted member") };
+                g.Rows.Add(new MgrRow { Orphans = true, Label = Lang.T("Beam or column deleted"), Count = orph });
+                res.Add(g);
+            }
+            return res;
+        }
+
+        /// <summary>Connections of a tree line (optionally only those selected in the model).</summary>
+        static List<ConnectionRecord> Records(Document doc, MgrRow row, HashSet<string> only)
+        {
+            var recs = ConnectionStore.All(doc).Where(r => only == null || only.Contains(r.Id));
+            if (row.Orphans) return recs.Where(r => IsOrphan(doc, r)).ToList();
+            var names = new HashSet<string>(Templates.Of(doc, row.Kind).Select(t => t.Name));
+            return recs.Where(r => r.Kind == row.Kind && !IsOrphan(doc, r) &&
+                (row.IsTemplate ? r.Params.S(Templates.Key) == row.Template : !names.Contains(r.Params.S(Templates.Key)))).ToList();
+        }
+
+        static bool Act(Autodesk.Revit.UI.UIDocument uidoc, ManagerWindow w, string a, MgrRow row, HashSet<string> only)
+        {
+            var doc = uidoc.Document;
+            switch (a)
+            {
+                case "export": Export(doc, w); return false;
+                case "import": Import(doc, w); return false;
+            }
+            if (row == null) return false;
+            var recs = Records(doc, row, only);
+            var tpl = row.IsTemplate ? Templates.Find(doc, row.Kind, row.Template) : null;
+            switch (a)
+            {
+                case "select":
+                    uidoc.Selection.SetElementIds(recs.SelectMany(r => r.Parts).Where(id => doc.GetElement(id) != null).Distinct().ToList());
+                    return true;
+                case "edit": return EditTemplate(doc, tpl);
+                case "replace": return Replace(doc, w, row, recs);
+                case "detach":
+                    if (recs.Count == 0) return false;
+                    using (var t = new Transaction(doc, "Ook: detach from template"))
+                    {
+                        t.Start();
+                        foreach (var r in recs) { r.Params.Remove(Templates.Key); ConnectionStore.UpdateParams(doc, r); }
+                        t.Commit();
+                    }
+                    return false;
+                case "rename":
+                {
+                    var name = Prompt.Ask(w, Lang.T("Rename template…"), Lang.T("Template name"), tpl.Name)?.Trim();
+                    if (string.IsNullOrEmpty(name) || name == tpl.Name) return false;
+                    if (Templates.Find(doc, tpl.Kind, name) != null) throw new OokException("A template with this name exists.");
+                    var all = ConnectionStore.All(doc).Where(r => r.Kind == tpl.Kind && r.Params.S(Templates.Key) == tpl.Name).ToList();
+                    using (var t = new Transaction(doc, "Ook: rename template"))
+                    {
+                        t.Start();
+                        var old = tpl.StorageId;
+                        tpl.Name = name; tpl.StorageId = ElementId.InvalidElementId;
+                        Templates.Save(doc, tpl);
+                        doc.Delete(old);
+                        foreach (var r in all) { r.Params[Templates.Key] = name; ConnectionStore.UpdateParams(doc, r); }
+                        t.Commit();
+                    }
+                    row.Template = name;
+                    return false;
+                }
+                case "delete":
+                    if (ConnectionStore.All(doc).Any(r => r.Kind == tpl.Kind && r.Params.S(Templates.Key) == tpl.Name))
+                        throw new OokException("The template is used by connections. Replace or detach them first.");
+                    using (var t = new Transaction(doc, "Ook: delete template")) { t.Start(); Templates.Delete(doc, tpl); t.Commit(); }
+                    return false;
+                case "orphans":
+                {
+                    if (TaskDialog.Show("Ook", Lang.T("Delete the plates, bolts and welds of these connections?") + " (" + recs.Count + ")",
+                        TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No) != TaskDialogResult.Yes) return false;
+                    using (var t = new Transaction(doc, "Ook: delete connections"))
+                    {
+                        t.Start();
+                        foreach (var r in recs)
+                        {
+                            try { if (Registry.Types.TryGetValue(r.Kind, out var ty)) ty.Restore(doc, r); } catch (Exception ex) { Log.Write("Restore: " + ex.Message); }
+                            Flow.DeleteParts(doc, r);
+                        }
+                        t.Commit();
+                    }
+                    return false;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Opens the template in the dimensions window (checks shown on its first connection), then rebuilds all its connections.</summary>
+        static bool EditTemplate(Document doc, ConnTemplate t)
+        {
+            if (t == null || !Registry.Types.TryGetValue(t.Kind, out var type)) return false;
+            var first = ConnectionStore.All(doc).FirstOrDefault(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name && !IsOrphan(doc, r));
+            if (first == null) throw new OokException("No connection uses this template yet. It is offered when you place a connection.");
+            var ctx = type.Analyze(doc, first.Members.Select(doc.GetElement).ToList());
+            int n = ConnectionStore.All(doc).Count(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name);
+            var host = new TemplateHost { Kind = t.Kind, Code = Registry.Code(t.Kind), List = new List<ConnTemplate> { t }, Defaults = () => type.Defaults(doc, ctx) };
+            var pw = new ParamWindow(type, type.Fields(doc, ctx), t.Resolve(type.Defaults(doc, ctx)), v => type.Evaluate(ctx, v), false, host, 0,
+                Lang.T("Checks are shown for one of its connections. After saving, all its connections are rebuilt") + ": " + n);
+            if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return false;
+            t.Values = pw.TemplateValues(); t.Auto = pw.AutoKeys;
+            using (var tg = new TransactionGroup(doc, "Ook: template " + t.Name))
+            {
+                tg.Start();
+                using (var tr = new Transaction(doc, "Ook: template " + t.Name)) { tr.Start(); Templates.Save(doc, t); tr.Commit(); }
+                Flow.RebuildTemplate(doc, t, null);
+                tg.Assimilate();
+            }
+            return false;
+        }
+
+        /// <summary>Replaces connections with another subtype or template of the same category, on the same members.
+        /// A place where the new one does not fit or its checks fail keeps its old connection.</summary>
+        static bool Replace(Document doc, ManagerWindow w, MgrRow row, List<ConnectionRecord> recs)
+        {
+            string cat = row.Kind.Split('.')[0] + ".";
+            var targets = new List<(IConnectionType type, ConnTemplate tpl)>();
+            foreach (var ty in Registry.Types.Values.Where(x => x.Kind.StartsWith(cat)))
+            {
+                targets.Add((ty, null));
+                foreach (var t in Templates.Of(doc, ty.Kind)) targets.Add((ty, t));
+            }
+            targets.RemoveAll(x => x.type.Kind == row.Kind && x.tpl?.Name == row.Template);
+            var labels = targets.Select(x => TypeTitle(x.type.Kind) + "  —  " + (x.tpl == null ? Lang.T("(no template)") : x.tpl.Name)).ToList();
+            int i = Pick.One(w, Lang.T("Replace with…"), Lang.T("Connections to replace") + ": " + recs.Count + "\n" + Lang.T("Replace them with:"), labels);
+            if (i < 0) return false;
+            var (type, tpl) = targets[i];
+
+            var (done, skipped) = ReplaceRecords(doc, recs, type, tpl);
+            var msg = Lang.T("Replaced") + ": " + done + " / " + recs.Count + "  →  " + labels[i];
+            if (skipped.Count > 0) msg += "\n\n" + Lang.T("Left unchanged") + ":\n" + string.Join("\n", skipped.Take(30));
+            var notes = Flow.BatchNotes.Distinct().Take(15).ToList(); Flow.BatchNotes.Clear();
+            if (notes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", notes));
+            Log.Write(msg);
+            TaskDialog.Show("Ook", msg);
+            return false;
+        }
+
+        /// <summary>Replaces each connection in its own undo step inside one group; the old one stays where the new one fails.</summary>
+        public static (int done, List<string> skipped) ReplaceRecords(Document doc, List<ConnectionRecord> recs, IConnectionType type, ConnTemplate tpl)
+        {
+            int done = 0; var skipped = new List<string>();
+            using (var tg = new TransactionGroup(doc, "Ook: replace connections"))
+            {
+                tg.Start();
+                Flow.Batch = true; Flow.BatchNotes.Clear();
+                try
+                {
+                    foreach (var r in recs)
+                    {
+                        var members = r.Members.Select(doc.GetElement).ToList();
+                        string where = Pairs.Where(members);
+                        if (!Registry.Types.TryGetValue(r.Kind, out var oldType)) { skipped.Add(where + ": " + r.Kind); continue; }
+                        using (var one = new TransactionGroup(doc, "Ook: replace"))
+                        {
+                            one.Start();
+                            try
+                            {
+                                using (var t = new Transaction(doc, "Ook: remove old connection"))
+                                { t.Start(); oldType.Restore(doc, r); Flow.DeleteParts(doc, r); t.Commit(); }
+                                var ctx = type.Analyze(doc, members);
+                                var p = tpl != null ? tpl.Resolve(type.Defaults(doc, ctx)) : type.Defaults(doc, ctx);
+                                var err = type.Evaluate(ctx, p).FirstOrDefault(c => c.Level == Severity.Error);
+                                if (err != null) throw new OokException(err.Text);
+                                Flow.Run(doc, type, members, p, null, type.Title);
+                                one.Assimilate(); done++;
+                            }
+                            catch (OokException ex) { one.RollBack(); skipped.Add(where + ": " + Lang.T(ex.Message)); }
+                            catch (Exception ex) { one.RollBack(); Log.Write(ex.ToString()); skipped.Add(where + ": " + ex.Message); }
+                        }
+                    }
+                }
+                finally { Flow.Batch = false; }
+                if (WeldSymbols.Supports(doc.ActiveView))
+                    try { using (var tr = new Transaction(doc, "Ook: weld symbols")) { tr.Start(); WeldSymbols.Update(doc, doc.ActiveView); tr.Commit(); } }
+                    catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
+                tg.Assimilate();
+            }
+            return (done, skipped);
+        }
+
+        // ---- export / import: a plain text file, one block per template ----
+        const string FileHead = "#OokSteelTemplates 1";
+
+        public static string Serialize(IEnumerable<ConnTemplate> list)
+        {
+            var sb = new StringBuilder(FileHead + "\n");
+            foreach (var t in list)
+            {
+                sb.Append("@template\n").Append("kind=").Append(t.Kind).Append('\n').Append("name=").Append(t.Name).Append('\n')
+                  .Append("auto=").Append(string.Join(";", t.Auto)).Append('\n');
+                var v = new ParamSet(t.Values); v.Remove(Templates.Key);
+                foreach (var kv in v) sb.Append("v.").Append(kv.Key).Append('=').Append((kv.Value ?? "").Replace("\n", " ")).Append('\n');
+                sb.Append("@end\n");
+            }
+            return sb.ToString();
+        }
+
+        public static List<ConnTemplate> Parse(string text)
+        {
+            var res = new List<ConnTemplate>(); ConnTemplate cur = null;
+            var lines = (text ?? "").Replace("\r", "").Split('\n');
+            if (lines.Length == 0 || lines[0].Trim() != FileHead) throw new OokException("This is not an Ook template file.");
+            foreach (var line in lines.Skip(1))
+            {
+                if (line == "@template") { cur = new ConnTemplate(); continue; }
+                if (line == "@end") { if (cur?.Kind != null && !string.IsNullOrEmpty(cur.Name)) res.Add(cur); cur = null; continue; }
+                if (cur == null) continue;
+                int i = line.IndexOf('='); if (i <= 0) continue;
+                string k = line.Substring(0, i), val = line.Substring(i + 1);
+                if (k == "kind") cur.Kind = val;
+                else if (k == "name") cur.Name = val;
+                else if (k == "auto") cur.Auto = new HashSet<string>(val.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+                else if (k.StartsWith("v.")) cur.Values[k.Substring(2)] = val;
+            }
+            return res;
+        }
+
+        static void Export(Document doc, System.Windows.Window owner)
+        {
+            var list = Templates.All(doc);
+            if (list.Count == 0) throw new OokException("There are no templates in this model.");
+            var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "Ook templates (*.ooktpl)|*.ooktpl", FileName = "Ook templates.ooktpl" };
+            if (dlg.ShowDialog(owner) != true) return;
+            File.WriteAllText(dlg.FileName, Serialize(list), new UTF8Encoding(false));
+            TaskDialog.Show("Ook", Lang.T("Templates exported") + ": " + list.Count + "\n" + dlg.FileName);
+        }
+
+        static void Import(Document doc, System.Windows.Window owner)
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Ook templates (*.ooktpl)|*.ooktpl" };
+            if (dlg.ShowDialog(owner) != true) return;
+            var list = Parse(File.ReadAllText(dlg.FileName, Encoding.UTF8)).Where(t => Registry.Types.ContainsKey(t.Kind)).ToList();
+            if (list.Count == 0) throw new OokException("The file has no templates for the installed plugins.");
+            var clash = list.Where(t => Templates.Find(doc, t.Kind, t.Name) != null).ToList();
+            bool replace = false;
+            if (clash.Count > 0)
+            {
+                var td = new TaskDialog("Ook")
+                {
+                    MainInstruction = Lang.T("Templates with these names already exist") + ": " + clash.Count,
+                    MainContent = string.Join(", ", clash.Select(t => t.Name).Take(20)),
+                    CommonButtons = TaskDialogCommonButtons.Cancel
+                };
+                td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Replace them"), Lang.T("Their connections keep their geometry until you edit the template."));
+                td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Keep the ones in the model"));
+                var ans = td.Show();
+                if (ans == TaskDialogResult.CommandLink1) replace = true;
+                else if (ans != TaskDialogResult.CommandLink2) return;
+            }
+            int n = 0;
+            using (var t = new Transaction(doc, "Ook: import templates"))
+            {
+                t.Start();
+                foreach (var tp in list)
+                {
+                    if (!replace && clash.Contains(tp)) continue;
+                    Templates.Save(doc, tp); n++;
+                }
+                t.Commit();
+            }
+            TaskDialog.Show("Ook", Lang.T("Templates imported") + ": " + n);
+        }
+    }
+}
