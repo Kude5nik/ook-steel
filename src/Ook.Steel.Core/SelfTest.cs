@@ -271,7 +271,9 @@ namespace Ook.Steel.Core
                     bool bothBolts = IsBolt(p) && IsBolt(q);
                     if (bothBolts) { if (v > 1) errs.Add($"{stage}: bolts overlap {N(p)} / {N(q)}"); continue; }
                     if (boltPair) continue; // checked below
-                    if (v > 50) errs.Add($"{stage}: {N(p)} overlaps {N(q)} by {U.F(v)} mm³");
+                    // a declared penetration (through plate in a column that cannot be cut): allowed up to its expected volume
+                    bool pen = members.Contains(q) && rec.State.S("pen") == Ids.Value(p.Id).ToString() && v <= rec.State.D("penMax");
+                    if (v > 50 && !pen) errs.Add($"{stage}: {N(p)} overlaps {N(q)} by {U.F(v)} mm³");
                 }
             }
             // every bolt must pass through at least two elements (plate + member, or two plates)

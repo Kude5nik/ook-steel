@@ -740,3 +740,4 @@ Beams on 2–4 sides, external ring, bolted flange plates (round tube) => Poutre
 Beams on 2–4 sides, welded to through diaphragms (round tube) => Poutres sur 2–4 côtés, soudées aux diaphragmes traversants (tube rond)
 Beams on 2–4 sides, stubs on through diaphragms, end plate splices (round tube) => Poutres sur 2–4 côtés, tronçons sur diaphragmes traversants, éclissages par platines (tube rond)
 Beams at this level => Poutres à ce niveau
+Slots in the tube walls for the through plate are not modelled (the column family cannot be cut): cut them per drawing. => Les lumières dans les parois du tube pour la platine traversante ne sont pas modélisées (la famille du poteau ne peut pas être coupée) : les découper selon le plan.

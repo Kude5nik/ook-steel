@@ -875,7 +875,14 @@ namespace Ook.Steel.BeamColumn
             var plate = Place.Plate(doc, c.Beam, f, g.W, g.H, tp, g.Bolts[g.Bolts.Count / 2]);
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
-            if (Tube == 2) BeamColumnAnalysis.CutColumn(doc, c, plate, "through plate");
+            if (Tube == 2 && !BeamColumnAnalysis.CutColumn(doc, c, plate, "through plate", false))
+            {
+                // the column family cannot be cut (Pavel 2026-12-21): the plate passes through the walls, slots are shown on the drawing.
+                // The self test accepts exactly this overlap (both walls x tp x H).
+                rec.State["pen"] = Ids.Value(plate.Id).ToString();
+                rec.State.Set("penMax", 2 * c.ColFaceTf * tp * g.H * 1.05 + 50);
+                Flow.Warnings.Add("Slots in the tube walls for the through plate are not modelled (the column family cannot be cut): cut them per drawing.");
+            }
 
             foreach (var b in g.Bolts)
                 rec.Parts.Add(Place.Bolt(doc, plate, b + g.Nv * U.Ft(tp), g.Nv, f.V, d, p.D("grip"), p.D("boltL")).Id);
