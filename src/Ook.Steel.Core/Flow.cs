@@ -430,6 +430,12 @@ namespace Ook.Steel.Core
                     if (!Flow.Warnings.Contains("Revit: " + txt)) Flow.Warnings.Add("Revit: " + txt);
                     fa.DeleteWarning(f);
                 }
+                else if (Flow.Quiet && f.GetSeverity() != FailureSeverity.None)
+                {
+                    // self test: an error must never open a Revit dialog (it blocks the file-triggered test): roll back instead
+                    Log.Write("Revit error (self test, rolled back): " + f.GetDescriptionText());
+                    return FailureProcessingResult.ProceedWithRollBack;
+                }
             return FailureProcessingResult.Continue;
         }
     }

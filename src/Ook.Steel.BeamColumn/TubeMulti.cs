@@ -233,6 +233,8 @@ namespace Ook.Steel.BeamColumn
             if (m.Count != 2) return null;
             BeamColumnCtx c1;
             try { c1 = (BeamColumnCtx)Inner.Analyze(doc, m); } catch (OokException) { return null; }
+            // other beams already at this level: they are the test case (copies would lie on top of them)
+            if (Neighbours(doc, c1).Count > 0) return null;
             var (cx, cr) = TubeDiaphragm.Centre(c1);
             var centre = TubeDiaphragm.At(c1, cx, cr, 0);
             var res = new List<Element>(m);

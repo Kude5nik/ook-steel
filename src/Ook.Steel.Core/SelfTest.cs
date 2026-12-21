@@ -18,6 +18,26 @@ namespace Ook.Steel.Core
     public static class SelfTest
     {
         /// <summary>Templates: one template on several fin plates, then the template is changed and all of them are rebuilt.</summary>
+        /// <summary>Self test transactions never show a Revit dialog: warnings are dropped, errors roll the transaction back
+        /// (a modal error dialog blocked the file-triggered test and its "Delete element" choice removed members).</summary>
+        static void Quiet(Transaction t)
+        {
+            var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new NoDialogs()); fo.SetClearAfterRollback(true); t.SetFailureHandlingOptions(fo);
+        }
+        class NoDialogs : IFailuresPreprocessor
+        {
+            public FailureProcessingResult PreprocessFailures(FailuresAccessor fa)
+            {
+                bool error = false;
+                foreach (var f in fa.GetFailureMessages())
+                {
+                    if (f.GetSeverity() == FailureSeverity.Warning) fa.DeleteWarning(f);
+                    else { error = true; Log.Write("Self test: Revit error rolled back: " + f.GetDescriptionText()); }
+                }
+                return error ? FailureProcessingResult.ProceedWithRollBack : FailureProcessingResult.Continue;
+            }
+        }
+
         static void TemplateTest(Document doc, List<(Element, Element)> pairs, Action<string> Line, ref int pass, ref int fail)
         {
             const string kind = "BeamColumn.FinPlate";
@@ -133,6 +153,7 @@ namespace Ook.Steel.Core
                     foreach (var (col, beam) in pairs)
                         foreach (var type in Registry.Types.Values)
                         {
+                            if (!col.IsValidObject || !beam.IsValidObject) { skip++; Line("SKIP: a member of the pair is no longer in the model"); break; }
                             var name = $"{type.Kind} col {Ids.Value(col.Id)} beam {Ids.Value(beam.Id)}";
                             IList<Element> members = new List<Element> { col, beam };
                             object ctx; ElementId made = null; var madeAll = new List<ElementId>();
@@ -144,7 +165,7 @@ namespace Ook.Steel.Core
                                 if (type is ISelfTestSetup st)
                                     try
                                     {
-                                        using (var t = new Transaction(doc, "test members")) { t.Start(); mm = st.TestMembers(doc, members); if (mm != null) t.Commit(); else t.RollBack(); }
+                                        using (var t = new Transaction(doc, "test members")) { Quiet(t); t.Start(); mm = st.TestMembers(doc, members); if (mm != null && t.Commit() != TransactionStatus.Committed) { Log.Write("Test members: Revit refused them"); mm = null; } else if (mm == null) t.RollBack(); }
                                     }
                                     catch (Exception ex2) { Log.Write("Test members: " + ex2.Message); mm = null; }
                                 ctx = null;
@@ -156,7 +177,7 @@ namespace Ook.Steel.Core
                                 }
                                 if (ctx == null)
                                 {
-                                    if (made != null) using (var t = new Transaction(doc, "test members")) { t.Start(); doc.Delete(madeAll.Count > 0 ? madeAll : new List<ElementId> { made }); t.Commit(); }
+                                    if (made != null) using (var t = new Transaction(doc, "test members")) { Quiet(t); t.Start(); doc.Delete(madeAll.Count > 0 ? madeAll : new List<ElementId> { made }); t.Commit(); }
                                     skip++; Line($"SKIP {name}: {ex.Message}"); continue;
                                 }
                             }
@@ -204,7 +225,7 @@ namespace Ook.Steel.Core
                             }
                             catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
                             if (made != null)
-                                try { using (var t = new Transaction(doc, "test members")) { t.Start(); doc.Delete(madeAll.Count > 0 ? madeAll : new List<ElementId> { made }); t.Commit(); } }
+                                try { using (var t = new Transaction(doc, "test members")) { Quiet(t); t.Start(); doc.Delete(madeAll.Count > 0 ? madeAll : new List<ElementId> { made }); t.Commit(); } }
                                 catch (Exception ex) { Log.Write("Test members delete: " + ex.Message); }
                             if (errs.Count == 0) { pass++; Line($"PASS {name}"); }
                             else { fail++; Line($"FAIL {name}"); foreach (var e in errs) Line("   - " + e); }
