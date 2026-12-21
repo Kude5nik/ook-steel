@@ -43,7 +43,7 @@ namespace Ook.Steel.Core.Families
             return s;
         }
 
-        static string FindTemplate(Application app)
+        internal static string FindTemplate(Application app)
         {
             var roots = new[] { app.FamilyTemplatePath, Path.GetDirectoryName(app.FamilyTemplatePath ?? "") }
                 .Where(r => !string.IsNullOrEmpty(r) && Directory.Exists(r)).Distinct();

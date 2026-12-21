@@ -212,6 +212,7 @@ namespace Ook.Steel.Core
             using (var tg = new TransactionGroup(doc, "Ook: " + type.Title))
             {
                 tg.Start();
+                Families.WeldRingFamily.PrepareFor(doc, members, p.B("welds")); // round tubes: ring weld family (own transactions)
                 type.Prepare(doc, p); // may load families in its own transactions
                 ShopParams.Ensure(doc); // Ook Ship Mark / Ook Status (own transaction the first time)
                 using (var t = new Transaction(doc, "Ook: " + type.Title))

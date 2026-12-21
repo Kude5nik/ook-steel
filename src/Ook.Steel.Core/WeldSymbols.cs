@@ -45,7 +45,7 @@ namespace Ook.Steel.Core
             if (old.Count > 0) doc.Delete(old);
 
             var welds = new FilteredElementCollector(doc, v.Id).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
-                .Where(fi => fi.Symbol?.Family?.Name == FamilyService.WeldName).ToList();
+                .Where(fi => fi.Symbol?.Family?.Name == FamilyService.WeldName || WeldRingFamily.IsRing(fi.Symbol?.Family?.Name)).ToList();
             var vd = v.ViewDirection.Normalize();
             var org = v.Origin;
             if (v is ViewPlan vp && vp.GenLevel != null) org = new XYZ(0, 0, vp.GenLevel.Elevation);
@@ -64,6 +64,7 @@ namespace Ook.Steel.Core
 
         static bool Draw(Document doc, View v, FamilyInstance w, XYZ vd, Plane pl, double scale, GraphicsStyle style)
         {
+            if (WeldRingFamily.IsRing(w.Symbol?.Family?.Name)) return DrawRing(doc, v, w, vd, pl, scale, style);
             var t = w.GetTransform();
             var x = t.BasisX.Normalize();
             if (Math.Abs(x.DotProduct(vd)) > 0.05) return false;        // weld not lying in the view plane: seen end-on
@@ -101,6 +102,43 @@ namespace Ook.Steel.Core
             {
                 var dc = doc.Create.NewDetailCurve(v, c);
                 dc.LineStyle = style;
+            }
+            return true;
+        }
+
+        /// <summary>Round weld (OOK_WeldRing): symbols along the arc at its outer edge, only where the ring lies in the view plane
+        /// (plans); seen edge-on (sections) it is skipped like a straight weld seen end-on.</summary>
+        static bool DrawRing(Document doc, View v, FamilyInstance w, XYZ vd, Plane pl, double scale, GraphicsStyle style)
+        {
+            var t = w.GetTransform();
+            var z = t.BasisZ.Normalize(); var x = t.BasisX.Normalize(); var y = z.CrossProduct(x).Normalize();
+            if (Math.Abs(z.DotProduct(vd)) < 0.95) return false;
+            double ang = w.LookupParameter("Angle")?.AsDouble() ?? 0;
+            double r = w.Symbol.LookupParameter("Radius")?.AsDouble() ?? 0;
+            if (ang < 1e-3 || r <= 0) return false;
+            int leg = w.LookupParameter("Leg")?.AsInteger() ?? 6;
+            bool site = (w.Symbol.LookupParameter("Site Weld")?.AsInteger() ?? 0) == 1 || w.Symbol.Name == "Site";
+            var c = Project(pl, t.Origin - x * (r + U.Ft(WeldRingFamily.OriginOut)));   // tube axis
+            double ro = r + U.Ft(leg);                                     // outer edge of the weld seen in plan
+            double step = U.Ft(StepPaper * scale), tick = U.Ft(TickPaper * scale), cr = U.Ft(CrossPaper * scale / 2);
+            double len = ro * ang;
+            int n = Math.Max(1, (int)Math.Floor(len / step));
+            double start = (len - (n - 1) * step) / 2;
+            foreach (var i in Enumerable.Range(0, n))
+            {
+                double f = (start + i * step) / ro;
+                var rad = (x * Math.Cos(f) + y * Math.Sin(f)).Normalize();
+                var tan = (y * Math.Cos(f) - x * Math.Sin(f)).Normalize();
+                var p = c + rad * ro;
+                var curves = new List<Curve>();
+                if (site)
+                {
+                    var c0 = p + rad * cr;
+                    curves.Add(Line.CreateBound(c0 - tan * cr - rad * cr, c0 + tan * cr + rad * cr));
+                    curves.Add(Line.CreateBound(c0 - tan * cr + rad * cr, c0 + tan * cr - rad * cr));
+                }
+                else curves.Add(Line.CreateBound(p, p + rad * tick));
+                foreach (var cv in curves) doc.Create.NewDetailCurve(v, cv).LineStyle = style;
             }
             return true;
         }
