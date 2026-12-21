@@ -55,7 +55,7 @@ namespace Ook.Steel.BeamColumn
             double kfw = Detailing.DefaultLeg(Math.Min(tp, c.tw));
             double mx = U.Ceil5(Math.Max(kff + 1.5 * d, kff + dims.e / 2 + 2));
             double ex = U.Ceil5(1.5 * d0);
-            double half = Math.Max(c.tw / 2 + Math.Max(kfw, c.r) + dims.e / 2 + 2, (c.Box ? 0 : ColWebZone(c)) + dims.e / 2 + 2);
+            double half = Math.Max(c.tw / 2 + Math.Max(kfw, c.r) + dims.e / 2 + 2, (c.Box || c.Round ? 0 : ColWebZone(c)) + dims.e / 2 + 2);
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0)));
             double bf = HalfL(c) + HalfR(c), colW = c.ColAMax - c.ColAMin;
             double B = Math.Max(bf, Math.Min(g + 2 * U.Ceil5(1.5 * d0), Math.Max(colW, bf))); // full beam flange width even on a slightly narrower column
@@ -67,7 +67,7 @@ namespace Ook.Steel.BeamColumn
             p["tp"] = U.F(tp);
             p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("welds", true); p.Set("kff", kff); p.Set("kfw", kfw); p["weldType"] = "Shop";
-            p["webRf"] = "None"; p["trf"] = U.F(Thick(U.Mm(c.Col.Tw)));
+            p["webRf"] = "None"; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
             Evaluate(ctx, p);
             return p;
         }

@@ -688,3 +688,28 @@ Stub web => Стенка консоли
 Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Пояса консоли: на практике стыковые швы с полным проваром к кромкам диафрагм; смоделированы угловыми швами
 Slots in the column for the diaphragm were not created. => Вырезы в колонне под диафрагму не созданы.
 Slots for the diaphragm were not created: the column is not a family instance. => Вырезы под диафрагму не созданы: колонна не является экземпляром семейства.
+
+# ---- Round tube rigid (ЖК1–ЖК3) ----
+External ring diaphragms, bolted flange plates (round tube) => Наружные кольца-диафрагмы, накладки на болтах (круглая труба)
+Rigid. Ring diaphragms welded round the tube, bolted to the beam flanges; web on a fin plate. => Жёсткий. Кольца-диафрагмы приварены вокруг трубы, крепятся к поясам балки на болтах; стенка на фасонке.
+Welded beam, through diaphragms (round tube) => Балка на сварке, сквозные диафрагмы (круглая труба)
+Beam stub on round tube, end plate splice => Консоль-коротыш на круглой трубе, фланцевый стык
+Rigid. Stub welded to through diaphragms of the round tube in the shop; beam bolted to it on site with two end plates. => Жёсткий. Консоль приварена к сквозным диафрагмам круглой трубы на заводе; балка крепится к ней на монтаже двумя фланцами на болтах.
+This connection is for a round tube column. => Этот узел для колонны из круглой трубы.
+back corners chamfered (octagon), tube Ø => задние углы срезаны (восьмиугольник), труба Ø
+ring hr => кольцо hr
+round Ø => вокруг Ø
+tapering to => сужение до
+Flange plate beyond the tube => Накладка за трубой
+(room for the taper from the ring) => (место для сужения от кольца)
+within the ring width => в пределах ширины кольца
+(otherwise no taper, the plate is wider than the ring) => (иначе без сужения, накладка шире кольца)
+Tube wall slenderness d0/t0 = => Гибкость стенки трубы d0/t0 =
+(EN 1993-1-8 Table 7.1, range of validity) => (EN 1993-1-8 табл. 7.1, область применения)
+External diaphragm: one ring plate round the tube (cut from a plate, or two halves butt welded in the shop) => Наружная диафрагма: одна пластина-кольцо вокруг трубы (вырезается из листа или из двух половин, сваренных встык на заводе)
+The hole for the tube in the diaphragm ring was not cut (the plate overlaps the column). => Отверстие под трубу в кольце диафрагмы не вырезано (пластина пересекает колонну).
+Stub web end on the tube: gap => Торец стенки консоли на трубе: зазор
+at one face ≤ 3 (beam line off the tube centre: shape the web end) => с одной стороны ≤ 3 (ось балки смещена от центра трубы: обработайте торец стенки)
+on the tube D= => на трубе D=
+diaphragm ring => кольцо диафрагмы
+The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Отверстие под трубу в кольце диафрагмы больше трубы: проверьте кольцо в модели.

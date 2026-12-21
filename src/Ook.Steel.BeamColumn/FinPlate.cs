@@ -29,8 +29,8 @@ namespace Ook.Steel.BeamColumn
         public bool ToFlange;       // true: flange face (always true for a round column)
         public bool Round;          // round hollow column
         public bool Box;            // square/rectangular hollow column (SHS/RHS): every side is a "flange" face (ToFlange = true)
-        public double ColDepthN;    // box: outer size of the tube across the face (along N), mm
-        public double ColFaceB;     // box: outer width of the tube face the beam frames into (b0), mm
+        public double ColDepthN;    // box: outer size of the tube across the face (along N), mm; round: outer diameter
+        public double ColFaceB;     // box: outer width of the tube face the beam frames into (b0), mm; round: outer diameter
         public double ColFy, ColFu; // column steel from its material, MPa (0 = unknown: checks needing it are skipped)
         public string ColMaterial;
         public double ColRadius;    // round column: outer radius (mm)
@@ -111,6 +111,9 @@ namespace Ook.Steel.BeamColumn
                 var inner = cyl.Where(x => x.r < cyl[0].r - U.Ft(0.5)).Select(x => x.r).DefaultIfEmpty(0).Max();
                 c.ColFaceTf = inner > 0 ? U.Mm(cyl[0].r - inner) : c.ColRadius;
                 c.ColAxisPt = cyl[0].origin;
+                c.ColDepthN = c.ColFaceB = 2 * c.ColRadius;
+                (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(col);
+                Log.Write($"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
             }
             Log.Write($"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.Box ? $"tube {U.F(U.Mm(c.Col.H))}x{U.F(U.Mm(c.Col.B))}x{U.F(U.Mm(c.Col.WallT))} r={U.F(U.Mm(c.Col.CornerR))}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
 
@@ -223,6 +226,13 @@ namespace Ook.Steel.BeamColumn
                 : $"The beam frames into the column web: use '{webTitle}'.");
             if (c.SlopeDeg > maxSlopeDeg + 0.01) throw new OokException(maxSlopeDeg < 0.6 ? $"Sloped beam ({U.F(c.SlopeDeg)}°): only horizontal beams." : $"Beam slope {U.F(c.SlopeDeg)}° > {U.F(maxSlopeDeg)}°.");
             if (c.SkewDeg > maxSkewDeg + 0.01) throw new OokException(maxSkewDeg < 0.6 ? $"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face." : $"Beam angle in plan {U.F(c.SkewDeg)}° > {U.F(maxSkewDeg)}°.");
+        }
+
+        /// <summary>Applicability of the rigid joints to a round tube column (ЖК1–ЖК3): round column only, horizontal beam.</summary>
+        public static void RequireRound(BeamColumnCtx c, string title)
+        {
+            if (!c.Round) throw new OokException("This connection is for a round tube column.");
+            Require(c, false, 0.5, 0.5, true, title, null);
         }
 
         /// <summary>Distance along the beam axis from the face plane crossing (Pc) back to the trimmed beam end, so that the nearest
@@ -377,7 +387,13 @@ namespace Ook.Steel.BeamColumn
         public static void TubeWeld(Document doc, BeamColumnCtx c, Element host, XYZ planePt, XYZ n, double a1, double a2, int kf, bool site, ConnectionRecord rec)
         {
             double R = c.ColRadius;
-            double f1 = Math.Asin(Math.Max(-1, Math.Min(1, Math.Min(a1, a2) / R))), f2 = Math.Asin(Math.Max(-1, Math.Min(1, Math.Max(a1, a2) / R)));
+            TubeWeldArc(doc, c, host, planePt, n, Math.Asin(Math.Max(-1, Math.Min(1, Math.Min(a1, a2) / R))), Math.Asin(Math.Max(-1, Math.Min(1, Math.Max(a1, a2) / R))), kf, site, rec);
+        }
+        /// <summary>Round column: as TubeWeld, between angles f1..f2 (radians) round the tube axis, 0 = the tangent point the beam
+        /// frames into (c.N), positive toward c.ColA; ±π = the back of the tube. Used for welds all round (diaphragms).</summary>
+        public static void TubeWeldArc(Document doc, BeamColumnCtx c, Element host, XYZ planePt, XYZ n, double f1, double f2, int kf, bool site, ConnectionRecord rec)
+        {
+            double R = c.ColRadius;
             if (f2 - f1 < 1e-4) return;
             int ns = Math.Max(1, (int)Math.Ceiling(R * (f2 - f1) / 30));
             double df = (f2 - f1) / ns;

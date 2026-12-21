@@ -667,3 +667,28 @@ Stub web => Stummelsteg
 Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Stummelgurte: in der Praxis durchgeschweißte Stumpfnähte an die Schottkanten; als Kehlnähte modelliert
 Slots in the column for the diaphragm were not created. => Ausschnitte in der Stütze für das Schott wurden nicht erstellt.
 Slots for the diaphragm were not created: the column is not a family instance. => Ausschnitte für das Schott wurden nicht erstellt: die Stütze ist keine Familieninstanz.
+
+# ---- Round tube rigid (ЖК1–ЖК3) ----
+External ring diaphragms, bolted flange plates (round tube) => Außenliegende Ringschotte, geschraubte Gurtlaschen (Rundrohr)
+Rigid. Ring diaphragms welded round the tube, bolted to the beam flanges; web on a fin plate. => Biegesteif. Ringschotte um das Rohr geschweißt, mit den Trägergurten verschraubt; Steg an Fahnenblech.
+Welded beam, through diaphragms (round tube) => Geschweißter Träger, durchgehende Schotte (Rundrohr)
+Beam stub on round tube, end plate splice => Trägerstummel am Rundrohr, Stirnplattenstoß
+Rigid. Stub welded to through diaphragms of the round tube in the shop; beam bolted to it on site with two end plates. => Biegesteif. Stummel im Werk an durchgehende Schotte des Rundrohrs geschweißt; Träger auf der Baustelle mit zwei Stirnplatten angeschraubt.
+This connection is for a round tube column. => Dieser Anschluss ist für eine Rundrohrstütze.
+back corners chamfered (octagon), tube Ø => hintere Ecken abgeschrägt (Achteck), Rohr Ø
+ring hr => Ring hr
+round Ø => um Ø
+tapering to => verjüngt auf
+Flange plate beyond the tube => Gurtlasche über das Rohr hinaus
+(room for the taper from the ring) => (Platz für die Verjüngung vom Ring)
+within the ring width => innerhalb der Ringbreite
+(otherwise no taper, the plate is wider than the ring) => (sonst keine Verjüngung, die Lasche ist breiter als der Ring)
+Tube wall slenderness d0/t0 = => Wandschlankheit des Rohrs d0/t0 =
+(EN 1993-1-8 Table 7.1, range of validity) => (EN 1993-1-8 Tabelle 7.1, Gültigkeitsbereich)
+External diaphragm: one ring plate round the tube (cut from a plate, or two halves butt welded in the shop) => Außenschott: ein Ringblech um das Rohr (aus einem Blech geschnitten oder zwei Hälften im Werk stumpf verschweißt)
+The hole for the tube in the diaphragm ring was not cut (the plate overlaps the column). => Die Öffnung für das Rohr im Schottring wurde nicht ausgeschnitten (das Blech überschneidet die Stütze).
+Stub web end on the tube: gap => Stegende des Stummels am Rohr: Spalt
+at one face ≤ 3 (beam line off the tube centre: shape the web end) => an einer Seite ≤ 3 (Trägerachse außerhalb der Rohrmitte: Stegende anpassen)
+on the tube D= => am Rohr D=
+diaphragm ring => Schottring
+The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Die Öffnung für das Rohr im Schottring ist größer als das Rohr: Ring im Modell prüfen.

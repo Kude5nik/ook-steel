@@ -20,9 +20,16 @@ namespace Ook.Steel.BeamColumn
         /// to the diaphragm edges, the web is bolted to the ПТ1 fin plate (not optional); no stiffeners. The beam end is a + root
         /// gap from the tube face ("gap" = pr + root, used by the fin plate code).</summary>
         protected readonly bool TubeCol;
+        /// <summary>ЖК2: round tube column (TubeCol too): square-fronted through diaphragms chamfered to an octagon at the back,
+        /// welds all round the tube; web on the P1 fin plate (it supports round columns).</summary>
+        protected readonly bool RoundCol;
         readonly FinPlate _fin;
         public WeldedBeam() : this(false) { }
-        protected WeldedBeam(bool tube) { TubeCol = tube; _fin = tube ? new FinPlateToTube() : (FinPlate)new FinPlateToFlange(); }
+        protected WeldedBeam(bool tube, bool round = false)
+        {
+            TubeCol = tube || round; RoundCol = round;
+            _fin = tube && !round ? new FinPlateToTube() : (FinPlate)new FinPlateToFlange();
+        }
         public virtual string Kind => "BeamColumn.Welded";
         public virtual string Title => "Welded beam to column flange";
         public virtual string Description => "Rigid. Beam flanges and web welded to the column flange, erection fin plate with bolts; column stiffeners.";
@@ -35,7 +42,8 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, TubeCol);
+            if (RoundCol) BeamColumnAnalysis.RequireRound(c, Title);
+            else BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, TubeCol);
             return c;
         }
 
@@ -70,7 +78,7 @@ namespace Ook.Steel.BeamColumn
             return p;
         }
 
-        public IList<(string name, Sketch sketch)> DimViews => DimSketches.Welded(TubeCol);
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.Welded(TubeCol, RoundCol);
 
         public List<FieldDef> Fields(Document doc, object ctx)
         {
@@ -138,8 +146,7 @@ namespace Ook.Steel.BeamColumn
             bool welds = p.B("welds");
             p.Set("gap", pr + root); p.Set("erection", true);
             var L = _fin.Evaluate(c, p).Select(k => new Check(k.Level, "Web fin plate: " + k.Text)).ToList();
-            var (lo, hi) = TubeDiaphragm.Across(c);
-            p["info_dia"] = $"2 × ({U.F(td)} × {U.F(c.ColDepthN + 2 * pr)} × {U.F(hi - lo + 2 * pr)})";
+            p["info_dia"] = TubeDiaphragm.ThroughInfo(c, td, pr);
             L.Add(Check.Rule(root >= 0 && root <= 10, Severity.Warning, $"Weld root gap {U.F(root)} within 0…10"));
             TubeDiaphragm.ThroughChecks(L, c, td, pr, Math.Max(c.tfTop, c.tfBot), welds, kfd);
             // the fin plate stays between the diaphragms (and clear of their welds)
@@ -239,6 +246,19 @@ namespace Ook.Steel.BeamColumn
         public override string Title => "Welded beam, through diaphragms (square tube)";
         public override string Description => "Rigid. Diaphragms through the tube; beam flanges welded to them, web bolted to a fin plate.";
         public override Sketch Preview => Sketch.SquareTubeBeam(118)
+            .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true)
+            .Weld(116, 70, 6, -6).Weld(116, 150, 6, 6)
+            .Solid(116, 95, 3, 30, Sketch.Ink).Rect(116, 95, 40, 30, Sketch.Plate, true).Dot(142, 104, 4, Sketch.Bolt).Dot(142, 116, 4, Sketch.Bolt);
+    }
+
+    /// <summary>ЖК2: beam welded to through diaphragms of a round tube column, web bolted to a fin plate.</summary>
+    public class WeldedBeamRound : WeldedBeam
+    {
+        public WeldedBeamRound() : base(false, true) { }
+        public override string Kind => "BeamColumn.RoundThroughDiaphragms";
+        public override string Title => "Welded beam, through diaphragms (round tube)";
+        public override string Description => "Rigid. Diaphragms through the tube; beam flanges welded to them, web bolted to a fin plate.";
+        public override Sketch Preview => Sketch.RoundTubeBeam(118)
             .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true)
             .Weld(116, 70, 6, -6).Weld(116, 150, 6, 6)
             .Solid(116, 95, 3, 30, Sketch.Ink).Rect(116, 95, 40, 30, Sketch.Plate, true).Dot(142, 104, 4, Sketch.Bolt).Dot(142, 116, 4, Sketch.Bolt);

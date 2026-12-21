@@ -102,6 +102,30 @@ namespace Ook.Steel.Core.UI
                 C = c, FillC = c, FillA = 0x50 / 255.0, Sw = 2, Member = _member, Pts = new[] { x1, y1, x2, y2, x3, y3 } });
             return this;
         }
+        /// <summary>Closed polygon (x0, y0, x1, y1, ...): outlined, filled like plates (fillA = 1: solid fill, no outline when sw = 0).</summary>
+        public Sketch Poly(double[] pts, Ink3 c, double fillA = 0x50 / 255.0, double sw = 2) => Poly(pts, c, c, fillA, sw, _member);
+        Sketch Poly(double[] pts, Ink3 line, Ink3 fill, double fillA, double sw, bool member)
+        {
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            for (int j = 0; j + 1 < pts.Length; j += 2) { x0 = Math.Min(x0, pts[j]); x1 = Math.Max(x1, pts[j]); y0 = Math.Min(y0, pts[j + 1]); y1 = Math.Max(y1, pts[j + 1]); }
+            _items.Add(new Item { Kind = K.Tri, X1 = x0, Y1 = y0, X2 = x1, Y2 = y1, C = line, FillC = fill, FillA = fillA, Sw = sw, Member = member, Pts = pts });
+            return this;
+        }
+        /// <summary>Points of a regular polygon with n corners round (cx, cy) (circles in plan: n = 48; octagon: n = 8, rotated by half a step).</summary>
+        public static double[] Ngon(double cx, double cy, double r, int n, double rot = 0)
+        {
+            var pts = new double[2 * n];
+            for (int j = 0; j < n; j++) { double f = rot + 2 * Math.PI * j / n; pts[2 * j] = cx + r * Math.Cos(f); pts[2 * j + 1] = cy + r * Math.Sin(f); }
+            return pts;
+        }
+        /// <summary>Round tube in plan (member colours): outer circle, the hollow inside white with the wall line.</summary>
+        public Sketch MemTube(double cx, double cy, double r, double wall, MemberKind k)
+        {
+            var (f, l) = MemberColors(k);
+            Poly(Ngon(cx, cy, r, 48), l, f, 1, 1.5, true);
+            return Poly(Ngon(cx, cy, r - wall, 48), l, Background, 1, 1, true);
+        }
+
         /// <summary>Bolt seen from the side, axis horizontal in the picture: head outside xHead, nut outside xNut, shank between.</summary>
         public Sketch BoltH(double xHead, double xNut, double y, double r = 4)
         {
@@ -206,7 +230,8 @@ namespace Ook.Steel.Core.UI
                         sb.Append($"<line x1=\"{F(X(i.X1))}\" y1=\"{F(Y(ya))}\" x2=\"{F(X(i.X2))}\" y2=\"{F(Y(yb))}\" stroke=\"{i.C.Css}\" stroke-width=\"{F(i.Sw * sw)}\"{dash}/>");
                         break;
                     case K.Tri:
-                        sb.Append($"<polygon points=\"{F(X(i.Pts[0]))},{F(Y(i.Pts[1]))} {F(X(i.Pts[2]))},{F(Y(i.Pts[3]))} {F(X(i.Pts[4]))},{F(Y(i.Pts[5]))}\" fill=\"{i.FillC.Css}\"" + (i.FillA < 1 ? $" fill-opacity=\"{F(i.FillA)}\"" : "") + (i.Sw > 0 ? $" stroke=\"{i.C.Css}\" stroke-width=\"{F(i.Sw * sw)}\" stroke-linejoin=\"round\"" : "") + "/>");
+                        var pp = string.Join(" ", Enumerable.Range(0, i.Pts.Length / 2).Select(j => $"{F(X(i.Pts[2 * j]))},{F(Y(i.Pts[2 * j + 1]))}"));
+                        sb.Append($"<polygon points=\"{pp}\" fill=\"{i.FillC.Css}\"" + (i.FillA < 1 ? $" fill-opacity=\"{F(i.FillA)}\"" : "") + (i.Sw > 0 ? $" stroke=\"{i.C.Css}\" stroke-width=\"{F(i.Sw * sw)}\" stroke-linejoin=\"round\"" : "") + "/>");
                         break;
                     case K.Dot:
                         sb.Append($"<circle cx=\"{F(X((i.X1 + i.X2) / 2))}\" cy=\"{F(Y((i.Y1 + i.Y2) / 2))}\" r=\"{F(i.R * k)}\" fill=\"{i.C.Css}\"/>");
@@ -255,7 +280,7 @@ namespace Ook.Steel.Core.UI
                         if (i.Dashed) l.StrokeDashArray = new DoubleCollection { 4, 3 };
                         s = l; break;
                     case K.Tri:
-                        s = new Polygon { Fill = new SolidColorBrush(C(i.FillC, i.FillA)), Stroke = i.Sw > 0 ? new SolidColorBrush(C(i.C)) : null, StrokeThickness = i.Sw * sw, Points = new PointCollection { new Point(X(i.Pts[0]), Y(i.Pts[1])), new Point(X(i.Pts[2]), Y(i.Pts[3])), new Point(X(i.Pts[4]), Y(i.Pts[5])) } };
+                        s = new Polygon { Fill = new SolidColorBrush(C(i.FillC, i.FillA)), Stroke = i.Sw > 0 ? new SolidColorBrush(C(i.C)) : null, StrokeThickness = i.Sw * sw, Points = new PointCollection(Enumerable.Range(0, i.Pts.Length / 2).Select(j => new Point(X(i.Pts[2 * j]), Y(i.Pts[2 * j + 1])))) };
                         break;
                     default:
                         s = new Ellipse { Width = 2 * i.R * k, Height = 2 * i.R * k, Fill = new SolidColorBrush(C(i.C)) };

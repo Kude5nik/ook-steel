@@ -667,3 +667,28 @@ Stub web => Âme du tronçon
 Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Semelles du tronçon : en pratique soudures bout à bout à pleine pénétration sur les rives des diaphragmes ; modélisées en soudures d'angle
 Slots in the column for the diaphragm were not created. => Les découpes du poteau pour le diaphragme n'ont pas été créées.
 Slots for the diaphragm were not created: the column is not a family instance. => Les découpes pour le diaphragme n'ont pas été créées : le poteau n'est pas une instance de famille.
+
+# ---- Round tube rigid (ЖК1–ЖК3) ----
+External ring diaphragms, bolted flange plates (round tube) => Diaphragmes annulaires extérieurs, couvre-joints boulonnés (tube rond)
+Rigid. Ring diaphragms welded round the tube, bolted to the beam flanges; web on a fin plate. => Rigide. Diaphragmes annulaires soudés autour du tube, boulonnés aux semelles de la poutre ; âme sur gousset.
+Welded beam, through diaphragms (round tube) => Poutre soudée, diaphragmes traversants (tube rond)
+Beam stub on round tube, end plate splice => Tronçon de poutre sur tube rond, éclissage par platines
+Rigid. Stub welded to through diaphragms of the round tube in the shop; beam bolted to it on site with two end plates. => Rigide. Tronçon soudé en atelier aux diaphragmes traversants du tube rond ; poutre boulonnée sur chantier par deux platines.
+This connection is for a round tube column. => Cet assemblage est pour un poteau en tube rond.
+back corners chamfered (octagon), tube Ø => angles arrière chanfreinés (octogone), tube Ø
+ring hr => anneau hr
+round Ø => autour de Ø
+tapering to => rétréci à
+Flange plate beyond the tube => Couvre-joint au-delà du tube
+(room for the taper from the ring) => (place pour le rétrécissement depuis l'anneau)
+within the ring width => dans la largeur de l'anneau
+(otherwise no taper, the plate is wider than the ring) => (sinon pas de rétrécissement, le couvre-joint est plus large que l'anneau)
+Tube wall slenderness d0/t0 = => Élancement de la paroi du tube d0/t0 =
+(EN 1993-1-8 Table 7.1, range of validity) => (EN 1993-1-8 tableau 7.1, domaine de validité)
+External diaphragm: one ring plate round the tube (cut from a plate, or two halves butt welded in the shop) => Diaphragme extérieur : une tôle annulaire autour du tube (découpée dans une tôle, ou deux moitiés soudées bout à bout en atelier)
+The hole for the tube in the diaphragm ring was not cut (the plate overlaps the column). => Le trou pour le tube dans l'anneau du diaphragme n'a pas été découpé (la tôle chevauche le poteau).
+Stub web end on the tube: gap => Extrémité de l'âme du tronçon sur le tube : jeu
+at one face ≤ 3 (beam line off the tube centre: shape the web end) => sur une face ≤ 3 (axe de la poutre décalé du centre du tube : façonner l'extrémité de l'âme)
+on the tube D= => sur le tube D=
+diaphragm ring => anneau du diaphragme
+The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Le trou pour le tube dans l'anneau du diaphragme est plus grand que le tube : vérifier l'anneau dans le modèle.

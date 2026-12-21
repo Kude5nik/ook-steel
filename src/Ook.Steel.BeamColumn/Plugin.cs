@@ -5,7 +5,7 @@ namespace Ook.Steel.BeamColumn
 {
     public class Plugin : IOokPlugin
     {
-        public static readonly IConnectionType[] Types = { new FinPlateToFlange(), new FinPlateToWeb(), new EndPlateToFlange(), new EndPlateToWeb(), new EndPlateFullDepth(), new SeatToFlange(), new SeatToWeb(), new BearingSeat(), new FinPlateToTube(), new FinPlateThroughTube(), new SeatToTube(), new ExtendedEndPlate(), new FlushEndPlate(), new HaunchedEndPlate(), new StubSplice(), new TwoSidedExtended(), new TwoSidedWebEndPlates(), new WeldedBeam(), new FlangePlates(), new FlangePlatesToWeb(), new FlangePlatesWelded(), new ExternalDiaphragms(), new WeldedBeamTube(), new StubSpliceTube() };
+        public static readonly IConnectionType[] Types = { new FinPlateToFlange(), new FinPlateToWeb(), new EndPlateToFlange(), new EndPlateToWeb(), new EndPlateFullDepth(), new SeatToFlange(), new SeatToWeb(), new BearingSeat(), new FinPlateToTube(), new FinPlateThroughTube(), new SeatToTube(), new ExtendedEndPlate(), new FlushEndPlate(), new HaunchedEndPlate(), new StubSplice(), new TwoSidedExtended(), new TwoSidedWebEndPlates(), new WeldedBeam(), new FlangePlates(), new FlangePlatesToWeb(), new FlangePlatesWelded(), new ExternalDiaphragms(), new WeldedBeamTube(), new StubSpliceTube(), new ExternalRingRound(), new WeldedBeamRound(), new StubSpliceRound() };
         public void Register()
         {
             foreach (var t in Types) Registry.Add(t);
@@ -15,7 +15,8 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.FinPlateTube"] = "ПТ1", ["BeamColumn.FinPlateThrough"] = "ПТ2", ["BeamColumn.SeatTube"] = "ПТ3",
                 ["BeamColumn.ExtendedEndPlate"] = "Ж1", ["BeamColumn.FlushEndPlate"] = "Ж2", ["BeamColumn.HaunchedEndPlate"] = "Ж5", ["BeamColumn.StubSplice"] = "Ж6", ["BeamColumn.TwoSidedExtended"] = "Д1", ["BeamColumn.TwoSidedWebEndPlates"] = "Д2", ["BeamColumn.Welded"] = "Ж3",
                 ["BeamColumn.FlangePlates"] = "Ж4", ["BeamColumn.FlangePlatesWeb"] = "Ж4с", ["BeamColumn.FlangePlatesWelded"] = "Ж7",
-                ["BeamColumn.TubeExternalDiaphragms"] = "ЖТ1", ["BeamColumn.TubeThroughDiaphragms"] = "ЖТ2", ["BeamColumn.TubeStubSplice"] = "ЖТ3" })
+                ["BeamColumn.TubeExternalDiaphragms"] = "ЖТ1", ["BeamColumn.TubeThroughDiaphragms"] = "ЖТ2", ["BeamColumn.TubeStubSplice"] = "ЖТ3",
+                ["BeamColumn.RoundExternalRing"] = "ЖК1", ["BeamColumn.RoundThroughDiaphragms"] = "ЖК2", ["BeamColumn.RoundStubSplice"] = "ЖК3" })
                 Registry.Codes[kv.Key] = kv.Value;
             Loader.Commands["BeamColumn"] = ui => Flow.Create(ui, "Beam to Column", Types, Pairs.ColumnBeam);
         }

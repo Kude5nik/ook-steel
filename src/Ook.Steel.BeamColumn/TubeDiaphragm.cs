@@ -14,16 +14,28 @@ namespace Ook.Steel.BeamColumn
     /// External diaphragm (ЖТ1): a ring around the tube made of 4 plates (front piece = the flange plate, back piece, two side
     /// pieces), fillet welded to the tube. Through diaphragm (ЖТ2, ЖТ3): one plate through the tube (the column is cut by it),
     /// projecting a beyond every tube face; the tube is welded to it above and below. Its inner face is flush with the beam
-    /// (or stub) flange inner face, the extra thickness is outward.</summary>
+    /// (or stub) flange inner face, the extra thickness is outward.
+    /// Round tube column (ЖК1–ЖК3): x = 0 is the tangent plane at the point the beam frames into, the tube centre is at
+    /// x = −R, r = RoundCentre. External diaphragm = one ring plate (front part tapering to the flange plate over the beam,
+    /// back corners chamfered to an octagon), the hole for the tube cut by the column (Revit coping, else a solid cut).
+    /// Through diaphragm = square front (the beam flange butts its edge), back corners chamfered to an octagon.
+    /// Tube welds go all round the tube in straight segments tangent to it (BeamColumnAnalysis.TubeWeldArc).</summary>
     internal static class TubeDiaphragm
     {
         static XYZ Out(BeamColumnCtx c) => -c.O;
         /// <summary>Outer corner radius of the tube (mm).</summary>
-        public static double CornerR(BeamColumnCtx c) => U.Mm(c.Col.CornerR);
+        public static double CornerR(BeamColumnCtx c) => c.Round ? 0 : U.Mm(c.Col.CornerR);
+        /// <summary>Sign of c.Right along c.ColA (positions across the beam ↔ positions on the column).</summary>
+        static double S(BeamColumnCtx c) => c.Right.DotProduct(c.ColA) >= 0 ? 1 : -1;
+        /// <summary>Round tube: centre across the beam (along c.Right, from the beam location line), mm. Its x is −R.</summary>
+        public static double RoundCentre(BeamColumnCtx c) => -c.BeamLineOnColA * S(c);
+        /// <summary>Round tube: angle round the tube (0 = tangent point, see TubeWeldArc) of the front point at r across the beam.</summary>
+        public static double AngleAt(BeamColumnCtx c, double r) => Math.Asin(Math.Max(-1, Math.Min(1, (c.BeamLineOnColA + S(c) * r) / c.ColRadius)));
         /// <summary>Tube outer faces across the beam (along c.Right, from the beam location line), mm.</summary>
         public static (double lo, double hi) Across(BeamColumnCtx c)
         {
-            double rc = CornerR(c), s = c.Right.DotProduct(c.ColA) >= 0 ? 1 : -1;
+            if (c.Round) { double m = RoundCentre(c); return (m - c.ColRadius, m + c.ColRadius); }
+            double rc = CornerR(c), s = S(c);
             double r1 = (c.ColAMin - rc - c.BeamLineOnColA) * s, r2 = (c.ColAMax + rc - c.BeamLineOnColA) * s;
             return (Math.Min(r1, r2), Math.Max(r1, r2));
         }
@@ -45,6 +57,7 @@ namespace Ook.Steel.BeamColumn
         public static void RingWelds(Document doc, BeamColumnCtx c, double y, XYZ n, Func<int, Element> host, int kf, bool corners,
             IList<(double a, double b)> frontGaps, ConnectionRecord rec, List<string> notes)
         {
+            if (c.Round) { RoundWelds(doc, c, y, n, host(0), kf, frontGaps, rec); return; }
             var (lo, hi) = Across(c);
             double D = c.ColDepthN, rc = CornerR(c);
             var O = Out(c); var R = c.Right;
@@ -83,6 +96,113 @@ namespace Ook.Steel.BeamColumn
                 }
         }
 
+        /// <summary>Round tube: fillet weld all round the tube on a horizontal plate face (plane at height y, outward normal n),
+        /// leaving out the front ranges frontGaps (across the beam, as RingWelds). Shop weld.</summary>
+        public static void RoundWelds(Document doc, BeamColumnCtx c, double y, XYZ n, Element host, int kf, IList<(double a, double b)> frontGaps, ConnectionRecord rec)
+        {
+            if (host == null) return;
+            var arcs = new List<(double f1, double f2)>();
+            double f = -Math.PI;
+            foreach (var (g1, g2) in (frontGaps ?? new List<(double, double)>()).Select(g => (Math.Min(AngleAt(c, g.a), AngleAt(c, g.b)), Math.Max(AngleAt(c, g.a), AngleAt(c, g.b)))).OrderBy(g => g.Item1))
+            {
+                if (g1 > f) arcs.Add((f, g1));
+                f = Math.Max(f, g2);
+            }
+            arcs.Add((f, Math.PI));
+            var pt = At(c, 0, 0, y);
+            foreach (var (f1, f2) in arcs)
+                if (c.ColRadius * (f2 - f1) >= 10) BeamColumnAnalysis.TubeWeldArc(doc, c, host, pt, n, f1, f2, kf, false, rec);
+        }
+
+        /// <summary>Round tube: chamfers the two back corners of a plate square round the tube (back edge at xBack, sides at
+        /// rLo/rHi) along lines tangent at 45° to the circle of radius rho round the tube centre (a regular octagon when the
+        /// plate is square round it).</summary>
+        public static void OctagonBack(Document doc, BeamColumnCtx c, FamilyInstance pl, double xBack, double rLo, double rHi, double rho, double y, XYZ n, double t, List<string> notes)
+        {
+            double m = RoundCentre(c), ub = xBack + c.ColRadius, k = Math.Sqrt(2) * rho;
+            double up = n.DotProduct(c.V) > 0 ? 1 : -1;
+            foreach (var (r, w) in new[] { (rLo, m - rLo), (rHi, rHi - m) })
+            {
+                double legR = w - (k + ub), legX = (w - k) - ub;
+                if (legR < 3 || legX < 3) continue;
+                try { Place.Chamfer(doc, pl, At(c, xBack, r, y + up * t / 2), Out(c), legX, legR); }
+                catch (Exception ex) { Log.Write("Diaphragm chamfer: " + ex.Message); notes.Add("diaphragm chamfer: " + ex.Message); }
+            }
+        }
+
+        /// <summary>Round tube: cuts the hole for the tube in a plate round it (external ring): the plate is coped by the column,
+        /// else cut by it (solid cut). Checked by the plate volume. False (and a warning) if no hole was made.</summary>
+        public static bool HoleForTube(Document doc, BeamColumnCtx c, FamilyInstance pl, double t)
+        {
+            double Vol() => GeoUtil.Solids(pl).Sum(so => so.Volume);
+            double hole = Math.PI * U.Ft(c.ColRadius) * U.Ft(c.ColRadius) * U.Ft(t), v0 = Vol();
+            bool Made(string how) { double dv = v0 - Vol(); Log.Write($"Diaphragm ring hole ({how}): volume −{U.F(dv / Math.Max(1e-12, hole) * 100)} % of the tube section"); if (dv > 1.25 * hole) Flow.Warnings.Add("The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model."); return dv > 0.5 * hole; }
+            var col = c.Column as FamilyInstance;
+            if (col != null)
+                try
+                {
+                    pl.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0);
+                    pl.AddCoping(col); doc.Regenerate();
+                    if (Made("coping")) return true;
+                    pl.RemoveCoping(col); doc.Regenerate();
+                }
+                catch (Exception ex) { Log.Write("Diaphragm ring coping: " + ex.Message); }
+            try
+            {
+                if (SolidSolidCutUtils.CanElementCutElement(c.Column, pl, out var reason))
+                {
+                    SolidSolidCutUtils.AddCutBetweenSolids(doc, pl, c.Column); doc.Regenerate();
+                    if (Made("solid cut")) return true;
+                }
+                else Log.Write("Diaphragm ring solid cut: " + reason);
+            }
+            catch (Exception ex) { Log.Write("Diaphragm ring solid cut: " + ex.Message); }
+            Flow.Warnings.Add("The hole for the tube in the diaphragm ring was not cut (the plate overlaps the column).");
+            return false;
+        }
+
+        /// <summary>Round tube, external diaphragm (ЖК1): one ring plate at height y (face plane, thickness t toward n) from the back
+        /// of the ring (x = −D − hr) to the end of the flange plate (x = Lp), across lo..hi (the ring round the tube and the flange
+        /// plate). Back corners chamfered to an octagon; front corners taper to the flange plate (fLo..fHi) along lines tangent to
+        /// the ring (ring width ≥ hr all round). The hole for the tube is cut by the column.</summary>
+        public static FamilyInstance RingRound(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double hr, double Lp, double fLo, double fHi, List<string> notes)
+        {
+            double R = c.ColRadius, m = RoundCentre(c), rho = R + hr, xb = -2 * R - hr;
+            var (lo, hi) = RingRoundWidth(c, hr, fLo, fHi);
+            var pl = Plate(doc, c, xb, Lp, lo, hi, y, n, t);
+            doc.Regenerate();
+            OctagonBack(doc, c, pl, xb, lo, hi, rho, y, n, t, notes);
+            double up = n.DotProduct(c.V) > 0 ? 1 : -1, uP = Lp + R;
+            foreach (var (r, w, wP) in new[] { (lo, m - lo, m - fLo), (hi, hi - m, fHi - m) })
+            {
+                if (w - wP < 3 || uP * uP + wP * wP <= rho * rho + 1) continue;
+                // line through the flange plate corner P = (uP, wP), tangent to the ring circle on this side: w = wP + k (u − uP)
+                double k = (wP * uP - rho * Math.Sqrt(uP * uP + wP * wP - rho * rho)) / (uP * uP - rho * rho);
+                if (k > -1e-6) continue;
+                double legX = Math.Min((w - wP) / -k, Lp - xb - 1);
+                try { Place.Chamfer(doc, pl, At(c, Lp, r, y + up * t / 2), -Out(c), legX, w - wP); }
+                catch (Exception ex) { Log.Write("Diaphragm taper: " + ex.Message); notes.Add("diaphragm taper: " + ex.Message); }
+            }
+            HoleForTube(doc, c, pl, t);
+            return pl;
+        }
+
+        /// <summary>Round tube, external ring plate across the beam: the ring (centre ± (R + hr)) and the flange plate fLo..fHi.</summary>
+        public static (double lo, double hi) RingRoundWidth(BeamColumnCtx c, double hr, double fLo, double fHi)
+        {
+            double m = RoundCentre(c), rho = c.ColRadius + hr;
+            return (Math.Min(m - rho, fLo), Math.Max(m + rho, fHi));
+        }
+
+        /// <summary>Text for the info row: number × thickness × size of the through diaphragms.</summary>
+        public static string ThroughInfo(BeamColumnCtx c, double td, double pr)
+        {
+            var (lo, hi) = Across(c);
+            return c.Round
+                ? $"2 × ({U.F(td)} × {U.F(c.ColDepthN + 2 * pr)} × {U.F(hi - lo + 2 * pr)}), back corners chamfered (octagon), tube Ø{U.F(2 * c.ColRadius)}"
+                : $"2 × ({U.F(td)} × {U.F(c.ColDepthN + 2 * pr)} × {U.F(hi - lo + 2 * pr)})";
+        }
+
         /// <summary>Through diaphragm at one beam flange: inner face in the plane at height yInner, thickness td toward n (±c.V,
         /// outward from the beam), projecting pr beyond every tube face. The column is cut by it; with welds, the tube is
         /// welded to both faces all round (shop). Returns the plate (null if it could not be placed).</summary>
@@ -95,6 +215,7 @@ namespace Ook.Steel.BeamColumn
             catch (Exception ex) { Log.Write("Through diaphragm: " + ex); notes.Add("diaphragm: " + ex.Message); return null; }
             rec.Parts.Add(pl.Id);
             doc.Regenerate();
+            if (c.Round) OctagonBack(doc, c, pl, -c.ColDepthN - pr, lo - pr, hi + pr, c.ColRadius + pr, yInner, n, td, notes);
             BeamColumnAnalysis.CutColumn(doc, c, pl, "diaphragm");
             if (welds)
             {
@@ -125,24 +246,40 @@ namespace Ook.Steel.BeamColumn
             if (welds)
             {
                 L.Add(Check.Rule(pr >= kfd + 5 - 1e-6, Severity.Error, $"Diaphragm projection a = {U.F(pr)} ≥ kf + 5 = {U.F(kfd + 5)} (tube-to-diaphragm weld)"));
-                Detailing.FilletWeld(L, "Tube to diaphragm weld", kfd, Math.Min(td, c.ColFaceTf), Math.Min(c.ColFaceB, c.ColDepthN) - 2 * CornerR(c));
+                Detailing.FilletWeld(L, "Tube to diaphragm weld", kfd, Math.Min(td, c.ColFaceTf), WeldRun(c));
             }
+            RoundWall(L, c);
             L.Add(new Check(Severity.Info, $"Through diaphragms: the tube is cut at the diaphragms and welded to them all round in the shop (t0 = {U.F(c.ColFaceTf)})"));
             L.Add(new Check(Severity.Info, "Diaphragm resistance is not calculated: check it by calculation (CIDECT Design Guide 9)"));
+        }
+
+        /// <summary>Length of the tube-to-diaphragm weld used in the weld checks: the shortest flat run (box) or the circumference (round).</summary>
+        static double WeldRun(BeamColumnCtx c) => c.Round ? 2 * Math.PI * c.ColRadius : Math.Min(c.ColFaceB, c.ColDepthN) - 2 * CornerR(c);
+
+        /// <summary>Round tube wall slenderness (EN 1993-1-8 Table 7.1, CHS chord range of validity).</summary>
+        static void RoundWall(List<Check> L, BeamColumnCtx c)
+        {
+            if (!c.Round) return;
+            double d0 = 2 * c.ColRadius, t0 = c.ColFaceTf;
+            L.Add(Check.Rule(d0 <= 50 * t0 + 1e-6, Severity.Warning, $"Tube wall slenderness d0/t0 = {U.F(d0 / t0)} ≤ 50 (EN 1993-1-8 Table 7.1, range of validity)"));
         }
 
         /// <summary>External diaphragm (ring) of width hr around the tube.</summary>
         public static void ExternalChecks(List<Check> L, BeamColumnCtx c, double hr, double td, double tf, bool welds, double kfd)
         {
             double b0 = Math.Max(c.ColFaceB, c.ColDepthN);
+            if (c.Round) L.Add(Check.Rule(hr <= 0.35 * b0 + 1e-6, Severity.Warning, $"Diaphragm ring width hr = {U.F(hr)} ≤ 0.35·d0 = {U.F(0.35 * b0)} (usual proportion)"));
             L.Add(Check.Rule(hr >= Math.Max(50, U.Ceil5(0.15 * b0)) - 1e-6, Severity.Warning, $"Diaphragm ring width hr = {U.F(hr)} ≥ max(50, 0.15·b0) = {U.F(Math.Max(50, U.Ceil5(0.15 * b0)))} (usual proportion)"));
             L.Add(Check.Rule(td >= tf - 1e-6, Severity.Warning, $"Diaphragm t = {U.F(td)} ≥ beam flange t = {U.F(tf)}"));
             if (welds)
             {
-                Detailing.FilletWeld(L, "Diaphragm to tube weld", kfd, Math.Min(td, c.ColFaceTf), Math.Min(c.ColFaceB, c.ColDepthN) - 2 * CornerR(c));
+                Detailing.FilletWeld(L, "Diaphragm to tube weld", kfd, Math.Min(td, c.ColFaceTf), WeldRun(c));
                 if (CornerR(c) >= 3) L.Add(new Check(Severity.Info, "Welds are modelled along the flat tube faces; at the rounded corners the gap is filled by the weld"));
             }
-            L.Add(new Check(Severity.Info, "External diaphragm made of 4 plates (front, back, two sides), butt welded to each other in the shop"));
+            RoundWall(L, c);
+            L.Add(new Check(Severity.Info, c.Round
+                ? "External diaphragm: one ring plate round the tube (cut from a plate, or two halves butt welded in the shop)"
+                : "External diaphragm made of 4 plates (front, back, two sides), butt welded to each other in the shop"));
             L.Add(new Check(Severity.Info, "Diaphragm resistance is not calculated: check it by calculation (CIDECT Design Guide 9)"));
         }
     }

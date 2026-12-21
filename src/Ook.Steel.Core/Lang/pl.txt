@@ -667,3 +667,28 @@ Stub web => Środnik wspornika
 Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Pasy wspornika: w praktyce spoiny czołowe z pełnym przetopem do krawędzi przepon; zamodelowane jako pachwinowe
 Slots in the column for the diaphragm were not created. => Wycięcia w słupie pod przeponę nie zostały utworzone.
 Slots for the diaphragm were not created: the column is not a family instance. => Wycięcia pod przeponę nie zostały utworzone: słup nie jest wystąpieniem rodziny.
+
+# ---- Round tube rigid (ЖК1–ЖК3) ----
+External ring diaphragms, bolted flange plates (round tube) => Przepony pierścieniowe zewnętrzne, nakładki na śruby (rura okrągła)
+Rigid. Ring diaphragms welded round the tube, bolted to the beam flanges; web on a fin plate. => Sztywny. Przepony pierścieniowe przyspawane wokół rury, przykręcone do pasów belki; środnik na blasze czołowej.
+Welded beam, through diaphragms (round tube) => Belka spawana, przepony przechodzące (rura okrągła)
+Beam stub on round tube, end plate splice => Króciec belki na rurze okrągłej, styk doczołowy
+Rigid. Stub welded to through diaphragms of the round tube in the shop; beam bolted to it on site with two end plates. => Sztywny. Króciec przyspawany w wytwórni do przepon przechodzących rury okrągłej; belka przykręcona na budowie dwiema blachami czołowymi.
+This connection is for a round tube column. => To połączenie jest dla słupa z rury okrągłej.
+back corners chamfered (octagon), tube Ø => tylne naroża ścięte (ośmiokąt), rura Ø
+ring hr => pierścień hr
+round Ø => wokół Ø
+tapering to => zwężenie do
+Flange plate beyond the tube => Nakładka poza rurą
+(room for the taper from the ring) => (miejsce na zwężenie od pierścienia)
+within the ring width => w obrębie szerokości pierścienia
+(otherwise no taper, the plate is wider than the ring) => (inaczej bez zwężenia, nakładka szersza niż pierścień)
+Tube wall slenderness d0/t0 = => Smukłość ścianki rury d0/t0 =
+(EN 1993-1-8 Table 7.1, range of validity) => (EN 1993-1-8 tablica 7.1, zakres stosowania)
+External diaphragm: one ring plate round the tube (cut from a plate, or two halves butt welded in the shop) => Przepona zewnętrzna: jedna blacha pierścieniowa wokół rury (wycięta z blachy lub dwie połówki spawane doczołowo w wytwórni)
+The hole for the tube in the diaphragm ring was not cut (the plate overlaps the column). => Otwór na rurę w pierścieniu przepony nie został wycięty (blacha nachodzi na słup).
+Stub web end on the tube: gap => Koniec środnika króćca na rurze: szczelina
+at one face ≤ 3 (beam line off the tube centre: shape the web end) => z jednej strony ≤ 3 (oś belki poza środkiem rury: dopasuj koniec środnika)
+on the tube D= => na rurze D=
+diaphragm ring => pierścień przepony
+The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Otwór na rurę w pierścieniu przepony jest większy niż rura: sprawdź pierścień w modelu.
