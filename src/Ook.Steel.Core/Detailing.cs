@@ -73,3 +73,40 @@ namespace Ook.Steel.Core
         public static double DefaultPitch(int d) => U.Ceil5(3 * D0(d));
     }
 }
+
+namespace Ook.Steel.Core
+{
+    /// <summary>Steel strength of a member from its structural material (asset values, else an EN grade "S355" in the
+    /// material name). Unknown: (0, 0) and the checks that need it are skipped.</summary>
+    public static class SteelGrade
+    {
+        static readonly System.Collections.Generic.Dictionary<int, double> FuEn = new System.Collections.Generic.Dictionary<int, double>
+        { [235] = 360, [275] = 430, [355] = 490, [420] = 520, [460] = 540 }; // EN 1993-1-1 Table 3.1, t ≤ 40 mm
+
+        public static (double fy, double fu, string name) Of(Autodesk.Revit.DB.Element e)
+        {
+            try
+            {
+                var doc = e.Document;
+                var id = (e as Autodesk.Revit.DB.FamilyInstance)?.StructuralMaterialId;
+                if (id == null || id == Autodesk.Revit.DB.ElementId.InvalidElementId)
+                    id = e.get_Parameter(Autodesk.Revit.DB.BuiltInParameter.STRUCTURAL_MATERIAL_PARAM)?.AsElementId();
+                if (!(id != null && doc.GetElement(id) is Autodesk.Revit.DB.Material m)) return (0, 0, null);
+                if (doc.GetElement(m.StructuralAssetId) is Autodesk.Revit.DB.PropertySetElement ps)
+                {
+                    var a = ps.GetStructuralAsset();
+                    if (a != null && a.StructuralAssetClass == Autodesk.Revit.DB.StructuralAssetClass.Metal)
+                    {
+                        double fy = Autodesk.Revit.DB.UnitUtils.ConvertFromInternalUnits(a.MinimumYieldStress, Autodesk.Revit.DB.UnitTypeId.Megapascals);
+                        double fu = Autodesk.Revit.DB.UnitUtils.ConvertFromInternalUnits(a.MinimumTensileStrength, Autodesk.Revit.DB.UnitTypeId.Megapascals);
+                        if (fy >= 150 && fy <= 1000 && fu >= fy && fu <= 1200) return (fy, fu, m.Name);
+                    }
+                }
+                var g = System.Text.RegularExpressions.Regex.Match(m.Name ?? "", @"\bS\s?(235|275|355|420|460)");
+                if (g.Success) { int fy = int.Parse(g.Groups[1].Value); return (fy, FuEn[fy], m.Name); }
+                return (0, 0, m.Name);
+            }
+            catch (System.Exception ex) { Log.Write("Steel grade: " + ex.Message); return (0, 0, null); }
+        }
+    }
+}

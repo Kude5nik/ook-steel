@@ -631,9 +631,10 @@ Projection beyond the far wall => Выступ за дальнюю стенку
 tube section => сечение трубы
 Tube wall slenderness b0/t0 = => Гибкость стенки трубы b0/t0 =
 (EN 1993-1-8 7.5, range of validity; a slender wall bends locally) => (EN 1993-1-8 7.5, область применения; тонкая стенка изгибается местно)
-(punching shear of the tube wall, EN 1993-1-8 Table 7.13, S355) => (продавливание стенки трубы, EN 1993-1-8 табл. 7.13, S355)
 Through plate: slots in both tube walls (t0 = => Сквозная пластина: прорези в обеих стенках трубы (t0 =
 ), the reaction is shared by both walls => ), опорная реакция передаётся на обе стенки
 Local bending of the tube wall (t0 = => Местный изгиб стенки трубы (t0 =
 ) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2 => ) от опорной реакции балки не проверяется: проверьте его (EN 1993-1-8 7.5) или примените сквозную фасонку ПТ2
 Slots in the column for the through plate were not created. => Прорези в колонне для сквозной пластины не созданы.
+(punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (продавливание стенки трубы, EN 1993-1-8 табл. 7.13; fy
+from the column material) => по материалу колонны)

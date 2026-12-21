@@ -610,9 +610,10 @@ Projection beyond the far wall => Dépassement au-delà de la paroi opposée
 tube section => section du tube
 Tube wall slenderness b0/t0 = => Élancement de la paroi du tube b0/t0 =
 (EN 1993-1-8 7.5, range of validity; a slender wall bends locally) => (EN 1993-1-8 7.5, domaine de validité ; une paroi mince fléchit localement)
-(punching shear of the tube wall, EN 1993-1-8 Table 7.13, S355) => (poinçonnement de la paroi du tube, EN 1993-1-8 tableau 7.13, S355)
 Through plate: slots in both tube walls (t0 = => Platine traversante : lumières dans les deux parois du tube (t0 =
 ), the reaction is shared by both walls => ), la réaction est répartie sur les deux parois
 Local bending of the tube wall (t0 = => Flexion locale de la paroi du tube (t0 =
 ) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2 => ) sous la réaction de la poutre non vérifiée : la vérifier (EN 1993-1-8 7.5) ou utiliser le gousset traversant ПТ2
 Slots in the column for the through plate were not created. => Les lumières du poteau pour la platine traversante n'ont pas été créées.
+(punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (poinçonnement de la paroi du tube, EN 1993-1-8 tableau 7.13 ; fy
+from the column material) => selon le matériau du poteau)

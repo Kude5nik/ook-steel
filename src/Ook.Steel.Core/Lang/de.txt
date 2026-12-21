@@ -610,9 +610,10 @@ Projection beyond the far wall => Überstand über die hintere Wand
 tube section => Rohrquerschnitt
 Tube wall slenderness b0/t0 = => Schlankheit der Rohrwand b0/t0 =
 (EN 1993-1-8 7.5, range of validity; a slender wall bends locally) => (EN 1993-1-8 7.5, Anwendungsbereich; eine schlanke Wand biegt sich örtlich)
-(punching shear of the tube wall, EN 1993-1-8 Table 7.13, S355) => (Durchstanzen der Rohrwand, EN 1993-1-8 Tabelle 7.13, S355)
 Through plate: slots in both tube walls (t0 = => Durchgestecktes Blech: Schlitze in beiden Rohrwänden (t0 =
 ), the reaction is shared by both walls => ), die Auflagerkraft verteilt sich auf beide Wände
 Local bending of the tube wall (t0 = => Örtliche Biegung der Rohrwand (t0 =
 ) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2 => ) unter der Auflagerkraft wird nicht geprüft: nachweisen (EN 1993-1-8 7.5) oder durchgestecktes Blech ПТ2 verwenden
 Slots in the column for the through plate were not created. => Schlitze in der Stütze für das durchgesteckte Blech wurden nicht erzeugt.
+(punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (Durchstanzen der Rohrwand, EN 1993-1-8 Tabelle 7.13; fy
+from the column material) => aus dem Stützenwerkstoff)

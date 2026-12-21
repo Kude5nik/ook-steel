@@ -31,6 +31,8 @@ namespace Ook.Steel.BeamColumn
         public bool Box;            // square/rectangular hollow column (SHS/RHS): every side is a "flange" face (ToFlange = true)
         public double ColDepthN;    // box: outer size of the tube across the face (along N), mm
         public double ColFaceB;     // box: outer width of the tube face the beam frames into (b0), mm
+        public double ColFy, ColFu; // column steel from its material, MPa (0 = unknown: checks needing it are skipped)
+        public string ColMaterial;
         public double ColRadius;    // round column: outer radius (mm)
         public XYZ ColAxisPt;       // point on the column axis (round) or the section origin
         public double ColFaceTf;    // thickness of the column plate/wall the connection is welded to (mm)
@@ -154,6 +156,8 @@ namespace Ook.Steel.BeamColumn
                     double wlo = alongD ? c.Col.WMin : c.Col.DMin, whi = alongD ? c.Col.WMax : c.Col.DMax;
                     c.F = c.Col.Origin + a * (nF.DotProduct(a) > 0 ? hi : lo);
                     c.ColDepthN = U.Mm(hi - lo); c.ColFaceB = U.Mm(whi - wlo);
+                    (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(col);
+                    Log.Write($"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
                     c.ColFaceTf = U.Mm(c.Col.WallT);
                     c.ColA = w;
                     c.ColAMin = U.Mm(wlo + c.Col.CornerR); c.ColAMax = U.Mm(whi - c.Col.CornerR);
@@ -395,9 +399,14 @@ namespace Ook.Steel.BeamColumn
         /// tPlate: thickness of the plate that carries the load into the wall.</summary>
         public static void TubeWall(List<Check> L, BeamColumnCtx c, string what, double tPlate, bool through = false)
         {
-            double t0 = c.ColFaceTf, b0 = c.ColFaceB, lim = 2 * 490.0 / 355.0 * t0;
+            double t0 = c.ColFaceTf, b0 = c.ColFaceB;
             L.Add(Check.Rule(b0 <= 35 * t0 + 1e-6, Severity.Warning, $"Tube wall slenderness b0/t0 = {U.F(b0 / t0)} ≤ 35 (EN 1993-1-8 7.5, range of validity; a slender wall bends locally)"));
-            L.Add(Check.Rule(tPlate <= lim + 1e-6, Severity.Warning, $"{what} thickness {U.F(tPlate)} ≤ 2·t0·fu0/fyp = {U.F(lim)} (punching shear of the tube wall, EN 1993-1-8 Table 7.13, S355)"));
+            // punching shear proportion: needs the steel; plate steel taken as the column steel. No material data: skipped.
+            if (c.ColFy > 0 && c.ColFu > 0)
+            {
+                double lim = 2 * c.ColFu / c.ColFy * t0;
+                L.Add(Check.Rule(tPlate <= lim + 1e-6, Severity.Warning, $"{what} thickness {U.F(tPlate)} ≤ 2·t0·fu0/fyp = {U.F(lim)} (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy {U.F(c.ColFy)}, fu {U.F(c.ColFu)} from the column material)"));
+            }
             L.Add(new Check(Severity.Info, through
                 ? $"Through plate: slots in both tube walls (t0 = {U.F(t0)}), the reaction is shared by both walls"
                 : $"Local bending of the tube wall (t0 = {U.F(t0)}) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2"));

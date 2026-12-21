@@ -610,9 +610,10 @@ Projection beyond the far wall => Wysunięcie poza dalszą ściankę
 tube section => przekrój rury
 Tube wall slenderness b0/t0 = => Smukłość ścianki rury b0/t0 =
 (EN 1993-1-8 7.5, range of validity; a slender wall bends locally) => (EN 1993-1-8 7.5, zakres stosowania; smukła ścianka zgina się miejscowo)
-(punching shear of the tube wall, EN 1993-1-8 Table 7.13, S355) => (przebicie ścianki rury, EN 1993-1-8 tablica 7.13, S355)
 Through plate: slots in both tube walls (t0 = => Blacha przechodząca: szczeliny w obu ściankach rury (t0 =
 ), the reaction is shared by both walls => ), reakcja rozkłada się na obie ścianki
 Local bending of the tube wall (t0 = => Miejscowe zginanie ścianki rury (t0 =
 ) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2 => ) od reakcji belki nie jest sprawdzane: sprawdź je (EN 1993-1-8 7.5) lub użyj blachy przechodzącej ПТ2
 Slots in the column for the through plate were not created. => Szczeliny w słupie dla blachy przechodzącej nie zostały utworzone.
+(punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (przebicie ścianki rury, EN 1993-1-8 tablica 7.13; fy
+from the column material) => z materiału słupa)
