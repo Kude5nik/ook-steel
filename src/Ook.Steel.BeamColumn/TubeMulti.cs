@@ -231,37 +231,9 @@ namespace Ook.Steel.BeamColumn
                 res.Add(doc.GetElement(copy.First()));
             }
             doc.Regenerate();
-            // through diaphragms / stubs: the two turned copies get shallower sections (tops kept), so haunches and a bottom
-            // diaphragm of its own are built too
-            if (!External && res.Count == 5)
-            {
-                MixDepth(doc, c1, res[3], 40, 140);
-                if (Stub) MixDepth(doc, c1, res[4], 40, 140); else MixDepth(doc, c1, res[4], 170, 400);
-            }
+            // (swapping test beam types to other framing families hung Revit in v69: types are no longer changed here;
+            // beams of different depth are tested on beams drawn in the test model)
             return res.Count > 2 ? res : null;
-        }
-
-        /// <summary>Self test: gives beam b another framing type whose top stays at the level and whose bottom is lo…hi mm higher
-        /// than the bottom of c1 (beam z justification at the top); keeps its type when none fits.</summary>
-        static void MixDepth(Document doc, BeamColumnCtx c1, Element b, double lo, double hi)
-        {
-            var old = b.GetTypeId();
-            var syms = new FilteredElementCollector(doc).OfClass(typeof(FamilySymbol)).OfCategory(BuiltInCategory.OST_StructuralFraming)
-                .Cast<FamilySymbol>().Where(x => x.Id != old).Take(80).ToList();
-            foreach (var sym in syms)
-            {
-                try
-                {
-                    if (!sym.IsActive) sym.Activate();
-                    b.ChangeTypeId(sym.Id); doc.Regenerate();
-                    var c = BeamColumnAnalysis.Analyze(doc, new List<Element> { c1.Column, b });
-                    double dTop = Dz(c1, c) + c.yTop - c1.yTop, dy = Dz(c1, c) + c.yBot - c1.yBot;
-                    if (Math.Abs(dTop) <= 1 && dy >= lo && dy <= hi) { Log.Write($"Self test: beam {Ids.Value(b.Id)} as {sym.Name}, bottom {U.F(dy)} mm higher"); return; }
-                }
-                catch (Exception) { }
-            }
-            try { b.ChangeTypeId(old); doc.Regenerate(); } catch (Exception) { }
-            Log.Write($"Self test: no framing type {U.F(lo)}…{U.F(hi)} mm shallower with the top kept");
         }
 
         // ---------------- values ----------------
