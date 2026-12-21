@@ -239,7 +239,7 @@ namespace Ook.Steel.BeamColumn
             double webC = BeamColumnAnalysis.WebCenterRight(c);
             double yPB = PlateBottom(c, p);
             var f = new LocalFrame { O = cp.Pc + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = N };
-            var plate = Place.Plate(doc, c.Column, f, B, H, tp, f.P(B / 2, H / 2, 0));
+            var plate = Place.Plate(doc, c.Round ? null : c.Column, f, B, H, tp, f.P(B / 2, H / 2, 0));   // round tube (stub end): no flat face
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
 

@@ -102,6 +102,16 @@ namespace Ook.Steel.Core.Geometry
 
         /// <summary>Box plate: size along f.U = lenMm (from 0), along f.V = widMm (from 0), thickness along +f.N from the plane
         /// through f.O (plus nOffsetMm). Hosted on a face of hostElem with normal f.N, at any distance (the host offset moves it).</summary>
+        /// <summary>Reference planes made to carry plates with no host element (Flow stores them with the connection and deletes them with it).</summary>
+        public static readonly List<ElementId> WorkPlanes = new List<ElementId>();
+        static View WorkPlaneView(Document doc)
+        {
+            bool Ok(View v) => v != null && !v.IsTemplate && (v.ViewType == ViewType.ThreeD || v.ViewType == ViewType.FloorPlan || v.ViewType == ViewType.CeilingPlan || v.ViewType == ViewType.EngineeringPlan || v.ViewType == ViewType.Section || v.ViewType == ViewType.Elevation);
+            // a 3D view takes a reference plane of any direction; plans and sections only as a fallback
+            if (Ok(doc.ActiveView) && doc.ActiveView.ViewType == ViewType.ThreeD) return doc.ActiveView;
+            var views = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Where(Ok).ToList();
+            return views.FirstOrDefault(v => v.ViewType == ViewType.ThreeD) ?? (Ok(doc.ActiveView) ? doc.ActiveView : views.FirstOrDefault()) ?? doc.ActiveView;
+        }
         public static bool DiagPlateCuts = false; // true: log PLATECUT corner map once (diagnostic)
         public static FamilyInstance Plate(Document doc, Element hostElem, LocalFrame f, double lenMm, double widMm, double tMm, XYZ insidePoint, double nOffsetMm = 0)
         {
@@ -121,8 +131,12 @@ namespace Ook.Steel.Core.Geometry
             }
             else
             {
-                var sp = SketchPlane.Create(doc, Plane.CreateByNormalAndOrigin(f.N, insidePoint));
-                hostRef = sp.GetPlaneReference(); faceOrigin = insidePoint;
+                // a sketch plane reference is refused by NewFamilyInstance ("Failed to create family instance on face"):
+                // a reference plane through insidePoint (plane of f.U and f.V) carries the plate; the caller's connection deletes it with its parts
+                var rp = doc.Create.NewReferencePlane(insidePoint, insidePoint + f.U, f.V, WorkPlaneView(doc));
+                try { rp.Name = "Ook " + Ids.Value(rp.Id); } catch { }
+                WorkPlanes.Add(rp.Id);
+                hostRef = rp.GetReference(); faceOrigin = insidePoint;
             }
             var loc = insidePoint - f.N * (insidePoint - faceOrigin).DotProduct(f.N);
             var fi = doc.Create.NewFamilyInstance(hostRef, loc, f.U, sym);

@@ -5,6 +5,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
+using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
 using Ook.Steel.Core.UI;
 
@@ -234,7 +235,10 @@ namespace Ook.Steel.Core
                     var ctx = type.Analyze(doc, members);
                     var rec = new ConnectionRecord { Id = old?.Id ?? Guid.NewGuid().ToString("N"), Kind = type.Kind, Params = p, Members = members.Select(m => m.Id).ToList() };
                     if (old != null) rec.State = old.State; // keep original member state from the first build
+                    Place.WorkPlanes.Clear();
                     var main = type.Build(doc, ctx, p, rec);
+                    if (Place.WorkPlanes.Count > 0) rec.State[WorkPlanesKey] = string.Join(",", Place.WorkPlanes.Select(Ids.Value));
+                    else rec.State.Remove(WorkPlanesKey);
                     Status.AfterBuild(doc, type, ctx, p, rec, Flow.Warnings.ToList()); // erection checks, ship marks, status
                     ConnectionStore.Save(doc, rec, main);
                     t.Commit();
@@ -353,9 +357,12 @@ namespace Ook.Steel.Core
             return msg;
         }
 
+        public const string WorkPlanesKey = "workplanes";
         public static void DeleteParts(Document doc, ConnectionRecord r)
         {
             var ids = r.Parts.Where(id => doc.GetElement(id) != null && !r.Members.Contains(id)).ToList();
+            if (r.State != null && r.State.TryGetValue(WorkPlanesKey, out var wp) && !string.IsNullOrEmpty(wp))
+                foreach (var v in wp.Split(',')) if (long.TryParse(v, out var n)) { var id = Ids.Make(n); if (doc.GetElement(id) is ReferencePlane) ids.Add(id); }
             if (ids.Count > 0) doc.Delete(ids);
         }
 
