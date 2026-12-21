@@ -395,6 +395,19 @@ namespace Ook.Steel.BeamColumn
         {
             double R = c.ColRadius;
             if (f2 - f1 < 1e-4) return;
+            // one round weld (family OOK_WeldRing for this tube) when it is loaded; else straight segments tangent to the tube
+            {
+                var ax0 = c.ColAxisPt + c.Up * (planePt - c.ColAxisPt).DotProduct(c.Up);
+                bool fwd = n.DotProduct(c.Up) > 0;   // the family arc runs toward n × start: with n = Up that is increasing angle
+                double fs = fwd ? f1 : f2;
+                var start = (c.ColA * Math.Sin(fs) + c.N * Math.Cos(fs)).Normalize();
+                try
+                {
+                    var ring = Place.WeldRing(doc, host, ax0, n, start, f2 - f1, R, kf, site);
+                    if (ring != null) { rec.Parts.Add(ring.Id); return; }
+                }
+                catch (Exception ex) { Log.Write("Ring weld: " + ex); Flow.Warnings.Add("A weld was not created: " + ex.Message); return; }
+            }
             int ns = Math.Max(1, (int)Math.Ceiling(R * (f2 - f1) / 30));
             double df = (f2 - f1) / ns;
             var ax = c.ColAxisPt + c.Up * (planePt - c.ColAxisPt).DotProduct(c.Up);

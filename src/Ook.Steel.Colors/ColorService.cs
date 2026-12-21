@@ -96,7 +96,7 @@ namespace Ook.Steel.Colors
         // ---------- what can be coloured ----------
         public static ColorGroup GroupOf(string family, ElementId catId)
         {
-            if (family == FamilyService.WeldName) return ColorGroup.Weld;
+            if (family == FamilyService.WeldName || WeldRingFamily.IsRing(family)) return ColorGroup.Weld;
             if (FamilyService.BoltNames.Contains(family)) return ColorGroup.Bolt;
             if (FamilyService.PlateNames.Contains(family)) return ColorGroup.Plate;
             return ColorGroup.Profile;

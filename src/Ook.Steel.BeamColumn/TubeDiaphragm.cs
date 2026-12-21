@@ -109,6 +109,13 @@ namespace Ook.Steel.BeamColumn
                 f = Math.Max(f, g2);
             }
             arcs.Add((f, Math.PI));
+            // the arcs touching ±π are one arc round the back of the tube
+            if (arcs.Count > 1 && arcs[0].f1 <= -Math.PI + 1e-9 && arcs[arcs.Count - 1].f2 >= Math.PI - 1e-9)
+            {
+                var last = arcs[arcs.Count - 1];
+                arcs[0] = (last.f1, arcs[0].f2 + 2 * Math.PI);
+                arcs.RemoveAt(arcs.Count - 1);
+            }
             var pt = At(c, 0, 0, y);
             foreach (var (f1, f2) in arcs)
                 if (c.ColRadius * (f2 - f1) >= 10) BeamColumnAnalysis.TubeWeldArc(doc, c, host, pt, n, f1, f2, kf, false, rec);

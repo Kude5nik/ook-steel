@@ -243,6 +243,25 @@ namespace Ook.Steel.Core.Geometry
             return fi;
         }
 
+        /// <summary>Round fillet weld round a tube (family OOK_WeldRing D..., see WeldRingFamily) on a host face (outward normal n):
+        /// tube axis through 'centre', root radius rMm (the tube radius the family was built for), the arc starts at the radial
+        /// direction startDir (in the face plane) and runs sweepRad (≤ 2π) toward n × startDir. Returns null when the family for
+        /// this tube is not loaded (the caller falls back to straight welds).</summary>
+        public static FamilyInstance WeldRing(Document doc, Element host, XYZ centre, XYZ n, XYZ startDir, double sweepRad, double rMm, int legMm, bool site)
+        {
+            var sym = WeldRingFamily.Type(doc, 2 * rMm, site);
+            if (sym == null) return null;
+            var x = (startDir - n * startDir.DotProduct(n)).Normalize();
+            var p = centre + x * Core.U.Ft(rMm + WeldRingFamily.OriginOut);
+            var face = GeoUtil.FaceAt(host, n, p, Core.U.Ft(2)) ?? throw new OokException($"Host face for weld not found on element {Ids.Value(host.Id)}.");
+            var loc = p - n * (p - face.Origin).DotProduct(n);
+            var fi = doc.Create.NewFamilyInstance(face.Ref, loc, x, sym);
+            fi.LookupParameter("Leg")?.Set(legMm);
+            fi.LookupParameter("Angle")?.Set(Math.Min(2 * Math.PI, sweepRad));
+            fi.LookupParameter("Length")?.Set(Core.U.Ft(rMm * Math.Min(2 * Math.PI, sweepRad)));
+            return fi;
+        }
+
         /// <summary>Fillet weld on a host face (outward normal n), running from start along dir for lengthMm,
         /// triangle on the side 'side' (unit vector in the face plane, perpendicular to dir).</summary>
         public static FamilyInstance Weld(Document doc, Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double lengthMm, int legMm, bool site)
