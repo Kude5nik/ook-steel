@@ -408,13 +408,22 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(d0 <= 50 * t0 + 1e-6, Severity.Warning, $"Tube wall slenderness d0/t0 = {U.F(d0 / t0)} ≤ 50 (EN 1993-1-8 Table 7.1, range of validity)"));
         }
 
+        /// <summary>Default ring width of an external diaphragm (Pavel 2026-12-21: larger plates): max(75, 0.3·b0),
+        /// on a round tube not over 0.35·d0 (and not under 50).</summary>
+        public static double DefaultRing(BeamColumnCtx c)
+        {
+            double b0 = Math.Max(c.ColFaceB, c.ColDepthN), hr = U.Ceil5(Math.Max(75, 0.3 * b0));
+            if (c.Round) hr = Math.Max(50, Math.Min(hr, Math.Floor(0.35 * b0 / 5) * 5));
+            return hr;
+        }
+
         /// <summary>External diaphragm (ring) of width hr around the tube.</summary>
         public static void ExternalChecks(List<Check> L, BeamColumnCtx c, double hr, double td, double tf, bool welds, double kfd)
         {
             double b0 = Math.Max(c.ColFaceB, c.ColDepthN);
             OtherBeams(L, c);
             if (c.Round) L.Add(Check.Rule(hr <= 0.35 * b0 + 1e-6, Severity.Warning, $"Diaphragm ring width hr = {U.F(hr)} ≤ 0.35·d0 = {U.F(0.35 * b0)} (usual proportion)"));
-            L.Add(Check.Rule(hr >= Math.Max(50, U.Ceil5(0.15 * b0)) - 1e-6, Severity.Warning, $"Diaphragm ring width hr = {U.F(hr)} ≥ max(50, 0.15·b0) = {U.F(Math.Max(50, U.Ceil5(0.15 * b0)))} (usual proportion)"));
+            L.Add(Check.Rule(hr >= Math.Max(50, U.Ceil5(0.2 * b0)) - 1e-6, Severity.Warning, $"Diaphragm ring width hr = {U.F(hr)} ≥ max(50, 0.2·b0) = {U.F(Math.Max(50, U.Ceil5(0.2 * b0)))} (usual proportion)"));
             L.Add(Check.Rule(td >= tf - 1e-6, Severity.Warning, $"Diaphragm t = {U.F(td)} ≥ beam flange t = {U.F(tf)}"));
             if (welds)
             {

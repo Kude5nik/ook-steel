@@ -577,12 +577,20 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(!fillet, Severity.Error, $"Beam flange corner clears the column root radius r = {U.F(r)} (beam end {U.F(endGap)} from the web, {U.F(clr)} from the flange)"));
         }
         public static readonly double[] Thicknesses = { 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 30, 32, 36, 40 };
-        public static int DefaultBolt(double hb, List<int> avail)
+        /// <summary>Default bolt (Pavel 2026-12-21: larger plates): M12 up to h 160, M20 up to h 500, M24 above; with clearMm
+        /// (free web depth between the flange root radii) one size smaller while two rows at the default edge and pitch do not fit.</summary>
+        public static int DefaultBolt(double hb, List<int> avail, double clearMm = double.MaxValue)
         {
-            int d = hb <= 180 ? 12 : hb <= 300 ? 16 : hb <= 500 ? 20 : 24;
+            int d = hb <= 160 ? 12 : hb <= 500 ? 20 : 24;
+            var steps = new[] { 24, 20, 16, 12 };
+            while (d > 12 && 2 * Detailing.DefaultEdge(d) + Detailing.DefaultPitch(d) > clearMm + 1e-6) d = steps[Array.IndexOf(steps, d) + 1];
             if (avail.Count == 0 || avail.Contains(d)) return d;
             return avail.OrderBy(x => Math.Abs(x - d)).First();
         }
+        /// <summary>Free web depth between the beam flange root radii (mm).</summary>
+        public static double ClearWeb(BeamColumnCtx c) => c.hb - c.tfTop - c.tfBot - 2 * c.r;
+        /// <summary>Target depth of plates on the beam web (fin plates, short end plates), as a part of h.</summary>
+        public const double WebPlateDepth = 0.75;
     }
 
     /// <summary>P1: fin plate welded to the column flange, beam web bolted (pinned).</summary>
@@ -636,19 +644,20 @@ namespace Ook.Steel.BeamColumn
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx; var p = new ParamSet();
-            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes);
+            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, BeamColumnAnalysis.ClearWeb(c));
             double d0 = d + BeamColumnAnalysis.HoleClearance(d);
             double e = U.Ceil5(2 * d0), pitch = U.Ceil5(3 * d0);
             double tp = BeamColumnAnalysis.Thicknesses.Where(t => t <= 0.5 * d + 1e-9).DefaultIfEmpty(6).Max();
             double clear = c.hb - c.tfTop - c.tfBot - 2 * c.r;
             int nmax = (int)Math.Floor((clear - 2 * e) / pitch) + 1;
-            int ntarget = (int)Math.Ceiling((0.6 * c.hb - 2 * e) / pitch - 1e-9) + 1;
+            int ntarget = (int)Math.Ceiling((BeamColumnAnalysis.WebPlateDepth * c.hb - 2 * e) / pitch - 1e-9) + 1;
             int n = Math.Max(2, Math.Min(nmax, ntarget));
             double H = 2 * e + (n - 1) * pitch;
-            p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", e); p.Set("e2", e);
+            p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", e);
+            p.Set("e2", Math.Max(e, 100 - 10 - e));   // plate at least 100 wide (gap 10 + eb + e2)
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = "Right"; p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp)); p["weldType"] = "Shop";
-            if (Tube == 2) p.Set("pr", U.Ceil5(p.D("kf") + 5));
+            if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
             if (!c.Square) Fit(c, p);
             Evaluate(ctx, p);
             return p;

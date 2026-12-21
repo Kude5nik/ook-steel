@@ -45,15 +45,24 @@ namespace Ook.Steel.Core.UI
     public class SubtypeWindow : Window
     {
         public IConnectionType Selected { get; private set; }
+        /// <summary>Card width with its margin and padding (picture 240 + 2·8 + 2·6).</summary>
+        const double CardW = 268;
+        static double _lastW, _lastH;
 
         /// <param name="reasons">Subtypes that do not fit the selected members, with the reason; shown greyed out.</param>
         /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
         public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null)
         {
             Look.OwnByRevit(this);
-            Title = Lang.T(title); FontFamily = Look.Font; SizeToContent = SizeToContent.WidthAndHeight;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen; ResizeMode = ResizeMode.NoResize;
-            var wrap = new WrapPanel { Margin = new Thickness(12), MaxWidth = 900 };
+            Title = Lang.T(title); FontFamily = Look.Font;
+            // resizable: the cards wrap to the window width (2…5 and more in a row); the size is kept for the next time
+            WindowStartupLocation = WindowStartupLocation.CenterScreen; ResizeMode = ResizeMode.CanResize;
+            var wa = SystemParameters.WorkArea;
+            MinWidth = Math.Min(2 * CardW + 60, wa.Width - 16); MinHeight = 360;
+            Width = Math.Max(MinWidth, Math.Min(_lastW > 0 ? _lastW : 3 * CardW + 60, wa.Width - 16));
+            Height = Math.Max(MinHeight, Math.Min(_lastH > 0 ? _lastH : 800, wa.Height - 16));
+            Closing += (s, e) => { _lastW = ActualWidth; _lastH = ActualHeight; };
+            var wrap = new WrapPanel { Margin = new Thickness(12) };
             foreach (var t in types)
             {
                 string why = null; reasons?.TryGetValue(t, out why);
@@ -70,7 +79,7 @@ namespace Ook.Steel.Core.UI
                 b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; DialogResult = true; };
                 wrap.Children.Add(b);
             }
-            Content = new ScrollViewer { Content = wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Min(760, SystemParameters.WorkArea.Height - 80) };
+            Content = new ScrollViewer { Content = wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { DialogResult = false; e.Handled = true; } };
         }
     }

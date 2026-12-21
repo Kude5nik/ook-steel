@@ -42,7 +42,7 @@ namespace Ook.Steel.BeamColumn
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = ((BeamColumnCtx)ctx).Plumb(10); var p = new ParamSet();
-            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes);
+            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, BeamColumnAnalysis.ClearWeb(c));
             double d0 = d + BeamColumnAnalysis.HoleClearance(d);
             var dims = BeamColumnAnalysis.Dims(c, d);
             double e1 = U.Ceil5(2 * d0), pitch = U.Ceil5(3 * d0), e2 = U.Ceil5(1.5 * d0);
@@ -53,7 +53,7 @@ namespace Ook.Steel.BeamColumn
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0))); // SCI P358: gauge 90…140
             double clear = c.hb - c.tfTop - c.tfBot - 2 * c.r;
             int nmax = (int)Math.Floor((clear - 2 * e1) / pitch) + 1;
-            int ntarget = (int)Math.Ceiling((0.6 * c.hb - 2 * e1) / pitch - 1e-9) + 1;
+            int ntarget = (int)Math.Ceiling((BeamColumnAnalysis.WebPlateDepth * c.hb - 2 * e1) / pitch - 1e-9) + 1;
             int n = Math.Max(2, Math.Min(nmax, ntarget));
             if (Full)
             {

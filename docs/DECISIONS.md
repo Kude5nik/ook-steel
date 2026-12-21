@@ -92,3 +92,10 @@ One thread per batch of 2–3 related subtypes, started from this file. One Self
 - Ring welds: one family per tube diameter ("OOK_WeldRing D273" etc.) instead of one family with a radius parameter. OK? In Revit check that the family builds (log "Ring weld family saved") and that the arc runs the right way (gaps under the stub web in ЖК3).
 
 - Ring welds: in Revit check that the family builds (log "Ring weld family saved") and that the arc runs the right way (gaps under the stub web in ЖК3).
+
+## Default sizes (Pavel 2026-12-21: plates looked too small; "try it, enlarge later if needed")
+- Bolts by default: M12 up to h 160, M20 up to h 500, M24 above; one size smaller while 2 rows (2·e + p) do not fit between the flange roots (BeamColumnAnalysis.DefaultBolt with ClearWeb). Edge 2·d0, pitch 3·d0 as before.
+- Plates on the beam web (fin plates, short end plates) target 0.75·h (WebPlateDepth), was 0.6·h; fin plate at least 100 wide.
+- Short end plate edge across stays 1.5·d0 (2·d0 would make it wider than the beam flange; with M20 the plate is 160 wide).
+- Seat projection ≥ 120 (was 100). External diaphragm ring max(75, 0.3·b0), round ≤ 0.35·d0 (TubeDiaphragm.DefaultRing), warning below max(50, 0.2·b0). ПТ2 projection ≥ 25. Flange plates: 4 bolt rows for h ≥ 500.
+- Subtype window is resizable (cards wrap, 2…5+ in a row), size kept for the session.

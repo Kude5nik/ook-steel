@@ -67,7 +67,7 @@ namespace Ook.Steel.BeamColumn
             double d0 = Detailing.D0(d), nut = BeamColumnAnalysis.Dims(c, d).e / 2, bf = Bf(c);
             double g = Math.Max(U.Ceil5(2.4 * d0), U.Ceil5(2 * (c.tw / 2 + c.r + nut + 2)));
             double tf = Math.Max(c.tfTop, c.tfBot);
-            p["fbolt"] = "M" + d; p.Set("fg", g); p.Set("frows", c.hb >= 300 ? 3 : 2);
+            p["fbolt"] = "M" + d; p.Set("fg", g); p.Set("frows", c.hb >= 500 ? 4 : c.hb >= 300 ? 3 : 2);
             p.Set("fp", Detailing.DefaultPitch(d)); p.Set("feb", Detailing.DefaultEdge(d)); p.Set("fe1", Detailing.DefaultEdge(d));
             p["ft"] = U.F(Thick(tf + 2)); p.Set("fB", Web ? c.ColFlangeInHi - c.ColFlangeInLo : bf);
             if (Web) p.Set("gap", 10);
@@ -82,7 +82,7 @@ namespace Ook.Steel.BeamColumn
             }
             p.Set("stiff", !TubeCol); p["tst"] = U.F(Thick(tf));
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
-            if (TubeCol) p.Set("hr", U.Ceil5(Math.Max(50, 0.2 * Math.Max(c.ColFaceB, c.ColDepthN))));
+            if (TubeCol) p.Set("hr", TubeDiaphragm.DefaultRing(c));
             Evaluate(ctx, p);
             return p;
         }

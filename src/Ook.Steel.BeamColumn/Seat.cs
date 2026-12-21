@@ -45,7 +45,7 @@ namespace Ook.Steel.BeamColumn
             var dims = BeamColumnAnalysis.Dims(c, d);
             double e = U.Ceil5(2 * d0), gap = 10;
             double g = Math.Max(U.Ceil5(2 * (c.tw / 2 + c.r + dims.e / 2 + 2)), U.Ceil5(2.4 * d0));
-            double a = Math.Max(100, gap + e + e);
+            double a = Math.Max(120, gap + e + e);
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("eb", e); p.Set("gap", gap);
             p["ts"] = "20"; p.Set("a", a); p.Set("bs", Math.Round(Bf(c)));
             p["tst"] = "12"; p.Set("hs", U.Ceil5(1.2 * a));
