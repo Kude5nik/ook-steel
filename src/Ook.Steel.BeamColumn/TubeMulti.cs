@@ -128,9 +128,25 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Beam j gets a haunch down to the lowest bottom diaphragm: stubs always (a diaphragm between would cut the
         /// deeper stub web), welded beams when the difference is below dHmax (else a diaphragm of its own).</summary>
-        bool Haunched(TubeMultiCtx t, ParamSet p, int j) => !External && t.Dy[j] > 0 && (Stub || t.Dy[j] < p.D("dHmax", 150));
-        /// <summary>Height of the bottom diaphragm of beam j above the lowest bottom (mm).</summary>
-        double LevelOf(TubeMultiCtx t, ParamSet p, int j) => Haunched(t, p, j) ? 0 : t.Dy[j];
+        bool Haunched(TubeMultiCtx t, ParamSet p, int j) => HaunchOf(t, p, j) > 0;
+        /// <summary>Height of the bottom diaphragm of beam j above the lowest bottom (mm), and the haunch down to it. From the
+        /// deepest beam up: a beam less than dHmax above the last diaphragm level is haunched down to it, else gets a level
+        /// of its own (stubs: always the lowest level).</summary>
+        (double[] lvl, double[] h) Plan(TubeMultiCtx t, ParamSet p)
+        {
+            int n = t.C.Count; var lvl = new double[n]; var h = new double[n];
+            double last = 0, dH = p.D("dHmax", 150);
+            foreach (int j in Enumerable.Range(0, n).OrderBy(j => t.Dy[j]))
+            {
+                double d = t.Dy[j];
+                if (External || d <= 0) { lvl[j] = 0; h[j] = 0; continue; }
+                if (Stub || d - last < dH) { lvl[j] = Stub ? 0 : last; h[j] = d - lvl[j]; if (h[j] < LevelTol) h[j] = 0; }
+                else { lvl[j] = last = d; h[j] = 0; }
+            }
+            return (lvl, h);
+        }
+        double LevelOf(TubeMultiCtx t, ParamSet p, int j) => Plan(t, p).lvl[j];
+        double HaunchOf(TubeMultiCtx t, ParamSet p, int j) => Plan(t, p).h[j];
         /// <summary>Bottom levels (above the lowest bottom) with their beams.</summary>
         List<(double lvl, List<int> beams)> Levels(TubeMultiCtx t, ParamSet p)
         {
@@ -241,12 +257,26 @@ namespace Ook.Steel.BeamColumn
         {
             var t = (TubeMultiCtx)ctx;
             var p = Inner.Defaults(doc, t.C1);
+            // weld legs: the smallest of all beams (a leg from a thicker flange is too big for a thinner one, kf ≤ 1.2·t)
+            foreach (var cj in t.C.Skip(1))
+            {
+                ParamSet qj;
+                try { qj = Inner.Defaults(doc, cj); } catch (Exception) { continue; }
+                foreach (var kv in qj)
+                    if (kv.Key.StartsWith("kf") && p.ContainsKey(kv.Key) && U.TryParse(kv.Value, out var v) && v < p.D(kv.Key)) p[kv.Key] = kv.Value;
+            }
             if (t.Dy.Any(d => d > 0))
             {
                 // beams of different depth: the fin plate / stub values must fit the shallowest beam
                 var cMin = t.C.OrderBy(c => c.hb).First();
-                if (cMin != t.C1) foreach (var kv in Inner.Defaults(doc, cMin)) if (kv.Key != "pr" && kv.Key != "hr") p[kv.Key] = kv.Value;
+                if (cMin != t.C1) foreach (var kv in Inner.Defaults(doc, cMin)) if (kv.Key != "pr" && kv.Key != "hr" && !kv.Key.StartsWith("kf")) p[kv.Key] = kv.Value;
                 p.Set("dHmax", 150); p.Set("hA", 25);
+                if (Stub)
+                {
+                    // the stubs are long enough for the deepest haunch
+                    double need = Enumerable.Range(0, t.C.Count).Max(j => t.Dy[j] > 0 ? HaunchLength(t.Dy[j], p) : 0) + p.D("pr") + 20;
+                    if (p.D("Ls") < need) p.Set("Ls", Math.Ceiling(need / 10) * 10);
+                }
                 if (!Stub)
                 {
                     p["tfH"] = U.F(Thick(t.C.Max(c => c.tfBot)));
@@ -448,9 +478,9 @@ namespace Ook.Steel.BeamColumn
                 var c = t.C[j]; string id = Ids.Value(t.Beams[j].Id).ToString();
                 if (Haunched(t, p, j))
                 {
-                    double Lh = HaunchLength(t.Dy[j], p), hw = t.Dy[j] - tf;
-                    info.Add($"{id}: haunch {U.F(t.Dy[j])} × {U.F(Lh)}");
-                    L.Add(Check.Rule(hw >= 20, Severity.Error, $"Beam {id}: haunch web {U.F(hw)} ≥ 20 (depth difference {U.F(t.Dy[j])} − haunch flange {U.F(tf)})"));
+                    double hj = HaunchOf(t, p, j), Lh = HaunchLength(hj, p), hw = hj - tf;
+                    info.Add($"{id}: haunch {U.F(hj)} × {U.F(Lh)}" + (LevelOf(t, p, j) > 0 ? $", bottom diaphragm +{U.F(LevelOf(t, p, j))}" : ""));
+                    L.Add(Check.Rule(hw >= 20, Severity.Error, $"Beam {id}: haunch web {U.F(hw)} ≥ 20 (depth difference {U.F(hj)} − haunch flange {U.F(tf)})"));
                     if (!Stub) L.Add(Check.Rule(tf >= c.tfBot - 1e-6, Severity.Warning, $"Beam {id}: haunch flange t = {U.F(tf)} ≥ beam flange t = {U.F(c.tfBot)}"));
                     L.Add(Check.Rule(tw >= c.tw - 1e-6, Severity.Warning, $"Beam {id}: haunch web t = {U.F(tw)} ≥ beam web t = {U.F(c.tw)}"));
                     if (Stub)
@@ -459,7 +489,7 @@ namespace Ook.Steel.BeamColumn
                         L.Add(Check.Rule(Lh <= room + 1e-6, Severity.Error, $"Beam {id}: haunch {U.F(Lh)} fits on the stub ({U.F(room)}): longer stub or steeper haunch"));
                     }
                 }
-                else info.Add($"{id}: own bottom diaphragm {U.F(t.Dy[j])} higher");
+                else info.Add($"{id}: own bottom diaphragm, +{U.F(t.Dy[j])}");
             }
             var lv = Levels(t, p);
             if (!Stub && lv.Count > 1 && p.ContainsKey("top") && p.ContainsKey("H"))
@@ -473,7 +503,7 @@ namespace Ook.Steel.BeamColumn
                 }
             }
             for (int i = 1; i < lv.Count; i++)
-                L.Add(Check.Rule(lv[i].lvl - lv[i - 1].lvl >= dH - 1e-6, Severity.Error, $"Bottom diaphragms {U.F(lv[i].lvl - lv[i - 1].lvl)} apart ≥ {U.F(dH)} (closer: haunch, or beams of one depth)"));
+                L.Add(Check.Rule(lv[i].lvl - lv[i - 1].lvl >= dH - 1e-6, Severity.Error, $"Distance between bottom diaphragms {U.F(lv[i].lvl - lv[i - 1].lvl)} ≥ {U.F(dH)}"));
             if (p.B("welds")) Detailing.FilletWeld(L, "Haunch web weld", HaunchLeg(p), Math.Min(tw, t.C.Min(c => c.tfBot)), 100);
             L.Add(new Check(Severity.Info, "Beams of different depth: tops at one level, one top diaphragm; a shallower beam gets a haunch down to the lowest bottom diaphragm (shop welded" + (Stub ? " to the stub" : " to the beam") + "), or with a large difference a bottom diaphragm of its own"));
             p["info_haunch"] = string.Join("\n", info);
@@ -488,7 +518,7 @@ namespace Ook.Steel.BeamColumn
             Evaluate(ctx, p);
             var notes = new List<string>();
             foreach (var c in t.C) c.Node = new TubeNode { Wide = c.Node?.Wide ?? true };
-            for (int j = 0; j < t.C.Count; j++) t.C[j].Haunch = Haunched(t, p, j) ? t.Dy[j] : 0;
+            for (int j = 0; j < t.C.Count; j++) t.C[j].Haunch = HaunchOf(t, p, j);
             if (External) { if (t.C1.Round) BuildCentralRings(doc, t, p, rec, notes); }
             else BuildThrough(doc, t, p, rec, notes);
             Element main = null;
@@ -667,6 +697,7 @@ namespace Ook.Steel.BeamColumn
         {
             var c = t.C[j]; var q = ForBeam(t, p, j);
             double dy = c.Haunch, tf = HaunchTf(p), tw = HaunchTw(p), Lh = HaunchLength(dy, p), pr = q.D("pr");
+            if (Stub) Lh = Math.Min(Lh, Math.Max(50, p.D("Ls") - pr - 20));   // never past the stub end plate (the check reports a too short stub)
             bool welds = p.B("welds"), site = !Stub && p.S("weldTypeB") == "Site";
             int kf = p.I(Stub ? "kfw" : "kfd"), kff = p.I("kff");
             double xf = Stub ? pr : pr + p.D("gap");                       // flange start: diaphragm edge (stub) / beam end
