@@ -692,3 +692,4 @@ at one face ≤ 3 (beam line off the tube centre: shape the web end) => an einer
 on the tube D= => am Rohr D=
 diaphragm ring => Schottring
 The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Die Öffnung für das Rohr im Schottring ist größer als das Rohr: Ring im Modell prüfen.
+the beam flanges are connected, the plate only carries shear (the SCI P358 limit z ≤ tp / 0.15 for pinned fin plates does not apply) => die Trägergurte sind angeschlossen, das Blech trägt nur Querkraft (die Grenze SCI P358 z ≤ tp / 0.15 für gelenkige Fahnenbleche gilt nicht)

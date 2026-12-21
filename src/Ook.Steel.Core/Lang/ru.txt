@@ -713,3 +713,4 @@ at one face ≤ 3 (beam line off the tube centre: shape the web end) => с од�
 on the tube D= => на трубе D=
 diaphragm ring => кольцо диафрагмы
 The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Отверстие под трубу в кольце диафрагмы больше трубы: проверьте кольцо в модели.
+the beam flanges are connected, the plate only carries shear (the SCI P358 limit z ≤ tp / 0.15 for pinned fin plates does not apply) => пояса балки соединены, фасонка работает только на сдвиг (ограничение SCI P358 z ≤ tp / 0.15 для шарнирных фасонок не применяется)

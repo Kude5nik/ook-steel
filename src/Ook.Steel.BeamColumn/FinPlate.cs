@@ -562,6 +562,9 @@ namespace Ook.Steel.BeamColumn
     {
         protected readonly bool Web;
         protected FinPlate(bool web) { Web = web; }
+        /// <summary>Web plate of a rigid joint (Ж4, Ж7, ЖТ1/ЖТ2, ЖК1/ЖК2, Ж3 erection plate): the beam end is held by the flange
+        /// connection, so the pinned fin plate length rule (SCI P358, z ≤ tp / 0.15) is information only.</summary>
+        public bool InRigidJoint { get; set; }
         /// <summary>0: I-column (or round tube); 1: fin plate welded to a square tube wall (ПТ1); 2: plate through the tube (ПТ2).</summary>
         protected virtual int Tube => 0;
         public abstract string Kind { get; }
@@ -793,7 +796,10 @@ namespace Ook.Steel.BeamColumn
             if (Tube == 2 && p.B("welds"))
                 L.Add(Check.Rule(p.D("pr") >= kf - 1e-6, Severity.Error, $"Projection beyond the far wall a = {U.F(p.D("pr"))} ≥ kf = {U.F(kf)} (room for the weld)"));
             double z = g.FarX;
-            L.Add(Check.Rule(z <= tp / 0.15 + 1e-9, Severity.Warning, $"Bolt line from the weld z = {U.F(z)} ≤ tp / 0.15 = {U.F(tp / 0.15)}; longer plates need a lateral-torsional buckling check (SCI P358)"));
+            if (InRigidJoint)
+                L.Add(new Check(Severity.Info, $"Bolt line from the weld z = {U.F(z)}: the beam flanges are connected, the plate only carries shear (the SCI P358 limit z ≤ tp / 0.15 for pinned fin plates does not apply)"));
+            else
+                L.Add(Check.Rule(z <= tp / 0.15 + 1e-9, Severity.Warning, $"Bolt line from the weld z = {U.F(z)} ≤ tp / 0.15 = {U.F(tp / 0.15)}; longer plates need a lateral-torsional buckling check (SCI P358)"));
 
             if (p.B("welds"))
             {

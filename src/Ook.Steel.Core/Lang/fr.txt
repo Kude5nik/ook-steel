@@ -692,3 +692,4 @@ at one face ≤ 3 (beam line off the tube centre: shape the web end) => sur une 
 on the tube D= => sur le tube D=
 diaphragm ring => anneau du diaphragme
 The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Le trou pour le tube dans l'anneau du diaphragme est plus grand que le tube : vérifier l'anneau dans le modèle.
+the beam flanges are connected, the plate only carries shear (the SCI P358 limit z ≤ tp / 0.15 for pinned fin plates does not apply) => les semelles de la poutre sont assemblées, le gousset ne reprend que l'effort tranchant (la limite SCI P358 z ≤ tp / 0.15 des goussets articulés ne s'applique pas)

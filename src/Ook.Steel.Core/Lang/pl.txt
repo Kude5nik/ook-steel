@@ -692,3 +692,4 @@ at one face ≤ 3 (beam line off the tube centre: shape the web end) => z jednej
 on the tube D= => na rurze D=
 diaphragm ring => pierścień przepony
 The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Otwór na rurę w pierścieniu przepony jest większy niż rura: sprawdź pierścień w modelu.
+the beam flanges are connected, the plate only carries shear (the SCI P358 limit z ≤ tp / 0.15 for pinned fin plates does not apply) => pasy belki są połączone, blacha przenosi tylko ścinanie (ograniczenie SCI P358 z ≤ tp / 0.15 dla przegubowych blach nie dotyczy)

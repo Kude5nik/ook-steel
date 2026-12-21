@@ -207,11 +207,11 @@ namespace Ook.Steel.BeamColumn
             {
                 var tc = round ? MemberKind.ColumnRoundTube : MemberKind.ColumnSquareTube; var tb = MemberKind.BeamI;
                 var s = Sketch.Plain().Mem(20, 0, 60, 220, tc).MemLine(27, 0, 27, 220, tc, true).MemLine(73, 0, 73, 220, tc, true)
-                    .Mem(105, 50, 225, 120, tb).MemLine(105, 58, 330, 58, tb).MemLine(105, 162, 330, 162, tb)
+                    .Mem(99, 50, 231, 120, tb).MemLine(99, 58, 330, 58, tb).MemLine(99, 162, 330, 162, tb)
                     .Rect(8, 46, 87, 12, Sketch.Plate, true).Rect(8, 162, 87, 12, Sketch.Plate, true)   // through diaphragms, inner face flush
                     .Weld(20, 46, -5, -5).Weld(80, 46, 5, -5).Weld(20, 174, -5, 5).Weld(80, 174, 5, 5)
                     .Weld(95, 50, 7, -7).Weld(95, 170, 7, 7).Rect(80, 82, 70, 56, Sketch.Plate, false, 1);
-                s.DimH(80, 95, 28, "pr", "a", 46).DimH(95, 105, 196, "root", "g", 170).DimV(120, 46, 58, "td", "td", 95)
+                s.DimH(80, 95, 28, "pr", "a", 46).DimH(95, 99, 196, "root", "g", 170).DimV(120, 46, 58, "td", "td", 95)
                  .Tag(100, 46, 150, 25, "kff", "kf1").Tag(83, 176, 60, 205, "kfd", "kfd");
                 var tl = new List<(string, Sketch)> { ("Side", s), ("Diaphragm", TubeDiaphragmPlan(160, round)) };
                 foreach (var (n, sk) in FinPlate(false, round ? 0 : 1, round)) tl.Add(("Web fin plate: " + n, sk));
