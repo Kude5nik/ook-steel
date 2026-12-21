@@ -19,7 +19,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Beam-column subtypes
 Done and Self-Tested in Revit 2022 (47 pass / 0 fail, 2026-12-20): П1, П1с fin plate; П2, П2с short end plate; П7 full-depth end plate; П3, П3с seat; П6 bearing stiffener on seat; Ж1 extended, Ж2 flush, Ж5 haunched end plate; Ж3 welded; Ж4, Ж4с bolted flange plates; Ж7 welded flange plates; Ж6 stub + end plate splice; Д1 two-sided Ж1; Д2 two-sided П2с with common bolts.
-Approved, not coded: square tube ПТ1–3 / ЖТ1–3, round tube rigid ЖК1–3 (pictures in /mnt/project-files/beam-column/previews/; through-diaphragm drawn as a plate through the tube); П4/П5 wait for Pavel's angle family. Column caps are a separate category later. Column web reinforcement is an option in rigid nodes.
+Coded 2026-12-21, NOT yet tested in Revit (build deploy/v61, branch claude/project-thread-xrjcpw): ПТ1 fin plate to tube wall, ПТ2 through plate (column cut by coping, fallback solid cut), ПТ3 seat; SHS/RHS detected in Section.Read (Box), I-section subtypes reject tubes (Require tube flag).
+Approved, not coded: square tube ЖТ1–3, round tube rigid ЖК1–3 (pictures in /mnt/project-files/beam-column/previews/; through-diaphragm drawn as a plate through the tube); П4/П5 wait for Pavel's angle family. Column caps are a separate category later. Column web reinforcement is an option in rigid nodes.
 Next features (approved): node status colour (green/yellow/red), shipping marks (welded to column vs ships with beam), erection warnings in all subtypes.
 
 ## Code map
