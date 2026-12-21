@@ -617,3 +617,53 @@ Local bending of the tube wall (t0 = => Miejscowe zginanie ścianki rury (t0 =
 Slots in the column for the through plate were not created. => Szczeliny w słupie dla blachy przechodzącej nie zostały utworzone.
 (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (przebicie ścianki rury, EN 1993-1-8 tablica 7.13; fy
 from the column material) => z materiału słupa)
+
+# ---- Square tube rigid (ЖТ1–ЖТ3) ----
+External diaphragms, bolted flange plates (square tube) => Przepony zewnętrzne, nakładki pasów na śruby (rura kwadratowa)
+Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate. => Sztywny. Pierścienie przepon przyspawane wokół rury, przykręcone do pasów belki; środnik na blasze węzłowej.
+Welded beam, through diaphragms (square tube) => Belka spawana, przepony przechodzące (rura kwadratowa)
+Rigid. Diaphragms through the tube; beam flanges welded to them, web bolted to a fin plate. => Sztywny. Przepony przechodzą przez rurę; pasy belki przyspawane do nich, środnik przykręcony do blachy węzłowej.
+Beam stub on square tube, end plate splice => Krótki wspornik na rurze kwadratowej, styk na blachy czołowe
+Rigid. Stub welded to through diaphragms of the tube in the shop; beam bolted to it on site with two end plates. => Sztywny. Wspornik przyspawany w wytwórni do przepon przechodzących rury; belka przykręcona na budowie dwiema blachami czołowymi.
+Diaphragm ring width round the tube => Szerokość pierścienia przepony wokół rury
+Plate thickness (diaphragms) => Grubość blachy (przepony)
+Weld leg, diaphragm to tube => Grubość spoiny, przepona do rury
+Diaphragms => Przepony
+Diaphragm => Przepona
+Diaphragm thickness => Grubość przepony
+Diaphragm projection beyond the tube => Wysięg przepony poza rurę
+Diaphragm t × length × width => Przepona t × długość × szerokość
+Gap beam end to diaphragm (weld root) => Szczelina od końca belki do przepony (grań spoiny)
+Weld leg, beam flanges to diaphragms => Grubość spoiny, pasy belki do przepon
+Weld leg, diaphragms to tube => Grubość spoiny, przepony do rury
+Weld type, fin plate => Rodzaj spoiny, blacha węzłowa
+Weld type, beam flanges => Rodzaj spoiny, pasy belki
+Stub length from the tube face => Długość wspornika od ściany rury
+Diaphragm t => Przepona t
+flange t => pas t
+Beam flange within the diaphragm width => Pas belki w obrębie szerokości przepony
+(increase the projection a) => (zwiększ wysięg a)
+Diaphragm projection beyond the tube a => Wysięg przepony poza rurę a
+(usual 25–30: room for the welds of the tube and of the flange) => (zwykle 25–30: miejsce na spoiny rury i pasa)
+Diaphragm projection a => Wysięg przepony a
+(tube-to-diaphragm weld) => (spoina rury do przepony)
+Tube to diaphragm weld => Spoina rury do przepony
+Through diaphragms: the tube is cut at the diaphragms and welded to them all round in the shop (t0 = => Przepony przechodzące: rura jest przecięta na przeponach i przyspawana do nich na obwodzie w wytwórni (t0 =
+Diaphragm resistance is not calculated: check it by calculation (CIDECT Design Guide 9) => Nośność przepon nie jest obliczana: sprawdź obliczeniowo (CIDECT Design Guide 9)
+Diaphragm ring width hr => Szerokość pierścienia przepony hr
+(usual proportion) => (zwykła proporcja)
+Diaphragm to tube weld => Spoina przepony do rury
+Welds are modelled along the flat tube faces; at the rounded corners the gap is filled by the weld => Spoiny zamodelowane wzdłuż płaskich ścian rury; w zaokrąglonych narożach szczelinę wypełnia spoina
+External diaphragm made of 4 plates (front, back, two sides), butt welded to each other in the shop => Przepona zewnętrzna z 4 blach (przednia, tylna, dwie boczne) spawanych doczołowo w wytwórni
+Fin plate clears the top diaphragm weld => Blacha węzłowa omija spoinę górnej przepony
+Fin plate clears the bottom diaphragm weld => Blacha węzłowa omija spoinę dolnej przepony
+Fin plate clears the top diaphragm => Blacha węzłowa omija górną przeponę
+Fin plate clears the bottom diaphragm => Blacha węzłowa omija dolną przeponę
+Beam flange to diaphragm weld => Spoina pasa belki do przepony
+Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds => Pasy belki: w praktyce spoiny czołowe z pełnym przetopem do krawędzi przepon (podkładka, wycięcia w środniku); zamodelowane jako pachwinowe
+Stub flange beyond the diaphragm: Ls − a = => Pas wspornika za przeponą: Ls − a =
+Stub web + welds => Środnik wspornika + spoiny
+Stub web => Środnik wspornika
+Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Pasy wspornika: w praktyce spoiny czołowe z pełnym przetopem do krawędzi przepon; zamodelowane jako pachwinowe
+Slots in the column for the diaphragm were not created. => Wycięcia w słupie pod przeponę nie zostały utworzone.
+Slots for the diaphragm were not created: the column is not a family instance. => Wycięcia pod przeponę nie zostały utworzone: słup nie jest wystąpieniem rodziny.

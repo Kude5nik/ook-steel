@@ -21,9 +21,13 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Ж7: flange plates welded to the beam flanges (no flange bolts): narrower than the flange, fillet welds
         /// along both plate edges and across the plate end.</summary>
         protected readonly bool WeldedPl;
+        /// <summary>ЖТ1: square/rectangular tube column. The flange plates are the front pieces of external diaphragms (rings round
+        /// the tube made of 4 plates, see TubeDiaphragm); web on the ПТ1 fin plate; no column stiffeners.</summary>
+        protected readonly bool TubeCol;
         readonly FinPlate _fin;
         public FlangePlates() : this(false) { }
-        protected FlangePlates(bool web, bool welded = false) { Web = web; WeldedPl = welded; _fin = web ? (FinPlate)new FinPlateToWeb() : new FinPlateToFlange(); }
+        protected FlangePlates(bool web, bool welded = false, bool tube = false)
+        { Web = web; WeldedPl = welded; TubeCol = tube; _fin = tube ? new FinPlateToTube() : web ? (FinPlate)new FinPlateToWeb() : new FinPlateToFlange(); }
         public virtual string Kind => "BeamColumn.FlangePlates";
         public virtual string Title => "Flange plates to column flange";
         public virtual string Description => "Rigid. Plates on the beam flanges welded to the column flange and bolted to the beam; web on a fin plate; column stiffeners.";
@@ -37,7 +41,8 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, false, "Flange plates to column flange", "Flange plates to column web");
+            if (TubeCol) BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, true);
+            else BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, false, "Flange plates to column flange", "Flange plates to column web");
             return c;
         }
 
@@ -65,13 +70,14 @@ namespace Ook.Steel.BeamColumn
                 p.Set("fB", Math.Floor((bf - 2 * (kfb + 5)) / 5) * 5);   // room for the side welds on the flange
                 p.Set("fLw", U.Ceil5(Math.Max(150, bf)));                  // weld length along the beam ≥ plate width
             }
-            p.Set("stiff", true); p["tst"] = U.F(Thick(tf));
+            p.Set("stiff", !TubeCol); p["tst"] = U.F(Thick(tf));
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
+            if (TubeCol) p.Set("hr", U.Ceil5(Math.Max(50, 0.2 * Math.Max(c.ColFaceB, c.ColDepthN))));
             Evaluate(ctx, p);
             return p;
         }
 
-        public IList<(string name, Sketch sketch)> DimViews => DimSketches.FlangePlates(Web, WeldedPl);
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.FlangePlates(Web, WeldedPl, TubeCol);
 
         public List<FieldDef> Fields(Document doc, object ctx)
         {
@@ -99,13 +105,21 @@ namespace Ook.Steel.BeamColumn
                 L.Add(new FieldDef("Flange plates", "feb", "First row to beam end") { Sym = "eb" });
                 L.Add(new FieldDef("Flange plates", "fe1", "Last row to plate end") { Sym = "e1" });
                 L.Add(new FieldDef("Flange plates", "info_fplate", "Plate t × length × width, bolts", FieldKind.Info));
-                L.Add(new FieldDef("Flange plates", "kfp", "Weld leg, plate to column") { Sym = "kfp" });
+                L.Add(TubeCol ? new FieldDef("Flange plates", "kfp", "Weld leg, diaphragm to tube") { Sym = "kfp" } : new FieldDef("Flange plates", "kfp", "Weld leg, plate to column") { Sym = "kfp" });
+            }
+            if (TubeCol)
+            {
+                L.Insert(1, new FieldDef("Flange plates", "hr", "Diaphragm ring width round the tube") { Sym = "hr" });
+                L[2].Label = "Plate thickness (diaphragms)";
             }
             var keep = new HashSet<string> { "bolt", "rows", "p1", "e1", "eb", "e2", "info_boltL", "tp", "top", "side", "gap", "info_H", "info_W", "kf" };
             foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key))) { if (f.Key != "gap") f.Group = "Web fin plate"; L.Add(f); }
-            L.Add(new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool));
-            L.Add(new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" });
-            if (!Web)
+            if (!TubeCol)
+            {
+                L.Add(new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool));
+                L.Add(new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" });
+            }
+            if (!Web && !TubeCol)
             {
                 L.Add(new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options });
                 L.Add(new FieldDef("Column", "trf", "Reinforcement thickness", FieldKind.Choice) { Options = th });
@@ -163,12 +177,18 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(ft >= tf - 1e-6, Severity.Warning, $"Flange plate t = {U.F(ft)} ≥ beam flange t = {U.F(tf)}"));
             double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA), pc = c.BeamLineOnColA + sgn * webC;
             double m = p.B("welds") ? kfp : 0;
-            if (!Web) BeamColumnAnalysis.OnColumnFace(L, c, false, m > 0 ? "Flange plates + welds" : "Flange plates", pc - fB / 2 - m, pc + fB / 2 + m);
+            if (!Web && !TubeCol) BeamColumnAnalysis.OnColumnFace(L, c, false, m > 0 ? "Flange plates + welds" : "Flange plates", pc - fB / 2 - m, pc + fB / 2 + m);
             // flange bolt heads inside the beam vs the web fin plate (fin plate top below the flange root)
             double headIn = g / 2 - c.tw / 2 - p.D("tp") - nut;
             double headK = FamilyService.Iso.TryGetValue(d, out var iso) ? iso.k : 0.7 * d;
             double finTopFree = p.D("top") - c.tfTop - headK - 1;
             L.Add(Check.Rule(headIn >= 2 || finTopFree >= 0, Severity.Error, "Flange bolts clear the web fin plate"));
+            if (TubeCol)
+            {
+                TubeDiaphragm.ExternalChecks(L, c, p.D("hr"), ft, Math.Max(c.tfTop, c.tfBot), p.B("welds"), kfp);
+                if (p.B("welds") && kfp >= gap) L.Add(new Check(Severity.Info, $"Weld under the flange plates not modelled (leg {U.F(kfp)} ≥ gap {U.F(gap)})"));
+                return L;
+            }
             if (p.B("welds"))
             {
                 Detailing.FilletWeld(L, "Flange plate to column weld", kfp, Math.Min(ft, c.ColFaceTf), fB);
@@ -202,11 +222,49 @@ namespace Ook.Steel.BeamColumn
                 var V = Web ? c.ColA : R;
                 double v0 = Web ? c.ColFlangeInLo - c.BeamLineOnColA : webC - fB / 2;                 // plate side edge from the beam line, along V
                 double vb = Web ? c.BeamLineOnColA + R.DotProduct(c.ColA) * webC - c.ColFlangeInLo : fB / 2; // beam web centre on the plate
+                double W = fB, tLo = 0, tHi = 0, hr = p.D("hr");
+                if (TubeCol)
+                {
+                    // front piece of the external diaphragm: as wide as the ring round the tube, tapering to fB at the far end
+                    (tLo, tHi) = TubeDiaphragm.Across(c);
+                    double a = Math.Min(tLo - hr, webC - fB / 2), b = Math.Max(tHi + hr, webC + fB / 2);
+                    v0 = a; vb = webC - a; W = b - a;
+                }
                 var o = c.Pc + Up * U.Ft(y) + V * U.Ft(v0);
                 var f = new LocalFrame { O = o, U = Out, V = V, N = nrm };
-                var plate = Place.Plate(doc, c.Beam, f, Lp, fB, ft, f.P(WeldedPl ? gap + p.D("fLw") / 2 : gap + feb, vb, 0));
+                var plate = Place.Plate(doc, c.Beam, f, Lp, W, ft, f.P(WeldedPl ? gap + p.D("fLw") / 2 : gap + feb, vb, 0));
                 rec.Parts.Add(plate.Id);
                 doc.Regenerate();
+                if (TubeCol)
+                {
+                    double xl = Lp - hr, eL = vb - fB / 2, eR = W - vb - fB / 2;
+                    try
+                    {
+                        if (xl >= 10 && eL >= 3) Place.Chamfer(doc, plate, f.P(Lp, 0, ft / 2), -Out, xl, eL);
+                        if (xl >= 10 && eR >= 3) Place.Chamfer(doc, plate, f.P(Lp, W, ft / 2), -Out, xl, eR);
+                    }
+                    catch (Exception ex) { Log.Write("Diaphragm taper: " + ex.Message); notes.Add("diaphragm taper: " + ex.Message); }
+                    // back piece and the two side pieces of the ring, in the same plane
+                    double D = c.ColDepthN;
+                    Element back = null, sLo = null, sHi = null;
+                    Element Ring(double x0, double x1, double r0, double r1, string what)
+                    {
+                        try { var e = TubeDiaphragm.Plate(doc, c, x0, x1, r0, r1, y, nrm, ft); rec.Parts.Add(e.Id); return e; }
+                        catch (Exception ex) { Log.Write("Diaphragm " + what + ": " + ex); notes.Add("diaphragm " + what + ": " + ex.Message); return null; }
+                    }
+                    back = Ring(-D - hr, -D, tLo - hr, tHi + hr, "back piece");
+                    sLo = Ring(-D, 0, tLo - hr, tLo, "side piece");
+                    sHi = Ring(-D, 0, tHi, tHi + hr, "side piece");
+                    doc.Regenerate();
+                    if (welds)
+                    {
+                        Element Host(int w) => w == 0 ? plate : w == 1 ? back : w == 2 ? sLo : sHi;
+                        double yOut = y + ft * nrm.DotProduct(Up);
+                        TubeDiaphragm.RingWelds(doc, c, yOut, nrm, Host, kfp, false, null, rec, notes);
+                        // beam side face: the front weld only if it fits in the gap to the beam end
+                        TubeDiaphragm.RingWelds(doc, c, y, -nrm, w => w == 0 && kfp >= gap ? null : Host(w), kfp, false, null, rec, notes);
+                    }
+                }
                 bool coped = false;
                 if (Web && c.ColR > 0.5)
                     try { plate.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0); plate.AddCoping((FamilyInstance)c.Column); doc.Regenerate(); coped = true; }
@@ -215,7 +273,7 @@ namespace Ook.Steel.BeamColumn
                 for (int i = 0; i < n; i++)
                     foreach (var s in new[] { -1, 1 })
                         rec.Parts.Add(Place.Bolt(doc, plate, f.P(gap + feb + i * fp, vb + s * g / 2, ft), nrm, Out, d, p.D("fgrip"), p.D("fboltL")).Id);
-                if (welds)
+                if (welds && !TubeCol)
                     try
                     {
                         double r0 = Web && coped ? c.ColR : 0;
@@ -237,6 +295,11 @@ namespace Ook.Steel.BeamColumn
                         }
                     }
                     catch (Exception ex) { Log.Write("Flange plate weld: " + ex.Message); notes.Add(ex.Message); }
+            }
+            if (TubeCol)
+            {
+                if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
+                return main;
             }
             // stiffeners in line with the flange plates; to the web only on the back side (the flange plates stiffen the beam side)
             if (p.B("stiff")) ExtendedEndPlate.Stiffeners(doc, c, p.D("tst"), welds, p.I("kf"), site, rec, notes,
@@ -274,5 +337,19 @@ namespace Ook.Steel.BeamColumn
             .Rect(110, 61, 85, 9, Sketch.Plate, true).Rect(110, 150, 85, 9, Sketch.Plate, true)
             .Weld(195, 70, 6, -6).Weld(195, 150, 6, 6).Weld(110, 61, 6, -6).Weld(110, 159, 6, 6)
             .Solid(110, 92, 3, 36, Sketch.Ink).Rect(110, 92, 45, 36, Sketch.Plate, true).Dot(142, 102, 4, Sketch.Bolt).Dot(142, 118, 4, Sketch.Bolt);
+    }
+
+    /// <summary>ЖТ1: external diaphragms round a square/rectangular tube; their front pieces are the flange plates bolted to the
+    /// beam flanges (Ж4 code); beam web on the ПТ1 fin plate.</summary>
+    public class ExternalDiaphragms : FlangePlates
+    {
+        public ExternalDiaphragms() : base(false, false, true) { }
+        public override string Kind => "BeamColumn.TubeExternalDiaphragms";
+        public override string Title => "External diaphragms, bolted flange plates (square tube)";
+        public override string Description => "Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate.";
+        public override Sketch Preview => Sketch.SquareTubeBeam(120)
+            .Rect(26, 61, 180, 9, Sketch.Plate, true).Rect(26, 150, 180, 9, Sketch.Plate, true)
+            .BoltV(160, 61, 77).BoltV(190, 61, 77).BoltV(160, 159, 143).BoltV(190, 159, 143)
+            .Solid(110, 92, 3, 36, Sketch.Ink).Rect(110, 92, 40, 36, Sketch.Plate, true).Dot(136, 102, 4, Sketch.Bolt).Dot(136, 118, 4, Sketch.Bolt);
     }
 }

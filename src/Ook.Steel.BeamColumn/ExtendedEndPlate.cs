@@ -55,7 +55,7 @@ namespace Ook.Steel.BeamColumn
             double kfw = Detailing.DefaultLeg(Math.Min(tp, c.tw));
             double mx = U.Ceil5(Math.Max(kff + 1.5 * d, kff + dims.e / 2 + 2));
             double ex = U.Ceil5(1.5 * d0);
-            double half = Math.Max(c.tw / 2 + Math.Max(kfw, c.r) + dims.e / 2 + 2, ColWebZone(c) + dims.e / 2 + 2);
+            double half = Math.Max(c.tw / 2 + Math.Max(kfw, c.r) + dims.e / 2 + 2, (c.Box ? 0 : ColWebZone(c)) + dims.e / 2 + 2);
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0)));
             double bf = HalfL(c) + HalfR(c), colW = c.ColAMax - c.ColAMin;
             double B = Math.Max(bf, Math.Min(g + 2 * U.Ceil5(1.5 * d0), Math.Max(colW, bf))); // full beam flange width even on a slightly narrower column
@@ -124,6 +124,8 @@ namespace Ook.Steel.BeamColumn
         protected virtual double Grip(BeamColumnCtx c, ParamSet p) => p.D("tp") + c.ColFaceTf;
         /// <summary>The beam as the end plate sees it (Ж6: the face moved out to the stub end).</summary>
         protected virtual BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) => c;
+        /// <summary>false: no column stiffeners or web reinforcement (ЖТ3: through diaphragms of a tube column instead).</summary>
+        protected virtual bool ColumnStiffening => true;
 
         /// <summary>Bolt row heights relative to the beam location line (mm), top to bottom.</summary>
         protected static List<double> Rows(BeamColumnCtx c, ParamSet p)
@@ -191,7 +193,8 @@ namespace Ook.Steel.BeamColumn
                 Detailing.EdgeMin(L, "Column flange edge distance", Math.Min(pc - g / 2 - c.ColAMin, c.ColAMax - (pc + g / 2)), d);
             }
 
-            if (stiff)
+            if (!ColumnStiffening) { }
+            else if (stiff)
             {
                 L.Add(Check.Rule(tst >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tst)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
                 double headGap = mx + Math.Min(c.tfTop, c.tfBot) / 2 - tst / 2 - (welds ? kfw : 0) - nut;
@@ -200,13 +203,13 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(outst - c.ColR >= 30, Severity.Error, $"Column flange outstand {U.F(outst)} leaves room for a stiffener"));
             }
             else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
-            ColumnWeb.Evaluate(L, ForColumnWeb(c, p), p, stiff);
+            if (ColumnStiffening) ColumnWeb.Evaluate(L, ForColumnWeb(c, p), p, stiff);
 
             if (welds)
             {
                 Detailing.FilletWeld(L, "Beam flange weld", kff, Math.Min(tp, Math.Min(c.tfTop, c.tfBot)), (bfMin - c.tw) / 2 - c.r);
                 Detailing.FilletWeld(L, "Beam web weld", kfw, Math.Min(tp, c.tw), c.hb - c.tfTop - c.tfBot - 2 * c.r);
-                if (stiff) Detailing.FilletWeld(L, "Stiffener weld", kfw, Math.Min(tst, Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf)),
+                if (stiff && ColumnStiffening) Detailing.FilletWeld(L, "Stiffener weld", kfw, Math.Min(tst, Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf)),
                     U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin)) - c.ColR); // shortest run: along the flange, clear of the root radius
                 L.Add(new Check(Severity.Info, "Flange welds of a rigid joint are usually full strength (often butt welds): fillet welds are modelled; check by calculation"));
             }
@@ -247,9 +250,9 @@ namespace Ook.Steel.BeamColumn
             var notes = new List<string>();
             if (welds) PlateWelds(doc, c, p, plate, f, B, yPB, UnderFlangeGap(c, p), tanS, rec, notes);
 
-            if (p.B("stiff")) Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (c.yTop, c.tfTop, Up) });
+            if (ColumnStiffening && p.B("stiff")) Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (c.yTop, c.tfTop, Up) });
             BuildExtra(doc, c, c0, p, rec, plate, notes);
-            ColumnWeb.Build(doc, ForColumnWeb(c, p), p, welds, kfw, site, rec, notes);
+            if (ColumnStiffening) ColumnWeb.Build(doc, ForColumnWeb(c, p), p, welds, kfw, site, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return plate;
         }
@@ -355,7 +358,7 @@ namespace Ook.Steel.BeamColumn
             }
         }
 
-        public void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
+        public virtual void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
     }
 
     /// <summary>Ж2: flush end plate (rigid / semi-rigid). As Ж1, but the plate is only slightly deeper than the beam (room for the

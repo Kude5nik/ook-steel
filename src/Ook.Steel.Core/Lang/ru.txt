@@ -638,3 +638,53 @@ Local bending of the tube wall (t0 = => Местный изгиб стенки �
 Slots in the column for the through plate were not created. => Прорези в колонне для сквозной пластины не созданы.
 (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (продавливание стенки трубы, EN 1993-1-8 табл. 7.13; fy
 from the column material) => по материалу колонны)
+
+# ---- Square tube rigid (ЖТ1–ЖТ3) ----
+External diaphragms, bolted flange plates (square tube) => Наружные диафрагмы, накладки на болтах (квадратная труба)
+Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate. => Жёсткий. Кольца-диафрагмы приварены вокруг трубы, крепятся к поясам балки на болтах; стенка на фасонке.
+Welded beam, through diaphragms (square tube) => Балка на сварке, сквозные диафрагмы (квадратная труба)
+Rigid. Diaphragms through the tube; beam flanges welded to them, web bolted to a fin plate. => Жёсткий. Диафрагмы проходят через трубу; пояса балки приварены к ним, стенка на болтах к фасонке.
+Beam stub on square tube, end plate splice => Консоль-коротыш на квадратной трубе, фланцевый стык
+Rigid. Stub welded to through diaphragms of the tube in the shop; beam bolted to it on site with two end plates. => Жёсткий. Консоль приварена к сквозным диафрагмам трубы на заводе; балка крепится к ней на монтаже двумя фланцами на болтах.
+Diaphragm ring width round the tube => Ширина кольца диафрагмы вокруг трубы
+Plate thickness (diaphragms) => Толщина пластины (диафрагмы)
+Weld leg, diaphragm to tube => Катет шва, диафрагма к трубе
+Diaphragms => Диафрагмы
+Diaphragm => Диафрагма
+Diaphragm thickness => Толщина диафрагмы
+Diaphragm projection beyond the tube => Выступ диафрагмы за трубу
+Diaphragm t × length × width => Диафрагма t × длина × ширина
+Gap beam end to diaphragm (weld root) => Зазор от торца балки до диафрагмы (корень шва)
+Weld leg, beam flanges to diaphragms => Катет шва, пояса балки к диафрагмам
+Weld leg, diaphragms to tube => Катет шва, диафрагмы к трубе
+Weld type, fin plate => Тип шва, фасонка
+Weld type, beam flanges => Тип шва, пояса балки
+Stub length from the tube face => Длина консоли от грани трубы
+Diaphragm t => Диафрагма t
+flange t => пояс t
+Beam flange within the diaphragm width => Пояс балки в пределах ширины диафрагмы
+(increase the projection a) => (увеличьте выступ a)
+Diaphragm projection beyond the tube a => Выступ диафрагмы за трубу a
+(usual 25–30: room for the welds of the tube and of the flange) => (обычно 25–30: место для швов трубы и пояса)
+Diaphragm projection a => Выступ диафрагмы a
+(tube-to-diaphragm weld) => (шов трубы к диафрагме)
+Tube to diaphragm weld => Шов трубы к диафрагме
+Through diaphragms: the tube is cut at the diaphragms and welded to them all round in the shop (t0 = => Сквозные диафрагмы: труба разрезается по диафрагмам и приваривается к ним по контуру на заводе (t0 =
+Diaphragm resistance is not calculated: check it by calculation (CIDECT Design Guide 9) => Несущая способность диафрагм не рассчитывается: проверьте расчётом (CIDECT Design Guide 9)
+Diaphragm ring width hr => Ширина кольца диафрагмы hr
+(usual proportion) => (обычное соотношение)
+Diaphragm to tube weld => Шов диафрагмы к трубе
+Welds are modelled along the flat tube faces; at the rounded corners the gap is filled by the weld => Швы смоделированы вдоль плоских граней трубы; на скруглённых углах зазор заполняется швом
+External diaphragm made of 4 plates (front, back, two sides), butt welded to each other in the shop => Наружная диафрагма из 4 пластин (передняя, задняя, две боковые), сваренных встык между собой на заводе
+Fin plate clears the top diaphragm weld => Фасонка не задевает шов верхней диафрагмы
+Fin plate clears the bottom diaphragm weld => Фасонка не задевает шов нижней диафрагмы
+Fin plate clears the top diaphragm => Фасонка не задевает верхнюю диафрагму
+Fin plate clears the bottom diaphragm => Фасонка не задевает нижнюю диафрагму
+Beam flange to diaphragm weld => Шов пояса балки к диафрагме
+Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds => Пояса балки: на практике стыковые швы с полным проваром к кромкам диафрагм (подкладка, вырезы в стенке); смоделированы угловыми швами
+Stub flange beyond the diaphragm: Ls − a = => Пояс консоли за диафрагмой: Ls − a =
+Stub web + welds => Стенка консоли + швы
+Stub web => Стенка консоли
+Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Пояса консоли: на практике стыковые швы с полным проваром к кромкам диафрагм; смоделированы угловыми швами
+Slots in the column for the diaphragm were not created. => Вырезы в колонне под диафрагму не созданы.
+Slots for the diaphragm were not created: the column is not a family instance. => Вырезы под диафрагму не созданы: колонна не является экземпляром семейства.

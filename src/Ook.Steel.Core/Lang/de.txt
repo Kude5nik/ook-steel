@@ -617,3 +617,53 @@ Local bending of the tube wall (t0 = => Örtliche Biegung der Rohrwand (t0 =
 Slots in the column for the through plate were not created. => Schlitze in der Stütze für das durchgesteckte Blech wurden nicht erzeugt.
 (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (Durchstanzen der Rohrwand, EN 1993-1-8 Tabelle 7.13; fy
 from the column material) => aus dem Stützenwerkstoff)
+
+# ---- Square tube rigid (ЖТ1–ЖТ3) ----
+External diaphragms, bolted flange plates (square tube) => Außenliegende Schotte, geschraubte Gurtlaschen (Quadratrohr)
+Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate. => Biegesteif. Schottringe rund um das Rohr geschweißt, mit den Trägergurten verschraubt; Steg an einem Fahnenblech.
+Welded beam, through diaphragms (square tube) => Geschweißter Träger, durchgehende Schotte (Quadratrohr)
+Rigid. Diaphragms through the tube; beam flanges welded to them, web bolted to a fin plate. => Biegesteif. Schotte durch das Rohr; Trägergurte daran geschweißt, Steg an ein Fahnenblech geschraubt.
+Beam stub on square tube, end plate splice => Trägerstummel am Quadratrohr, Stirnplattenstoß
+Rigid. Stub welded to through diaphragms of the tube in the shop; beam bolted to it on site with two end plates. => Biegesteif. Stummel im Werk an durchgehende Schotte des Rohrs geschweißt; Träger auf der Baustelle mit zwei Stirnplatten angeschraubt.
+Diaphragm ring width round the tube => Breite des Schottrings um das Rohr
+Plate thickness (diaphragms) => Blechdicke (Schotte)
+Weld leg, diaphragm to tube => Schweißnahtdicke, Schott an Rohr
+Diaphragms => Schotte
+Diaphragm => Schott
+Diaphragm thickness => Schottdicke
+Diaphragm projection beyond the tube => Überstand des Schotts über das Rohr
+Diaphragm t × length × width => Schott t × Länge × Breite
+Gap beam end to diaphragm (weld root) => Spalt Trägerende bis Schott (Wurzelspalt)
+Weld leg, beam flanges to diaphragms => Schweißnahtdicke, Trägergurte an Schotte
+Weld leg, diaphragms to tube => Schweißnahtdicke, Schotte an Rohr
+Weld type, fin plate => Nahtart, Fahnenblech
+Weld type, beam flanges => Nahtart, Trägergurte
+Stub length from the tube face => Stummellänge ab Rohrfläche
+Diaphragm t => Schott t
+flange t => Gurt t
+Beam flange within the diaphragm width => Trägergurt innerhalb der Schottbreite
+(increase the projection a) => (Überstand a vergrößern)
+Diaphragm projection beyond the tube a => Überstand des Schotts über das Rohr a
+(usual 25–30: room for the welds of the tube and of the flange) => (üblich 25–30: Platz für die Nähte von Rohr und Gurt)
+Diaphragm projection a => Schottüberstand a
+(tube-to-diaphragm weld) => (Naht Rohr an Schott)
+Tube to diaphragm weld => Naht Rohr an Schott
+Through diaphragms: the tube is cut at the diaphragms and welded to them all round in the shop (t0 = => Durchgehende Schotte: das Rohr wird an den Schotten getrennt und im Werk umlaufend angeschweißt (t0 =
+Diaphragm resistance is not calculated: check it by calculation (CIDECT Design Guide 9) => Tragfähigkeit der Schotte wird nicht berechnet: rechnerisch nachweisen (CIDECT Design Guide 9)
+Diaphragm ring width hr => Breite des Schottrings hr
+(usual proportion) => (übliches Verhältnis)
+Diaphragm to tube weld => Naht Schott an Rohr
+Welds are modelled along the flat tube faces; at the rounded corners the gap is filled by the weld => Nähte entlang der ebenen Rohrflächen modelliert; an den gerundeten Ecken füllt die Naht den Spalt
+External diaphragm made of 4 plates (front, back, two sides), butt welded to each other in the shop => Außenliegendes Schott aus 4 Blechen (vorn, hinten, zwei Seiten), im Werk stumpf miteinander verschweißt
+Fin plate clears the top diaphragm weld => Fahnenblech frei von der Naht des oberen Schotts
+Fin plate clears the bottom diaphragm weld => Fahnenblech frei von der Naht des unteren Schotts
+Fin plate clears the top diaphragm => Fahnenblech frei vom oberen Schott
+Fin plate clears the bottom diaphragm => Fahnenblech frei vom unteren Schott
+Beam flange to diaphragm weld => Naht Trägergurt an Schott
+Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds => Trägergurte: in der Praxis durchgeschweißte Stumpfnähte an die Schottkanten (Badstreifen, Stegausnehmungen); als Kehlnähte modelliert
+Stub flange beyond the diaphragm: Ls − a = => Stummelgurt hinter dem Schott: Ls − a =
+Stub web + welds => Stummelsteg + Nähte
+Stub web => Stummelsteg
+Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Stummelgurte: in der Praxis durchgeschweißte Stumpfnähte an die Schottkanten; als Kehlnähte modelliert
+Slots in the column for the diaphragm were not created. => Ausschnitte in der Stütze für das Schott wurden nicht erstellt.
+Slots for the diaphragm were not created: the column is not a family instance. => Ausschnitte für das Schott wurden nicht erstellt: die Stütze ist keine Familieninstanz.

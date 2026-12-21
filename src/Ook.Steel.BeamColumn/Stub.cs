@@ -38,6 +38,13 @@ namespace Ook.Steel.BeamColumn
         protected override double Grip(BeamColumnCtx c, ParamSet p) => 2 * p.D("tp");
         /// <summary>The beam end plate sits Ls + tp out from the column face (stub, then the stub end plate).</summary>
         protected override BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) => c.Shifted(p.D("Ls") + p.D("tp"));
+        // ---- hooks for ЖТ3 (stub on a square tube with through diaphragms) ----
+        /// <summary>true: the stub flanges are welded to through diaphragms of a tube column, its web to the tube wall.</summary>
+        protected virtual bool OnTube => false;
+        /// <summary>Where the stub flanges start, from the column face (mm): 0, or the diaphragm projection.</summary>
+        protected virtual double FlangeStart(ParamSet p) => 0;
+        /// <summary>Column-side parts built before the stub (ЖТ3: through diaphragms); returns the plates the stub flanges are welded to.</summary>
+        protected virtual (Element top, Element bot) BuildColumnSide(Document doc, BeamColumnCtx c, ParamSet p, ConnectionRecord rec, List<string> notes) => (null, null);
 
         public override ParamSet Defaults(Document doc, object ctx)
         {
@@ -81,10 +88,10 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(hw >= 50, Severity.Error, $"Stub web height {U.F(hw)} ≥ 50"));
             double sgn = c.Right.DotProduct(c.ColA);
             double a1 = c.BeamLineOnColA - sgn * HalfL(c), a2 = c.BeamLineOnColA + sgn * HalfR(c);
-            BeamColumnAnalysis.OnColumnFace(L, c, false, "Stub", Math.Min(a1, a2), Math.Max(a1, a2));
+            if (!OnTube) BeamColumnAnalysis.OnColumnFace(L, c, false, "Stub", Math.Min(a1, a2), Math.Max(a1, a2));
             if (welds)
             {
-                Detailing.FilletWeld(L, "Stub flange to column weld", kff, Math.Min(tfs, c.ColFaceTf), (bf - tws) / 2);
+                if (!OnTube) Detailing.FilletWeld(L, "Stub flange to column weld", kff, Math.Min(tfs, c.ColFaceTf), (bf - tws) / 2);
                 Detailing.FilletWeld(L, "Stub web to column weld", kfw, Math.Min(tws, c.ColFaceTf), hw);
                 Detailing.FilletWeld(L, "Stub web to flange weld", kfw, Math.Min(tws, tfs), Ls);
             }
@@ -98,7 +105,8 @@ namespace Ook.Steel.BeamColumn
             int kff = p.I("kff"), kfw = p.I("kfw"); bool welds = p.B("welds");
             var N = -c.O; var Uv = c.Right; var Up = c.V;
             double webC = BeamColumnAnalysis.WebCenterRight(c), hL = HalfL(c), bf = hL + HalfR(c), hw = c.hb - 2 * tfs;
-            double yPB = PlateBottom(c, p);
+            double yPB = PlateBottom(c, p), xs = FlangeStart(p);
+            var (diaTop, diaBot) = BuildColumnSide(doc, c, p, rec, notes);
             Element Add(Func<Element> make, string what)
             {
                 try { var e = make(); rec.Parts.Add(e.Id); return e; }
@@ -109,11 +117,12 @@ namespace Ook.Steel.BeamColumn
             var fe = new LocalFrame { O = c.Pc + N * U.Ft(Ls + tp) + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = -N };
             var endPl = Add(() => Place.Plate(doc, c.Column, fe, B, H, tp, fe.P(B / 2, H / 2, 0)), "end plate");
             // flanges (thickness into the stub from the beam flange outer faces) and the web
-            var ft = new LocalFrame { O = c.Pc + Uv * U.Ft(-hL) + Up * U.Ft(c.yTop), U = N, V = Uv, N = -Up };
-            var fb = new LocalFrame { O = c.Pc + Uv * U.Ft(-hL) + Up * U.Ft(c.yBot), U = N, V = Uv, N = Up };
+            // (on a tube the flanges start at the diaphragm edge, xs from the tube face)
+            var ft = new LocalFrame { O = c.Pc + N * U.Ft(xs) + Uv * U.Ft(-hL) + Up * U.Ft(c.yTop), U = N, V = Uv, N = -Up };
+            var fb = new LocalFrame { O = c.Pc + N * U.Ft(xs) + Uv * U.Ft(-hL) + Up * U.Ft(c.yBot), U = N, V = Uv, N = Up };
             var fw = new LocalFrame { O = c.Pc + Uv * U.Ft(webC - tws / 2) + Up * U.Ft(c.yBot + tfs), U = N, V = Up, N = Uv };
-            var top = Add(() => Place.Plate(doc, c.Beam, ft, Ls, bf, tfs, ft.P(Ls / 2, bf / 2, 0)), "top flange");
-            var bot = Add(() => Place.Plate(doc, c.Beam, fb, Ls, bf, tfs, fb.P(Ls / 2, bf / 2, 0)), "bottom flange");
+            var top = Add(() => Place.Plate(doc, c.Beam, ft, Ls - xs, bf, tfs, ft.P((Ls - xs) / 2, bf / 2, 0)), "top flange");
+            var bot = Add(() => Place.Plate(doc, c.Beam, fb, Ls - xs, bf, tfs, fb.P((Ls - xs) / 2, bf / 2, 0)), "bottom flange");
             var web = Add(() => Place.Plate(doc, c.Beam, fw, Ls, hw, tws, fw.P(Ls / 2, hw / 2, 0)), "web");
             doc.Regenerate();
             if (!welds) return;
@@ -129,12 +138,21 @@ namespace Ook.Steel.BeamColumn
             double wl = webC - tws / 2, wr = webC + tws / 2;
             // welded section, no root radius: welds in the same corner stop short of each other by the larger leg (no overlap)
             double rr = Math.Max(kff, kfw);
-            Weld(c.Column, At(-hL, c.yTop), Uv, N, Up, bf, kff);
-            Weld(c.Column, At(-hL, c.yBot), Uv, N, -Up, bf, kff);
-            Weld(c.Column, At(-hL, c.yTop - tfs), Uv, N, -Up, wl - rr + hL, kff);
-            Weld(c.Column, At(wr + rr, c.yTop - tfs), Uv, N, -Up, bf - hL - wr - rr, kff);
-            Weld(c.Column, At(-hL, c.yBot + tfs), Uv, N, Up, wl - rr + hL, kff);
-            Weld(c.Column, At(wr + rr, c.yBot + tfs), Uv, N, Up, bf - hL - wr - rr, kff);
+            if (OnTube)
+            {
+                // flanges butt against the diaphragm edges (inner faces flush): one weld on the outer side of each flange
+                Weld(diaTop, At(-hL, c.yTop, xs), Uv, N, Up, bf, kff);
+                Weld(diaBot, At(-hL, c.yBot, xs), Uv, N, -Up, bf, kff);
+            }
+            else
+            {
+                Weld(c.Column, At(-hL, c.yTop), Uv, N, Up, bf, kff);
+                Weld(c.Column, At(-hL, c.yBot), Uv, N, -Up, bf, kff);
+                Weld(c.Column, At(-hL, c.yTop - tfs), Uv, N, -Up, wl - rr + hL, kff);
+                Weld(c.Column, At(wr + rr, c.yTop - tfs), Uv, N, -Up, bf - hL - wr - rr, kff);
+                Weld(c.Column, At(-hL, c.yBot + tfs), Uv, N, Up, wl - rr + hL, kff);
+                Weld(c.Column, At(wr + rr, c.yBot + tfs), Uv, N, Up, bf - hL - wr - rr, kff);
+            }
             Weld(c.Column, At(wl, c.yBot + tfs + rr), Up, N, -Uv, hw - 2 * rr, kfw);
             Weld(c.Column, At(wr, c.yBot + tfs + rr), Up, N, Uv, hw - 2 * rr, kfw);
             // web to flanges along the stub, both sides
@@ -146,6 +164,99 @@ namespace Ook.Steel.BeamColumn
             // stub to its end plate: the same welds as the beam to its end plate
             if (endPl != null)
                 PlateWelds(doc, c.WithSection(tfs, tws, rr), p, endPl, fe, B, yPB, 0, 0, rec, notes, true);
+        }
+    }
+
+    /// <summary>ЖТ3: Ж6 on a square/rectangular tube column. Through diaphragms at the stub flange levels (inner faces flush with
+    /// the stub flange inner faces); the stub flanges are butt welded to the diaphragm edges, the stub web to the tube wall;
+    /// the beam is spliced to the stub on site with two extended end plates (Ж1/Ж6 code). No column stiffeners.</summary>
+    public class StubSpliceTube : StubSplice
+    {
+        public override string Kind => "BeamColumn.TubeStubSplice";
+        public override string Title => "Beam stub on square tube, end plate splice";
+        public override string Description => "Rigid. Stub welded to through diaphragms of the tube in the shop; beam bolted to it on site with two end plates.";
+        public override Sketch Preview => Sketch.SquareTubeBeam(186)
+            .Rect(34, 70, 136, 7, Sketch.Plate, true).Rect(34, 143, 136, 7, Sketch.Plate, true).Rect(110, 77, 60, 66, Sketch.Plate, true)
+            .Solid(170, 40, 8, 140, Sketch.Plate).Solid(178, 40, 8, 140, Sketch.Plate).Line(178, 40, 178, 180, Sketch.Ink, 1)
+            .BoltH(186, 170, 55).BoltH(186, 170, 92).BoltH(186, 170, 128).BoltH(186, 170, 165)
+            .Weld(170, 70, -6, -6).Weld(170, 150, -6, 6).Weld(186, 70, 6, -6).Weld(186, 150, 6, 6);
+
+        public override object Analyze(Document doc, IList<Element> members)
+        {
+            var c = BeamColumnAnalysis.Analyze(doc, members);
+            BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, true);
+            return c;
+        }
+
+        protected override bool OnTube => true;
+        protected override bool ColumnStiffening => false;
+        protected override double FlangeStart(ParamSet p) => p.D("pr");
+        public override IList<(string name, Sketch sketch)> DimViews => DimSketches.StubSplice(true);
+
+        public override ParamSet Defaults(Document doc, object ctx)
+        {
+            var c = (BeamColumnCtx)ctx;
+            var p = base.Defaults(doc, ctx);
+            double td = Thick(p.D("tfs") + 2);
+            p.Set("pr", 25); p["td"] = U.F(td); p.Set("kfd", Detailing.DefaultLeg(Math.Min(td, c.ColFaceTf)));
+            p.Set("stiff", false); p["webRf"] = ColumnWeb.None;
+            Evaluate(ctx, p);
+            return p;
+        }
+
+        public override List<FieldDef> Fields(Document doc, object ctx)
+        {
+            var drop = new HashSet<string> { "stiff", "tst", "webRf", "trf" };
+            var L = base.Fields(doc, ctx).Where(f => !drop.Contains(f.Key)).ToList();
+            var th = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList();
+            int i = L.FindIndex(f => f.Key == "info_stub") + 1;
+            L.InsertRange(i, new[]
+            {
+                new FieldDef("Diaphragms", "td", "Diaphragm thickness", FieldKind.Choice) { Options = th, Sym = "td" },
+                new FieldDef("Diaphragms", "pr", "Diaphragm projection beyond the tube") { Sym = "a" },
+                new FieldDef("Diaphragms", "info_dia", "Diaphragm t × length × width", FieldKind.Info),
+            });
+            int w = L.FindIndex(f => f.Key == "kfw") + 1;
+            L.Insert(w, new FieldDef("Welds", "kfd", "Weld leg, diaphragms to tube") { Sym = "kfd" });
+            var ls = L.FirstOrDefault(f => f.Key == "Ls"); if (ls != null) ls.Label = "Stub length from the tube face";
+            return L;
+        }
+
+        public override List<Check> Evaluate(object ctx, ParamSet p)
+        {
+            var L = base.Evaluate(ctx, p);
+            if (!p.ContainsKey("pr")) return L; // first pass from the base defaults
+            var c = (BeamColumnCtx)ctx;
+            double pr = p.D("pr"), td = p.D("td"), tfs = p.D("tfs"), tws = p.D("tws"), Ls = p.D("Ls"), kfd = p.D("kfd"), kfw = p.D("kfw");
+            bool welds = p.B("welds");
+            var (lo, hi) = TubeDiaphragm.Across(c);
+            p["info_dia"] = $"2 × ({U.F(td)} × {U.F(c.ColDepthN + 2 * pr)} × {U.F(hi - lo + 2 * pr)})";
+            TubeDiaphragm.ThroughChecks(L, c, td, pr, tfs, welds, kfd);
+            L.Add(Check.Rule(Ls >= pr + 100 - 1e-6, Severity.Error, $"Stub flange beyond the diaphragm: Ls − a = {U.F(Ls - pr)} ≥ 100"));
+            double webC = BeamColumnAnalysis.WebCenterRight(c), s = c.Right.DotProduct(c.ColA) >= 0 ? 1 : -1;
+            double wa = c.BeamLineOnColA + s * webC;
+            BeamColumnAnalysis.OnColumnFace(L, c, false, "Stub web" + (welds ? " + welds" : ""), wa - tws / 2 - (welds ? kfw : 0), wa + tws / 2 + (welds ? kfw : 0));
+            if (welds) L.Add(new Check(Severity.Info, "Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds"));
+            return L;
+        }
+
+        protected override (Element top, Element bot) BuildColumnSide(Document doc, BeamColumnCtx c, ParamSet p, ConnectionRecord rec, List<string> notes)
+        {
+            double pr = p.D("pr"), td = p.D("td"), tfs = p.D("tfs"), tws = p.D("tws");
+            bool welds = p.B("welds"); int kfd = p.I("kfd");
+            // the stub web meets the tube between the diaphragms: the tube welds on the beam side stop short of it (no overlap
+            // with the web welds)
+            double webC = BeamColumnAnalysis.WebCenterRight(c), rr = Math.Max(Math.Max(p.D("kff"), p.D("kfw")), kfd) + 1;
+            var gaps = new List<(double, double)> { (webC - tws / 2 - rr, webC + tws / 2 + rr) };
+            var top = TubeDiaphragm.Through(doc, c, c.yTop - tfs, c.V, td, pr, welds, kfd, gaps, rec, notes);
+            var bot = TubeDiaphragm.Through(doc, c, c.yBot + tfs, -c.V, td, pr, welds, kfd, gaps, rec, notes);
+            return (top, bot);
+        }
+
+        public override void Restore(Document doc, ConnectionRecord rec)
+        {
+            BeamColumnAnalysis.UncutColumn(doc, rec);
+            base.Restore(doc, rec);
         }
     }
 }

@@ -16,11 +16,17 @@ namespace Ook.Steel.BeamColumn
     /// Flange welds are full penetration butt welds in practice; they are modelled as fillet welds (Pavel 2026-12-20: keep so).</summary>
     public class WeldedBeam : IConnectionType, IDimViews
     {
-        readonly FinPlateToFlange _fin = new FinPlateToFlange();
-        public string Kind => "BeamColumn.Welded";
-        public string Title => "Welded beam to column flange";
-        public string Description => "Rigid. Beam flanges and web welded to the column flange, erection fin plate with bolts; column stiffeners.";
-        public Sketch Preview => Sketch.ColumnBeam(114)
+        /// <summary>ЖТ2: square/rectangular tube column with through diaphragms at the beam flanges; the beam flanges are welded
+        /// to the diaphragm edges, the web is bolted to the ПТ1 fin plate (not optional); no stiffeners. The beam end is a + root
+        /// gap from the tube face ("gap" = pr + root, used by the fin plate code).</summary>
+        protected readonly bool TubeCol;
+        readonly FinPlate _fin;
+        public WeldedBeam() : this(false) { }
+        protected WeldedBeam(bool tube) { TubeCol = tube; _fin = tube ? new FinPlateToTube() : (FinPlate)new FinPlateToFlange(); }
+        public virtual string Kind => "BeamColumn.Welded";
+        public virtual string Title => "Welded beam to column flange";
+        public virtual string Description => "Rigid. Beam flanges and web welded to the column flange, erection fin plate with bolts; column stiffeners.";
+        public virtual Sketch Preview => Sketch.ColumnBeam(114)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
             .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Solid(110, 95, 3, 30, Sketch.Ink)
             .Rect(110, 95, 40, 30, Sketch.Plate, true).Dot(136, 104, 4, Sketch.Bolt).Dot(136, 116, 4, Sketch.Bolt);
@@ -29,7 +35,7 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null);
+            BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, TubeCol);
             return c;
         }
 
@@ -39,6 +45,19 @@ namespace Ook.Steel.BeamColumn
         {
             var c = (BeamColumnCtx)ctx;
             var p = _fin.Defaults(doc, ctx);           // erection plate: P1 defaults
+            if (TubeCol)
+            {
+                // the fin plate carries the shear: ПТ1 defaults, beam end a + root gap from the tube face
+                double tfm = Math.Max(c.tfTop, c.tfBot), td = Thick(tfm + 2);
+                p.Set("pr", 25); p.Set("root", 6); p.Set("gap", 31); p["td"] = U.F(td);
+                p.Set("erection", true);
+                p.Set("kff", Detailing.DefaultLeg(Math.Min(Math.Min(c.tfTop, c.tfBot), td)));
+                p.Set("kfd", Detailing.DefaultLeg(Math.Min(td, c.ColFaceTf)));
+                p["weldTypeB"] = "Site";
+                p.Set("stiff", false); p["webRf"] = ColumnWeb.None;
+                Evaluate(ctx, p);
+                return p;
+            }
             p.Set("rows", 2);
             p.Set("gap", Math.Max(6, p.D("kf") + 1));   // root gap of the flange welds; the erection plate weld must not reach the beam end
             p.Set("top", Math.Round((c.hb - (2 * p.D("e1") + p.D("p1"))) / 2 * 2) / 2);
@@ -51,11 +70,27 @@ namespace Ook.Steel.BeamColumn
             return p;
         }
 
-        public IList<(string name, Sketch sketch)> DimViews => DimSketches.Welded();
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.Welded(TubeCol);
 
         public List<FieldDef> Fields(Document doc, object ctx)
         {
             var keep = new HashSet<string> { "bolt", "rows", "p1", "e1", "eb", "e2", "info_boltL", "tp", "top", "side", "info_H", "info_W", "kf" };
+            if (TubeCol)
+            {
+                var th0 = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList();
+                var T = new List<FieldDef> { new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
+                    new FieldDef("Diaphragms", "td", "Diaphragm thickness", FieldKind.Choice) { Options = th0, Sym = "td" },
+                    new FieldDef("Diaphragms", "pr", "Diaphragm projection beyond the tube") { Sym = "a" },
+                    new FieldDef("Diaphragms", "info_dia", "Diaphragm t × length × width", FieldKind.Info),
+                    new FieldDef("Beam", "root", "Gap beam end to diaphragm (weld root)") { Sym = "g" } };
+                foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key))) { f.Group = "Web fin plate"; T.Add(f); }
+                T.Add(new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool));
+                T.Add(new FieldDef("Welds", "kff", "Weld leg, beam flanges to diaphragms") { Sym = "kf1" });
+                T.Add(new FieldDef("Welds", "kfd", "Weld leg, diaphragms to tube") { Sym = "kfd" });
+                T.Add(new FieldDef("Welds", "weldType", "Weld type, fin plate", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
+                T.Add(new FieldDef("Welds", "weldTypeB", "Weld type, beam flanges", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
+                return T;
+            }
             var L = new List<FieldDef> { new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
                 new FieldDef("Beam", "gap", "Gap beam end to column (weld root)") { Sym = "g" } };
             L.Add(new FieldDef("Erection plate", "erection", "Erection fin plate with bolts", FieldKind.Bool));
@@ -75,6 +110,7 @@ namespace Ook.Steel.BeamColumn
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = (BeamColumnCtx)ctx;
+            if (TubeCol) return EvaluateTube(c, p);
             var L = p.B("erection") ? _fin.Evaluate(ctx, p).Select(k => new Check(k.Level, "Erection plate: " + k.Text)).ToList() : new List<Check>();
             if (!p.B("erection"))
                 p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
@@ -96,12 +132,37 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
+        List<Check> EvaluateTube(BeamColumnCtx c, ParamSet p)
+        {
+            double pr = p.D("pr"), root = p.D("root"), td = p.D("td"), kff = p.D("kff"), kfd = p.D("kfd");
+            bool welds = p.B("welds");
+            p.Set("gap", pr + root); p.Set("erection", true);
+            var L = _fin.Evaluate(c, p).Select(k => new Check(k.Level, "Web fin plate: " + k.Text)).ToList();
+            var (lo, hi) = TubeDiaphragm.Across(c);
+            p["info_dia"] = $"2 × ({U.F(td)} × {U.F(c.ColDepthN + 2 * pr)} × {U.F(hi - lo + 2 * pr)})";
+            L.Add(Check.Rule(root >= 0 && root <= 10, Severity.Warning, $"Weld root gap {U.F(root)} within 0…10"));
+            TubeDiaphragm.ThroughChecks(L, c, td, pr, Math.Max(c.tfTop, c.tfBot), welds, kfd);
+            // the fin plate stays between the diaphragms (and clear of their welds)
+            double m = welds ? kfd : 0, top = p.D("top"), H = p.D("H");
+            L.Add(Check.Rule(top - c.tfTop >= m - 1e-6, Severity.Error, $"Fin plate clears the top diaphragm{(welds ? " weld" : "")}: {U.F(top - c.tfTop)} ≥ {U.F(m)}"));
+            double below = (c.yTop - top - H) - (c.yBot + c.tfBot);
+            L.Add(Check.Rule(below >= m - 1e-6, Severity.Error, $"Fin plate clears the bottom diaphragm{(welds ? " weld" : "")}: {U.F(below)} ≥ {U.F(m)}"));
+            if (welds)
+            {
+                var (fl, fh) = TubeDiaphragm.Flange(c);
+                Detailing.FilletWeld(L, "Beam flange to diaphragm weld", kff, Math.Min(Math.Min(c.tfTop, c.tfBot), td), fh - fl);
+                L.Add(new Check(Severity.Info, "Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds"));
+            }
+            return L;
+        }
+
         public void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
             var c = (BeamColumnCtx)ctx;
             Evaluate(ctx, p);
+            if (TubeCol) return BuildTube(doc, c, p, rec);
             bool welds = p.B("welds"), site = p.S("weldType") == "Site", erection = p.B("erection");
             Element main = null;
             if (erection) main = _fin.Build(doc, ctx, p, rec);       // trims the beam to 'gap' too
@@ -147,6 +208,39 @@ namespace Ook.Steel.BeamColumn
             return main ?? (rec.Parts.Count > 0 ? doc.GetElement(rec.Parts[0]) : c.Beam);
         }
 
-        public void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
+        Element BuildTube(Document doc, BeamColumnCtx c, ParamSet p, ConnectionRecord rec)
+        {
+            var main = _fin.Build(doc, c, p, rec);   // trims the beam to a + root gap from the tube face
+            bool welds = p.B("welds"), siteB = p.S("weldTypeB") == "Site";
+            double pr = p.D("pr"), td = p.D("td"); int kff = p.I("kff"), kfd = p.I("kfd");
+            var notes = new List<string>();
+            var (fl, fh) = TubeDiaphragm.Flange(c);
+            foreach (var (yIn, yOut, n) in new[] { (c.yTop - c.tfTop, c.yTop, c.V), (c.yBot + c.tfBot, c.yBot, -c.V) })
+            {
+                var dia = TubeDiaphragm.Through(doc, c, yIn, n, td, pr, welds, kfd, null, rec, notes);
+                if (welds) TubeDiaphragm.FlangeToDiaphragm(doc, c, dia, yOut, n, pr, fl, fh, kff, siteB, rec, notes);
+            }
+            if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
+            return main;
+        }
+
+        public void Restore(Document doc, ConnectionRecord rec)
+        {
+            if (TubeCol) BeamColumnAnalysis.UncutColumn(doc, rec);
+            BeamColumnAnalysis.RestoreBeam(doc, rec);
+        }
+    }
+
+    /// <summary>ЖТ2: beam welded to through diaphragms of a square/rectangular tube column, web bolted to a fin plate.</summary>
+    public class WeldedBeamTube : WeldedBeam
+    {
+        public WeldedBeamTube() : base(true) { }
+        public override string Kind => "BeamColumn.TubeThroughDiaphragms";
+        public override string Title => "Welded beam, through diaphragms (square tube)";
+        public override string Description => "Rigid. Diaphragms through the tube; beam flanges welded to them, web bolted to a fin plate.";
+        public override Sketch Preview => Sketch.SquareTubeBeam(118)
+            .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true)
+            .Weld(116, 70, 6, -6).Weld(116, 150, 6, 6)
+            .Solid(116, 95, 3, 30, Sketch.Ink).Rect(116, 95, 40, 30, Sketch.Plate, true).Dot(142, 104, 4, Sketch.Bolt).Dot(142, 116, 4, Sketch.Bolt);
     }
 }

@@ -99,8 +99,9 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Ж6: stub welded to the column flange, beam spliced to it with two extended end plates.</summary>
-        public static IList<(string name, Sketch sketch)> StubSplice()
+        public static IList<(string name, Sketch sketch)> StubSplice(bool tube = false)
         {
+            if (tube) return StubSpliceTube();
             var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
             var front = ExtendedEndPlate(false, false)[0].sketch;
             const double bt = 50, bb = 170, pt = 20, pb = 200;
@@ -117,6 +118,40 @@ namespace Ook.Steel.BeamColumn
              .Tag(30, bt, 25, 28, "tst", "ts").Tag(110, bt + 4, 120, 28, "tfs", "tfs").Tag(110, 100, 120, 120, "tws", "tws")
              .Tag(196, bt - 4, 250, 30, "kff", "kf1").Tag(193, 110, 250, 125, "kfw", "kf2");
             return new List<(string, Sketch)> { ("On the plate", front), ("Side", t) };
+        }
+
+        /// <summary>ЖТ3: stub on through diaphragms of a square tube, end plate splice.</summary>
+        static IList<(string name, Sketch sketch)> StubSpliceTube()
+        {
+            var col = MemberKind.ColumnSquareTube; var bm = MemberKind.BeamI;
+            var front = ExtendedEndPlate(false, false)[0].sketch;
+            const double bt = 50, bb = 170, pt = 20, pb = 200;
+            var rows = new[] { 35.0, 73, 147, 185 };
+            var t = Sketch.Plain().Mem(0, 0, 50, 220, col).MemLine(7, 0, 7, 220, col, true).MemLine(43, 0, 43, 220, col, true)
+                .Mem(190, bt, 140, bb - bt, bm).MemLine(190, bt + 8, 330, bt + 8, bm).MemLine(190, bb - 8, 330, bb - 8, bm)
+                .Rect(50, bt + 8, 120, bb - bt - 16, Sketch.Plate, true, 1)                         // stub web
+                .Rect(-1, bt - 4, 64, 12, Sketch.Plate, true).Rect(-1, bb - 8, 64, 12, Sketch.Plate, true) // through diaphragms
+                .Rect(63, bt, 107, 8, Sketch.Plate, true).Rect(63, bb - 8, 107, 8, Sketch.Plate, true)  // stub flanges
+                .Rect(170, pt, 10, pb - pt, Sketch.Plate, true).Rect(180, pt, 10, pb - pt, Sketch.Plate, true)
+                .Weld(50, bt - 4, 5, -5).Weld(50, bb + 4, 5, 5).Weld(63, bt, 6, -6).Weld(63, bb, 6, 6)
+                .Weld(170, bt, -6, -6).Weld(170, bb, -6, 6).Weld(190, bt, 6, -6).Weld(190, bb, 6, 6);
+            foreach (var y in rows) t.BoltH(170, 190, y, 3.5);
+            t.DimH(50, 170, 212, "Ls", "Ls", bb).DimH(50, 63, 28, "pr", "a", bt - 4).DimV(80, bt - 4, bt + 8, "td", "td", 63)
+             .DimH(170, 180, 10, "tp", "tp", pt).DimH(180, 190, 10, "tp", "tp", pt)
+             .Tag(120, bt + 4, 125, 28, "tfs", "tfs").Tag(110, 100, 120, 120, "tws", "tws").Tag(52, bb + 6, 30, 200, "kfd", "kfd")
+             .Tag(196, bt - 4, 250, 30, "kff", "kf1").Tag(193, 110, 250, 125, "kfw", "kf2");
+            return new List<(string, Sketch)> { ("On the plate", front), ("Side", t) };
+        }
+
+        /// <summary>Plan on a through diaphragm of a square tube (ЖТ2, ЖТ3): projection a all round, beam flange to the right.</summary>
+        static Sketch TubeDiaphragmPlan(double beamX)
+        {
+            var col = MemberKind.ColumnSquareTube; var bm = MemberKind.BeamI;
+            return Sketch.Plain().Mem(beamX, 80, 330 - beamX, 60, bm)
+                .Rect(20, 40, 140, 140, Sketch.Plate, true)
+                .Mem(40, 60, 100, 100, col).Solid(48, 68, 84, 84, Sketch.Background).MemLine(48, 68, 132, 68, col).MemLine(48, 152, 132, 152, col)
+                .MemLine(48, 68, 48, 152, col).MemLine(132, 68, 132, 152, col)
+                .DimH(140, 160, 28, "pr", "a", 40).DimV(190, 160, 180, "pr", "a", 160).Note(60, 112, "b0 × h0");
         }
 
         /// <summary>П3 / П3с: stiffened seat under the beam, top restraint plate.</summary>
@@ -158,8 +193,22 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Ж3: beam welded to the column flange, erection fin plate.</summary>
-        public static IList<(string name, Sketch sketch)> Welded()
+        public static IList<(string name, Sketch sketch)> Welded(bool tube = false)
         {
+            if (tube)
+            {
+                var tc = MemberKind.ColumnSquareTube; var tb = MemberKind.BeamI;
+                var s = Sketch.Plain().Mem(20, 0, 60, 220, tc).MemLine(27, 0, 27, 220, tc, true).MemLine(73, 0, 73, 220, tc, true)
+                    .Mem(105, 50, 225, 120, tb).MemLine(105, 58, 330, 58, tb).MemLine(105, 162, 330, 162, tb)
+                    .Rect(8, 46, 87, 12, Sketch.Plate, true).Rect(8, 162, 87, 12, Sketch.Plate, true)   // through diaphragms, inner face flush
+                    .Weld(20, 46, -5, -5).Weld(80, 46, 5, -5).Weld(20, 174, -5, 5).Weld(80, 174, 5, 5)
+                    .Weld(95, 50, 7, -7).Weld(95, 170, 7, 7).Rect(80, 82, 70, 56, Sketch.Plate, false, 1);
+                s.DimH(80, 95, 28, "pr", "a", 46).DimH(95, 105, 196, "root", "g", 170).DimV(120, 46, 58, "td", "td", 95)
+                 .Tag(100, 46, 150, 25, "kff", "kf1").Tag(83, 176, 60, 205, "kfd", "kfd");
+                var tl = new List<(string, Sketch)> { ("Side", s), ("Diaphragm", TubeDiaphragmPlan(160)) };
+                foreach (var (n, sk) in FinPlate(false, 1)) tl.Add(("Web fin plate: " + n, sk));
+                return tl;
+            }
             var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
             var t = Sketch.Plain().Mem(0, 0, 50, 220, col).MemLine(10, 0, 10, 220, col).MemLine(40, 0, 40, 220, col)
                 .Mem(65, 50, 265, 120, bm).MemLine(65, 58, 330, 58, bm).MemLine(65, 162, 330, 162, bm)
@@ -172,8 +221,9 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Ж4 / Ж4с / Ж7: flange plates (bolted or welded to the beam flanges), web on a fin plate.</summary>
-        public static IList<(string name, Sketch sketch)> FlangePlates(bool web, bool welded)
+        public static IList<(string name, Sketch sketch)> FlangePlates(bool web, bool welded, bool tube = false)
         {
+            if (tube) return ExternalDiaphragms();
             var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
             // top view on the top flange plate
             var p = Sketch.Plain().Mem(20, 10, 20, 200, col).Mem(65, 55, 265, 110, bm).Rect(40, 70, 200, 80, Sketch.Plate, true);
@@ -195,6 +245,32 @@ namespace Ook.Steel.BeamColumn
             t.DimV(255, 40, 50, "ft", "tf", 240).Tag(25, 180, 70, 205, "tst", "ts").Tag(44, 36, 120, 18, "kfp", "kfp");
             var list = new List<(string, Sketch)> { ("Top", p), ("Side", t) };
             foreach (var (n, sk) in FinPlate(web)) list.Add(("Web fin plate: " + n, sk));
+            return list;
+        }
+    
+        /// <summary>ЖТ1: external diaphragms round a square tube, front pieces bolted to the beam flanges.</summary>
+        static IList<(string name, Sketch sketch)> ExternalDiaphragms()
+        {
+            var col = MemberKind.ColumnSquareTube; var bm = MemberKind.BeamI;
+            // plan on the top diaphragm: ring round the tube, front piece tapering to the plate width b over the beam flange
+            var p = Sketch.Plain().Mem(90, 75, 240, 70, bm)
+                .Rect(3, 48, 84, 124, Sketch.Plate, true).Rect(87, 75, 158, 70, Sketch.Plate, true)
+                .Tri(87, 48, 87, 75, 245, 75, Sketch.Plate).Tri(87, 172, 87, 145, 245, 145, Sketch.Plate)
+                .Mem(15, 60, 60, 100, col).Solid(21, 66, 48, 88, Sketch.Background)
+                .MemLine(21, 66, 69, 66, col).MemLine(21, 154, 69, 154, col).MemLine(21, 66, 21, 154, col).MemLine(69, 66, 69, 154, col);
+            Bolts(p, new[] { 135.0, 175, 215 }, new[] { 90.0, 130 });
+            p.DimH(75, 90, 196, "gap", "g", 145).DimH(90, 135, 196, "feb", "eb", 145).DimH(135, 175, 196, "fp", "p1", 145).DimH(175, 215, 196, "fp", "p1", 145)
+             .DimH(215, 245, 196, "fe1", "e1", 145).DimV(262, 90, 130, "fg", "p2", 215).DimV(300, 75, 145, "fB", "b", 245)
+             .DimH(3, 15, 30, "hr", "hr", 48).DimH(75, 87, 30, "hr", "hr", 48);
+            // side: tube, diaphragms round it at the outer faces of the beam flanges, no stiffeners
+            var t = Sketch.Plain().Mem(15, 0, 50, 220, col).MemLine(22, 0, 22, 220, col, true).MemLine(58, 0, 58, 220, col, true)
+                .Mem(75, 50, 255, 120, bm).MemLine(75, 58, 330, 58, bm).MemLine(75, 162, 330, 162, bm)
+                .Rect(3, 40, 237, 10, Sketch.Plate, true).Rect(3, 170, 237, 10, Sketch.Plate, true)
+                .Weld(15, 40, -5, -5).Weld(65, 40, 5, -5).Weld(15, 180, -5, 5).Weld(65, 180, 5, 5);
+            foreach (var x in new[] { 135.0, 175, 215 }) t.BoltV(x, 40, 58, 3).BoltV(x, 180, 162, 3);
+            t.DimV(255, 40, 50, "ft", "tf", 240).Tag(68, 36, 120, 18, "kfp", "kfp");
+            var list = new List<(string, Sketch)> { ("Top", p), ("Side", t) };
+            foreach (var (n, sk) in FinPlate(false, 1)) list.Add(("Web fin plate: " + n, sk));
             return list;
         }
     }

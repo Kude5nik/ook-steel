@@ -43,6 +43,10 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Rect(110, 61, 85, 9, Sketch.Plate, true).Rect(110, 150, 85, 9, Sketch.Plate, true)
             .Weld(195, 70, 6, -6).Weld(195, 150, 6, 6).Weld(110, 61, 6, -6).Weld(110, 159, 6, 6)
             .Solid(110, 92, 3, 36, Sketch.Ink).Rect(110, 92, 45, 36, Sketch.Plate, true).Dot(142, 102, 4, Sketch.Bolt).Dot(142, 118, 4, Sketch.Bolt)),
+  ("ExternalDiaphragms","External diaphragms, bolted flange plates (square tube)",Sketch.SquareTubeBeam(120)
+            .Rect(26, 61, 180, 9, Sketch.Plate, true).Rect(26, 150, 180, 9, Sketch.Plate, true)
+            .BoltV(160, 61, 77).BoltV(190, 61, 77).BoltV(160, 159, 143).BoltV(190, 159, 143)
+            .Solid(110, 92, 3, 36, Sketch.Ink).Rect(110, 92, 40, 36, Sketch.Plate, true).Dot(136, 102, 4, Sketch.Bolt).Dot(136, 118, 4, Sketch.Bolt)),
   ("HaunchedEndPlate","Haunched end plate to column flange",Sketch.ColumnBeam(122).Tri(120, 150, 120, 200, 215, 150, Sketch.Plate)
             .Solid(110, 40, 10, 170, Sketch.Plate).Rect(110, 40, 10, 170, Sketch.Plate)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 197, 101, 197, Sketch.Plate, 4)
@@ -61,6 +65,11 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Solid(165, 56, 6, 108, Sketch.Plate).Rect(165, 56, 6, 108, Sketch.Plate).Solid(171, 56, 6, 108, Sketch.Plate).Rect(171, 56, 6, 108, Sketch.Plate).Line(171, 56, 171, 164, Sketch.Ink, 1)
             .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Weld(177, 70, 6, -6).Weld(177, 150, 6, 6)
             .BoltH(165, 177, 63, 3).BoltH(165, 177, 88, 3).BoltH(165, 177, 132, 3).BoltH(165, 177, 157, 3)),
+  ("StubSpliceTube","Beam stub on square tube, end plate splice",Sketch.SquareTubeBeam(186)
+            .Rect(34, 70, 136, 7, Sketch.Plate, true).Rect(34, 143, 136, 7, Sketch.Plate, true).Rect(110, 77, 60, 66, Sketch.Plate, true)
+            .Solid(170, 40, 8, 140, Sketch.Plate).Solid(178, 40, 8, 140, Sketch.Plate).Line(178, 40, 178, 180, Sketch.Ink, 1)
+            .BoltH(186, 170, 55).BoltH(186, 170, 92).BoltH(186, 170, 128).BoltH(186, 170, 165)
+            .Weld(170, 70, -6, -6).Weld(170, 150, -6, 6).Weld(186, 70, 6, -6).Weld(186, 150, 6, 6)),
   ("TwoSidedExtended","Two beams, extended end plates on both column flanges",Sketch.BeamColumnBeam(false, 10, 10)
             .Solid(120, 40, 10, 140, Sketch.Plate).Solid(200, 40, 10, 140, Sketch.Plate)
             .Line(139, 73, 191, 73, Sketch.Plate, 4).Line(139, 147, 191, 147, Sketch.Plate, 4)
@@ -75,6 +84,10 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
             .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Solid(110, 95, 3, 30, Sketch.Ink)
             .Rect(110, 95, 40, 30, Sketch.Plate, true).Dot(136, 104, 4, Sketch.Bolt).Dot(136, 116, 4, Sketch.Bolt)),
+  ("WeldedBeamTube","Welded beam, through diaphragms (square tube)",Sketch.SquareTubeBeam(118)
+            .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true)
+            .Weld(116, 70, 6, -6).Weld(116, 150, 6, 6)
+            .Solid(116, 95, 3, 30, Sketch.Ink).Rect(116, 95, 40, 30, Sketch.Plate, true).Dot(142, 104, 4, Sketch.Bolt).Dot(142, 116, 4, Sketch.Bolt)),
   ("Legend1","Round tube column (colour sample)",Sketch.RoundTubeBeam(120)),
   ("Legend2","Square tube column (colour sample)",Sketch.SquareTubeBeam(120)),
 };}

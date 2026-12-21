@@ -617,3 +617,53 @@ Local bending of the tube wall (t0 = => Flexion locale de la paroi du tube (t0 =
 Slots in the column for the through plate were not created. => Les lumières du poteau pour la platine traversante n'ont pas été créées.
 (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (poinçonnement de la paroi du tube, EN 1993-1-8 tableau 7.13 ; fy
 from the column material) => selon le matériau du poteau)
+
+# ---- Square tube rigid (ЖТ1–ЖТ3) ----
+External diaphragms, bolted flange plates (square tube) => Diaphragmes extérieurs, platines de semelle boulonnées (tube carré)
+Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate. => Rigide. Anneaux-diaphragmes soudés autour du tube, boulonnés aux semelles de la poutre ; âme sur un gousset.
+Welded beam, through diaphragms (square tube) => Poutre soudée, diaphragmes traversants (tube carré)
+Rigid. Diaphragms through the tube; beam flanges welded to them, web bolted to a fin plate. => Rigide. Diaphragmes traversant le tube ; semelles de la poutre soudées dessus, âme boulonnée sur un gousset.
+Beam stub on square tube, end plate splice => Tronçon de poutre sur tube carré, éclissage par platines d'about
+Rigid. Stub welded to through diaphragms of the tube in the shop; beam bolted to it on site with two end plates. => Rigide. Tronçon soudé en atelier aux diaphragmes traversants du tube ; poutre boulonnée sur chantier par deux platines d'about.
+Diaphragm ring width round the tube => Largeur de l'anneau du diaphragme autour du tube
+Plate thickness (diaphragms) => Épaisseur de la plaque (diaphragmes)
+Weld leg, diaphragm to tube => Gorge de soudure, diaphragme sur tube
+Diaphragms => Diaphragmes
+Diaphragm => Diaphragme
+Diaphragm thickness => Épaisseur du diaphragme
+Diaphragm projection beyond the tube => Débord du diaphragme au-delà du tube
+Diaphragm t × length × width => Diaphragme t × longueur × largeur
+Gap beam end to diaphragm (weld root) => Jeu entre l'about de la poutre et le diaphragme (racine)
+Weld leg, beam flanges to diaphragms => Gorge de soudure, semelles de poutre sur diaphragmes
+Weld leg, diaphragms to tube => Gorge de soudure, diaphragmes sur tube
+Weld type, fin plate => Type de soudure, gousset
+Weld type, beam flanges => Type de soudure, semelles de poutre
+Stub length from the tube face => Longueur du tronçon depuis la face du tube
+Diaphragm t => Diaphragme t
+flange t => semelle t
+Beam flange within the diaphragm width => Semelle de la poutre dans la largeur du diaphragme
+(increase the projection a) => (augmenter le débord a)
+Diaphragm projection beyond the tube a => Débord du diaphragme au-delà du tube a
+(usual 25–30: room for the welds of the tube and of the flange) => (usuel 25–30 : place pour les soudures du tube et de la semelle)
+Diaphragm projection a => Débord du diaphragme a
+(tube-to-diaphragm weld) => (soudure tube sur diaphragme)
+Tube to diaphragm weld => Soudure tube sur diaphragme
+Through diaphragms: the tube is cut at the diaphragms and welded to them all round in the shop (t0 = => Diaphragmes traversants : le tube est coupé aux diaphragmes et soudé sur tout le pourtour en atelier (t0 =
+Diaphragm resistance is not calculated: check it by calculation (CIDECT Design Guide 9) => La résistance des diaphragmes n'est pas calculée : la vérifier par le calcul (CIDECT Design Guide 9)
+Diaphragm ring width hr => Largeur de l'anneau hr
+(usual proportion) => (proportion usuelle)
+Diaphragm to tube weld => Soudure diaphragme sur tube
+Welds are modelled along the flat tube faces; at the rounded corners the gap is filled by the weld => Soudures modélisées le long des faces planes du tube ; aux angles arrondis le jeu est rempli par la soudure
+External diaphragm made of 4 plates (front, back, two sides), butt welded to each other in the shop => Diaphragme extérieur en 4 plaques (avant, arrière, deux côtés) soudées bout à bout en atelier
+Fin plate clears the top diaphragm weld => Le gousset dégage la soudure du diaphragme supérieur
+Fin plate clears the bottom diaphragm weld => Le gousset dégage la soudure du diaphragme inférieur
+Fin plate clears the top diaphragm => Le gousset dégage le diaphragme supérieur
+Fin plate clears the bottom diaphragm => Le gousset dégage le diaphragme inférieur
+Beam flange to diaphragm weld => Soudure semelle de poutre sur diaphragme
+Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds => Semelles de poutre : en pratique soudures bout à bout à pleine pénétration sur les rives des diaphragmes (latte support, trous d'accès dans l'âme) ; modélisées en soudures d'angle
+Stub flange beyond the diaphragm: Ls − a = => Semelle du tronçon au-delà du diaphragme : Ls − a =
+Stub web + welds => Âme du tronçon + soudures
+Stub web => Âme du tronçon
+Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Semelles du tronçon : en pratique soudures bout à bout à pleine pénétration sur les rives des diaphragmes ; modélisées en soudures d'angle
+Slots in the column for the diaphragm were not created. => Les découpes du poteau pour le diaphragme n'ont pas été créées.
+Slots for the diaphragm were not created: the column is not a family instance. => Les découpes pour le diaphragme n'ont pas été créées : le poteau n'est pas une instance de famille.
