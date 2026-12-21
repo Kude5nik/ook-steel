@@ -90,7 +90,18 @@ namespace Ook.Steel.Core
 
         /// <summary>Mass placement: one subtype and one set of values (or a template) for many places. Values marked Auto are
         /// computed for every place from its own members; every place is checked before building and places with errors are skipped.</summary>
+        /// <summary>True during mass placement (box selection): subtypes that join several places into one connection
+        /// (beams on several sides of a tube) accept only one place per group.</summary>
+        public static bool Mass;
+
         static Result CreateMany(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already)
+        {
+            Mass = true;
+            try { return CreateManyInner(doc, title, list, sets, already); }
+            finally { Mass = false; }
+        }
+
+        static Result CreateManyInner(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already)
         {
             // which subtype fits which place
             var ctxs = new Dictionary<IConnectionType, Dictionary<int, object>>();

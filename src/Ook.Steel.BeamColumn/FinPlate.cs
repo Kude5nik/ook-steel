@@ -48,6 +48,11 @@ namespace Ook.Steel.BeamColumn
         public List<int> BoltSizes = new List<int>();
         public bool Square => SlopeDeg < 0.5 && SkewDeg < 0.5 && !Round;
         public bool PlumbCut;       // view of a sloped beam cut parallel to the column face (see Plumb)
+        /// <summary>Set when this beam is one of several at one level of a tube column (TubeMulti, ЖТ1м–ЖК3м): the beam's own
+        /// subtype builds only its own parts; the diaphragms shared by all beams are made by TubeMulti.</summary>
+        public TubeNode Node;
+        /// <summary>One-sided rigid tube subtypes: other beams framing into the tube at the same level (found in Analyze).</summary>
+        public List<ElementId> SameLevel = new List<ElementId>();
 
         /// <summary>For a sloped beam whose end is cut parallel to the column face: the beam as seen in that vertical cut plane.
         /// Depths are vertical (h/cos θ etc.), V = column axis, O = -N, Pc = beam axis height at the plane atMm from the face.

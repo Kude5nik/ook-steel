@@ -44,6 +44,7 @@ namespace Ook.Steel.BeamColumn
             var c = BeamColumnAnalysis.Analyze(doc, members);
             if (RoundCol) BeamColumnAnalysis.RequireRound(c, Title);
             else BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, TubeCol);
+            if (TubeCol) c.SameLevel = TubeMulti.Neighbours(doc, c).Select(x => x.beam.Id).ToList(); // the diaphragms would clash: warned in the checks
             return c;
         }
 
@@ -227,7 +228,8 @@ namespace Ook.Steel.BeamColumn
             var (fl, fh) = TubeDiaphragm.Flange(c);
             foreach (var (yIn, yOut, n) in new[] { (c.yTop - c.tfTop, c.yTop, c.V), (c.yBot + c.tfBot, c.yBot, -c.V) })
             {
-                var dia = TubeDiaphragm.Through(doc, c, yIn, n, td, pr, welds, kfd, null, rec, notes);
+                // several beams (ЖТ2м/ЖК2м): the diaphragms are shared, made by TubeMulti
+                var dia = c.Node != null ? (n.DotProduct(c.V) > 0 ? c.Node.Top : c.Node.Bot) : TubeDiaphragm.Through(doc, c, yIn, n, td, pr, welds, kfd, null, rec, notes);
                 if (welds) TubeDiaphragm.FlangeToDiaphragm(doc, c, dia, yOut, n, pr, fl, fh, kff, siteB, rec, notes);
             }
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());

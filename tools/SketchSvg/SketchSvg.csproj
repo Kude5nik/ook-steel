@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><DefineConstants>SKETCH_NO_WPF</DefineConstants><Nullable>disable</Nullable><UseWPF>false</UseWPF><UseWindowsForms>false</UseWindowsForms><EnableWindowsTargeting>false</EnableWindowsTargeting></PropertyGroup>
-  <ItemGroup><Compile Include="../../src/Ook.Steel.Core/UI/Sketch.cs" /><Compile Include="../../src/Ook.Steel.BeamColumn/DimSketches.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../src/Ook.Steel.Core/UI/Sketch.cs" /><Compile Include="../../src/Ook.Steel.BeamColumn/DimSketches.cs" /><Compile Include="../../src/Ook.Steel.BeamColumn/MultiSketch.cs" /></ItemGroup>
 </Project>

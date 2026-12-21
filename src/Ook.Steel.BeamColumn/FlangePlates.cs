@@ -50,6 +50,7 @@ namespace Ook.Steel.BeamColumn
             if (RoundCol) BeamColumnAnalysis.RequireRound(c, Title);
             else if (TubeCol) BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, true);
             else BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, false, "Flange plates to column flange", "Flange plates to column web");
+            if (TubeCol) c.SameLevel = TubeMulti.Neighbours(doc, c).Select(x => x.beam.Id).ToList(); // the diaphragms would clash: warned in the checks
             return c;
         }
 
@@ -242,6 +243,27 @@ namespace Ook.Steel.BeamColumn
                 double v0 = Web ? c.ColFlangeInLo - c.BeamLineOnColA : webC - fB / 2;                 // plate side edge from the beam line, along V
                 double vb = Web ? c.BeamLineOnColA + R.DotProduct(c.ColA) * webC - c.ColFlangeInLo : fB / 2; // beam web centre on the plate
                 double W = fB, tLo = 0, tHi = 0, hr = p.D("hr");
+                bool topLevel = nrm.DotProduct(Up) > 0;
+                if (RoundCol && c.Node != null)
+                {
+                    // several beams (ЖК1м): the central ring is made by TubeMulti; this beam gets its own arm from the ring edge,
+                    // butt welded to the ring in the shop; bolts on the ring side of the joint go through the ring
+                    var ringC = topLevel ? c.Node.Top : c.Node.Bot;
+                    FamilyInstance arm;
+                    try { arm = TubeDiaphragm.RoundArm(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes); }
+                    catch (Exception ex) { Log.Write("Diaphragm arm: " + ex); notes.Add("diaphragm arm: " + ex.Message); continue; }
+                    rec.Parts.Add(arm.Id);
+                    if (topLevel) c.Node.ArmTop = arm; else c.Node.ArmBot = arm;
+                    double up = nrm.DotProduct(Up);
+                    for (int i = 0; i < n; i++)
+                    {
+                        double xb = gap + feb + i * fp;
+                        var hostB = xb < hr && ringC != null ? ringC : arm;
+                        foreach (var s in new[] { -1, 1 })
+                            rec.Parts.Add(Place.Bolt(doc, hostB, TubeDiaphragm.At(c, xb, webC + s * g / 2, y + up * ft), nrm, Out, d, p.D("fgrip"), p.D("fboltL")).Id);
+                    }
+                    continue;
+                }
                 if (RoundCol)
                 {
                     // one ring plate round the tube running on as the flange plate (its frame f keeps x = 0 at the tube front)
@@ -276,7 +298,9 @@ namespace Ook.Steel.BeamColumn
                 {
                     // front piece of the external diaphragm: as wide as the ring round the tube, tapering to fB at the far end
                     (tLo, tHi) = TubeDiaphragm.Across(c);
-                    double a = Math.Min(tLo - hr, webC - fB / 2), b = Math.Max(tHi + hr, webC + fB / 2);
+                    // several beams (ЖТ1м): on the axis without the corner squares the piece is as wide as the tube face
+                    double ext = c.Node == null || c.Node.Wide ? hr : 0;
+                    double a = Math.Min(tLo - ext, webC - fB / 2), b = Math.Max(tHi + ext, webC + fB / 2);
                     v0 = a; vb = webC - a; W = b - a;
                 }
                 var o = c.Pc + Up * U.Ft(y) + V * U.Ft(v0);
@@ -293,6 +317,10 @@ namespace Ook.Steel.BeamColumn
                         if (xl >= 10 && eR >= 3) Place.Chamfer(doc, plate, f.P(Lp, W, ft / 2), -Out, xl, eR);
                     }
                     catch (Exception ex) { Log.Write("Diaphragm taper: " + ex.Message); notes.Add("diaphragm taper: " + ex.Message); }
+                    if (c.Node != null) { if (topLevel) c.Node.ArmTop = plate; else c.Node.ArmBot = plate; }
+                }
+                if (TubeCol && c.Node == null)
+                {
                     // back piece and the two side pieces of the ring, in the same plane
                     double D = c.ColDepthN;
                     Element back = null, sLo = null, sHi = null;

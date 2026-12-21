@@ -1,4 +1,5 @@
 using Ook.Steel.Core.UI;
+using Ook.Steel.BeamColumn;
 static class Previews { public static (string,string,Sketch)[] All => new (string,string,Sketch)[] {
   ("BearingSeat","Bearing stiffener on seat to column flange",Sketch.ColumnBeam(124)
             .Rect(114, 70, 10, 95, Sketch.Plate, true).Solid(124, 77, 3, 66, Sketch.Ink)
@@ -79,6 +80,12 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Solid(170, 40, 8, 140, Sketch.Plate).Solid(178, 40, 8, 140, Sketch.Plate).Line(178, 40, 178, 180, Sketch.Ink, 1)
             .BoltH(186, 170, 55).BoltH(186, 170, 92).BoltH(186, 170, 128).BoltH(186, 170, 165)
             .Weld(170, 70, -6, -6).Weld(170, 150, -6, 6).Weld(186, 70, 6, -6).Weld(186, 150, 6, 6)),
+  ("ExternalDiaphragmsMulti","Beams on 2–4 sides, external diaphragms, bolted flange plates (square tube)",MultiSketch.Plan(false, MultiSketch.Kind.External)),
+  ("WeldedBeamTubeMulti","Beams on 2–4 sides, welded to through diaphragms (square tube)",MultiSketch.Plan(false, MultiSketch.Kind.Through)),
+  ("StubSpliceTubeMulti","Beams on 2–4 sides, stubs on through diaphragms, end plate splices (square tube)",MultiSketch.Plan(false, MultiSketch.Kind.Stub)),
+  ("ExternalRingRoundMulti","Beams on 2–4 sides, external ring, bolted flange plates (round tube)",MultiSketch.Plan(true, MultiSketch.Kind.External)),
+  ("WeldedBeamRoundMulti","Beams on 2–4 sides, welded to through diaphragms (round tube)",MultiSketch.Plan(true, MultiSketch.Kind.Through)),
+  ("StubSpliceRoundMulti","Beams on 2–4 sides, stubs on through diaphragms, end plate splices (round tube)",MultiSketch.Plan(true, MultiSketch.Kind.Stub)),
   ("TwoSidedExtended","Two beams, extended end plates on both column flanges",Sketch.BeamColumnBeam(false, 10, 10)
             .Solid(120, 40, 10, 140, Sketch.Plate).Solid(200, 40, 10, 140, Sketch.Plate)
             .Line(139, 73, 191, 73, Sketch.Plate, 4).Line(139, 147, 191, 147, Sketch.Plate, 4)

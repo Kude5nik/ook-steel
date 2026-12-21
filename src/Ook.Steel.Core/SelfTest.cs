@@ -135,7 +135,7 @@ namespace Ook.Steel.Core
                         {
                             var name = $"{type.Kind} col {Ids.Value(col.Id)} beam {Ids.Value(beam.Id)}";
                             IList<Element> members = new List<Element> { col, beam };
-                            object ctx; ElementId made = null;
+                            object ctx; ElementId made = null; var madeAll = new List<ElementId>();
                             try { ctx = type.Analyze(doc, members); }
                             catch (OokException ex)
                             {
@@ -150,13 +150,13 @@ namespace Ook.Steel.Core
                                 ctx = null;
                                 if (mm != null)
                                 {
-                                    made = mm.Last().Id; members = mm;
-                                    try { ctx = type.Analyze(doc, members); name += $" + mirrored beam {Ids.Value(made)}"; }
+                                    made = mm.Last().Id; madeAll = mm.Skip(members.Count).Select(e => e.Id).ToList(); members = mm;
+                                    try { ctx = type.Analyze(doc, members); name += madeAll.Count > 1 ? $" + {madeAll.Count} test beams" : $" + mirrored beam {Ids.Value(made)}"; }
                                     catch (OokException ex3) { ex = ex3; }
                                 }
                                 if (ctx == null)
                                 {
-                                    if (made != null) using (var t = new Transaction(doc, "test members")) { t.Start(); doc.Delete(made); t.Commit(); }
+                                    if (made != null) using (var t = new Transaction(doc, "test members")) { t.Start(); doc.Delete(madeAll.Count > 0 ? madeAll : new List<ElementId> { made }); t.Commit(); }
                                     skip++; Line($"SKIP {name}: {ex.Message}"); continue;
                                 }
                             }
@@ -204,7 +204,7 @@ namespace Ook.Steel.Core
                             }
                             catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
                             if (made != null)
-                                try { using (var t = new Transaction(doc, "test members")) { t.Start(); doc.Delete(made); t.Commit(); } }
+                                try { using (var t = new Transaction(doc, "test members")) { t.Start(); doc.Delete(madeAll.Count > 0 ? madeAll : new List<ElementId> { made }); t.Commit(); } }
                                 catch (Exception ex) { Log.Write("Test members delete: " + ex.Message); }
                             if (errs.Count == 0) { pass++; Line($"PASS {name}"); }
                             else { fail++; Line($"FAIL {name}"); foreach (var e in errs) Line("   - " + e); }

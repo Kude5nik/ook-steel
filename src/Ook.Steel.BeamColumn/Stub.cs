@@ -210,6 +210,7 @@ namespace Ook.Steel.BeamColumn
             var c = BeamColumnAnalysis.Analyze(doc, members);
             if (RoundCol) BeamColumnAnalysis.RequireRound(c, Title);
             else BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, true);
+            if (true) c.SameLevel = TubeMulti.Neighbours(doc, c).Select(x => x.beam.Id).ToList(); // the diaphragms would clash: warned in the checks
             return c;
         }
 
@@ -272,6 +273,7 @@ namespace Ook.Steel.BeamColumn
 
         protected override (Element top, Element bot) BuildColumnSide(Document doc, BeamColumnCtx c, ParamSet p, ConnectionRecord rec, List<string> notes)
         {
+            if (c.Node != null) return (c.Node.Top, c.Node.Bot); // several beams (ЖТ3м/ЖК3м): shared diaphragms made by TubeMulti
             double pr = p.D("pr"), td = p.D("td"), tfs = p.D("tfs"), tws = p.D("tws");
             bool welds = p.B("welds"); int kfd = p.I("kfd");
             // the stub web meets the tube between the diaphragms: the tube welds on the beam side stop short of it (no overlap

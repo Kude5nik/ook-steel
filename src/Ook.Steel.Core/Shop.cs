@@ -300,6 +300,10 @@ namespace Ook.Steel.Core
             return null;
         }
 
+        /// <summary>Record state key: shop joints that are not modelled as welds, "id,id;id,id" (TubeMulti: arm plates butt
+        /// welded to the central ring).</summary>
+        public const string JointsKey = "shop.joints";
+
         /// <summary>Writes Ook Ship Mark on the parts and members of the connection. Returns notes for the status.</summary>
         public static List<Check> Assign(Document doc, ConnectionRecord rec, Dictionary<string, int> counts = null)
         {
@@ -324,6 +328,14 @@ namespace Ook.Steel.Core
                 else unknown++;
             }
             if (unknown > 0) Log.Write($"Marks {rec.Id}: {unknown} shop weld(s) joined to no second part");
+            // shop butt welds that are not modelled (plates welded edge to edge in one plane): pairs of part ids in the record
+            foreach (var pair in rec.State.S(JointsKey).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var ab = pair.Split(',');
+                if (ab.Length != 2 || !long.TryParse(ab[0], out var a) || !long.TryParse(ab[1], out var b)) continue;
+                var ea = parent.Keys.FirstOrDefault(k => Ids.Value(k) == a); var eb = parent.Keys.FirstOrDefault(k => Ids.Value(k) == b);
+                if (ea != null && eb != null) Union(ea, eb);
+            }
 
             // label of every shipping piece: the first member in it (the column comes first)
             var label = new Dictionary<ElementId, string>();
