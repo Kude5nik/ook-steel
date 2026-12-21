@@ -799,3 +799,4 @@ diaphragm piece => часть диафрагмы
 diaphragm ring => кольцо диафрагмы
 fin plate clears the top diaphragm => фасонка не задевает верхнюю диафрагму
 fin plate clears the bottom diaphragm => фасонка не задевает нижнюю диафрагму
+Revit could not cut this column by the through diaphragm: the diaphragm is modelled with the hole of the tube (the tube looks continuous). => Revit не смог вырезать колонну сквозной диафрагмой: диафрагма смоделирована с отверстием под трубу (труба выглядит сплошной).

@@ -28,6 +28,9 @@ namespace Ook.Steel.BeamColumn
         public int[] Wall;
         /// <summary>ЖТ1м: the front/back walls (axis of the first beam) carry the corner squares of the ring.</summary>
         public bool WideFrontBack = true;
+        /// <summary>Round tube: the shared plate of a level (turn, size, chamfers) and the projection of every beam.</summary>
+        public RoundLayout Lay;
+        public bool External;
         public BeamColumnCtx C1 => C[0];
     }
 
@@ -54,7 +57,6 @@ namespace Ook.Steel.BeamColumn
         public IList<(string name, Sketch sketch)> DimViews => (Inner as IDimViews)?.DimViews ?? new List<(string, Sketch)>();
 
         const double LevelTol = 2;      // mm: beam tops / bottoms at one level
-        const double AngleTolDeg = 1;   // beams at 90° to each other
 
         // ---------------- members ----------------
         public object Analyze(Document doc, IList<Element> members)
@@ -97,15 +99,15 @@ namespace Ook.Steel.BeamColumn
             for (int j = 1; j < t.C.Count; j++)
             {
                 var cj = t.C[j]; string id = Ids.Value(t.Beams[j].Id).ToString();
-                if (t.Wall.Take(j).Contains(t.Wall[j])) throw new OokException($"Beam {id}: two beams on one side of the tube.");
-                // 90° to each other (round tube: the direction of the beam; square tube: square to its face, checked by Require)
-                double f = TubeDiaphragm.AngleOf(c1, cj) * 180 / Math.PI, k = Math.Round(f / 90) * 90;
-                if (c1.Round && Math.Abs(f - k) > AngleTolDeg) throw new OokException($"Beam {id} at {U.F(Math.Abs(f))}° to the first beam in plan: only beams at 90° to each other.");
+                // square tube: one beam per side (square to its face, checked by Require); round tube: any angle, see below
+                if (!c1.Round && t.Wall.Take(j).Contains(t.Wall[j])) throw new OokException($"Beam {id}: two beams on one side of the tube.");
                 double dz = U.Mm((cj.Pc - c1.Pc).DotProduct(c1.Up));
                 double dTop = dz + cj.yTop - c1.yTop, dBot = dz + cj.yBot - c1.yBot;
                 if (Math.Abs(dTop) > LevelTol || Math.Abs(dBot) > LevelTol)
                     throw new OokException($"Beam {id}: top or bottom {U.F(Math.Max(Math.Abs(dTop), Math.Abs(dBot)))} mm off the first beam (≤ {U.F(LevelTol)}): the beams need the same level and depth.");
             }
+            if (c1.Round && !RoundLayout.SlotsExist(t.C))
+                throw new OokException("Beams too close to each other in plan: the diaphragm needs a straight edge square to every beam (one beam per side or corner of the plate).");
             // flanges of neighbouring beams must not meet at a tube corner (plan view, beam ends 35 mm off the tube)
             var clash = PlanClash(t, j => (35, 400, TubeDiaphragm.Flange(t.C[j])));
             if (clash != null) throw new OokException(clash);
@@ -205,10 +207,12 @@ namespace Ook.Steel.BeamColumn
             var p = Inner.Defaults(doc, t.C1);
             if (External && t.C1.Round)
             {
-                // ЖК1м: the first bolt row clear of the butt weld of the arm to the ring (x = hr)
+                // ЖК1м: the first bolt row clear of the butt welds of the arms to the ring (x = hr of each beam)
+                Evaluate(ctx, p);
                 int d = int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var dd) ? dd : 20;
-                double e = 1.5 * Detailing.D0(d), hr = p.D("hr"), gap = p.D("gap"), fp = p.D("fp"); int n = p.I("frows");
-                bool Clear(double feb) => Enumerable.Range(0, Math.Max(1, n)).All(i => Math.Abs(gap + feb + i * fp - hr) >= e);
+                double e = 1.5 * Detailing.D0(d), gap = p.D("gap"), fp = p.D("fp"); int n = p.I("frows");
+                var hrs = Enumerable.Range(0, t.C.Count).Select(j => ForBeam(t, p, j).D("hr")).Distinct().ToList();
+                bool Clear(double feb) => hrs.All(hr => Enumerable.Range(0, Math.Max(1, n)).All(i => Math.Abs(gap + feb + i * fp - hr) >= e));
                 double f0 = p.D("feb");
                 for (double f = f0; f <= f0 + 300; f += 5) if (Clear(f)) { p.Set("feb", f); break; }
             }
@@ -228,17 +232,59 @@ namespace Ook.Steel.BeamColumn
             var t = (TubeMultiCtx)ctx;
             var L = new List<Check>();
             if (External && !t.C1.Round) ChooseCorners(t, p, L);
-            L.InsertRange(0, Inner.Evaluate(t.C1, p));
+            if (t.C1.Round)
+            {
+                // round tube: the shared plate first (needs the flange plate length of the first beam), then every beam with
+                // its own projection
+                Inner.Evaluate(t.C1, p);
+                PlanRound(t, p);
+                if (t.Lay.Error != null) L.Add(new Check(Severity.Error, t.Lay.Error));
+                var q1 = ForBeam(t, p, 0);
+                L.InsertRange(0, Inner.Evaluate(t.C1, q1));
+                foreach (var kv in q1) if (kv.Key != Key) p[kv.Key] = kv.Value;
+            }
+            else L.InsertRange(0, Inner.Evaluate(t.C1, p));
             var seen = new HashSet<string>(L.Select(c => c.Text));
             for (int j = 1; j < t.C.Count; j++)
             {
-                var q = new ParamSet(p);
+                var q = ForBeam(t, p, j);
                 foreach (var c in Inner.Evaluate(t.C[j], q).Where(c => c.Level == Severity.Warning || c.Level == Severity.Error))
                     if (seen.Add(c.Text)) L.Add(new Check(c.Level, "Beam " + Ids.Value(t.Beams[j].Id) + ": " + c.Text));
             }
             p["info_beams"] = string.Join("\n", t.C.Select((c, j) => $"{Ids.Value(t.Beams[j].Id)}: h={U.F(c.hb)}, b={U.F(TubeDiaphragm.Flange(c).hi - TubeDiaphragm.Flange(c).lo)}, tf={U.F(c.tfTop)}"));
             MultiChecks(t, p, L);
             return L;
+        }
+
+        /// <summary>Round tube: the value that differs per beam (its distance to the diaphragm edge): ring width or projection.</summary>
+        string Key => External ? "hr" : "pr";
+
+        /// <summary>Values for beam j: round tube, its own projection / ring width from the plate plan.</summary>
+        static ParamSet ForBeam(TubeMultiCtx t, ParamSet p, int j)
+        {
+            var q = new ParamSet(p);
+            if (t.Lay != null && t.Lay.Error == null)
+                q.Set(t.External ? "hr" : "pr", Math.Round(t.Lay.D[j] - t.C1.ColRadius, 1));
+            return q;
+        }
+
+        /// <summary>Round tube: plans the shared plate (turn, size, chamfers) for the current values.</summary>
+        void PlanRound(TubeMultiCtx t, ParamSet p)
+        {
+            double R = t.C1.ColRadius, fB = p.D("fB"), Lp = p.D("fL");
+            t.External = External;
+            t.Lay = RoundLayout.Plan(t.C, R, p.D(Key), (j, D) =>
+            {
+                var c = t.C[j]; double m = TubeDiaphragm.RoundCentre(c);
+                if (External)
+                {
+                    double wc = BeamColumnAnalysis.WebCenterRight(c);
+                    var (hl, hh) = TubeDiaphragm.RoundArmHalf(c, D - R, Lp, wc - fB / 2, wc + fB / 2);
+                    return (Math.Min(-hl, wc - fB / 2 - m), Math.Max(hh, wc + fB / 2 - m));
+                }
+                var (fl, fh) = TubeDiaphragm.Flange(c);
+                return (fl - m, fh - m);
+            });
         }
 
         /// <summary>ЖТ1м: which axis carries the corner squares of the ring. The pieces on the other axis are as wide as their tube
@@ -274,8 +320,9 @@ namespace Ook.Steel.BeamColumn
                     var c = t.C[j]; double wc = BeamColumnAnalysis.WebCenterRight(c);
                     if (c.Round)
                     {
-                        double m = TubeDiaphragm.RoundCentre(c); var (hl, hh) = TubeDiaphragm.RoundArmHalf(c, hr, Lp, wc - fB / 2, wc + fB / 2);
-                        return (hr, Lp, (Math.Min(m - hl, wc - fB / 2), Math.Max(m + hh, wc + fB / 2)));
+                        double hj = ForBeam(t, p, j).D("hr");
+                        double m = TubeDiaphragm.RoundCentre(c); var (hl, hh) = TubeDiaphragm.RoundArmHalf(c, hj, Lp, wc - fB / 2, wc + fB / 2);
+                        return (hj, Lp, (Math.Min(m - hl, wc - fB / 2), Math.Max(m + hh, wc + fB / 2)));
                     }
                     var (lo, hi) = TubeDiaphragm.Across(c); double ex = c.Node.Wide ? hr : 0;
                     return (0, Lp, (Math.Min(lo - ex, wc - fB / 2), Math.Max(hi + ex, wc + fB / 2)));
@@ -284,18 +331,14 @@ namespace Ook.Steel.BeamColumn
                 L.Add(pc == null ? new Check(Severity.Ok, "Diaphragm arms clear of each other") : new Check(Severity.Error, pc));
                 if (t.C1.Round)
                 {
-                    double R = t.C1.ColRadius, rho = R + hr;
-                    for (int j = 0; j < t.C.Count; j++)
-                    {
-                        var c = t.C[j]; double wc = BeamColumnAnalysis.WebCenterRight(c), m = TubeDiaphragm.RoundCentre(c);
-                        bool wide = m - (wc - fB / 2) > rho + 1e-6 || (wc + fB / 2) - m > rho + 1e-6;
-                        if (wide) L.Add(new Check(Severity.Error, $"Beam {Ids.Value(t.Beams[j].Id)}: flange plate {U.F(fB)} wider than the ring 2·(R + hr) = {U.F(2 * rho)} (increase hr)"));
-                    }
-                    // bolt rows clear of the butt weld of the arm to the ring (x = hr)
+                    // bolt rows clear of the butt weld of the arm to the ring (x = hr of the beam)
                     int d = int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var dd) ? dd : 20;
                     int n = p.I("frows"); double x0 = p.D("gap") + p.D("feb"), fp = p.D("fp");
-                    double e = Enumerable.Range(0, Math.Max(1, n)).Select(i => Math.Abs(x0 + i * fp - hr)).Min();
+                    double e = Enumerable.Range(0, t.C.Count).Select(j => ForBeam(t, p, j).D("hr"))
+                        .Min(hj => Enumerable.Range(0, Math.Max(1, n)).Select(i => Math.Abs(x0 + i * fp - hj)).Min());
                     Detailing.EdgeMin(L, "Bolt row to the butt weld of the arm to the ring", e, d);
+                    if (t.Lay?.Error == null && t.Lay != null && t.Lay.D.Any(x => x > R0(t) + hr + 0.5))
+                        L.Add(new Check(Severity.Info, $"Arms of the beams in line with the ring sides start {U.F(t.Lay.H - R0(t))} from the tube (ring enlarged for the beams at an angle)"));
                     L.Add(new Check(Severity.Info, "External ring: central ring plate round the tube and one arm per beam, butt welded to the ring in the shop (full penetration; not modelled as a weld)"));
                 }
                 else L.Add(new Check(Severity.Info, t.WideFrontBack
@@ -324,6 +367,8 @@ namespace Ook.Steel.BeamColumn
             }
         }
 
+        static double R0(TubeMultiCtx t) => t.C1.ColRadius;
+
         public void Prepare(Document doc, ParamSet p) => Inner.Prepare(doc, p);
 
         // ---------------- build ----------------
@@ -338,8 +383,8 @@ namespace Ook.Steel.BeamColumn
             Element main = null;
             for (int j = 0; j < t.C.Count; j++)
             {
-                if (j == 0) { main = Inner.Build(doc, t.C1, p, rec); continue; }
-                var q = new ParamSet(p);
+                if (j == 0) { main = Inner.Build(doc, t.C1, ForBeam(t, p, 0), rec); continue; }
+                var q = ForBeam(t, p, j);
                 string pre = "b" + (j + 1) + ".";
                 var rj = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Params = q, Members = new List<ElementId> { t.C1.Column.Id, t.Beams[j].Id } };
                 foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith(pre))) rj.State[kv.Key.Substring(pre.Length)] = kv.Value; // rebuild: original state of the beam
@@ -384,16 +429,16 @@ namespace Ook.Steel.BeamColumn
                 {
                     if (c1.Round)
                     {
-                        var ext = new (double, double)?[4];
-                        for (int j = 0; j < t.C.Count; j++) { var (fl, fh) = TubeDiaphragm.Flange(t.C[j]); ext[t.Wall[j]] = TubeDiaphragm.AlongWall(c1, t.C[j], fl, fh); }
-                        pl = TubeDiaphragm.SquareRound(doc, c1, yIn, n, td, c1.ColRadius + pr, ext, 5, false, notes);
+                        if (t.Lay?.Error != null) throw new OokException(t.Lay.Error);
+                        var cR = t.C[t.Lay.Ref];
+                        pl = t.Lay.Build(doc, cR, yIn + U.Mm((c1.Pc - cR.Pc).DotProduct(c1.Up)), n, td, false, notes);
                     }
                     else
                     {
                         var (lo, hi) = TubeDiaphragm.Across(c1);
-                        pl = TubeDiaphragm.Plate(doc, c1, -c1.ColDepthN - pr, pr, lo - pr, hi + pr, yIn, n, td);
+                        pl = TubeDiaphragm.Plate(doc, c1, -c1.ColDepthN - pr, pr, lo - pr, hi + pr, yIn, n, td, true);
                         doc.Regenerate();
-                        BeamColumnAnalysis.CutColumn(doc, c1, pl, "diaphragm");
+                        TubeDiaphragm.CutOrHole(doc, c1, pl, td);
                     }
                 }
                 catch (Exception ex) { Log.Write("Through diaphragm: " + ex); notes.Add("diaphragm: " + ex.Message); continue; }
@@ -446,17 +491,15 @@ namespace Ook.Steel.BeamColumn
             var c1 = t.C1;
             double hr = p.D("hr"), ft = p.D("ft"), fB = p.D("fB"), Lp = p.D("fL"), gap = p.D("gap");
             bool welds = p.B("welds"); int kfp = p.I("kfp");
-            var ext = new (double, double)?[4];
-            for (int j = 0; j < t.C.Count; j++)
-            {
-                var c = t.C[j]; double wc = BeamColumnAnalysis.WebCenterRight(c), m = TubeDiaphragm.RoundCentre(c);
-                var (hl, hh) = TubeDiaphragm.RoundArmHalf(c, hr, Lp, wc - fB / 2, wc + fB / 2);
-                ext[t.Wall[j]] = TubeDiaphragm.AlongWall(c1, c, Math.Min(m - hl, wc - fB / 2), Math.Max(m + hh, wc + fB / 2));
-            }
             foreach (var (y, n) in new[] { (c1.yTop, c1.V), (c1.yBot, -c1.V) })
             {
                 FamilyInstance ring;
-                try { ring = TubeDiaphragm.SquareRound(doc, c1, y, n, ft, c1.ColRadius + hr, ext, 0, true, notes); }
+                try
+                {
+                    if (t.Lay?.Error != null) throw new OokException(t.Lay.Error);
+                    var cR = t.C[t.Lay.Ref];
+                    ring = t.Lay.Build(doc, cR, y + U.Mm((c1.Pc - cR.Pc).DotProduct(c1.Up)), n, ft, true, notes);
+                }
                 catch (Exception ex) { Log.Write("Diaphragm ring: " + ex); notes.Add("diaphragm ring: " + ex.Message); continue; }
                 rec.Parts.Add(ring.Id);
                 foreach (var c in t.C) { if (n.DotProduct(c1.V) > 0) c.Node.Top = ring; else c.Node.Bot = ring; }

@@ -46,11 +46,13 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Beam (or stub) flange across the beam: (left, right) along c.Right from the beam location line, mm.</summary>
         public static (double lo, double hi) Flange(BeamColumnCtx c) => (-U.Mm(c.Bm.Outer(-c.Right)), U.Mm(c.Bm.Outer(c.Right)));
 
-        /// <summary>Horizontal plate between x0..x1, r0..r1; one face in the plane at height y, thickness toward n (±c.V).</summary>
-        public static FamilyInstance Plate(Document doc, BeamColumnCtx c, double x0, double x1, double r0, double r1, double y, XYZ n, double t)
+        /// <summary>Horizontal plate between x0..x1, r0..r1; one face in the plane at height y, thickness toward n (±c.V).
+        /// free: on its own work plane, not on a face of the beam (plates made before the beams are trimmed: a plate on a beam
+        /// face would move with the face when the beam end moves).</summary>
+        public static FamilyInstance Plate(Document doc, BeamColumnCtx c, double x0, double x1, double r0, double r1, double y, XYZ n, double t, bool free = false)
         {
             var f = new LocalFrame { O = At(c, x0, r0, y), U = Out(c), V = c.Right, N = n };
-            return Place.Plate(doc, c.Beam, f, x1 - x0, r1 - r0, t, f.P((x1 - x0) / 2, (r1 - r0) / 2, 0));
+            return Place.Plate(doc, free ? null : c.Beam, f, x1 - x0, r1 - r0, t, f.P((x1 - x0) / 2, (r1 - r0) / 2, 0));
         }
 
         /// <summary>Fillet welds of the tube to a horizontal plate face (plane at height y, outward normal n), along the four flat
@@ -179,7 +181,8 @@ namespace Ook.Steel.BeamColumn
         public static bool HoleForTube(Document doc, BeamColumnCtx c, FamilyInstance pl, double t)
         {
             double Vol() => GeoUtil.Solids(pl).Sum(so => so.Volume);
-            double hole = Math.PI * U.Ft(c.ColRadius) * U.Ft(c.ColRadius) * U.Ft(t), v0 = Vol();
+            double rc = CornerR(c), area = c.Round ? Math.PI * c.ColRadius * c.ColRadius : c.ColDepthN * c.ColFaceB - (4 - Math.PI) * rc * rc;
+            double hole = area * U.Ft(1) * U.Ft(1) * U.Ft(t), v0 = Vol();
             bool Made(string how) { double dv = v0 - Vol(); Log.Write($"Diaphragm ring hole ({how}): volume −{U.F(dv / Math.Max(1e-12, hole) * 100)} % of the tube section"); if (dv > 1.25 * hole) Flow.Warnings.Add("The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model."); return dv > 0.5 * hole; }
             var col = c.Column as FamilyInstance;
             if (col != null)
@@ -260,7 +263,7 @@ namespace Ook.Steel.BeamColumn
             rec.Parts.Add(pl.Id);
             doc.Regenerate();
             if (c.Round) OctagonBack(doc, c, pl, -c.ColDepthN - pr, lo - pr, hi + pr, c.ColRadius + pr, yInner, n, td, notes);
-            BeamColumnAnalysis.CutColumn(doc, c, pl, "diaphragm");
+            CutOrHole(doc, c, pl, td);
             if (welds)
             {
                 double up = n.DotProduct(c.V) > 0 ? 1 : -1;
@@ -268,6 +271,15 @@ namespace Ook.Steel.BeamColumn
                 RingWelds(doc, c, yInner, -n, w => pl, kf, true, frontGaps, rec, notes);              // inner face (beam side)
             }
             return pl;
+        }
+
+        /// <summary>Through diaphragm: the column is cut by it; if Revit cannot cut this column family, the diaphragm gets the
+        /// hole of the tube instead (the tube then looks continuous through it; the plate is the same in the schedules less the hole).</summary>
+        public static void CutOrHole(Document doc, BeamColumnCtx c, FamilyInstance pl, double td)
+        {
+            if (BeamColumnAnalysis.CutColumn(doc, c, pl, "diaphragm", false)) return;
+            if (HoleForTube(doc, c, pl, td))
+                Flow.Warnings.Add("Revit could not cut this column by the through diaphragm: the diaphragm is modelled with the hole of the tube (the tube looks continuous).");
         }
 
         /// <summary>Weld of a beam or stub flange to the edge of a through diaphragm (x = pr): one weld along the flange outer
@@ -293,53 +305,12 @@ namespace Ook.Steel.BeamColumn
         public static double AngleOf(BeamColumnCtx c, BeamColumnCtx cj) => Math.Atan2(cj.N.DotProduct(c.ColA), cj.N.DotProduct(c.N));
         /// <summary>A world point in the frame of c: (x, r) in mm.</summary>
         public static (double x, double r) InFrame(BeamColumnCtx c, XYZ p) => (U.Mm((p - c.Pc).DotProduct(Out(c))), U.Mm((p - c.Pc).DotProduct(c.Right)));
-        /// <summary>A range lo..hi across the beam of cj (along cj.Right, at x = 0 of cj) as positions along the edge of its wall
-        /// in the frame of c, measured from the tube centre (walls 0/1: r − centre; walls 2/3: x − centre).</summary>
-        public static (double lo, double hi) AlongWall(BeamColumnCtx c, BeamColumnCtx cj, double lo, double hi)
-        {
-            int w = WallOf(c, cj);
-            var (x1, r1) = InFrame(c, At(cj, 0, lo, 0)); var (x2, r2) = InFrame(c, At(cj, 0, hi, 0));
-            var (cx, cr) = Centre(c);
-            double a = w <= 1 ? r1 - cr : x1 - cx, b = w <= 1 ? r2 - cr : x2 - cx;
-            return (Math.Min(a, b), Math.Max(a, b));
-        }
         /// <summary>Tube centre in the frame of c (x, r).</summary>
         public static (double x, double r) Centre(BeamColumnCtx c)
         {
             if (c.Round) return (-c.ColRadius, RoundCentre(c));
             var (lo, hi) = Across(c);
             return (-c.ColDepthN / 2, (lo + hi) / 2);
-        }
-
-        /// <summary>Round tube: square plate round the tube (centre ± h), its corners chamfered at 45° toward a regular octagon
-        /// (tangent to the circle h), but on a wall with a beam (ext[wall] = flange or arm range along the edge from the centre)
-        /// the straight edge is kept margin beyond that range. hole: cut the hole for the tube (external ring); otherwise the
-        /// column is cut by the plate (through diaphragm).</summary>
-        public static FamilyInstance SquareRound(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double h, (double lo, double hi)?[] ext,
-            double margin, bool hole, List<string> notes)
-        {
-            double R = c.ColRadius, m = RoundCentre(c), o = h * (2 - Math.Sqrt(2));
-            var pl = Plate(doc, c, -R - h, -R + h, m - h, m + h, y, n, t);
-            doc.Regenerate();
-            double up = n.DotProduct(c.V) > 0 ? 1 : -1;
-            double Leg(int wall, double s)
-            {
-                var e = ext[wall];
-                if (e == null) return o;
-                return Math.Min(o, h - Math.Max(s * e.Value.lo, s * e.Value.hi) - margin);
-            }
-            // corners: front/back wall (edge along r) × low/high side (edge along x)
-            foreach (var (wa, wb) in new[] { (0, 2), (0, 3), (1, 2), (1, 3) })
-            {
-                double sr = wb == 3 ? 1 : -1, sx = wa == 0 ? 1 : -1;
-                double legR = Leg(wa, sr), legX = Leg(wb, sx);
-                if (legR < 3 || legX < 3) continue;
-                try { Place.Chamfer(doc, pl, At(c, -R + sx * h, m + sr * h, y + up * t / 2), c.Right, legR, legX); }
-                catch (Exception ex) { Log.Write("Diaphragm chamfer: " + ex.Message); notes.Add("diaphragm chamfer: " + ex.Message); }
-            }
-            if (hole) HoleForTube(doc, c, pl, t);
-            else BeamColumnAnalysis.CutColumn(doc, c, pl, "diaphragm");
-            return pl;
         }
 
         /// <summary>Round tube, ЖК1м: half widths of the flange plate arm at the ring edge (x = hr), from the tube centre across
@@ -393,7 +364,7 @@ namespace Ook.Steel.BeamColumn
             {
                 if (arm[w] != null) { res[w] = arm[w]; continue; }
                 var (x0, x1, r0, r1) = box[w];
-                try { var e = Plate(doc, c, x0, x1, r0, r1, y, n, t); rec.Parts.Add(e.Id); res[w] = e; }
+                try { var e = Plate(doc, c, x0, x1, r0, r1, y, n, t, true); rec.Parts.Add(e.Id); res[w] = e; }
                 catch (Exception ex) { Log.Write("Diaphragm piece: " + ex); notes.Add("diaphragm piece: " + ex.Message); }
             }
             doc.Regenerate();

@@ -396,6 +396,21 @@ namespace Ook.Steel.BeamColumn
         }
         /// <summary>Round column: as TubeWeld, between angles f1..f2 (radians) round the tube axis, 0 = the tangent point the beam
         /// frames into (c.N), positive toward c.ColA; ±π = the back of the tube. Used for welds all round (diaphragms).</summary>
+        /// <summary>Angle (frame of TubeWeldArc) of the middle of a ring weld: the direction of its solid's centroid from the axis.</summary>
+        static double ArcMiddle(Element weld, BeamColumnCtx c, XYZ axisPt)
+        {
+            try
+            {
+                var so = GeoUtil.Solids(weld).Where(x => x.Volume > 1e-9).ToList();
+                if (so.Count == 0) return double.NaN;
+                var g = so.Select(x => x.ComputeCentroid() * x.Volume).Aggregate((a, b) => a + b) / so.Sum(x => x.Volume);
+                var d = g - axisPt; d -= c.Up * d.DotProduct(c.Up);
+                if (d.GetLength() < 1e-6) return double.NaN;
+                return Math.Atan2(d.DotProduct(c.ColA), d.DotProduct(c.N));
+            }
+            catch (Exception ex) { Log.Write("Ring weld middle: " + ex.Message); return double.NaN; }
+        }
+
         public static void TubeWeldArc(Document doc, BeamColumnCtx c, Element host, XYZ planePt, XYZ n, double f1, double f2, int kf, bool site, ConnectionRecord rec)
         {
             double R = c.ColRadius;
@@ -409,6 +424,23 @@ namespace Ook.Steel.BeamColumn
                 try
                 {
                     var ring = Place.WeldRing(doc, host, ax0, n, start, f2 - f1, R, kf, site);
+                    if (ring != null && f2 - f1 < 2 * Math.PI - 1e-3)
+                    {
+                        // the arc must lie between f1 and f2: the family may run either way round on a face turned down;
+                        // check where its middle is and, if it went the other way, start it at the other end
+                        doc.Regenerate();
+                        double fm = (f1 + f2) / 2, got = ArcMiddle(ring, c, ax0);
+                        if (!double.IsNaN(got) && Math.Abs(TubeDiaphragm.Wrap(got - fm)) > (f2 - f1) / 4 + 0.05)
+                        {
+                            doc.Delete(ring.Id);
+                            double fs2 = fwd ? f2 : f1;
+                            var start2 = (c.ColA * Math.Sin(fs2) + c.N * Math.Cos(fs2)).Normalize();
+                            ring = Place.WeldRing(doc, host, ax0, n, start2, f2 - f1, R, kf, site);
+                            doc.Regenerate();
+                            double got2 = ring == null ? double.NaN : ArcMiddle(ring, c, ax0);
+                            Log.Write($"Ring weld turned: middle at {U.F(got * 180 / Math.PI)}°, wanted {U.F(fm * 180 / Math.PI)}°, now {U.F(got2 * 180 / Math.PI)}°");
+                        }
+                    }
                     if (ring != null) { rec.Parts.Add(ring.Id); return; }
                 }
                 catch (Exception ex) { Log.Write("Ring weld: " + ex); Flow.Warnings.Add("A weld was not created: " + ex.Message); return; }
@@ -447,24 +479,35 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Cuts the column by a part that passes through it (slots for a through plate): Revit coping, else a solid-solid cut.</summary>
-        public static bool CutColumn(Document doc, BeamColumnCtx c, FamilyInstance part, string what)
+        public static bool CutColumn(Document doc, BeamColumnCtx c, FamilyInstance part, string what, bool warn = true)
         {
-            if (!(c.Column is FamilyInstance col)) { Flow.Warnings.Add($"Slots for the {what} were not created: the column is not a family instance."); return false; }
+            if (!(c.Column is FamilyInstance col)) { if (warn) Flow.Warnings.Add($"Slots for the {what} were not created: the column is not a family instance."); return false; }
+            // Revit may accept the coping or cut and still leave the column whole: the column volume must go down
+            double Vol() => GeoUtil.Solids(col).Sum(so => so.Volume);
+            double v0 = Vol(), min = U.Ft(1) * U.Ft(1) * U.Ft(1000); // 1000 mm³
             string why = "";
-            try { col.AddCoping(part); doc.Regenerate(); Log.Write($"{what}: column coped by the part (slots)"); return true; }
-            catch (Exception ex) { why = ex.Message; Log.Write($"{what}: column coping refused: {ex.Message}"); }
+            try
+            {
+                col.AddCoping(part); doc.Regenerate();
+                if (v0 - Vol() > min) { Log.Write($"{what}: column coped by the part (slots)"); return true; }
+                why = "coping made no cut"; col.RemoveCoping(part); doc.Regenerate();
+            }
+            catch (Exception ex) { why = ex.Message; }
+            Log.Write($"{what}: column coping: {why}");
             try
             {
                 if (SolidSolidCutUtils.CanElementCutElement(part, col, out var reason))
                 {
                     SolidSolidCutUtils.AddCutBetweenSolids(doc, col, part); doc.Regenerate();
-                    Log.Write($"{what}: column cut by the part (solid-solid cut)"); return true;
+                    if (v0 - Vol() > min) { Log.Write($"{what}: column cut by the part (solid-solid cut)"); return true; }
+                    why += "; solid cut made no cut";
+                    SolidSolidCutUtils.RemoveCutBetweenSolids(doc, col, part); doc.Regenerate();
                 }
-                why += "; solid cut: " + reason;
+                else why += "; solid cut: " + reason;
             }
             catch (Exception ex) { why += "; solid cut: " + ex.Message; }
             Log.Write($"{what}: column not cut: {why}");
-            Flow.Warnings.Add($"Slots in the column for the {what} were not created.");
+            if (warn) Flow.Warnings.Add($"Slots in the column for the {what} were not created.");
             return false;
         }
 

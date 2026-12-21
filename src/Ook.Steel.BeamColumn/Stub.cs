@@ -127,7 +127,7 @@ namespace Ook.Steel.BeamColumn
 
             // stub end plate: same size as the beam end plate, its outer face touches the beam end plate
             var fe = new LocalFrame { O = c.Pc + N * U.Ft(Ls + tp) + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = -N };
-            var endPl = Add(() => Place.Plate(doc, c.Column, fe, B, H, tp, fe.P(B / 2, H / 2, 0)), "end plate");
+            var endPl = Add(() => Place.Plate(doc, c.Round ? null : c.Column, fe, B, H, tp, fe.P(B / 2, H / 2, 0)), "end plate");   // a round tube has no planar face
             // flanges (thickness into the stub from the beam flange outer faces) and the web
             // (on a tube the flanges start at the diaphragm edge, xs from the tube face)
             var ft = new LocalFrame { O = c.Pc + N * U.Ft(xs) + Uv * U.Ft(-hL) + Up * U.Ft(c.yTop), U = N, V = Uv, N = -Up };
