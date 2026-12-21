@@ -213,6 +213,7 @@ namespace Ook.Steel.Core
             {
                 tg.Start();
                 type.Prepare(doc, p); // may load families in its own transactions
+                ShopParams.Ensure(doc); // Ook Ship Mark / Ook Status (own transaction the first time)
                 using (var t = new Transaction(doc, "Ook: " + type.Title))
                 {
                     var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new WarningCollector()); t.SetFailureHandlingOptions(fo);
@@ -222,6 +223,7 @@ namespace Ook.Steel.Core
                     var rec = new ConnectionRecord { Id = old?.Id ?? Guid.NewGuid().ToString("N"), Kind = type.Kind, Params = p, Members = members.Select(m => m.Id).ToList() };
                     if (old != null) rec.State = old.State; // keep original member state from the first build
                     var main = type.Build(doc, ctx, p, rec);
+                    Status.AfterBuild(doc, type, ctx, p, rec, Flow.Warnings.ToList()); // erection checks, ship marks, status
                     ConnectionStore.Save(doc, rec, main);
                     t.Commit();
                     result = rec;
@@ -232,6 +234,8 @@ namespace Ook.Steel.Core
                         // a failure here must never undo the connection itself
                         try { h(doc, result); } catch (Exception ex) { Log.Write("AfterBuild: " + ex); }
                     }
+                if (!Quiet)
+                    try { Status.Recolor(doc, result); } catch (Exception ex) { Log.Write("Status colours: " + ex); }
                 if (!Quiet && !Batch && WeldSymbols.Supports(doc.ActiveView))
                 {
                     try

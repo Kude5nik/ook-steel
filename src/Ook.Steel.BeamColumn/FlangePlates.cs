@@ -76,6 +76,7 @@ namespace Ook.Steel.BeamColumn
                 p.Set("kfb", kfb);
                 p.Set("fB", Math.Floor((bf - 2 * (kfb + 5)) / 5) * 5);   // room for the side welds on the flange
                 p.Set("fLw", U.Ceil5(Math.Max(150, bf)));                  // weld length along the beam ≥ plate width
+                p["weldTypeB"] = "Site";                                   // plates shop-welded to the column, beam welded on site
             }
             p.Set("stiff", !TubeCol); p["tst"] = U.F(Thick(tf));
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
@@ -133,6 +134,7 @@ namespace Ook.Steel.BeamColumn
             }
             L.Add(new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool));
             L.Add(new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
+            if (WeldedPl) L.Add(new FieldDef("Welds", "weldTypeB", "Weld type, plates to beam flanges", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
             return L;
         }
 
@@ -336,9 +338,10 @@ namespace Ook.Steel.BeamColumn
                         {
                             // to the beam flange: along both plate edges and across the plate end (hosted on the beam flange face)
                             int kfb = p.I("kfb"); double Lw = p.D("fLw");
-                            rec.Parts.Add(Place.Weld(doc, c.Beam, f.P(gap, 0, 0), Out, nrm, -V, Lw, kfb, site).Id);
-                            rec.Parts.Add(Place.Weld(doc, c.Beam, f.P(gap, fB, 0), Out, nrm, V, Lw, kfb, site).Id);
-                            rec.Parts.Add(Place.Weld(doc, c.Beam, f.P(Lp, 0, 0), V, nrm, Out, fB, kfb, site).Id);
+                            bool siteB = p.ContainsKey("weldTypeB") ? p.S("weldTypeB") == "Site" : site; // older connections: one weld type
+                            rec.Parts.Add(Place.Weld(doc, c.Beam, f.P(gap, 0, 0), Out, nrm, -V, Lw, kfb, siteB).Id);
+                            rec.Parts.Add(Place.Weld(doc, c.Beam, f.P(gap, fB, 0), Out, nrm, V, Lw, kfb, siteB).Id);
+                            rec.Parts.Add(Place.Weld(doc, c.Beam, f.P(Lp, 0, 0), V, nrm, Out, fB, kfb, siteB).Id);
                         }
                     }
                     catch (Exception ex) { Log.Write("Flange plate weld: " + ex.Message); notes.Add(ex.Message); }

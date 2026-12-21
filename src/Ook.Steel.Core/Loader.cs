@@ -45,6 +45,7 @@ namespace Ook.Steel.Core
             Commands["SelfTestSelected"] = ui => SelfTest.Run(ui, false);
             Commands["UpdateWelds"] = WeldSymbols.Command;
             Commands["Manager"] = Manager.Run;
+            Commands["Status"] = Status.Command;
             var asm = typeof(Loader).Assembly;
             foreach (var t in asm.GetTypes().Where(t => typeof(IOokPlugin).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface))
                 ((IOokPlugin)Activator.CreateInstance(t)).Register();

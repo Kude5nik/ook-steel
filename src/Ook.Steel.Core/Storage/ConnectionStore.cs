@@ -113,6 +113,20 @@ namespace Ook.Steel.Core.Storage
             }
         }
 
+        /// <summary>Rewrites only the state of a stored connection (e.g. its status after a check); no rebuild.</summary>
+        public static void UpdateState(Document doc, ConnectionRecord r)
+        {
+            var sc = Schema.Lookup(SchemaGuid); if (sc == null) return;
+            foreach (var id in r.Parts)
+            {
+                var e = doc.GetElement(id); if (e == null) continue;
+                var ent = e.GetEntity(sc);
+                if (!ent.IsValid() || ent.Get<string>(FRole) != "main") continue;
+                ent.Set(FState, r.State.Serialize());
+                e.SetEntity(ent);
+            }
+        }
+
         public static string IdOf(Element e)
         {
             if (e == null) return null;

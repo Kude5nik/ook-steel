@@ -73,6 +73,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("kff", Detailing.DefaultLeg(Math.Min(Math.Min(c.tfTop, c.tfBot), c.ColFaceTf)));
             p.Set("kfw", Detailing.DefaultLeg(Math.Min(c.tw, c.ColFaceTf)));
             p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
+            p["weldTypeB"] = "Site";   // beam welded to the column on site; erection plate and stiffeners in the shop
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col.Tw)));
             Evaluate(ctx, p);
             return p;
@@ -111,7 +112,8 @@ namespace Ook.Steel.BeamColumn
             L.Add(new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool));
             L.Add(new FieldDef("Welds", "kff", "Weld leg, beam flanges") { Sym = "kf1" });
             L.Add(new FieldDef("Welds", "kfw", "Weld leg, beam web and stiffeners") { Sym = "kf2" });
-            L.Add(new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
+            L.Add(new FieldDef("Welds", "weldType", "Weld type, fin plate and stiffeners", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
+            L.Add(new FieldDef("Welds", "weldTypeB", "Weld type, beam to column", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
             return L;
         }
 
@@ -171,6 +173,7 @@ namespace Ook.Steel.BeamColumn
             Evaluate(ctx, p);
             if (TubeCol) return BuildTube(doc, c, p, rec);
             bool welds = p.B("welds"), site = p.S("weldType") == "Site", erection = p.B("erection");
+            bool siteB = p.ContainsKey("weldTypeB") ? p.S("weldTypeB") == "Site" : site; // older connections: one weld type
             Element main = null;
             if (erection) main = _fin.Build(doc, ctx, p, rec);       // trims the beam to 'gap' too
             else BeamColumnAnalysis.TrimBeam(doc, c, p.D("gap"), rec);
@@ -186,7 +189,7 @@ namespace Ook.Steel.BeamColumn
                 void W(XYZ s, XYZ dir, XYZ side, double len, int leg)
                 {
                     if (len < 10) return;
-                    try { rec.Parts.Add(Place.Weld(doc, c.Column, s, dir, N, side, len, leg, site).Id); }
+                    try { rec.Parts.Add(Place.Weld(doc, c.Column, s, dir, N, side, len, leg, siteB).Id); }
                     catch (Exception ex) { Log.Write("Weld: " + ex.Message); notes.Add(ex.Message); }
                 }
                 double yt = c.yTop, yti = c.yTop - c.tfTop, yb = c.yBot, ybi = c.yBot + c.tfBot;

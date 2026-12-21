@@ -174,6 +174,8 @@ namespace Ook.Steel.Core
                                 errs.AddRange(Flow.Warnings.Where(w => w.Contains("not created")).Select(w => "create: " + w));
                                 foreach (var w in Flow.Warnings.Where(w => !w.Contains("not created")).Distinct()) Line($"  note {name}: {w}");
                                 errs.AddRange(Verify(doc, rec, "create"));
+                                Line($"  status {name}: {rec.State.S(Status.Key)}; marks {rec.State.S(Status.MarksKey)}");
+                                if (string.IsNullOrEmpty(rec.State.S(Status.Key))) errs.Add("create: no status");
                                 if (p.B("welds"))
                                 {
                                     var symErr = new List<string>(); int drawn = 0, nv = 0;
