@@ -185,23 +185,25 @@ namespace Ook.Steel.Core.UI
             }
 
             // left: dimension sketch (views with tabs) or the subtype picture
-            var left = new DockPanel { Margin = new Thickness(0, 0, 12, 0) };
+            // fixed width = the sketch: the tab row wraps instead of widening the left side (Pavel 2026-12-21: pictures on the left,
+            // more room for the parameters)
             double sw = Math.Max(300, Math.Min(520, Width - 470));
+            var left = new DockPanel { Margin = new Thickness(0, 0, 12, 0), Width = sw, HorizontalAlignment = HorizontalAlignment.Left };
             _views = (type as IDimViews)?.DimViews ?? new List<(string, Sketch)>();
             if (_views.Count > 0)
             {
-                var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                var tabs = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4), MaxWidth = sw };
                 for (int vi = 0; vi < _views.Count; vi++)
                 {
                     int idx = vi;
-                    var tbn = new ToggleButton { Content = Lang.T(_views[vi].name), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 4, 0), Focusable = false };
+                    var tbn = new ToggleButton { Content = Lang.T(_views[vi].name), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 4, 4), Focusable = false };
                     tbn.Click += (s, e) => { _view = idx; DrawSketch(); };
                     _tabs.Add(tbn); tabs.Children.Add(tbn);
                 }
-                tabs.Children.Add(new TextBlock { Text = Lang.T("Click a field: its size lights up here"), Foreground = Brushes.Gray, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+                tabs.Children.Add(new TextBlock { Text = Lang.T("Click a field: its size lights up here"), Foreground = Brushes.Gray, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 0, 4), TextWrapping = TextWrapping.Wrap, MaxWidth = sw });
                 DockPanel.SetDock(tabs, Dock.Top); left.Children.Add(tabs);
             }
-            _sketchHost = new Border { Width = sw, VerticalAlignment = VerticalAlignment.Top };
+            _sketchHost = new Border { Width = sw, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
             left.Children.Add(_sketchHost);
             if (_views.Count == 0) _sketchHost.Child = type.Preview.ToElement(Math.Min(sw, 400));
             else DrawSketch();
