@@ -10,6 +10,7 @@ if (args.Length > 1 && args[1] == "dims")
             if (args.Length > 2) foreach (var k in sk.DimKeys) sb.Append($"<figure>{sk.ToSvg(520, k)}<figcaption>{n} {v}: {k}</figcaption></figure>\n");
         }
 }
+else if (args.Length > 1 && args[1] == "angles") { Add(AngleProposals.All); Add(AngleProposals.Plans); }
 else if (args.Length > 1 && args[1] == "extra2") Add(TubeProposals.Extra2);
 else if (args.Length > 1 && args[1] == "extra") Add(TubeProposals.Extra);
 else if (args.Length > 1 && args[1] == "round") Add(TubeProposals.Round);
