@@ -29,6 +29,7 @@ namespace Ook.Steel.BeamColumn
         {
             TubeCol = tube || round; RoundCol = round;
             _fin = tube && !round ? new FinPlateToTube() : (FinPlate)new FinPlateToFlange();
+            _fin.InRigidJoint = true;
         }
         public virtual string Kind => "BeamColumn.Welded";
         public virtual string Title => "Welded beam to column flange";

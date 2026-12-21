@@ -33,6 +33,7 @@ namespace Ook.Steel.BeamColumn
         {
             Web = web; WeldedPl = welded; TubeCol = tube || round; RoundCol = round;
             _fin = round ? new FinPlateToFlange() : tube ? new FinPlateToTube() : web ? (FinPlate)new FinPlateToWeb() : new FinPlateToFlange();
+            _fin.InRigidJoint = true;
         }
         public virtual string Kind => "BeamColumn.FlangePlates";
         public virtual string Title => "Flange plates to column flange";
