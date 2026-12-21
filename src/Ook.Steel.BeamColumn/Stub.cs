@@ -47,7 +47,7 @@ namespace Ook.Steel.BeamColumn
         protected virtual (Element top, Element bot) BuildColumnSide(Document doc, BeamColumnCtx c, ParamSet p, ConnectionRecord rec, List<string> notes) => (null, null);
         /// <summary>Where the stub web starts, from the column face plane (mm): 0, or behind it on a round tube (the web end touches
         /// the tube; the other web face is WebBevel off the tube, filled by the weld).</summary>
-        protected static double WebStart(BeamColumnCtx c, double tws) => -WebDepths(c, tws).min;
+        internal static double WebStart(BeamColumnCtx c, double tws) => -WebDepths(c, tws).min;
         protected static double WebBevel(BeamColumnCtx c, double tws) { var (mn, mx) = WebDepths(c, tws); return mx - mn; }
         static (double min, double max) WebDepths(BeamColumnCtx c, double tws)
         {
@@ -155,7 +155,7 @@ namespace Ook.Steel.BeamColumn
             {
                 // flanges butt against the diaphragm edges (inner faces flush): one weld on the outer side of each flange
                 Weld(diaTop, At(-hL, c.yTop, xs), Uv, N, Up, bf, kff);
-                Weld(diaBot, At(-hL, c.yBot, xs), Uv, N, -Up, bf, kff);
+                if (c.Haunch <= 0) Weld(diaBot, At(-hL, c.yBot, xs), Uv, N, -Up, bf, kff); // haunched (TubeMulti): the haunch flange is welded instead
             }
             else
             {

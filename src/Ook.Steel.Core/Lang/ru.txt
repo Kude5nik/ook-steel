@@ -800,3 +800,33 @@ diaphragm ring => кольцо диафрагмы
 fin plate clears the top diaphragm => фасонка не задевает верхнюю диафрагму
 fin plate clears the bottom diaphragm => фасонка не задевает нижнюю диафрагму
 Revit could not cut this column by the through diaphragm: the diaphragm is modelled with the hole of the tube (the tube looks continuous). => Revit не смог вырезать колонну сквозной диафрагмой: диафрагма смоделирована с отверстием под трубу (труба выглядит сплошной).
+Depth difference for a diaphragm of its own (smaller: haunch) => Разница высот для своей диафрагмы (меньше: вут)
+Haunch flange slope, max => Наклон пояса вута, не более
+Beams of different depth => Балки разной высоты
+mm off the first beam => мм от первой балки
+the beam tops must be at one level. => верх балок должен быть на одной отметке.
+Beams of different depth ( => Балки разной высоты (
+external diaphragms need beams of one depth (use through diaphragms or stubs, with a haunch). => наружным диафрагмам нужны балки одной высоты (используйте сквозные диафрагмы или консоли с вутом).
+Haunch flange slope => Наклон пояса вута
+(usual about 20–30°) => (обычно около 20–30°)
+Diaphragms of their own from => Свои диафрагмы начиная с
+(room to weld the tube between two diaphragms) => (место для сварки трубы между двумя диафрагмами)
+: haunch web => : стенка вута
+(depth difference => (разница высот
+− haunch flange => − пояс вута
+: haunch flange t = => : пояс вута t =
+≥ beam flange t = => ≥ пояс балки t =
+: haunch web t = => : стенка вута t =
+≥ beam web t = => ≥ стенка балки t =
+fits on the stub => помещается на консоли
+longer stub or steeper haunch => длиннее консоль или круче вут
+own bottom diaphragm => своя нижняя диафрагма
+Bottom diaphragms => Нижние диафрагмы
+apart ≥ => друг от друга ≥
+(closer: haunch, or beams of one depth) => (ближе: вут или балки одной высоты)
+Fin plates clear the bottom diaphragm => Фасонки не задевают нижнюю диафрагму
+mm higher: => мм выше:
+(shorter fin plate) => (укоротите фасонку)
+Haunch web weld => Шов стенки вута
+Beams of different depth: tops at one level, one top diaphragm; a shallower beam gets a haunch down to the lowest bottom diaphragm (shop welded to the stub), or with a large difference a bottom diaphragm of its own => Балки разной высоты: верх на одной отметке, одна верхняя диафрагма; менее высокая балка получает вут до нижней диафрагмы (заводская сварка к консоли), при большой разнице — свою нижнюю диафрагму
+Beams of different depth: tops at one level, one top diaphragm; a shallower beam gets a haunch down to the lowest bottom diaphragm (shop welded to the beam), or with a large difference a bottom diaphragm of its own => Балки разной высоты: верх на одной отметке, одна верхняя диафрагма; менее высокая балка получает вут до нижней диафрагмы (заводская сварка к балке), при большой разнице — свою нижнюю диафрагму

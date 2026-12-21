@@ -51,6 +51,9 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Set when this beam is one of several at one level of a tube column (TubeMulti, ЖТ1м–ЖК3м): the beam's own
         /// subtype builds only its own parts; the diaphragms shared by all beams are made by TubeMulti.</summary>
         public TubeNode Node;
+        /// <summary>TubeMulti, beams of different depth: the bottom of this beam is lifted this much (mm) above the shared bottom
+        /// diaphragm; a haunch under the beam (or stub) reaches down to it. 0: none.</summary>
+        public double Haunch;
         /// <summary>One-sided rigid tube subtypes: other beams framing into the tube at the same level (found in Analyze).</summary>
         public List<ElementId> SameLevel = new List<ElementId>();
 

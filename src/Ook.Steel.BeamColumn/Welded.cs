@@ -230,7 +230,8 @@ namespace Ook.Steel.BeamColumn
             {
                 // several beams (ЖТ2м/ЖК2м): the diaphragms are shared, made by TubeMulti
                 var dia = c.Node != null ? (n.DotProduct(c.V) > 0 ? c.Node.Top : c.Node.Bot) : TubeDiaphragm.Through(doc, c, yIn, n, td, pr, welds, kfd, null, rec, notes);
-                if (welds) TubeDiaphragm.FlangeToDiaphragm(doc, c, dia, yOut, n, pr, fl, fh, kff, siteB, rec, notes);
+                // haunched beam (TubeMulti, beams of different depth): the haunch flange is welded to the bottom diaphragm instead
+                if (welds && !(c.Haunch > 0 && n.DotProduct(c.V) < 0)) TubeDiaphragm.FlangeToDiaphragm(doc, c, dia, yOut, n, pr, fl, fh, kff, siteB, rec, notes);
             }
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return main;
