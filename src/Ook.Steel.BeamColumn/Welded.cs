@@ -264,7 +264,7 @@ namespace Ook.Steel.BeamColumn
         public override Sketch Preview => Sketch.SquareTubeBeam(118)
             .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true)
             .Weld(116, 70, 6, -6).Weld(116, 150, 6, 6)
-            .Solid(116, 95, 3, 30, Sketch.Ink).Rect(116, 95, 40, 30, Sketch.Plate, true).Dot(142, 104, 4, Sketch.Bolt).Dot(142, 116, 4, Sketch.Bolt);
+            .Solid(110, 84, 3, 52, Sketch.Ink).Rect(110, 84, 46, 52, Sketch.Plate, true).Dot(142, 94, 4, Sketch.Bolt).Dot(142, 110, 4, Sketch.Bolt).Dot(142, 126, 4, Sketch.Bolt);
     }
 
     /// <summary>ЖК2: beam welded to through diaphragms of a round tube column, web bolted to a fin plate.</summary>
@@ -277,6 +277,6 @@ namespace Ook.Steel.BeamColumn
         public override Sketch Preview => Sketch.RoundTubeBeam(118)
             .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true)
             .Weld(116, 70, 6, -6).Weld(116, 150, 6, 6)
-            .Solid(116, 95, 3, 30, Sketch.Ink).Rect(116, 95, 40, 30, Sketch.Plate, true).Dot(142, 104, 4, Sketch.Bolt).Dot(142, 116, 4, Sketch.Bolt);
+            .Solid(110, 84, 3, 52, Sketch.Ink).Rect(110, 84, 46, 52, Sketch.Plate, true).Dot(142, 94, 4, Sketch.Bolt).Dot(142, 110, 4, Sketch.Bolt).Dot(142, 126, 4, Sketch.Bolt);
     }
 }

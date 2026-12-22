@@ -13,6 +13,7 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Rect(114, 70, 10, 95, Sketch.Plate, true).Solid(124, 77, 3, 66, Sketch.Ink)
             .Rect(110, 165, 16, 42, Sketch.Plate, true).Weld(110, 207, 6, 6).Weld(110, 165, 6, -6)
             .BoltH(124, 101, 95, 3.5).BoltH(124, 101, 125, 3.5)),
+  ("CapEaves","CapEaves",CapSketches.Eaves(0)),
   ("EndPlateToFlange","Short end plate to column flange",Sketch.ColumnBeam(118).Solid(110, 86, 8, 48, Sketch.Plate).Rect(110, 86, 8, 48, Sketch.Plate)
             .Solid(118, 86, 3, 48, Sketch.Ink)
             .BoltH(118, 101, 96, 3.5).BoltH(118, 101, 110, 3.5).BoltH(118, 101, 124, 3.5)),
@@ -92,12 +93,14 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Weld(177, 70, 6, -6).Weld(177, 150, 6, 6)
             .BoltH(165, 177, 63, 3).BoltH(165, 177, 88, 3).BoltH(165, 177, 132, 3).BoltH(165, 177, 157, 3)),
   ("StubSpliceTube","Beam stub on square tube, end plate splice",Sketch.SquareTubeBeam(186)
-            .Rect(34, 70, 136, 7, Sketch.Plate, true).Rect(34, 143, 136, 7, Sketch.Plate, true).Rect(110, 77, 60, 66, Sketch.Plate, true)
+            .Rect(110, 77, 60, 66, Sketch.Plate, true).Rect(116, 70, 54, 7, Sketch.Plate, true).Rect(116, 143, 54, 7, Sketch.Plate, true)
+            .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true).Solid(114.5, 68, 4, 6, Sketch.Ink).Solid(114.5, 146, 4, 6, Sketch.Ink)   // stub flanges butted to the diaphragm edges
             .Solid(170, 40, 8, 140, Sketch.Plate).Solid(178, 40, 8, 140, Sketch.Plate).Line(178, 40, 178, 180, Sketch.Ink, 1)
             .BoltH(186, 170, 55).BoltH(186, 170, 92).BoltH(186, 170, 128).BoltH(186, 170, 165)
             .Weld(170, 70, -6, -6).Weld(170, 150, -6, 6).Weld(186, 70, 6, -6).Weld(186, 150, 6, 6)),
   ("StubSpliceRound","Beam stub on round tube, end plate splice",Sketch.RoundTubeBeam(186)
-            .Rect(34, 70, 136, 7, Sketch.Plate, true).Rect(34, 143, 136, 7, Sketch.Plate, true).Rect(110, 77, 60, 66, Sketch.Plate, true)
+            .Rect(110, 77, 60, 66, Sketch.Plate, true).Rect(116, 70, 54, 7, Sketch.Plate, true).Rect(116, 143, 54, 7, Sketch.Plate, true)
+            .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true).Solid(114.5, 68, 4, 6, Sketch.Ink).Solid(114.5, 146, 4, 6, Sketch.Ink)   // stub flanges butted to the diaphragm edges
             .Solid(170, 40, 8, 140, Sketch.Plate).Solid(178, 40, 8, 140, Sketch.Plate).Line(178, 40, 178, 180, Sketch.Ink, 1)
             .BoltH(186, 170, 55).BoltH(186, 170, 92).BoltH(186, 170, 128).BoltH(186, 170, 165)
             .Weld(170, 70, -6, -6).Weld(170, 150, -6, 6).Weld(186, 70, 6, -6).Weld(186, 150, 6, 6)),
@@ -124,11 +127,11 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
   ("WeldedBeamTube","Welded beam, through diaphragms (square tube)",Sketch.SquareTubeBeam(118)
             .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true)
             .Weld(116, 70, 6, -6).Weld(116, 150, 6, 6)
-            .Solid(116, 95, 3, 30, Sketch.Ink).Rect(116, 95, 40, 30, Sketch.Plate, true).Dot(142, 104, 4, Sketch.Bolt).Dot(142, 116, 4, Sketch.Bolt)),
+            .Solid(110, 84, 3, 52, Sketch.Ink).Rect(110, 84, 46, 52, Sketch.Plate, true).Dot(142, 94, 4, Sketch.Bolt).Dot(142, 110, 4, Sketch.Bolt).Dot(142, 126, 4, Sketch.Bolt)),
   ("WeldedBeamRound","Welded beam, through diaphragms (round tube)",Sketch.RoundTubeBeam(118)
             .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true)
             .Weld(116, 70, 6, -6).Weld(116, 150, 6, 6)
-            .Solid(116, 95, 3, 30, Sketch.Ink).Rect(116, 95, 40, 30, Sketch.Plate, true).Dot(142, 104, 4, Sketch.Bolt).Dot(142, 116, 4, Sketch.Bolt)),
+            .Solid(110, 84, 3, 52, Sketch.Ink).Rect(110, 84, 46, 52, Sketch.Plate, true).Dot(142, 94, 4, Sketch.Bolt).Dot(142, 110, 4, Sketch.Bolt).Dot(142, 126, 4, Sketch.Bolt)),
   ("Legend1","Round tube column (colour sample)",Sketch.RoundTubeBeam(120)),
   ("Legend2","Square tube column (colour sample)",Sketch.SquareTubeBeam(120)),
 };}

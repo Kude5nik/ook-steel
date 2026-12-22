@@ -175,4 +175,5 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 
 ## Sloped beams at the column side (Pavel 2026-12-22 18:19 Kyiv asked how many there are and whether to add more; PROPOSED, no code yet)
 - Now 10 of 40 side subtypes take a sloped beam: П1, П1с, ПТ1, ПТ2 to 45°; П2, П7, Ж1, Ж2, Ж5, Д1 to 15° (О6 at the column top to 15°).
-- Proposed: slope for П2с, П7с, П3 (tilted seat plate), Ж3, Ж6, ЖТ3, ЖК3 and 30° instead of 15° for П2, П7, Ж1, Ж2, Ж5, Д1. Picture: beam-column/previews/side-sloped-v1.png (tools/SketchSvg/SlopeProposals.cs). П4/П5 stay horizontal (Pavel, 2026-12-22 morning).
+- Proposed: slope for П2с, П7с, П3 (tilted seat plate), Ж3, Ж6, ЖТ3, ЖК3 and 30° instead of 15° for П2, П7, Ж1, Ж2, Ж5, Д1. Picture: beam-column/previews/side-sloped-v2.png (tools/SketchSvg/SlopeProposals.cs). П4/П5 stay horizontal (Pavel, 2026-12-22 morning).
+- 18:46 Kyiv Pavel doubted the Ж3 plate and ЖТ3/ЖК3 on v1 and missed falling beams. The nodes are right in code, v1 was drawn wrong; v2 shows each node rising and falling. ЖТ3/ЖК3: diaphragm projects pr, stub flange butted to its edge (kink there on a slope), stub web to the tube wall. Ж3: the plate is for erection only, web and flanges are welded to the column. Cards ЖТ2/ЖК2/ЖТ3/ЖК3 corrected in the plugin (after v92, not deployed yet).

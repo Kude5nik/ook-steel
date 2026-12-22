@@ -205,7 +205,8 @@ namespace Ook.Steel.BeamColumn
         public override string Title => "Beam stub on square tube, end plate splice";
         public override string Description => "Rigid. Stub welded to through diaphragms of the tube in the shop; beam bolted to it on site with two end plates.";
         public override Sketch Preview => Sketch.SquareTubeBeam(186)
-            .Rect(34, 70, 136, 7, Sketch.Plate, true).Rect(34, 143, 136, 7, Sketch.Plate, true).Rect(110, 77, 60, 66, Sketch.Plate, true)
+            .Rect(110, 77, 60, 66, Sketch.Plate, true).Rect(116, 70, 54, 7, Sketch.Plate, true).Rect(116, 143, 54, 7, Sketch.Plate, true)
+            .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true).Solid(114.5, 68, 4, 6, Sketch.Ink).Solid(114.5, 146, 4, 6, Sketch.Ink)   // stub flanges butted to the diaphragm edges
             .Solid(170, 40, 8, 140, Sketch.Plate).Solid(178, 40, 8, 140, Sketch.Plate).Line(178, 40, 178, 180, Sketch.Ink, 1)
             .BoltH(186, 170, 55).BoltH(186, 170, 92).BoltH(186, 170, 128).BoltH(186, 170, 165)
             .Weld(170, 70, -6, -6).Weld(170, 150, -6, 6).Weld(186, 70, 6, -6).Weld(186, 150, 6, 6);
@@ -306,7 +307,8 @@ namespace Ook.Steel.BeamColumn
         public override string Title => "Beam stub on round tube, end plate splice";
         public override string Description => "Rigid. Stub welded to through diaphragms of the round tube in the shop; beam bolted to it on site with two end plates.";
         public override Sketch Preview => Sketch.RoundTubeBeam(186)
-            .Rect(34, 70, 136, 7, Sketch.Plate, true).Rect(34, 143, 136, 7, Sketch.Plate, true).Rect(110, 77, 60, 66, Sketch.Plate, true)
+            .Rect(110, 77, 60, 66, Sketch.Plate, true).Rect(116, 70, 54, 7, Sketch.Plate, true).Rect(116, 143, 54, 7, Sketch.Plate, true)
+            .Rect(34, 70, 82, 7, Sketch.Plate, true).Rect(34, 143, 82, 7, Sketch.Plate, true).Solid(114.5, 68, 4, 6, Sketch.Ink).Solid(114.5, 146, 4, 6, Sketch.Ink)   // stub flanges butted to the diaphragm edges
             .Solid(170, 40, 8, 140, Sketch.Plate).Solid(178, 40, 8, 140, Sketch.Plate).Line(178, 40, 178, 180, Sketch.Ink, 1)
             .BoltH(186, 170, 55).BoltH(186, 170, 92).BoltH(186, 170, 128).BoltH(186, 170, 165)
             .Weld(170, 70, -6, -6).Weld(170, 150, -6, 6).Weld(186, 70, 6, -6).Weld(186, 150, 6, 6);
