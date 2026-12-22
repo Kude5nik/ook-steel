@@ -52,6 +52,7 @@ namespace Ook.Steel.Core
             Commands["SelfTestCaps"] = ui => { SelfTest.IgnoreSelection = true; SelfTest.Only = "BeamColumn.Cap"; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; SelfTest.Only = null; } }; // caps and the extra variants only
             Commands["SelfTestSlopes"] = ui => { SelfTest.IgnoreSelection = true; SelfTest.Only = "-"; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; SelfTest.Only = null; } }; // the extra variants only (sloped beams, cap tick)
             Commands["SelfTestSelected"] = ui => SelfTest.Run(ui, false);
+            Commands["FamilyProbe"] = FamilyProbe.Run;
             Commands["UiShots"] = UI.UiShots.Run;
             Commands["UpdateWelds"] = WeldSymbols.Command;
             Commands["NodeViews"] = NodeViews.Command;

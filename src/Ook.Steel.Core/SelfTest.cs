@@ -20,7 +20,7 @@ namespace Ook.Steel.Core
         /// <summary>Templates: one template on several fin plates, then the template is changed and all of them are rebuilt.</summary>
         /// <summary>Self test transactions never show a Revit dialog: warnings are dropped, errors roll the transaction back
         /// (a modal error dialog blocked the file-triggered test and its "Delete element" choice removed members).</summary>
-        static void Quiet(Transaction t)
+        internal static void Quiet(Transaction t)
         {
             var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new NoDialogs()); fo.SetClearAfterRollback(true); t.SetFailureHandlingOptions(fo);
         }
