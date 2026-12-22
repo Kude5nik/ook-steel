@@ -31,6 +31,13 @@ namespace Ook.Steel.Core
         public static double MaxPitch(int d, double t) => Math.Min(Math.Min(14 * t, 200), MaxPitchDbn(d, t));
         static double MaxPitchDbn(int d, double t) => Math.Min(8 * D0(d), 12 * t);
 
+        /// <summary>Default edge distance and pitch, reduced on a thin part (thickness t) to the upper limits,
+        /// never below 1.5·d0 / 2.4·d0.</summary>
+        public static double DefaultEdge(int d, double t) =>
+            Math.Min(DefaultEdge(d), Math.Max(U.Ceil5(Cut * D0(d)), Math.Floor(MaxEdge(d, t) / 5) * 5));
+        public static double DefaultPitch(int d, double t) =>
+            Math.Min(DefaultPitch(d), Math.Max(U.Ceil5(2.4 * D0(d)), Math.Floor(MaxPitch(d, t) / 5) * 5));
+
         /// <summary>End or edge distance in a plate/flange: error below 1.2·d0 (EN), warning below dbn·d0 (Cut or Rolled).</summary>
         public static void EdgeMin(List<Check> L, string what, double e, int d, double dbn = Cut)
         {

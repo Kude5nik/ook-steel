@@ -106,8 +106,8 @@ namespace Ook.Steel.BeamColumn
         {
             var c = (BeamColumnCtx)ctx; var p = new ParamSet();
             int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, BeamColumnAnalysis.ClearWeb(c));
-            double e1 = Detailing.DefaultEdge(d), pitch = Detailing.DefaultPitch(d);
             var a = AngleRules.CleatFor(d);
+            double e1 = Detailing.DefaultEdge(d), pitch = Detailing.DefaultPitch(d, Math.Min(a.T, c.tw));
             // a smaller angle when the pair is wider than the flat part of the column face
             double webC = BeamColumnAnalysis.WebCenterRight(c), pc = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * webC;
             bool Fits(AngleSize s) => Math.Min(pc - c.tw / 2 - s.A - c.ColAMin, c.ColAMax - (pc + c.tw / 2 + s.A)) >= 0;

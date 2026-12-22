@@ -68,7 +68,7 @@ namespace Ook.Steel.BeamColumn
             double g = Math.Max(U.Ceil5(2.4 * d0), U.Ceil5(2 * (c.tw / 2 + c.r + nut + 2)));
             double tf = Math.Max(c.tfTop, c.tfBot);
             p["fbolt"] = "M" + d; p.Set("fg", g); p.Set("frows", c.hb >= 500 ? 4 : c.hb >= 300 ? 3 : 2);
-            p.Set("fp", Detailing.DefaultPitch(d)); p.Set("feb", Detailing.DefaultEdge(d)); p.Set("fe1", Detailing.DefaultEdge(d));
+            p.Set("fp", Detailing.DefaultPitch(d, Math.Min(c.tfTop, c.tfBot))); p.Set("feb", Detailing.DefaultEdge(d, Math.Min(c.tfTop, c.tfBot))); p.Set("fe1", Detailing.DefaultEdge(d));
             p["ft"] = U.F(Thick(tf + 2)); p.Set("fB", Web ? c.ColFlangeInHi - c.ColFlangeInLo : bf);
             if (Web) p.Set("gap", 10);
             p.Set("kfp", Detailing.DefaultLeg(Thick(tf + 2), c.ColFaceTf));

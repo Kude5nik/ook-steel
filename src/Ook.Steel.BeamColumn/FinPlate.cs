@@ -741,14 +741,14 @@ namespace Ook.Steel.BeamColumn
             var c = (BeamColumnCtx)ctx; var p = new ParamSet();
             int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => BeamColumnAnalysis.WebPlateRoom(c, x, Detailing.DefaultEdge(x)));
             double d0 = d + BeamColumnAnalysis.HoleClearance(d);
-            double e = U.Ceil5(2 * d0), pitch = U.Ceil5(3 * d0);
             double tp = BeamColumnAnalysis.Thicknesses.Where(t => t <= 0.5 * d + 1e-9).DefaultIfEmpty(6).Max();
+            double e = Detailing.DefaultEdge(d), pitch = Detailing.DefaultPitch(d, Math.Min(tp, c.tw));
             double clear = BeamColumnAnalysis.WebPlateRoom(c, d, e);
             int nmax = (int)Math.Floor((clear - 2 * e) / pitch) + 1;
             int ntarget = (int)Math.Ceiling((BeamColumnAnalysis.WebPlateDepth * c.hb - 2 * e) / pitch - 1e-9) + 1;
             int n = Math.Max(2, Math.Min(nmax, ntarget));
             double H = 2 * e + (n - 1) * pitch;
-            p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", e);
+            p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", Detailing.DefaultEdge(d, c.tw));
             p.Set("e2", Math.Max(e, Math.Min(100 - 10 - e, Math.Floor(Detailing.MaxEdge(d, tp) / 5) * 5)));   // plate at least 100 wide (gap 10 + eb + e2) while the edge distance stays within its upper limit
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColFaceTf)); p["weldType"] = "Shop";
