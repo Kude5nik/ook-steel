@@ -85,6 +85,14 @@ namespace Ook.Steel.BeamColumn
             return c;
         }
 
+        /// <summary>Copy whose "column face" stands square to the beam mm along it from Pc (Ж6 on a sloped beam: the stub end plate).</summary>
+        public BeamColumnCtx EndOn(double mm)
+        {
+            var c = (BeamColumnCtx)MemberwiseClone();
+            c.Pc = Pc - O * U.Ft(mm); c.N = -O; c.Oh = O; c.F = c.Pc;
+            return c;
+        }
+
         /// <summary>Copy with another section (Ж6: the welded stub, no root radius).</summary>
         public BeamColumnCtx WithSection(double tf, double tw, double r = 0)
         {
@@ -277,11 +285,11 @@ namespace Ook.Steel.BeamColumn
             if (c.SkewDeg > maxSkewDeg + 0.01) throw new OokException(maxSkewDeg < 0.6 ? $"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face." : $"Beam angle in plan {U.F(c.SkewDeg)}° > {U.F(maxSkewDeg)}°.");
         }
 
-        /// <summary>Applicability of the rigid joints to a round tube column (ЖК1–ЖК3): round column only, horizontal beam.</summary>
-        public static void RequireRound(BeamColumnCtx c, string title)
+        /// <summary>Applicability of the rigid joints to a round tube column (ЖК1–ЖК3): round column only.</summary>
+        public static void RequireRound(BeamColumnCtx c, string title, double maxSlopeDeg = 0.5)
         {
             if (!c.Round) throw new OokException("This connection is for a round tube column.");
-            Require(c, false, 0.5, 0.5, true, title, null);
+            Require(c, false, maxSlopeDeg, 0.5, true, title, null);
         }
 
         /// <summary>Distance along the beam axis from the face plane crossing (Pc) back to the trimmed beam end, so that the nearest
@@ -350,16 +358,35 @@ namespace Ook.Steel.BeamColumn
             doc.Regenerate();
         }
 
-        /// <summary>Sloped beam to a column face: the beam is run into the column and coped by it (Revit coping, as Tools > Coping),
-        /// so its end is cut parallel to the column face at cutbackMm (coping distance). The result is measured.</summary>
+        /// <summary>Sloped beam to a column face: the end is cut parallel to the face at cutbackMm. Beam to a flange or wall: coping by the
+        /// column. Beam to a column web (coping would also cut it round the column flanges), a deep steep beam whose square end would
+        /// come out behind the column, or a refused coping: cut by a plane (void family).</summary>
         public static void TrimBeamPlumb(Document doc, BeamColumnCtx c, double cutbackMm, ConnectionRecord rec)
+        {
+            double into = c.hb * Math.Tan(c.SlopeDeg * Math.PI / 180) + 20; // nearest corner of the square end inside the column
+            double shortMm = U.Mm((c.Pc - c.EndPt).DotProduct(c.O)) - cutbackMm;
+            if (shortMm > 5) Flow.Warnings.Add($"Beam {Ids.Value(c.Beam.Id)} lengthened along its axis to reach the column: {U.F(shortMm)} mm");
+            TrimBeam(doc, c, -into, rec);
+            double depth = c.Round ? 2 * c.ColRadius : c.Box ? c.ColDepthN : U.Mm(c.Col.DMax - c.Col.DMin);
+            if (c.ToFlange && into < depth - 10)
+                try { CopePlumb(doc, c, cutbackMm, rec); return; }
+                catch (Exception ex)
+                {
+                    Log.Write("Coping of the sloped beam: " + ex.Message + " Cut by a plane instead.");
+                    var fi = (FamilyInstance)c.Beam;
+                    if (rec.State.B("coped") && fi.GetCopingIds().Contains(c.Column.Id)) fi.RemoveCoping((FamilyInstance)c.Column);
+                    rec.State.Set("coped", false);
+                    doc.Regenerate();
+                }
+            if (!Place.CutByPlane(doc, c.Beam, c.Pc + c.N * U.Ft(cutbackMm), -c.N, c.Up, false))
+                throw new OokException("Revit could not cut the end of the sloped beam parallel to the column face.");
+        }
+
+        /// <summary>The beam, run into the column, is coped by it (as Tools > Coping) at the coping distance cutbackMm. The result is measured.</summary>
+        static void CopePlumb(Document doc, BeamColumnCtx c, double cutbackMm, ConnectionRecord rec)
         {
             var fi = (FamilyInstance)c.Beam;
             var col = c.Column as FamilyInstance ?? throw new OokException("The column is not a family instance (coping not possible).");
-            double into = -(c.hb * Math.Tan(c.SlopeDeg * Math.PI / 180) + 20); // nearest corner of the square end inside the column
-            double shortMm = U.Mm((c.Pc - c.EndPt).DotProduct(c.O)) - cutbackMm;
-            if (shortMm > 5) Flow.Warnings.Add($"Beam {Ids.Value(c.Beam.Id)} lengthened along its axis to reach the column: {U.F(shortMm)} mm");
-            TrimBeam(doc, c, into, rec);
             var cd = fi.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE);
             if (cd == null || cd.IsReadOnly) throw new OokException("Beam coping distance parameter is not available.");
             if (!rec.State.ContainsKey("cope0")) rec.State.Set("cope0", cd.AsDouble());
@@ -765,13 +792,18 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Side of the web for the plate. Channel: always the flat back, where no flange is in the way of the nuts.</summary>
         static string Side(BeamColumnCtx c, ParamSet p) => c.Channel ? (c.Open > 0 ? "Left" : "Right") : p == null ? "Right" : p.S("side");
 
-        /// <summary>Fin plate geometry for any beam direction. The plate is a vertical rectangle in the beam web plane (edges vertical
-        /// and along the beam in plan), its column edge on the column face; the bolt line is square to the beam axis at 'eb' from the
-        /// square-cut beam end. For a horizontal beam square to the face this is the classic fin plate.</summary>
+        /// <summary>Ж3: the end of a sloped beam is cut parallel to the column face (its flanges and web are welded to it); else square.</summary>
+        public bool PlumbEnd { get; set; }
+
+        /// <summary>Fin plate geometry for any beam direction. The plate lies in the beam web plane: top and bottom edges along the beam, far
+        /// edge and bolt line square to it (Pavel 2026-12-22, before: an upright rectangle), its column edge on the column face; the bolt
+        /// line is at 'eb' from the beam end. For a horizontal beam square to the face this is the classic fin plate.</summary>
         sealed class Geo
         {
             public LocalFrame F; public double W, H, X0, Bevel, NearX, FarX;
-            public double Face;   // plate local x of the (near) column face: 0, or tube depth + projection for a through plate
+            public double He, Tan;   // length of the edge at the column; slope (+: the beam rises away from the column)
+            public Func<double, double, XYZ> Low;   // lower end of the vertical line across the plate at x (along Ux from Pw), z off the web face
+            public XYZ InCol;   // corner of the rectangle cut off along the column (sloped beam)
             public XYZ Pw, Pend, Nv, Ux; public double Zin;
             public List<XYZ> Bolts = new List<XYZ>();   // on the beam web face (plate inner face)
             public List<XYZ> Outline = new List<XYZ>(); // plate outline on the web face, sampled
@@ -801,17 +833,31 @@ namespace Ook.Steel.BeamColumn
                 double un = g.Ux.DotProduct(c.N), d1 = tp * g.Nv.DotProduct(c.N);
                 g.X0 = -Math.Min(0, d1) / un; g.Bevel = Math.Abs(d1) / un;
             }
-            g.Pend = BeamColumnAnalysis.BeamEnd(c, gap);
+            // axes of the plate: along the beam and square to it
+            double sn = Sloped.Sin(c), cs = Sloped.Cos(c), tan = sn / cs;
+            XYZ Al = tan == 0 ? g.Ux : -c.O, Vv = tan == 0 ? Up : c.V;
+            if (PlumbEnd && tan != 0)
+            {
+                // plumb-cut end: eb is kept at the bolt nearest to it
+                double vT = c.yTop - top - e1, vB = vT - (n - 1) * p1;
+                g.Pend = c.Pc - c.O * U.Ft(gap / cs + Math.Max(vT * tan, vB * tan));
+            }
+            else g.Pend = BeamColumnAnalysis.BeamEnd(c, gap);
             double X(XYZ q) => U.Mm((q - g.Pw).DotProduct(g.Ux));
-            double Y(XYZ q) => U.Mm((q - g.Pw).DotProduct(Up));
+            double Uu(XYZ q) => U.Mm((q - g.Pw).DotProduct(Al));
+            double Y(XYZ q) => U.Mm((q - g.Pw).DotProduct(Vv));
             for (int i = 0; i < n; i++)
                 g.Bolts.Add(g.Pend - c.O * U.Ft(eb) + c.V * U.Ft(c.yTop - top - e1 - i * p1) + g.Nv * U.Ft(g.Zin));
-            double xA = g.X0 - (Tube == 2 ? c.ColDepthN + p.D("pr") : 0), xB = g.Bolts.Max(X) + e2, yA = g.Bolts.Min(Y) - e1, yB = g.Bolts.Max(Y) + e1;
+            double xA = g.X0 - (Tube == 2 ? c.ColDepthN + p.D("pr") : 0), yA = g.Bolts.Min(Y) - e1, yB = g.Bolts.Max(Y) + e1;
             // whole millimetres (the far edge / the top edge take the rounding; e2, e1 grow by under 1 mm)
-            xB = xA + Math.Ceiling(xB - xA - 0.01); yB = yA + Math.Ceiling(yB - yA - 0.01);
-            g.W = xB - xA; g.H = yB - yA;
-            g.NearX = g.Bolts.Min(X) - g.X0; g.FarX = g.Bolts.Max(X) - g.X0; g.Face = g.X0 - xA;
-            g.F = new LocalFrame { O = g.Pw + g.Ux * U.Ft(xA) + Up * U.Ft(yA), U = g.Ux, V = Up, N = g.Nv };
+            yB = yA + Math.Ceiling(yB - yA - 0.01);
+            double AtX(double x, double y) => x / cs + y * tan;   // along the beam, of a point at x (horizontal) and depth y
+            double uA = Math.Min(AtX(xA, yA), AtX(xA, yB));
+            g.W = Math.Ceiling(g.Bolts.Max(Uu) + e2 - uA - 0.01); g.H = yB - yA; g.He = g.H / cs; g.Tan = tan;
+            g.Low = (x, z) => g.Pw + Al * U.Ft(AtX(x, yA)) + Vv * U.Ft(yA) + g.Nv * U.Ft(z);
+            g.NearX = g.Bolts.Min(X) - g.X0; g.FarX = g.Bolts.Max(X) - g.X0;
+            g.F = new LocalFrame { O = g.Pw + Al * U.Ft(uA) + Vv * U.Ft(yA), U = Al, V = Vv, N = g.Nv };
+            g.InCol = g.F.P(0, tan > 0 ? g.H : 0, tp / 2);
             const int k = 24;
             for (int i = 0; i <= k; i++)
             {
@@ -889,6 +935,7 @@ namespace Ook.Steel.BeamColumn
             p["info_H"] = U.F(H);
             p["info_W"] = $"{U.F(W)} = " + (Tube == 2 ? "a + h0 + " : "") + "g + eb + e2" + (c.Square ? "" : " (along the beam)") + ", rounded up to whole mm";
             p["info_boltL"] = U.F(boltL);
+            p.Set("sloped", Sloped.Is(c));
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
@@ -922,7 +969,7 @@ namespace Ook.Steel.BeamColumn
 
             // plate on the column face
             double margin = p.B("welds") ? kf : 0;
-            var qa = g.F.O; var qb = qa + g.Nv * U.Ft(tp);
+            var qa = g.Low(g.X0, 0); var qb = qa + g.Nv * U.Ft(tp);
             double a1 = U.Mm((qa - c.ColAxisPt).DotProduct(c.ColA)), a2 = U.Mm((qb - c.ColAxisPt).DotProduct(c.ColA));
             BeamColumnAnalysis.OnColumnFace(L, c, Web, margin > 0 ? "Plate + welds" : "Plate", Math.Min(a1, a2) - margin, Math.Max(a1, a2) + margin);
             if (g.Bevel > 0.5)
@@ -974,7 +1021,7 @@ namespace Ook.Steel.BeamColumn
 
         static double Pitch(int d) => BeamColumnAnalysis.Pitch(d);
 
-        public void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
+        public void Prepare(Document doc, ParamSet p) => Sloped.Prepare(doc, p);
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
@@ -983,7 +1030,8 @@ namespace Ook.Steel.BeamColumn
             int d = BoltD(p);
             double gap = p.D("gap"), tp = p.D("tp");
 
-            BeamColumnAnalysis.TrimBeam(doc, c, gap, rec);
+            if (PlumbEnd && Sloped.Is(c)) BeamColumnAnalysis.TrimBeamPlumb(doc, c, gap, rec);
+            else BeamColumnAnalysis.TrimBeam(doc, c, gap, rec);
             var g = Geom(c, p);
             var f = g.F;
             Log.Write($"Frame O={Log.P(f.O)} U={f.U} V={f.V} N={f.N} W={U.F(g.W)} H={U.F(g.H)} x0={U.F(g.X0)}");
@@ -991,12 +1039,13 @@ namespace Ook.Steel.BeamColumn
             var plate = Place.Plate(doc, c.Beam, f, g.W, g.H, tp, g.Bolts[g.Bolts.Count / 2]);
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
+            Sloped.PlumbEdge(doc, plate, g.InCol, f.U, g.H, g.Tan);
             if (Tube == 2 && !BeamColumnAnalysis.CutColumn(doc, c, plate, "through plate", false))
             {
                 // the column family cannot be cut (Pavel 2026-12-21): the plate passes through the walls, slots are shown on the drawing.
                 // The self test accepts exactly this overlap (both walls x tp x H).
                 rec.State["pen"] = Ids.Value(plate.Id).ToString();
-                rec.State.Set("penMax", 2 * c.ColFaceTf * tp * g.H * 1.05 + 50);
+                rec.State.Set("penMax", 2 * c.ColFaceTf * tp * g.He * 1.05 + 50);
                 Flow.Warnings.Add("Slots in the tube walls for the through plate are not modelled (the column family cannot be cut): cut them per drawing.");
             }
 
@@ -1011,11 +1060,13 @@ namespace Ook.Steel.BeamColumn
                     // fillet welds on both plate faces along the column edge. Square beam or round column: hosted on the plate.
                     // Beam at an angle in plan: acute side - right triangle inside the corner (root moved along the plate so it does
                     // not cut into the column); obtuse side - hosted on the column face at the plate end.
+                    // sloped beam: the weld stops short where a plate edge turns away from it (the leg would stand past the edge)
+                    double lo = Math.Max(0, kf * g.Tan), hi = Math.Max(0, -kf * g.Tan), wl = g.He - lo - hi; var Up = c.Up;
                     foreach (var (z, n) in new[] { (0.0, -g.Nv), (tp, g.Nv) })
                     {
                         // through plate: the same welds at the far wall, legs pointing away from the tube
-                        if (Tube == 2) rec.Parts.Add(Place.Weld(doc, plate, f.P(g.Face - c.ColDepthN, 0, z), f.V, n, -f.U, g.H, kf, site).Id);
-                        var root = f.P(g.Face, 0, z);
+                        if (Tube == 2) rec.Parts.Add(Place.Weld(doc, plate, g.Low(g.X0 - c.ColDepthN, z) + Up * U.Ft(hi), Up, n, -g.Ux, wl, kf, site).Id);
+                        var root = g.Low(g.X0, z) + Up * U.Ft(lo);
                         if (c.Round)
                         {
                             // plate beside the tube axis (channel): toward the axis the tube bulges out past the plate edge, so the
@@ -1023,18 +1074,18 @@ namespace Ook.Steel.BeamColumn
                             double aF = U.Mm((root - c.ColAxisPt).DotProduct(c.ColA)), aT = aF + kf * n.DotProduct(c.ColA);
                             double top = aF * aT <= 0 ? 0 : Math.Min(BeamColumnAnalysis.TubeDepth(c, aF), BeamColumnAnalysis.TubeDepth(c, aT));
                             double behind = -U.Mm((root - c.F).DotProduct(c.N)); // weld root behind the tangent plane
-                            if (behind > top) root += f.U * U.Ft((behind - top) / f.U.DotProduct(c.N));
+                            if (behind > top) root += g.Ux * U.Ft((behind - top) / g.Ux.DotProduct(c.N));
                         }
-                        double nN = n.DotProduct(c.N), uN = f.U.DotProduct(c.N);
+                        double nN = n.DotProduct(c.N), uN = g.Ux.DotProduct(c.N);
                         if (c.Round || c.SkewDeg < 0.5)
-                            rec.Parts.Add(Place.Weld(doc, plate, root, f.V, n, f.U, g.H, kf, site).Id);
+                            rec.Parts.Add(Place.Weld(doc, plate, root, Up, n, g.Ux, wl, kf, site).Id);
                         else if (nN < 0)
-                            rec.Parts.Add(Place.Weld(doc, plate, root + f.U * U.Ft(-kf * nN / uN), f.V, n, f.U, g.H, kf, site).Id);
+                            rec.Parts.Add(Place.Weld(doc, plate, root + g.Ux * U.Ft(-kf * nN / uN), Up, n, g.Ux, wl, kf, site).Id);
                         else
                         {
-                            var rootF = root - f.U * ((root - c.F).DotProduct(c.N) / uN);
+                            var rootF = root - g.Ux * ((root - c.F).DotProduct(c.N) / uN);
                             var along = (n - c.N * nN).Normalize();
-                            rec.Parts.Add(Place.Weld(doc, c.Column, rootF, f.V, c.N, along, g.H, kf, site).Id);
+                            rec.Parts.Add(Place.Weld(doc, c.Column, rootF, Up, c.N, along, wl, kf, site).Id);
                         }
                     }
                 }

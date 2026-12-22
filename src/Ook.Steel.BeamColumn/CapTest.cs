@@ -17,7 +17,9 @@ namespace Ook.Steel.BeamColumn
 
         /// <param name="slopes">Beam slopes to go through (degrees, + rises away from the column).</param>
         /// <param name="side">The beam frames into the column side with its top at the column top; else it lies on the column.</param>
-        public static IList<Element> Make(Document doc, IList<Element> m, string key, double[] slopes, bool tubeOk, bool through, bool two, bool side)
+        /// <param name="drop">Side joints: beam top this much (mm) below the column top.</param>
+        /// <param name="web">Side joints: to the web of an I-column.</param>
+        public static IList<Element> Make(Document doc, IList<Element> m, string key, double[] slopes, bool tubeOk, bool through, bool two, bool side, double drop = 0, bool web = false)
         {
             if (_run != SelfTest.RunNo) { _run = SelfTest.RunNo; _done.Clear(); _n = 0; }
             if (!(m[1] is FamilyInstance beam)) return null;
@@ -32,7 +34,7 @@ namespace Ook.Steel.BeamColumn
             var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, m[0].Id, shift).First());
             doc.Regenerate();
             var axis = Section.AxisOf(col, out _, out _); var up = axis.Z < 0 ? -axis : axis;
-            var x = c.Round ? XYZ.BasisX : c.Col.D; x = (x - up * x.DotProduct(up)).Normalize();
+            var x = c.Round ? XYZ.BasisX : web ? c.Col.W : c.Col.D; x = (x - up * x.DotProduct(up)).Normalize();
             var cx = CapCtx.Of(new BeamColumnCtx { Column = col, Up = up, Round = c.Round, Box = c.Box, ColRadius = c.ColRadius, ColFaceTf = c.ColFaceTf, N = x, ToFlange = true,
                 Col = c.Round ? null : Section.Read(col), ColAxisPt = c.Round ? GeoUtil.Cylinders(col, up)[0].origin : Section.Read(col).Origin });
             var top = cx.Cx + up * U.Ft(cx.Top);
@@ -47,7 +49,7 @@ namespace Ook.Steel.BeamColumn
                 bc.O = -(line.GetEndPoint(1) - line.GetEndPoint(0)).Normalize(); bc.EndPt = line.GetEndPoint(0); bc.Oh = -x * e;
                 BeamColumnAnalysis.ReadBeam(doc, bc);
                 var s = cx.Plane(bc, side ? bc.yTop : bc.yBot);
-                double want = cx.Top + (side ? tan > 0 ? -cx.CD / 2 * tan : 0 : 10);
+                double want = cx.Top + (side ? (tan > 0 ? -cx.CD / 2 * tan : 0) - drop : 10);
                 var move = up * U.Ft(want - s.Z0) - cx.R * U.Ft(s.WebR);
                 ElementTransformUtils.MoveElement(doc, b.Id, move); doc.Regenerate();
                 res.Add(b);

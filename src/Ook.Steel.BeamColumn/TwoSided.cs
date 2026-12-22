@@ -99,8 +99,10 @@ namespace Ook.Steel.BeamColumn
             else if (p.B("stiff"))
             {
                 // column stiffeners: one set when both beams have their flanges at the same levels
-                double dTop = Math.Abs(U.Mm((t.C2.Pc - t.C1.Pc).DotProduct(t.C1.Up)) + t.C2.yTop - t.C1.yTop);
-                double dBot = Math.Abs(U.Mm((t.C2.Pc - t.C1.Pc).DotProduct(t.C1.Up)) + t.C2.yBot - t.C1.yBot);
+                // sloped beams: levels in the plumb cut at the end plates
+                var c1 = t.C1.Plumb(p.D("tp")); var c2 = t.C2.Plumb(p.D("tp"));
+                double dTop = Math.Abs(U.Mm((c2.Pc - c1.Pc).DotProduct(c1.Up)) + c2.yTop - c1.yTop);
+                double dBot = Math.Abs(U.Mm((c2.Pc - c1.Pc).DotProduct(c1.Up)) + c2.yBot - c1.yBot);
                 if (dTop < 2 && dBot < 2) q.Set("stiff", false);
             }
             return q;
@@ -134,6 +136,7 @@ namespace Ook.Steel.BeamColumn
             var L = Inner.Evaluate(t.C1, p);
             var q = Side2(t, p);
             var L2 = Inner.Evaluate(t.C2, q);
+            if (q.B("sloped")) p.Set("sloped", true); // either beam: the cutter family is needed
             var c2 = t.C2;
             p["info_beam2"] = $"{BeamColumnAnalysis.TypeName(t.Beam2)}: h={U.F(c2.hb)}, tf={U.F(c2.tfTop)}, tw={U.F(c2.tw)}";
             var seen = new HashSet<string>(L.Select(c => c.Text));
@@ -198,7 +201,7 @@ namespace Ook.Steel.BeamColumn
     /// <summary>Д2: short end plates (П2с) on both sides of the column web, the same bolts through both plates and the web.</summary>
     public class TwoSidedWebEndPlates : TwoSided
     {
-        static readonly EndPlateToWeb _inner = new EndPlateToWeb();
+        static readonly EndPlateToWeb _inner = new EndPlateToWeb { MaxSlope = 0.5 };
         protected override IConnectionType Inner => _inner;
         protected override bool CommonBolts => true;
         public override string Kind => "BeamColumn.TwoSidedWebEndPlates";

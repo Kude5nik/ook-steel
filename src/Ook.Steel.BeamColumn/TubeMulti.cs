@@ -887,7 +887,7 @@ namespace Ook.Steel.BeamColumn
     /// <summary>ЖТ3м: ЖТ3 (stubs on through diaphragms, end plate splices) with beams on 2–4 sides of a square tube.</summary>
     public class StubSpliceTubeMulti : TubeMulti
     {
-        static readonly StubSpliceTube _inner = new StubSpliceTube();
+        static readonly StubSpliceTube _inner = new StubSpliceTube { MaxSlope = 0.5 };
         protected override IConnectionType Inner => _inner;
         protected override bool External => false;
         protected override bool Stub => true;
@@ -924,7 +924,7 @@ namespace Ook.Steel.BeamColumn
     /// <summary>ЖК3м: ЖК3 (stubs on through diaphragms, end plate splices) with beams on 2–4 sides of a round tube.</summary>
     public class StubSpliceRoundMulti : TubeMulti
     {
-        static readonly StubSpliceRound _inner = new StubSpliceRound();
+        static readonly StubSpliceRound _inner = new StubSpliceRound { MaxSlope = 0.5 };
         protected override IConnectionType Inner => _inner;
         protected override bool External => false;
         protected override bool Stub => true;

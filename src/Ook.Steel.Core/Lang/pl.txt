@@ -1065,3 +1065,13 @@ Fin plate of the deeper beam below a middle diaphragm => Blacha węzłowa wyższ
 : no room for a fin plate below the middle diaphragm => : brak miejsca na blachę pod środkową przeponą
 , lower fin plate: => , dolna blacha:
 : lower fin plate => : dolna blacha
+
+# ---- Sloped beams at the column side ----
+the axial part of the beam load grows, check the bolts and welds by calculation => rośnie osiowa część obciążenia belki, sprawdzić śruby i spoiny obliczeniowo
+Nuts clear the sloped beam flange => Nakrętki nie kolidują z pasem pochylonej belki
+beam end cut parallel to the column face, seat, stiffener and top plate along the beam => koniec belki przycięty równolegle do lica słupa; stolik, żebro i blacha górna wzdłuż belki
+beam end cut parallel to the column face => koniec belki przycięty równolegle do lica słupa
+the stub runs along the beam, its end at the column is cut parallel to the face; the splice plates stand square to the beam => wspornik biegnie wzdłuż belki, jego koniec przy słupie jest przycięty równolegle do lica; blachy czołowe są prostopadłe do belki
+Revit did not cut the end parallel to the column face, cut it by hand. => Revit nie przyciął końca równolegle do lica słupa, przyciąć ręcznie.
+Stub top flange => Górny pas wspornika
+Stub bottom flange => Dolny pas wspornika

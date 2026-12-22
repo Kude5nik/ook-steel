@@ -10,7 +10,11 @@ namespace Ook.Steel.BeamColumn
         {
             foreach (var t in Types) Registry.Add(t);
             SelfTest.Extra.Clear();
-            SelfTest.Extra.AddRange(new IConnectionType[] { new CappedTest(new FinPlateToFlange()), new CappedTest(new EndPlateFullDepth()), new CappedTest(new FinPlateToTube()) });
+            SelfTest.Extra.AddRange(new IConnectionType[] { new CappedTest(new FinPlateToFlange()), new CappedTest(new EndPlateFullDepth()), new CappedTest(new FinPlateToTube()),
+                new SlopedTest(new FinPlateToFlange(), false, 12, -40), new SlopedTest(new FinPlateToWeb(), true, 25, -12), new SlopedTest(new FinPlateToTube(), false, 25, -12), new SlopedTest(new FinPlateThroughTube(), false, 25, -12),
+                new SlopedTest(new EndPlateToFlange(), false, 29, -29), new SlopedTest(new EndPlateToWeb(), true, 12, -29, 29), new SlopedTest(new EndPlateFullDepth(), false, 29, -29), new SlopedTest(new EndPlateFullDepthToWeb(), true, 12, -29, 29),
+                new SlopedTest(new SeatToFlange(), false, 12, -12, 29, -29), new SlopedTest(new WeldedBeam(), false, 12, -12, 29, -29), new SlopedTest(new ExtendedEndPlate(), false, 29, -29), new SlopedTest(new FlushEndPlate(), false, 29, -29),
+                new SlopedTest(new HaunchedEndPlate(), false, 29, -29), new SlopedTest(new StubSplice(), false, 12, -12, 29, -29), new SlopedTest(new StubSpliceTube(), false, 12, -12, 29, -29), new SlopedTest(new StubSpliceRound(), false, 12, -12, 29, -29) });
             foreach (var kv in new Dictionary<string, string> {
                 ["BeamColumn.FinPlate"] = "П1", ["BeamColumn.FinPlateWeb"] = "П1с", ["BeamColumn.EndPlate"] = "П2", ["BeamColumn.EndPlateWeb"] = "П2с",
                 ["BeamColumn.Seat"] = "П3", ["BeamColumn.SeatWeb"] = "П3с", ["BeamColumn.BearingSeat"] = "П6", ["BeamColumn.EndPlateFull"] = "П7", ["BeamColumn.EndPlateFullWeb"] = "П7с",

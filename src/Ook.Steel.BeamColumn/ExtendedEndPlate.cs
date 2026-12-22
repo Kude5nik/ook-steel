@@ -34,9 +34,16 @@ namespace Ook.Steel.BeamColumn
         public virtual object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
-            BeamColumnAnalysis.Require(c, false, 15, 0.5, false, Title, null);
+            BeamColumnAnalysis.Require(c, false, MaxSlope, 0.5, false, Title, null);
             return c;
         }
+
+        /// <summary>Largest beam slope (degrees).</summary>
+        public double MaxSlope { get; set; } = Sloped.Max;
+        /// <summary>The beam as it meets the end plate atMm from the column face: seen in the plumb cut, or (Ж6) as it is, the plate square to it.</summary>
+        protected virtual BeamColumnCtx View(BeamColumnCtx c, double atMm) => c.Plumb(atMm);
+        /// <summary>Sloped beam: how far a flange leans toward a nut beside it (over the height of nut, washer and bolt end), mm.</summary>
+        static double Lean(BeamColumnCtx c, double e, double m, double h) => c.PlumbCut ? (m + h + 8) * Math.Sqrt(c.PlumbK * c.PlumbK - 1) : 0;
 
         protected static double ColWebZone(BeamColumnCtx c) => U.Mm(c.Col.Tw) / 2 + c.ColR;
         protected static double Thick(double min) => BeamColumnAnalysis.Thicknesses.Where(t => t >= min - 1e-9).DefaultIfEmpty(BeamColumnAnalysis.Thicknesses.Last()).First();
@@ -45,7 +52,7 @@ namespace Ook.Steel.BeamColumn
 
         public virtual ParamSet Defaults(Document doc, object ctx)
         {
-            var c = ((BeamColumnCtx)ctx).Plumb(20); var p = new ParamSet();
+            var c = View((BeamColumnCtx)ctx, 20); var p = new ParamSet();
             int d = Math.Max(20, BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes));
             if (c.BoltSizes.Count > 0 && !c.BoltSizes.Contains(d)) d = c.BoltSizes.OrderBy(x => Math.Abs(x - d)).First();
             double d0 = Detailing.D0(d);
@@ -53,7 +60,7 @@ namespace Ook.Steel.BeamColumn
             double tp = Thick(d);
             double kff = Detailing.DefaultLeg(tp, Math.Min(c.tfTop, c.tfBot));
             double kfw = Detailing.DefaultLeg(tp, c.tw);
-            double mx = U.Ceil5(Math.Max(kff + 1.5 * d, kff + dims.e / 2 + 2));
+            double mx = U.Ceil5(Math.Max(kff + 1.5 * d, Math.Max(kff, Lean(c, dims.e, dims.m, dims.h)) + dims.e / 2 + 2));
             double ex = U.Ceil5(1.5 * d0);
             double half = Math.Max(c.tw / 2 + Math.Max(kfw, c.r) + dims.e / 2 + 2, (c.Box || c.Round ? 0 : ColWebZone(c)) + dims.e / 2 + 2);
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0)));
@@ -131,6 +138,8 @@ namespace Ook.Steel.BeamColumn
         protected virtual double Grip(BeamColumnCtx c, ParamSet p) => p.D("tp") + c.ColFaceTf;
         /// <summary>The beam as the end plate sees it (Ж6: the face moved out to the stub end).</summary>
         protected virtual BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) => c;
+        /// <summary>The beam (or stub) at the column face, for the column stiffeners.</summary>
+        protected virtual BeamColumnCtx AtColumn(BeamColumnCtx c) => c;
         /// <summary>false: no column stiffeners or web reinforcement (ЖТ3: through diaphragms of a tube column instead).</summary>
         protected virtual bool ColumnStiffening => true;
 
@@ -148,8 +157,9 @@ namespace Ook.Steel.BeamColumn
 
         public virtual List<Check> Evaluate(object ctx, ParamSet p)
         {
-            var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp")); var L = new List<Check>();
+            var c = View((BeamColumnCtx)ctx, p.D("tp")); var L = new List<Check>();
             if (c.PlumbCut) L.Add(new Check(Severity.Info, $"Sloped beam {U.F(((BeamColumnCtx)ctx).SlopeDeg)}°: beam end cut parallel to the column face; depths measured vertically in that cut"));
+            Sloped.Note(L, (BeamColumnCtx)ctx); p.Set("sloped", Sloped.Is((BeamColumnCtx)ctx));
             int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
             double g = p.D("g"), mx = p.D("mx"), ex = p.D("ex"), e2 = p.D("e2"), tp = p.D("tp"), tst = p.D("tst"), kff = p.D("kff"), kfw = p.D("kfw");
             int mid = p.I("mid"); bool welds = p.B("welds"), stiff = p.B("stiff");
@@ -184,6 +194,8 @@ namespace Ook.Steel.BeamColumn
             double kfFl = welds ? kff : 0, kfWb = welds ? kfw : 0;
             L.Add(Check.Rule(mx - d0 / 2 >= kfFl - 1e-6, Severity.Error, $"Holes clear the beam flange{(welds ? " weld" : "")}: {U.F(mx - d0 / 2)} ≥ {U.F(kfFl)}"));
             L.Add(Check.Rule(mx >= kfFl + nut + 2 - 1e-6, Severity.Warning, $"Nut clears the beam flange{(welds ? " weld" : "")} (spanner): {U.F(mx)} ≥ {U.F(kfFl + nut + 2)}"));
+            double lean = Lean(c, dims.e, dims.m, dims.h);
+            if (lean > kfFl) L.Add(Check.Rule(mx >= lean + nut + 2 - 1e-6, Severity.Warning, $"Nuts clear the sloped beam flange: {U.F(mx)} ≥ {U.F(lean + nut + 2)}"));
             double inner = g / 2 - c.tw / 2 - Math.Max(kfWb, c.r);
             L.Add(Check.Rule(inner >= nut + 2 - 1e-6, Severity.Warning, $"Inner nuts clear the beam web{(welds ? " weld" : "")} and root radius: {U.F(inner)} ≥ {U.F(nut + 2)}"));
             double bfMin = 2 * Math.Min(HalfL(c), HalfR(c));
@@ -223,12 +235,12 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public virtual void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
+        public virtual void Prepare(Document doc, ParamSet p) => Sloped.Prepare(doc, p);
 
         public virtual Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
             Evaluate(ctx, p);
-            var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp"));
+            var c = View((BeamColumnCtx)ctx, p.D("tp"));
             int d = BeamColumnAnalysis.BoltD(p);
             double g = p.D("g"), tp = p.D("tp"), tst = p.D("tst"), H = p.D("H"), B = p.D("B"), ext = p.D("ext");
             bool welds = p.B("welds"), site = p.S("weldType") == "Site";
@@ -257,7 +269,7 @@ namespace Ook.Steel.BeamColumn
             var notes = new List<string>();
             if (welds) PlateWelds(doc, c, p, plate, f, B, yPB, UnderFlangeGap(c, p), tanS, rec, notes);
 
-            if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (c.yTop, c.tfTop, Up) });
+            if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) { var cc = AtColumn(c); Stiffeners(doc, cc, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (cc.yTop, cc.tfTop, cc.V) }, cc.PlumbCut && !c.PlumbCut); }
             BuildExtra(doc, c, c0, p, rec, plate, notes);
             if (ColumnStiffening) ColumnWeb.Build(doc, ForColumnWeb(c, p), p, welds, kfw, site, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());

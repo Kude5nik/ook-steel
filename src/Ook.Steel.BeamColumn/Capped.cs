@@ -100,6 +100,25 @@ namespace Ook.Steel.BeamColumn
         public void Restore(Document doc, ConnectionRecord rec) { Inner.Restore(doc, rec); ColumnTop.Restore(doc, rec); }
     }
 
+    /// <summary>Self test only: a side joint (no cap plate) with sloped beams, rising and falling, on members of its own.</summary>
+    class SlopedTest : Capped, ISelfTestSetup
+    {
+        IList<ElementId> _made; readonly double[] _slopes; readonly bool _web;
+        public SlopedTest(IConnectionType inner, bool web, params double[] slopes) : base(inner) { _web = web; _slopes = slopes; }
+        public override object Analyze(Document doc, IList<Element> m)
+        {
+            if (_made == null || !m.Select(e => e.Id).SequenceEqual(_made)) throw new OokException("Tested on members of its own.");
+            return base.Analyze(doc, m);
+        }
+        public IList<Element> TestMembers(Document doc, IList<Element> m)
+        {
+            try { Inner.Analyze(doc, m); } catch (OokException) { return null; }
+            var r = CapTest.Make(doc, m, Kind + " slope", _slopes, true, false, false, true, 1200, _web);
+            _made = r?.Select(e => e.Id).ToList();
+            return r;
+        }
+    }
+
     /// <summary>Self test only: the joint with the cap plate ticked, on its own members (a column that ends at the beam top).</summary>
     class CappedTest : Capped, ISelfTestSetup
     {

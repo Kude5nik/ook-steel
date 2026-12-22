@@ -266,7 +266,7 @@ namespace Ook.Steel.BeamColumn
         {
             var (lo, hi) = Across(c);
             FamilyInstance pl;
-            try { pl = Plate(doc, c, -c.ColDepthN - pr, pr, lo - pr, hi + pr, yInner, n, td); }
+            try { pl = Plate(doc, c, -c.ColDepthN - pr, pr, lo - pr, hi + pr, yInner, n, td, c.PlumbCut); }
             catch (Exception ex) { Log.Write("Through diaphragm: " + ex); notes.Add("diaphragm: " + ex.Message); return null; }
             rec.Parts.Add(pl.Id);
             doc.Regenerate();

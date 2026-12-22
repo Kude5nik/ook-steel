@@ -1065,3 +1065,13 @@ Fin plate of the deeper beam below a middle diaphragm => Gousset de la poutre la
 : no room for a fin plate below the middle diaphragm => : pas de place pour un gousset sous le diaphragme intermédiaire
 , lower fin plate: => , gousset inférieur :
 : lower fin plate => : gousset inférieur
+
+# ---- Sloped beams at the column side ----
+the axial part of the beam load grows, check the bolts and welds by calculation => la part axiale de la charge augmente, vérifier les boulons et les soudures par le calcul
+Nuts clear the sloped beam flange => Écrous dégagés de la semelle de la poutre inclinée
+beam end cut parallel to the column face, seat, stiffener and top plate along the beam => extrémité de la poutre coupée parallèlement au poteau ; siège, raidisseur et platine supérieure suivent la poutre
+beam end cut parallel to the column face => extrémité de la poutre coupée parallèlement au poteau
+the stub runs along the beam, its end at the column is cut parallel to the face; the splice plates stand square to the beam => le tronçon suit la poutre, son extrémité au poteau est coupée parallèlement à la face ; les platines d'about sont perpendiculaires à la poutre
+Revit did not cut the end parallel to the column face, cut it by hand. => Revit n'a pas coupé l'extrémité parallèlement au poteau, la couper à la main.
+Stub top flange => Semelle supérieure du tronçon
+Stub bottom flange => Semelle inférieure du tronçon

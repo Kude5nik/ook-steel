@@ -1156,3 +1156,13 @@ Fin plate of the deeper beam below a middle diaphragm => Фасонка высо
 : no room for a fin plate below the middle diaphragm => : нет места для фасонки под средней диафрагмой
 , lower fin plate: => , нижняя фасонка:
 : lower fin plate => : нижняя фасонка
+
+# ---- Sloped beams at the column side ----
+the axial part of the beam load grows, check the bolts and welds by calculation => растёт осевая составляющая нагрузки балки, проверьте болты и швы расчётом
+Nuts clear the sloped beam flange => Гайки не задевают пояс наклонной балки
+beam end cut parallel to the column face, seat, stiffener and top plate along the beam => торец балки срезан параллельно грани колонны; столик, ребро и верхняя пластина идут вдоль балки
+beam end cut parallel to the column face => торец балки срезан параллельно грани колонны
+the stub runs along the beam, its end at the column is cut parallel to the face; the splice plates stand square to the beam => консоль идёт вдоль балки, её торец у колонны срезан параллельно грани; фланцы стыка перпендикулярны балке
+Revit did not cut the end parallel to the column face, cut it by hand. => Revit не срезал торец параллельно грани колонны, подрежьте вручную.
+Stub top flange => Верхний пояс консоли
+Stub bottom flange => Нижний пояс консоли

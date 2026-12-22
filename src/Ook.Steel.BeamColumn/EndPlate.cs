@@ -30,11 +30,13 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members, true);
-            BeamColumnAnalysis.Require(c, Web, Web ? 0.5 : 15, 0.5, false, Full ? "Full depth end plate to column flange" : "Short end plate to column flange",
+            BeamColumnAnalysis.Require(c, Web, MaxSlope, 0.5, false, Full ? "Full depth end plate to column flange" : "Short end plate to column flange",
                 Full ? "Full depth end plate to column web" : "Short end plate to column web");
             return c;
         }
 
+        /// <summary>Largest beam slope (degrees); Д2 (common bolts): horizontal beams only.</summary>
+        public double MaxSlope { get; set; } = Sloped.Max;
         public bool ChannelBeams => true;
         public Sketch PreviewFor(object ctx) => ctx is BeamColumnCtx c && c.Channel ? ChannelSketches.End(ChannelSketches.ColOf(Web, false, false), Full) : Preview;
         public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => ctx is BeamColumnCtx c && c.Channel ? DimSketches.EndPlate(Web, Full, true) : DimViews;
@@ -89,7 +91,7 @@ namespace Ook.Steel.BeamColumn
             if (Full)
             {
                 // rows between the flanges, nuts clear of the flange welds
-                double free = c.hb - (c.Channel ? 2 * TfBolts(c, ctr, g, dims.e / 2) : c.tfTop + c.tfBot) - 2 * (kf + dims.e / 2 + 2);
+                double free = c.hb - (c.Channel ? 2 * TfBolts(c, ctr, g, dims.e / 2) : c.tfTop + c.tfBot) - 2 * (Math.Max(kf, (dims.m + dims.h + 8) * Math.Abs(Sloped.Tan((BeamColumnCtx)ctx))) + dims.e / 2 + 2);
                 n = Math.Max(2, (int)Math.Floor(free / pitch) + 1);
             }
             else
@@ -143,6 +145,7 @@ namespace Ook.Steel.BeamColumn
         {
             var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp")); var L = new List<Check>();
             if (c.PlumbCut) L.Add(new Check(Severity.Info, $"Sloped beam {U.F(((BeamColumnCtx)ctx).SlopeDeg)}°: beam end cut parallel to the column face; depths measured vertically in that cut"));
+            Sloped.Note(L, (BeamColumnCtx)ctx); p.Set("sloped", c.PlumbCut);
             int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), kf = p.D("kf");
             double ov = Overhang(p); // П7: plate edge beyond the beam; connections made before v86 have none and stay as they are
@@ -165,7 +168,8 @@ namespace Ook.Steel.BeamColumn
             if (!Full) { Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, tp); }
             else
             {
-                double kfl = p.B("welds") ? kf : 0, clr = e1 - TfBolts(c, ctr, g, nut) - kfl;
+                // sloped beam: a flange turns toward the nuts beside it
+                double kfl = Math.Max(p.B("welds") ? kf : 0, (dims.m + dims.h + 8) * Math.Abs(Sloped.Tan((BeamColumnCtx)ctx))), clr = e1 - TfBolts(c, ctr, g, nut) - kfl;
                 L.Add(Check.Rule(clr - d0 / 2 >= 0, Severity.Error, $"Bolt holes clear the beam flanges{(p.B("welds") ? " and welds" : "")}: {U.F(clr - d0 / 2)} ≥ 0"));
                 L.Add(Check.Rule(clr >= nut + 2, Severity.Warning, $"Nuts clear the beam flanges{(p.B("welds") ? " and welds" : "")} (spanner): {U.F(clr)} ≥ {U.F(nut + 2)}"));
             }
@@ -216,7 +220,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
+        public void Prepare(Document doc, ParamSet p) => Sloped.Prepare(doc, p);
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
