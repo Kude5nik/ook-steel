@@ -64,6 +64,8 @@ namespace Ook.Steel.BeamColumn
             var c0 = (BeamColumnCtx)ctx; var c = c0.Plumb(p.D("tp"));
             int d = BeamColumnAnalysis.BoltD(p);
             double hH = Math.Round(c.hb / 10) * 10, tanB = Sloped.Tan(c0);
+            // a beam near the column base: the haunch and the end plate end above the column end
+            hH = Math.Min(hH, Math.Max(100, Math.Floor((c.yBot - 20 - 10 - ColumnEnd(c0)) / 10) * 10));
             double Lh = U.Ceil5(hH / Math.Max(0.5, 0.2 - tanB)); // twice the depth; shorter under a beam that falls steeply, so that the haunch flange still rises
             p.Set("hH", hH); p.Set("Lh", Lh);
             p["twH"] = U.F(Thick(c.tw)); p["tfH"] = U.F(Thick(c.tfBot)); p.Set("exH", 20);
@@ -97,6 +99,9 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
+        /// <summary>Lower end of the column, mm from the beam line at the column face (up is positive).</summary>
+        static double ColumnEnd(BeamColumnCtx c) => -ColumnTop.Height(c.Column, -c.Up, c.ColAxisPt) - U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up));
+
         public override List<Check> Evaluate(object ctx, ParamSet p)
         {
             var L = base.Evaluate(ctx, p);
@@ -126,6 +131,8 @@ namespace Ook.Steel.BeamColumn
             double need = dm.e / 2 + 2 + (dm.m + dm.h + 8) * Math.Max(0, tanA);
             L.Add(Check.Rule(mxH >= need - 1e-6, Severity.Error, $"Nuts of the lowest row clear the haunch flange: {U.F(mxH)} ≥ {U.F(need)}"));
             L.Add(Check.Rule(p.D("exH") >= 10 - 1e-6, Severity.Warning, $"End plate below the haunch flange {U.F(p.D("exH"))} ≥ 10"));
+            double above = zC - tfH - ColumnEnd(c0);
+            L.Add(Check.Rule(above >= (welds ? p.D("kfw") : 0), Severity.Warning, $"Haunch flange above the column end: {U.F(above)} ≥ {U.F(welds ? p.D("kfw") : 0)} (smaller haunch depth)"));
             if (welds)
                 Detailing.FilletWeld(L, "Haunch web weld", p.D("kfw"), twH, Math.Min(tp, c.tfBot), hH);
             L.Add(new Check(Severity.Info, "Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled)"));

@@ -1075,3 +1075,5 @@ the stub runs along the beam, its end at the column is cut parallel to the face;
 Revit did not cut the end parallel to the column face, cut it by hand. => Revit n'a pas coupé l'extrémité parallèlement au poteau, la couper à la main.
 Stub top flange => Semelle supérieure du tronçon
 Stub bottom flange => Semelle inférieure du tronçon
+Haunch flange above the column end => Semelle du jarret au-dessus de l'extrémité du poteau
+(smaller haunch depth) => (jarret moins haut)

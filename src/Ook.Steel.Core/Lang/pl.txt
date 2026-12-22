@@ -1075,3 +1075,5 @@ the stub runs along the beam, its end at the column is cut parallel to the face;
 Revit did not cut the end parallel to the column face, cut it by hand. => Revit nie przyciął końca równolegle do lica słupa, przyciąć ręcznie.
 Stub top flange => Górny pas wspornika
 Stub bottom flange => Dolny pas wspornika
+Haunch flange above the column end => Pas skosu powyżej końca słupa
+(smaller haunch depth) => (mniejsza wysokość skosu)

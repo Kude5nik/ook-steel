@@ -1166,3 +1166,5 @@ the stub runs along the beam, its end at the column is cut parallel to the face;
 Revit did not cut the end parallel to the column face, cut it by hand. => Revit не срезал торец параллельно грани колонны, подрежьте вручную.
 Stub top flange => Верхний пояс консоли
 Stub bottom flange => Нижний пояс консоли
+Haunch flange above the column end => Пояс вута выше конца колонны
+(smaller haunch depth) => (уменьшите глубину вута)

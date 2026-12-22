@@ -1075,3 +1075,5 @@ the stub runs along the beam, its end at the column is cut parallel to the face;
 Revit did not cut the end parallel to the column face, cut it by hand. => Revit hat das Ende nicht parallel zur Stützenfläche geschnitten, von Hand schneiden.
 Stub top flange => Oberer Stummelgurt
 Stub bottom flange => Unterer Stummelgurt
+Haunch flange above the column end => Voutengurt über dem Stützenende
+(smaller haunch depth) => (kleinere Voutenhöhe)
