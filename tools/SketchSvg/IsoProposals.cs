@@ -6,7 +6,7 @@ static class IsoProposals
     // Ж1: extended end plate on the column flange, stiffeners in the column
     static Sketch J1()
     {
-        var s = new Iso(38, 21).ColumnI(300, 300, 19, 11, -390, 390).BeamI(20, 480, Top, H, B, Tf, Tw).Plate(0, 20, -110, 110, -290, 290);
+        var s = new Iso().ColumnI(300, 300, 19, 11, -390, 390).BeamI(20, 480, Top, H, B, Tf, Tw).Plate(0, 20, -110, 110, -290, 290);
         foreach (var z in new[] { -193.0, 193 }) s.Plate(-281, -19, -150, -5.5, z - 8, z + 8).Plate(-281, -19, 5.5, 150, z - 8, z + 8);
         foreach (var z in new[] { 245.0, 125, -125, -245 }) foreach (var y in new[] { -60.0, 60 }) s.Bolt('x', 0, y, z, 20, -19, 24);
         s.WeldY(20, Top, 12, 12, -B / 2, B / 2).WeldY(20, -Top, 12, -12, -B / 2, B / 2).WeldZ(20, -Tw / 2, 9, -9, -165, 165);
@@ -29,7 +29,7 @@ static class IsoProposals
     // П3: beam on a stiffened seat, top plate
     static Sketch P3()
     {
-        var s = new Iso(36, 13).ColumnI(300, 300, 19, 11, -460, 330).BeamI(15, 470, Top, H, B, Tf, Tw)
+        var s = new Iso().ColumnI(300, 300, 19, 11, -460, 330).BeamI(15, 470, Top, H, B, Tf, Tw)
             .Plate(0, 170, -110, 110, -Top - 18, -Top).PlateXZ(-7, 7, 0, -Top - 178, 20, -Top - 178, 160, -Top - 38, 160, -Top - 18, 0, -Top - 18)
             .Plate(0, 120, -75, 75, Top, Top + 10)
             .WeldY(0, Top + 10, 9, 9, -75, 75).WeldY(0, -Top - 18, 10, -10, -110, -7).WeldZ(0, -7, 9, -9, -Top - 178, -Top - 28);

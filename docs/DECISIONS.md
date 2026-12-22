@@ -190,3 +190,7 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 - ЖТ2м/ЖК2м: a deeper beam gets a second fin plate below each middle diaphragm (tick "fin2", on by default for new nodes; older nodes keep one plate until the tick is set). Bolts, plate thickness and edge distances as the first plate, centred in the zone.
 - Self Test: every straight weld must touch a part on both of its faces (lines through its faces, at most 2.5 mm to the part). Known exception, only a note in the log: Ж3, whose butt welds are drawn as fillets on the column over the root gap (Pavel 2026-12-20).
 - Ж5: the default haunch depth ends above the column end; a warning if the haunch flange is below it (found by the new check: stiffener welds hung in the air under a column that starts just there).
+
+## Isometric cards (Pavel 2026-12-22 19:53 Kyiv: "выглядит отлично")
+- AGREED: the cards of the subtype window become isometric pictures drawn by code (UI/Iso.cs, parts list per node, no screenshots). One viewpoint for all nodes, the one of П3 (azimuth 36°, elevation 13°). The dimensions window keeps the flat views.
+- NOT yet: Pavel wants the nodes checked first, so that nothing is redrawn. Do not draw the other cards before he says so. Trial: tools/SketchSvg/IsoProposals.cs (Ж1, ЖТ2, П3), picture beam-column/previews/iso-v2.png.
