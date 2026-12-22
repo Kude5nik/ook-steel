@@ -61,7 +61,7 @@ namespace Ook.Steel.BeamColumn
     /// <summary>О6 on an I-column: Ж5 without the bolt row above the beam; the column ends under a cap plate that follows the beam top.</summary>
     class EavesHaunch : HaunchedEndPlate
     {
-        public EavesHaunch() : base(true) { }
+        public EavesHaunch() : base(true) { MaxSlope = 15; }
         public override string Title => "Rigid eaves knee with a cap plate";
         protected override bool TopFlangeStiffener => false;
         public override IList<(string name, Sketch sketch)> DimViews => CapSketches.DimsEaves(DimSketches.ExtendedEndPlate(true, true));

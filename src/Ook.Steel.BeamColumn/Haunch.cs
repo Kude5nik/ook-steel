@@ -12,7 +12,7 @@ namespace Ook.Steel.BeamColumn
 {
     /// <summary>Ж5: haunched extended end plate (portal frame eaves). As Ж1, plus a welded haunch under the beam: a triangular web
     /// plate in the beam web plane and an inclined flange plate; the end plate runs down to the haunch flange, with bolt rows
-    /// down to it. Column stiffeners at the top flange and at the haunch flange. Sloped rafters (≤ 15°) are cut parallel to
+    /// down to it. Column stiffeners at the top flange and at the haunch flange. Sloped rafters (≤ 30°) are cut parallel to
     /// the column face. Haunch flange to end plate / beam flange: full penetration butt welds (not modelled).</summary>
     public class HaunchedEndPlate : ExtendedEndPlate
     {
@@ -63,7 +63,8 @@ namespace Ook.Steel.BeamColumn
             var p = base.Defaults(doc, ctx);
             var c0 = (BeamColumnCtx)ctx; var c = c0.Plumb(p.D("tp"));
             int d = BeamColumnAnalysis.BoltD(p);
-            double hH = Math.Round(c.hb / 10) * 10, Lh = 2 * hH;
+            double hH = Math.Round(c.hb / 10) * 10, tanB = Sloped.Tan(c0);
+            double Lh = U.Ceil5(hH / Math.Max(0.5, 0.2 - tanB)); // twice the depth; shorter under a beam that falls steeply, so that the haunch flange still rises
             p.Set("hH", hH); p.Set("Lh", Lh);
             p["twH"] = U.F(Thick(c.tw)); p["tfH"] = U.F(Thick(c.tfBot)); p.Set("exH", 20);
             var (zC, tanA, _) = Geo(c0, c, p);

@@ -26,16 +26,27 @@ static class SlopeProposals
         double a = full ? Yt - 14 : Yt + 14, b = full ? Yt + H + 14 : Yt + H - 14;
         s.Rect(F, a, 9, b - a, P, true); foreach (var y in new[] { Yt + 25, Yt + 47 }) s.BoltH(F + 9, 122, y, 4); return s;
     }
+    /// <summary>Bolt square to the beam axis through (x, y); v0, v1: head and nut side, across the beam.</summary>
+    static Sketch BoltN(Sketch s, double x, double y, double v0, double v1)
+    {
+        double n = Math.Sqrt(1 + M * M);
+        double[] Q(double u, double a, double b) => new[] { x + (-u + a * M) / n, y + (a + u * M) / n, x + (u + a * M) / n, y + (a - u * M) / n, x + (u + b * M) / n, y + (b - u * M) / n, x + (-u + b * M) / n, y + (b + u * M) / n };
+        return s.Poly(Q(1, v0 - 4, v1 + 7), Sketch.Bolt, 1, 1).Poly(Q(6, v0 - 4, v0), Sketch.Bolt, 1, 1).Poly(Q(6, v1, v1 + 4), Sketch.Bolt, 1, 1);
+    }
     static Sketch Seat()
     {
         var s = Beam(Col(MemberKind.ColumnI), F + 8); double y = Yt + H;
         s.Poly(Band(F, F + 78, y, 9), P).Poly(new[] { F, Y(F, y + 9), F + 70, Y(F + 70, y + 9), F, y + 60 }, P).Weld(F, y, 5, -5);
-        return s.BoltV(F + 48, Y(F + 48, y - 8), Y(F + 48, y + 9), 4);
+        return BoltN(s, F + 48, Y(F + 48, y), -8, 9);
     }
     static Sketch Welded()
     {
-        var s = Stiffeners(Beam(Col(MemberKind.ColumnI), F)); double yc = Y(F + 26, Yt + H / 2);   // erection plate centred on the beam axis at the bolts
-        s.Solid(F, Yt + 8, 2.5, H - 16, Sketch.Ink).Rect(F + 2.5, yc - 19, 40, 38, P, true).Dot(F + 27, yc - 9, 4, Sketch.Bolt).Dot(F + 27, yc + 9, 4, Sketch.Bolt);
+        // erection plate: top and bottom edges along the beam, far edge and bolt line square to it, near edge on the column
+        var s = Stiffeners(Beam(Col(MemberKind.ColumnI), F)); double x0 = F + 2.5, n = Math.Sqrt(1 + M * M), xm = F + 43, ym = Y(xm, Yt + H / 2), a = 20;
+        double[] At(double u, double v) => new[] { xm + (u + v * M) / n, ym + (v - u * M) / n };
+        var tr = At(0, -a); var br = At(0, a); var b1 = At(-15, -10); var b2 = At(-15, 10);
+        s.Solid(F, Yt + 8, 2.5, H - 16, Sketch.Ink).Poly(new[] { x0, tr[1] + M * (tr[0] - x0), tr[0], tr[1], br[0], br[1], x0, br[1] + M * (br[0] - x0) }, P);
+        s.Dot(b1[0], b1[1], 4, Sketch.Bolt).Dot(b2[0], b2[1], 4, Sketch.Bolt);
         return s.Weld(F, Yt, 7, -7).Weld(F, Yt + H, 7, 7);
     }
     /// <summary>Stub of plates welded in the shop; on a tube its flanges are butted to the edge of the through diaphragms, its web goes to the tube wall.</summary>

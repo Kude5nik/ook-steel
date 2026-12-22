@@ -1065,3 +1065,13 @@ Fin plate of the deeper beam below a middle diaphragm => Fahnenblech des höhere
 : no room for a fin plate below the middle diaphragm => : kein Platz für ein Fahnenblech unter dem mittleren Schott
 , lower fin plate: => , unteres Fahnenblech:
 : lower fin plate => : unteres Fahnenblech
+
+# ---- Sloped beams at the column side ----
+the axial part of the beam load grows, check the bolts and welds by calculation => der Längsanteil der Trägerlast wächst, Schrauben und Nähte nachweisen
+Nuts clear the sloped beam flange => Muttern frei vom geneigten Trägergurt
+beam end cut parallel to the column face, seat, stiffener and top plate along the beam => Trägerende parallel zur Stützenfläche geschnitten; Auflager, Steife und Kopfblech entlang des Trägers
+beam end cut parallel to the column face => Trägerende parallel zur Stützenfläche geschnitten
+the stub runs along the beam, its end at the column is cut parallel to the face; the splice plates stand square to the beam => der Stummel verläuft entlang des Trägers, sein Ende an der Stütze ist parallel zur Fläche geschnitten; die Stirnplatten stehen rechtwinklig zum Träger
+Revit did not cut the end parallel to the column face, cut it by hand. => Revit hat das Ende nicht parallel zur Stützenfläche geschnitten, von Hand schneiden.
+Stub top flange => Oberer Stummelgurt
+Stub bottom flange => Unterer Stummelgurt

@@ -31,7 +31,7 @@ namespace Ook.Steel.BeamColumn
         {
             CapTop = cap; TubeCol = tube || round; RoundCol = round;
             _fin = tube && !round ? new FinPlateToTube() : (FinPlate)new FinPlateToFlange();
-            _fin.InRigidJoint = true;
+            _fin.InRigidJoint = true; _fin.PlumbEnd = !TubeCol;
         }
         public virtual string Kind => "BeamColumn.Welded";
         public virtual string Title => "Welded beam to column flange";
@@ -46,7 +46,7 @@ namespace Ook.Steel.BeamColumn
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
             if (RoundCol) BeamColumnAnalysis.RequireRound(c, Title);
-            else BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, TubeCol);
+            else BeamColumnAnalysis.Require(c, false, TubeCol ? 0.5 : Sloped.Max, 0.5, false, Title, null, TubeCol);
             if (TubeCol) c.SameLevel = TubeMulti.Neighbours(doc, c).Select(x => x.beam.Id).ToList(); // the diaphragms would clash: warned in the checks
             return c;
         }
@@ -128,6 +128,8 @@ namespace Ook.Steel.BeamColumn
             var L = p.B("erection") ? _fin.Evaluate(ctx, p).Select(k => new Check(k.Level, "Erection plate: " + k.Text)).ToList() : new List<Check>();
             if (!p.B("erection"))
                 p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
+            Sloped.Note(L, c); p.Set("sloped", Sloped.Is(c));
+            if (Sloped.Is(c)) L.Add(new Check(Severity.Info, $"Sloped beam {U.F(c.SlopeDeg)}°: beam end cut parallel to the column face"));
             double gap = p.D("gap"), kff = p.D("kff"), kfw = p.D("kfw"), tst = p.D("tst");
             L.Add(Check.Rule(gap >= 0 && gap <= 10, Severity.Warning, $"Weld root gap {U.F(gap)} within 0…10"));
             double bf = 2 * Math.Min(U.Mm(c.Bm.Outer(c.Right)), U.Mm(c.Bm.Outer(-c.Right)));
@@ -167,7 +169,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
+        public void Prepare(Document doc, ParamSet p) => Sloped.Prepare(doc, p);
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
@@ -178,7 +180,11 @@ namespace Ook.Steel.BeamColumn
             bool siteB = p.ContainsKey("weldTypeB") ? p.S("weldTypeB") == "Site" : site; // older connections: one weld type
             Element main = null;
             if (erection) main = _fin.Build(doc, ctx, p, rec);       // trims the beam to 'gap' too
+            else if (Sloped.Is(c)) BeamColumnAnalysis.TrimBeamPlumb(doc, c, p.D("gap"), rec);
             else BeamColumnAnalysis.TrimBeam(doc, c, p.D("gap"), rec);
+            // sloped beam: heights in the plane of the column face
+            double tan = Sloped.Tan(c), k = 1 / Sloped.Cos(c), top0 = c.yTop, gap = p.D("gap");
+            c = c.Plumb(0);
 
             var notes = new List<string>();
             if (welds)
@@ -191,6 +197,9 @@ namespace Ook.Steel.BeamColumn
                 void W(XYZ s, XYZ dir, XYZ side, double len, int leg)
                 {
                     if (len < 10) return;
+                    // flange weld: lifted off a flange that turns toward it, moved after one that turns away (it starts at the root gap)
+                    double sUp = side.DotProduct(Up);
+                    if (Math.Abs(sUp) > 0.9) s += side * U.Ft(sUp * tan > 0 ? leg * Math.Abs(tan) : -gap * Math.Abs(tan));
                     try { rec.Parts.Add(Place.Weld(doc, c.Column, s, dir, N, side, len, leg, siteB).Id); }
                     catch (Exception ex) { Log.Write("Weld: " + ex.Message); notes.Add(ex.Message); }
                 }
@@ -200,7 +209,7 @@ namespace Ook.Steel.BeamColumn
                 W(P(yti, zL), R, -Up, wL - c.r - zL, kff); W(P(yti, wR + c.r), R, -Up, zR - wR - c.r, kff);
                 W(P(ybi, zL), R, Up, wL - c.r - zL, kff); W(P(ybi, wR + c.r), R, Up, zR - wR - c.r, kff);
                 // web, both sides; on the erection plate side split above and below the plate
-                double w0 = ybi + c.r, w1 = yti - c.r;
+                double lean = kfw * Math.Abs(tan), w0 = ybi + c.r + lean, w1 = yti - c.r - lean;
                 int finSide = p.S("side") == "Left" ? -1 : 1;
                 foreach (var s in new[] { -1, 1 })
                 {
@@ -208,14 +217,14 @@ namespace Ook.Steel.BeamColumn
                     // the other side too when the erection plate weld on the web side is wider than the web (it reaches the weld there)
                     if (erection && (s == finSide || p.D("kf") > c.tw))
                     {
-                        double pTop = c.yTop - p.D("top"), pBot = pTop - p.D("H");
+                        double pTop = (top0 - p.D("top")) * k + lean, pBot = (top0 - p.D("top") - p.D("H")) * k - lean;
                         W(P(w0, z), Up, R * s, pBot - w0, kfw);
                         W(P(pTop, z), Up, R * s, w1 - pTop, kfw);
                     }
                     else W(P(w0, z), Up, R * s, w1 - w0, kfw);
                 }
             }
-            if (p.B("stiff")) ExtendedEndPlate.Stiffeners(doc, c, p.D("tst"), welds, p.I("kfw"), site, rec, notes);
+            if (p.B("stiff")) ExtendedEndPlate.Stiffeners(doc, c, p.D("tst"), welds, p.I("kfw"), site, rec, notes, hostless: c.PlumbCut);
             ColumnWeb.Build(doc, c, p, welds, p.I("kfw"), site, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return main ?? (rec.Parts.Count > 0 ? doc.GetElement(rec.Parts[0]) : c.Beam);
