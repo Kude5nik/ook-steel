@@ -908,3 +908,6 @@ Angle leg thickness => Толщина полки уголка
 minimum for the thicker part => минимум для более толстой детали
 Top plate weld => Шов верхней пластины
 Last used => Последний выбранный
+Ook self test => Автотест Ook
+Stop the test => Остановить тест
+Stopping after the current connection… => Останавливаю после текущего узла…

@@ -122,7 +122,9 @@ namespace Ook.Steel.Core
 
             var pairs = FindPairs(ui);
             Line($"Self test: {pairs.Count} column-beam pair(s), {Registry.Types.Count} connection type(s)");
+            int step = 0, steps = pairs.Count * Registry.Types.Count;
             Flow.Quiet = true;
+            using (var progress = new UI.TestProgress(steps))
             using (var tg = new TransactionGroup(doc, "Ook self test"))
             {
                 tg.Start();
@@ -150,14 +152,15 @@ namespace Ook.Steel.Core
                             Line($"Existing connection {old.Kind} on beam {Ids.Value(beamId)} removed for the test (restored afterwards)");
                         }
 
-                    // "ook-stop.txt" next to the log stops the test between two connections (Revit takes no commands while it runs)
+                    // the Stop button, or "ook-stop.txt" next to the log, stops the test between two connections (Revit takes no commands while it runs)
                     var stopFile = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.PathName), "ook-stop.txt");
                     if (System.IO.File.Exists(stopFile)) System.IO.File.Delete(stopFile); // left from an earlier run
                     foreach (var (col, beam) in pairs)
                         foreach (var type in Registry.Types.Values)
                         {
                             if (stopped) break;
-                            if (System.IO.File.Exists(stopFile)) { stopped = true; System.IO.File.Delete(stopFile); Line("STOPPED on request, the rest is not tested"); break; }
+                            progress.Report(step, $"{step * 100 / Math.Max(1, steps)} %   ✔ {pass}   ✖ {fail}"); step++;
+                            if (progress.StopRequested || System.IO.File.Exists(stopFile)) { stopped = true; System.IO.File.Delete(stopFile); Line("STOPPED on request, the rest is not tested"); break; }
                             if (!col.IsValidObject || !beam.IsValidObject) { skip++; Line("SKIP: a member of the pair is no longer in the model"); break; }
                             var name = $"{type.Kind} col {Ids.Value(col.Id)} beam {Ids.Value(beam.Id)}";
                             IList<Element> members = new List<Element> { col, beam };

@@ -815,3 +815,6 @@ Angle leg thickness => Épaisseur de l'aile de cornière
 minimum for the thicker part => minimum pour la pièce la plus épaisse
 Top plate weld => Soudure de la platine supérieure
 Last used => Dernier utilisé
+Ook self test => Autotest Ook
+Stop the test => Arrêter le test
+Stopping after the current connection… => Arrêt après l'assemblage en cours…

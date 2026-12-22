@@ -815,3 +815,6 @@ Angle leg thickness => Grubość ramienia kątownika
 minimum for the thicker part => minimum dla grubszej części
 Top plate weld => Spoina blachy górnej
 Last used => Ostatnio używany
+Ook self test => Autotest Ook
+Stop the test => Zatrzymaj test
+Stopping after the current connection… => Zatrzymanie po bieżącym węźle…

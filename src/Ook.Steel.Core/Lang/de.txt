@@ -815,3 +815,6 @@ Angle leg thickness => Dicke des Winkelschenkels
 minimum for the thicker part => Mindestwert für das dickere Teil
 Top plate weld => Naht der oberen Platte
 Last used => Zuletzt verwendet
+Ook self test => Ook-Selbsttest
+Stop the test => Test stoppen
+Stopping after the current connection… => Stoppt nach dem aktuellen Anschluss…
