@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core;
+using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
 using Ook.Steel.Core.UI;
@@ -165,6 +166,42 @@ namespace Ook.Steel.BeamColumn
         static double HaunchLength(double dy, ParamSet p) => Math.Max(100, Math.Ceiling(dy / Math.Tan(Math.Max(5, p.D("hA", 25)) * Math.PI / 180) / 10) * 10);
         double HaunchTf(ParamSet p) => Stub ? p.D("tfs") : p.D("tfH") > 0 ? p.D("tfH") : 12;
         double HaunchTw(ParamSet p) => Stub ? p.D("tws") : p.D("twH") > 0 ? p.D("twH") : 10;
+        /// <summary>Haunch of depth dy: length, vertical thickness of its sloped flange and height of its web at the diaphragm.</summary>
+        (double Lh, double tfv, double hw) HaunchGeo(double dy, ParamSet p, double pr)
+        {
+            double tf = HaunchTf(p), Lh = HaunchLength(dy, p), tfv = tf, hw = dy - tf;
+            if (Stub) Lh = Math.Min(Lh, Math.Max(50, p.D("Ls") - pr - RootGap(p) - 20));   // never past the stub end plate (the check reports a too short stub)
+            for (int i = 0; i < 4; i++) { double a = Math.Atan2(Math.Max(1, hw), Lh); tfv = tf / Math.Cos(a); hw = dy - tfv; }
+            return (Lh, Math.Round(tfv, 1), hw);
+        }
+        static double RootGap(ParamSet p) => p.D("root", TubeDiaphragm.Root);
+        /// <summary>Thickest flange welded to the bottom diaphragm of a level (the diaphragm is centred on it).</summary>
+        double LevelTf(TubeMultiCtx t, ParamSet p, List<int> beams) => Stub ? p.D("tfs") : beams.Max(j => HaunchOf(t, p, j) > 0 ? HaunchTf(p) : t.C[j].tfBot);
+        /// <summary>Inner (upper) face of the bottom diaphragm of a level, mm from the beam line.</summary>
+        double LevelInner(TubeMultiCtx t, ParamSet p, (double lvl, List<int> beams) l) => t.BotMin + l.lvl + TubeDiaphragm.InnerDepth(p.D("td"), LevelTf(t, p, l.beams));
+
+        /// <summary>Web fin plates below the middle diaphragms (Pavel 2026-12-22): a middle diaphragm of a shallower beam stops the common fin
+        /// plate of a deeper beam high up, so the deeper beam gets one more plate in every zone between two bottom diaphragms.
+        /// Values for each plate (null: no room for two bolts).</summary>
+        List<(int j, ParamSet q)> LowerFins(TubeMultiCtx t, ParamSet p)
+        {
+            var res = new List<(int, ParamSet)>();
+            if (External || Stub || !p.B("fin2") || !t.Dy.Any(d => d > 0)) return res;
+            var lv = Levels(t, p); double m = p.B("welds") ? p.D("kfd") : 0, td = p.D("td");
+            for (int i = 1; i < lv.Count; i++)
+                for (int j = 0; j < t.C.Count; j++)
+                {
+                    if (LevelOf(t, p, j) > lv[i].lvl - LevelTol) continue;   // the beam ends at this level or above it
+                    var c = t.C[j]; double dz = Dz(t.C1, c);                 // heights of beam j from its own line
+                    double hi = LevelInner(t, p, lv[i]) - td - m - dz;
+                    double lo = Math.Max(LevelInner(t, p, lv[i - 1]) + m - dz, c.yBot + c.tfBot + c.r);
+                    var q = ForBeam(t, p, j); q.Set("gap", q.D("pr") + RootGap(p));
+                    double room = hi - lo, e1 = q.D("e1"), p1 = q.D("p1");
+                    q.Set("rows", Math.Max(2, (int)Math.Ceiling((0.75 * room - 2 * e1) / p1 - 1e-9) + 1));
+                    res.Add((j, room > 0 && TubeDiaphragm.FitFin(q, c.yTop, lo, hi, true) ? q : null));
+                }
+            return res;
+        }
         int HaunchLeg(ParamSet p) => p.I("kfw") > 0 ? p.I("kfw") : (int)Detailing.DefaultLeg(HaunchTw(p));
 
         /// <summary>Beams that frame into the tube of c1 at the level of its beam (their depth overlaps), other than c1's beam;
@@ -278,13 +315,31 @@ namespace Ook.Steel.BeamColumn
                 if (Stub)
                 {
                     // the stubs are long enough for the deepest haunch
-                    double need = Enumerable.Range(0, t.C.Count).Max(j => t.Dy[j] > 0 ? HaunchLength(t.Dy[j], p) : 0) + p.D("pr") + 20;
+                    double need = Enumerable.Range(0, t.C.Count).Max(j => t.Dy[j] > 0 ? HaunchLength(t.Dy[j], p) : 0) + p.D("pr") + RootGap(p) + 20;
                     if (p.D("Ls") < need) p.Set("Ls", Math.Ceiling(need / 10) * 10);
                 }
                 if (!Stub)
                 {
                     p["tfH"] = U.F(Thick(t.C.Max(c => c.tfBot)));
                     p["twH"] = U.F(Thick(t.C.Max(c => c.tw)));
+                    p.Set("fin2", true);
+                }
+            }
+            if (!External)
+            {
+                // shared diaphragms (and the stub plates, one thickness for all): from the thickest flange and web of all beams
+                double tfm = t.C.Max(c => Math.Max(c.tfTop, c.tfBot));
+                if (Stub) { p["tfs"] = U.F(Thick(tfm)); p["tws"] = U.F(Thick(t.C.Max(c => c.tw))); tfm = p.D("tfs"); }
+                else if (Enumerable.Range(0, t.C.Count).Any(j => HaunchOf(t, p, j) > 0)) tfm = Math.Max(tfm, p.D("tfH"));
+                p["td"] = U.F(Thick(tfm + TubeDiaphragm.ExtraT));
+                p.Set("kfd", Detailing.DefaultLeg(p.D("td"), t.C1.ColFaceTf));
+                if (!Stub)
+                {
+                    // the common fin plate fits every beam between the top diaphragm and the highest bottom one
+                    double m = p.D("kfd"), top = TubeDiaphragm.InnerDepth(p.D("td"), t.C.Max(c => c.tfTop)) + m;
+                    double hi = t.C1.yTop - Math.Max(top, t.C.Max(c => c.tfTop + c.r));
+                    double lo = Math.Max(Levels(t, p).Max(l => LevelInner(t, p, l)) + m, t.C.Max(c => Dz(t.C1, c) + c.yBot + c.tfBot + c.r));
+                    TubeDiaphragm.FitFin(p, t.C1.yTop, lo, hi);
                 }
             }
             if (External && t.C1.Round)
@@ -319,6 +374,7 @@ namespace Ook.Steel.BeamColumn
                 {
                     H.Add(new FieldDef("Haunch", "tfH", "Haunch flange thickness", FieldKind.Choice) { Options = th });
                     H.Add(new FieldDef("Haunch", "twH", "Haunch web thickness", FieldKind.Choice) { Options = th });
+                    H.Add(new FieldDef("Haunch", "fin2", "Fin plate of the deeper beam below a middle diaphragm", FieldKind.Bool));
                 }
                 H.Add(new FieldDef("Haunch", "info_haunch", "Beams of different depth", FieldKind.Info));
                 L.InsertRange(2, H);
@@ -331,6 +387,7 @@ namespace Ook.Steel.BeamColumn
             var t = (TubeMultiCtx)ctx;
             var L = new List<Check>();
             if (External && !t.C1.Round) ChooseCorners(t, p, L);
+            for (int j = 0; j < t.C.Count; j++) t.C[j].Haunch = HaunchOf(t, p, j);
             if (t.C1.Round)
             {
                 // round tube: the shared plate first (needs the flange plate length of the first beam), then every beam with
@@ -352,6 +409,18 @@ namespace Ook.Steel.BeamColumn
             }
             p["info_beams"] = string.Join("\n", t.C.Select((c, j) => $"{BeamColumnAnalysis.TypeName(t.Beams[j])} ({Ids.Value(t.Beams[j].Id)}): h={U.F(c.hb)}, b={U.F(TubeDiaphragm.Flange(c).hi - TubeDiaphragm.Flange(c).lo)}, tf={U.F(c.tfTop)}"));
             MultiChecks(t, p, L);
+            if (!External)
+            {
+                var sizes = new List<string>();
+                for (int j = 0; j < t.C.Count; j++)
+                {
+                    var c = t.C[j]; double root = RootGap(p);
+                    sizes.Add(WeldButtFamily.Size(root, Stub ? p.D("tfs") : c.tfTop));
+                    if (c.Haunch > 0) sizes.Add(WeldButtFamily.Size(root, HaunchGeo(c.Haunch, p, ForBeam(t, p, j).D("pr")).tfv));
+                    else sizes.Add(WeldButtFamily.Size(root, Stub ? p.D("tfs") : c.tfBot));
+                }
+                p[WeldButtFamily.SizesKey] = string.Join(";", sizes.Distinct());
+            }
             return L;
         }
 
@@ -446,20 +515,20 @@ namespace Ook.Steel.BeamColumn
             }
             else
             {
-                // through diaphragm inner face: flush with the thickest flange
+                // through diaphragms: centred on the thickest flange
                 double tfMax = t.C.Max(c => Math.Max(c.tfTop, c.tfBot)), tfMin = t.C.Min(c => Math.Min(c.tfTop, c.tfBot));
                 if (!Stub && tfMax - tfMin > 0.5)
                 {
-                    L.Add(new Check(Severity.Info, $"Beam flanges {U.F(tfMin)}…{U.F(tfMax)}: the diaphragm inner faces are flush with the thickest flange"));
+                    L.Add(new Check(Severity.Info, $"Beam flanges {U.F(tfMin)}…{U.F(tfMax)}: the diaphragms are centred on the thickest flange"));
                     // the fin plates stay between the shared diaphragms (set by the thickest flanges) and clear of their welds
                     double m = p.B("welds") ? p.D("kfd") : 0, top = p.D("top"), H = p.D("H");
-                    double tT = t.C.Max(c => c.tfTop), tB = t.C.Max(c => c.tfBot);
+                    double tT = TubeDiaphragm.InnerDepth(p.D("td"), t.C.Max(c => c.tfTop)), tB = TubeDiaphragm.InnerDepth(p.D("td"), t.C.Max(c => c.tfBot));
                     for (int j = 0; j < t.C.Count; j++)
                     {
                         var c = t.C[j]; string id = Ids.Value(t.Beams[j].Id).ToString();
-                        if (c.tfTop < tT - 0.5) L.Add(Check.Rule(top - tT >= m - 1e-6, Severity.Error, $"Beam {id}: fin plate clears the top diaphragm: {U.F(top - tT)} ≥ {U.F(m)}"));
+                        if (c.tfTop < t.C.Max(x => x.tfTop) - 0.5) L.Add(Check.Rule(top - tT >= m - 1e-6, Severity.Error, $"Beam {id}: fin plate clears the top diaphragm: {U.F(top - tT)} ≥ {U.F(m)}"));
                         double below = (c.yTop - top - H) - (c.yBot + tB);
-                        if (c.tfBot < tB - 0.5 && t.Dy[j] == 0) L.Add(Check.Rule(below >= m - 1e-6, Severity.Error, $"Beam {id}: fin plate clears the bottom diaphragm: {U.F(below)} ≥ {U.F(m)}"));
+                        if (c.tfBot < t.C.Max(x => x.tfBot) - 0.5 && t.Dy[j] == 0) L.Add(Check.Rule(below >= m - 1e-6, Severity.Error, $"Beam {id}: fin plate clears the bottom diaphragm: {U.F(below)} ≥ {U.F(m)}"));
                     }
                 }
                 L.Add(new Check(Severity.Info, "One through diaphragm per level for all beams; corners chamfered only where no beam comes"));
@@ -489,7 +558,7 @@ namespace Ook.Steel.BeamColumn
                     L.Add(Check.Rule(tw >= c.tw - 1e-6, Severity.Warning, $"Beam {id}: haunch web t = {U.F(tw)} ≥ beam web t = {U.F(c.tw)}"));
                     if (Stub)
                     {
-                        double room = p.D("Ls") - ForBeam(t, p, j).D("pr") - 20;
+                        double room = p.D("Ls") - ForBeam(t, p, j).D("pr") - RootGap(p) - 20;
                         L.Add(Check.Rule(Lh <= room + 1e-6, Severity.Error, $"Beam {id}: haunch {U.F(Lh)} fits on the stub ({U.F(room)}): longer stub or steeper haunch"));
                     }
                 }
@@ -502,9 +571,18 @@ namespace Ook.Steel.BeamColumn
                 double finBot = t.C1.yTop - p.D("top") - p.D("H"), m = p.B("welds") ? p.D("kfd") : 0;
                 foreach (var (lvl, bs) in lv.Skip(1))
                 {
-                    double dTop = t.BotMin + lvl + bs.Max(j => t.C[j].tfBot);
+                    double dTop = LevelInner(t, p, (lvl, bs));
                     L.Add(Check.Rule(finBot - dTop >= m - 1e-6, Severity.Error, $"Fin plates clear the bottom diaphragm {U.F(lvl)} mm higher: {U.F(finBot - dTop)} ≥ {U.F(m)} (shorter fin plate)"));
                 }
+            }
+            var lowSeen = new HashSet<string>();
+            foreach (var (j, q) in LowerFins(t, p))
+            {
+                string id = Ids.Value(t.Beams[j].Id).ToString();
+                if (q == null) { L.Add(new Check(Severity.Info, $"Beam {id}: no room for a fin plate below the middle diaphragm")); continue; }
+                foreach (var k in ((WeldedBeam)Inner).EvaluateFin(t.C[j], q).Where(k => k.Level == Severity.Error || k.Level == Severity.Warning))
+                    if (!k.Text.Contains("Plate depth") && lowSeen.Add(id + k.Text)) L.Add(new Check(k.Level, $"Beam {id}, lower fin plate: {k.Text}"));
+                info.Add($"{id}: lower fin plate {q.S("info_H")} × {q.S("tp")}, {q.S("rows")} × {q.S("bolt")}");
             }
             for (int i = 1; i < lv.Count; i++)
                 L.Add(Check.Rule(lv[i].lvl - lv[i - 1].lvl >= dH - 1e-6, Severity.Error, $"Distance between bottom diaphragms {U.F(lv[i].lvl - lv[i - 1].lvl)} ≥ {U.F(dH)}"));
@@ -522,7 +600,6 @@ namespace Ook.Steel.BeamColumn
             Evaluate(ctx, p);
             var notes = new List<string>();
             foreach (var c in t.C) c.Node = new TubeNode { Wide = c.Node?.Wide ?? true };
-            for (int j = 0; j < t.C.Count; j++) t.C[j].Haunch = HaunchOf(t, p, j);
             if (External) { if (t.C1.Round) BuildCentralRings(doc, t, p, rec, notes); }
             else BuildThrough(doc, t, p, rec, notes);
             Element main = null;
@@ -553,6 +630,18 @@ namespace Ook.Steel.BeamColumn
                 }
                 else BuildSquareRing(doc, t, p, rec, notes);
             }
+            foreach (var (j, q) in LowerFins(t, p))
+            {
+                if (q == null) continue;
+                string pre = "b" + (j + 1) + ".";
+                var rj = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Params = q, Members = new List<ElementId> { t.C1.Column.Id, t.Beams[j].Id } };
+                // the beam is trimmed already: its original state goes in, so it is not stored again
+                foreach (var kv in rec.State) if (j == 0) rj.State[kv.Key] = kv.Value; else if (kv.Key.StartsWith(pre)) rj.State[kv.Key.Substring(pre.Length)] = kv.Value;
+                int nw = Flow.Warnings.Count;
+                ((WeldedBeam)Inner).BuildFin(doc, t.C[j], q, rj);
+                for (int k = Flow.Warnings.Count - 1; k >= nw; k--) if (Flow.Warnings.IndexOf(Flow.Warnings[k]) < k) Flow.Warnings.RemoveAt(k);   // the same note as from the first plate
+                rec.Parts.AddRange(rj.Parts);
+            }
             for (int j = 0; j < t.C.Count; j++)
                 if (t.C[j].Haunch > 0) BuildHaunch(doc, t, p, j, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
@@ -570,12 +659,8 @@ namespace Ook.Steel.BeamColumn
             bool welds = p.B("welds"); int kfd = p.I("kfd");
             double tfTop = Stub ? tfs : t.C.Max(c => c.tfTop);
             // top: one diaphragm for all; bottom: one per level (beams of different depth), haunched beams on the lowest
-            var levels = new List<(double yIn, XYZ n, List<int> beams)> { (c1.yTop - tfTop, c1.V, Enumerable.Range(0, t.C.Count).ToList()) };
-            foreach (var (lvl, bs) in Levels(t, p))
-            {
-                double tfB = Stub ? tfs : bs.Max(j => t.C[j].Haunch > 0 ? HaunchTf(p) : t.C[j].tfBot);
-                levels.Add((t.BotMin + lvl + tfB, -c1.V, bs));
-            }
+            var levels = new List<(double yIn, XYZ n, List<int> beams)> { (c1.yTop - TubeDiaphragm.InnerDepth(td, tfTop), c1.V, Enumerable.Range(0, t.C.Count).ToList()) };
+            foreach (var l in Levels(t, p)) levels.Add((LevelInner(t, p, l), -c1.V, l.beams));
             foreach (var (yIn, n, onLevel) in levels)
             {
                 FamilyInstance pl;
@@ -700,15 +785,12 @@ namespace Ook.Steel.BeamColumn
         void BuildHaunch(Document doc, TubeMultiCtx t, ParamSet p, int j, ConnectionRecord rec, List<string> notes)
         {
             var c = t.C[j]; var q = ForBeam(t, p, j);
-            double dy = c.Haunch, tf = HaunchTf(p), tw = HaunchTw(p), Lh = HaunchLength(dy, p), pr = q.D("pr");
-            if (Stub) Lh = Math.Min(Lh, Math.Max(50, p.D("Ls") - pr - 20));   // never past the stub end plate (the check reports a too short stub)
+            double dy = c.Haunch, tf = HaunchTf(p), tw = HaunchTw(p), pr = q.D("pr"), root = RootGap(p);
+            var (Lh, tfv, hw) = HaunchGeo(dy, p, pr);
             bool welds = p.B("welds"), site = !Stub && p.S("weldTypeB") == "Site";
-            int kf = p.I(Stub ? "kfw" : "kfd"), kff = p.I("kff");
-            double xf = Stub ? pr : pr + p.D("gap");                       // flange start: diaphragm edge (stub) / beam end
+            double xf = pr + root;                                         // haunch start: the end of the beam / stub flange, a root gap off the diaphragm edge
             double xw = Stub ? Ook.Steel.BeamColumn.StubSplice.WebStart(c, tw) : xf;
             double yR = c.yBot, yD = c.yBot - dy;                          // beam (stub) underside, lowest bottom
-            double tfv = tf, hw = dy - tfv;
-            for (int i = 0; i < 4; i++) { double a = Math.Atan2(Math.Max(1, hw), Lh); tfv = tf / Math.Cos(a); hw = dy - tfv; }
             if (hw < 5) { notes.Add("haunch: depth difference too small for the haunch flange"); return; }
             var Nx = -c.O; var Up = c.V; var Uv = c.Right;
             double webC = BeamColumnAnalysis.WebCenterRight(c);
@@ -723,10 +805,11 @@ namespace Ook.Steel.BeamColumn
             var web = Add(() => Place.Plate(doc, c.Beam, fw, Lh, hw, tw, fw.P(Lh / 2, hw / 2, 0)), "web");
             if (web is FamilyInstance wi) try { Place.Chamfer(doc, wi, fw.P(Lh, hw, tw / 2), Nx, Lh, hw); } catch (Exception ex) { notes.Add("haunch web cut: " + ex.Message); }
             Element ext = null;
+            double yBotE = LevelInner(t, p, Levels(t, p).First(l => l.beams.Contains(j))) - Dz(t.C1, c);   // top face of the diaphragm under the haunch
             if (Stub && xf - xw > 1)
             {
                 // between the tube and the diaphragm edge: no stub flange there, the web goes on from the stub web down to the diaphragm
-                double yTopE = yR + p.D("tfs"), yBotE = yD + p.D("tfs");
+                double yTopE = yR + p.D("tfs");
                 var fe = new LocalFrame { O = TubeDiaphragm.At(c, xw, webC - tw / 2, yTopE), U = Nx, V = -Up, N = Uv };
                 ext = Add(() => Place.Plate(doc, c.Beam, fe, xf - xw, yTopE - yBotE, tw, fe.P((xf - xw) / 2, (yTopE - yBotE) / 2, 0)), "web at the tube");
             }
@@ -747,7 +830,7 @@ namespace Ook.Steel.BeamColumn
                 catch (Exception ex) { Log.Write("Haunch weld: " + ex.Message); notes.Add(ex.Message); }
             }
             // haunch flange to the diaphragm edge (outer side), web to the beam (stub) flange along the beam, both sides
-            if (c.Node.Bot != null) TubeDiaphragm.FlangeToDiaphragm(doc, c, c.Node.Bot, yD, -Up, pr, fl, fh, kff, site, rec, notes);
+            if (c.Node.Bot != null) TubeDiaphragm.FlangeToDiaphragm(doc, c, c.Node.Bot, yD, -Up, pr, fl, fh, root, tfv, site, rec, notes);
             int kw = HaunchLeg(p);
             foreach (var sd in new[] { -1, 1 })
             {
@@ -755,8 +838,8 @@ namespace Ook.Steel.BeamColumn
                 Weld(web, TubeDiaphragm.At(c, xf, webC, yR) + face, Nx, Uv * sd, -Up, Lh - kw * Lh / Math.Max(1, hw) - 1, kw, false);
                 if (ext == null) continue;
                 // stub: the web at the tube to the diaphragm (top face) and to the tube
-                double yTopE = yR + p.D("tfs"), yBotE = yD + p.D("tfs"), rr = Math.Max(kw, p.I("kfd")) + 1;
-                Weld(c.Node.Bot, TubeDiaphragm.At(c, xw + rr, webC, yBotE) + face, Nx, Up, Uv * sd, xf - xw - rr, kw, false);
+                double yTopE = yR + p.D("tfs"), rr = Math.Max(kw, p.I("kfd")) + 1;
+                Weld(c.Node.Bot, TubeDiaphragm.At(c, xw + rr, webC, yBotE) + face, Nx, Up, Uv * sd, pr - xw - rr, kw, false);
                 if (c.Round) Weld(ext, TubeDiaphragm.At(c, xw, webC, yBotE + rr) + face, Up, Uv * sd, Nx, yTopE - yBotE - 2 * rr, kw, false);
                 else Weld(c.Column, TubeDiaphragm.At(c, 0, webC, yBotE + rr) + face, Up, Nx, Uv * sd, yTopE - yBotE - 2 * rr, kw, false);
             }

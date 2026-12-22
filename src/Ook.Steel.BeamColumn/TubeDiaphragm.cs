@@ -13,8 +13,8 @@ namespace Ook.Steel.BeamColumn
     /// r across, along c.Right from the beam location line. Square horizontal beams only (the subtypes require it).
     /// External diaphragm (ЖТ1): a ring around the tube made of 4 plates (front piece = the flange plate, back piece, two side
     /// pieces), fillet welded to the tube. Through diaphragm (ЖТ2, ЖТ3): one plate through the tube (the column is cut by it),
-    /// projecting a beyond every tube face; the tube is welded to it above and below. Its inner face is flush with the beam
-    /// (or stub) flange inner face, the extra thickness is outward.
+    /// projecting a beyond every tube face; the tube is welded to it above and below. It is 6 mm thicker than the flange and
+    /// centred on it (fit-up tolerance both ways, Pavel 2026-12-22); the flange is butt welded to its edge (flat seam in the root gap).
     /// Round tube column (ЖК1–ЖК3): x = 0 is the tangent plane at the point the beam frames into, the tube centre is at
     /// x = −R, r = RoundCentre. External diaphragm = one ring plate (front part tapering to the flange plate over the beam,
     /// back corners chamfered to an octagon), the hole for the tube cut by the column (Revit coping, else a solid cut).
@@ -250,6 +250,14 @@ namespace Ook.Steel.BeamColumn
                 : $"2 × ({U.F(td)} × {U.F(c.ColDepthN + 2 * pr)} × {U.F(hi - lo + 2 * pr)})";
         }
 
+        /// <summary>Extra thickness of a through diaphragm over the flange welded to it: room for fit-up errors, so the butt weld
+        /// always lands inside the diaphragm thickness (usual practice: flange + 6 mm, or two plate sizes thicker).</summary>
+        public const double ExtraT = 6;
+        /// <summary>Default root gap of the flange butt weld, and its value in connections stored before it was a parameter.</summary>
+        public const double Root = 6;
+        /// <summary>Inner face of a through diaphragm from the outer face of the flange it is centred on (mm).</summary>
+        public static double InnerDepth(double td, double tf) => (td + tf) / 2;
+
         /// <summary>Through diaphragm at one beam flange: inner face in the plane at height yInner, thickness td toward n (±c.V,
         /// outward from the beam), projecting pr beyond every tube face. The column is cut by it; with welds, the tube is
         /// welded to both faces all round (shop). Returns the plate (null if it could not be placed).</summary>
@@ -282,12 +290,17 @@ namespace Ook.Steel.BeamColumn
                 Flow.Warnings.Add("Revit could not cut this column by the through diaphragm: the diaphragm is modelled with the hole of the tube (the tube looks continuous).");
         }
 
-        /// <summary>Weld of a beam or stub flange to the edge of a through diaphragm (x = pr): one weld along the flange outer
-        /// face, full flange width. A full penetration butt weld in practice (modelled as a fillet weld).</summary>
-        public static void FlangeToDiaphragm(Document doc, BeamColumnCtx c, Element dia, double yOuter, XYZ outward, double pr, double fLo, double fHi, int kf, bool site, ConnectionRecord rec, List<string> notes)
+        /// <summary>Butt weld of a beam, stub or haunch flange (thickness tf) to the edge of a through diaphragm (x = pr): fills the root
+        /// gap over the full flange width and thickness.</summary>
+        public static void FlangeToDiaphragm(Document doc, BeamColumnCtx c, Element dia, double yOuter, XYZ outward, double pr, double fLo, double fHi, double root, double tf, bool site, ConnectionRecord rec, List<string> notes)
         {
             if (dia == null || fHi - fLo < 10) return;
-            try { rec.Parts.Add(Place.Weld(doc, dia, At(c, pr, fLo, yOuter), c.Right, Out(c), outward, fHi - fLo, kf, site).Id); }
+            try
+            {
+                var w = Place.WeldButt(doc, dia, At(c, pr, fLo, yOuter), c.Right, Out(c), -outward, fHi - fLo, root, tf, site);
+                if (w == null) notes.Add("butt weld: the weld family " + Ook.Steel.Core.Families.WeldButtFamily.Name(Ook.Steel.Core.Families.WeldButtFamily.Size(root, tf)) + " is not loaded");
+                else rec.Parts.Add(w.Id);
+            }
             catch (Exception ex) { Log.Write("Flange to diaphragm weld: " + ex.Message); notes.Add(ex.Message); }
         }
 
@@ -385,6 +398,7 @@ namespace Ook.Steel.BeamColumn
             var (lo, hi) = Across(c); var (fl, fh) = Flange(c);
             OtherBeams(L, c);
             L.Add(Check.Rule(td >= tf - 1e-6, Severity.Warning, $"Diaphragm t = {U.F(td)} ≥ flange t = {U.F(tf)}"));
+            if (td >= tf - 1e-6) L.Add(Check.Rule(td >= tf + ExtraT - 1e-6 || td >= BeamColumnAnalysis.Thicknesses.Max(), Severity.Info, $"Diaphragm t = {U.F(td)} ≥ flange t + 6 = {U.F(tf + ExtraT)} (usual, room for fit-up errors)"));
             L.Add(Check.Rule(fl >= lo - pr - 1e-6 && fh <= hi + pr + 1e-6, Severity.Error, $"Beam flange within the diaphragm width {U.F(hi - lo + 2 * pr)} (increase the projection a)"));
             L.Add(Check.Rule(pr >= 20 - 1e-6, Severity.Warning, $"Diaphragm projection beyond the tube a = {U.F(pr)} ≥ 20 (usual 25–30: room for the welds of the tube and of the flange)"));
             if (welds)
@@ -399,6 +413,32 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Length of the tube-to-diaphragm weld used in the weld checks: the shortest flat run (box) or the circumference (round).</summary>
         static double WeldRun(BeamColumnCtx c) => c.Round ? 2 * Math.PI * c.ColRadius : Math.Min(c.ColFaceB, c.ColDepthN) - 2 * CornerR(c);
+
+        /// <summary>Checks of the root gap between a flange and the diaphragm edge.</summary>
+        public static void RootChecks(List<Check> L, double root, bool welds)
+        {
+            L.Add(Check.Rule(root <= 10 + 1e-6, Severity.Warning, $"Weld root gap {U.F(root)} ≤ 10"));
+            L.Add(Check.Rule(root >= 2 - 1e-6, welds ? Severity.Error : Severity.Warning, $"Weld root gap {U.F(root)} ≥ 2"));
+            if (welds) L.Add(new Check(Severity.Info, "Flanges to the diaphragm edges: full penetration butt welds, modelled as a flat seam in the root gap (backing bar and web access holes on the drawing)"));
+        }
+
+        /// <summary>Default fin plate between lo and hi (mm from the beam line, free zone): fewer rows, then smaller edge distances and pitch
+        /// (down to the EN 1993-1-8 minimum) until it fits, then centred. Leaves the values alone when the plate already fits.
+        /// False: no two bolts fit.</summary>
+        public static bool FitFin(ParamSet p, double yTop, double lo, double hi, bool centre = false)
+        {
+            double d0 = Detailing.D0(BeamColumnAnalysis.BoltD(p));
+            double H() => Math.Ceiling(2 * p.D("e1") + (p.I("rows") - 1) * p.D("p1") - 0.01);
+            double Top() => yTop - p.D("top");
+            if (!centre && Top() <= hi + 1e-6 && Top() - H() >= lo - 1e-6) return true;
+            double room = hi - lo - 0.5;   // "top" is rounded to 0.5 mm
+            while (H() > room && p.I("rows") > 2) p.Set("rows", p.I("rows") - 1);
+            double eMin = Math.Ceiling(1.2 * d0), pMin = Math.Ceiling(2.2 * d0);
+            while (H() > room && p.D("e1") - 1 >= eMin) p.Set("e1", p.D("e1") - 1);
+            while (H() > room && p.D("p1") - 1 >= pMin) p.Set("p1", p.D("p1") - 1);
+            p.Set("top", Math.Round((yTop - (lo + hi) / 2 - H() / 2) * 2) / 2);
+            return H() <= room;
+        }
 
         /// <summary>Round tube wall slenderness (EN 1993-1-8 Table 7.1, CHS chord range of validity).</summary>
         static void RoundWall(List<Check> L, BeamColumnCtx c)

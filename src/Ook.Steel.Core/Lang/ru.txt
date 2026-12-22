@@ -682,11 +682,8 @@ Fin plate clears the bottom diaphragm weld => Фасонка не задевае
 Fin plate clears the top diaphragm => Фасонка не задевает верхнюю диафрагму
 Fin plate clears the bottom diaphragm => Фасонка не задевает нижнюю диафрагму
 Beam flange to diaphragm weld => Шов пояса балки к диафрагме
-Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds => Пояса балки: на практике стыковые швы с полным проваром к кромкам диафрагм (подкладка, вырезы в стенке); смоделированы угловыми швами
-Stub flange beyond the diaphragm: Ls − a = => Пояс консоли за диафрагмой: Ls − a =
 Stub web + welds => Стенка консоли + швы
 Stub web => Стенка консоли
-Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Пояса консоли: на практике стыковые швы с полным проваром к кромкам диафрагм; смоделированы угловыми швами
 Slots in the column for the diaphragm were not created. => Вырезы в колонне под диафрагму не созданы.
 Slots for the diaphragm were not created: the column is not a family instance. => Вырезы под диафрагму не созданы: колонна не является экземпляром семейства.
 
@@ -790,7 +787,6 @@ External ring: central ring plate round the tube and one arm per beam, butt weld
 External ring: the flange plate pieces on the front/back axis carry the ring corners; plain pieces where no beam comes => Наружное кольцо: углы кольца входят в накладки по оси передней/задней грани; где балки нет, простые пластины
 External ring: the pieces on the side axis carry the ring corners (flange plates there are wider than the tube face) => Наружное кольцо: углы кольца входят в пластины боковой оси (накладки там шире грани трубы)
 wider than the tube faces on both axes: the ring pieces would overlap at the corners (narrow the plates or use through diaphragms) => шире граней трубы по обеим осям: части кольца перекрылись бы в углах (сузьте накладки или используйте сквозные диафрагмы)
-the diaphragm inner faces are flush with the thickest flange => внутренние грани диафрагм заподлицо с самым толстым поясом
 One through diaphragm per level for all beams; corners chamfered only where no beam comes => Одна сквозная диафрагма на уровень для всех балок; углы срезаны только там, где нет балки
 Other beams frame into the tube at this level => К трубе на этом уровне примыкают другие балки
 use the subtype for beams on 2–4 sides (one connection for all beams), otherwise the diaphragms clash => используйте подтип для балок с 2–4 сторон (один узел для всех балок), иначе диафрагмы пересекутся
@@ -1151,3 +1147,12 @@ lengthened along its axis to reach the cap plate => удлинена вдоль 
 Revit could not cut the column top to the slope: it is cut square below the cap plate, cut it by hand. => Revit не смог обрезать верх колонны по уклону: он обрезан прямо ниже плиты, подрежьте его вручную.
 Stiffeners kept clear of the beam root radius (no corner snipes) => Рёбра не доходят до закругления балки (без срезки углов)
 The beam lies on the column top: use the column cap subtypes (О). => Балка лежит на верху колонны: берите узлы оголовков (О).
+Flanges to the diaphragm edges: full penetration butt welds, modelled as a flat seam in the root gap (backing bar and web access holes on the drawing) => Поясные швы к кромкам диафрагм: стыковые с полным проваром, показаны плоским швом в корневом зазоре (подкладка и вырезы в стенке — на чертеже)
+Gap stub flange to diaphragm (weld root) => Зазор от пояса консоли до диафрагмы (корень шва)
+(usual, room for fit-up errors) => (обычно, запас на неточность сборки)
+Stub flange beyond the diaphragm: Ls − a − g = => Пояс консоли за диафрагмой: Ls − a − g =
+the diaphragms are centred on the thickest flange => диафрагмы отцентрированы по самому толстому поясу
+Fin plate of the deeper beam below a middle diaphragm => Фасонка высокой балки под средней диафрагмой
+: no room for a fin plate below the middle diaphragm => : нет места для фасонки под средней диафрагмой
+, lower fin plate: => , нижняя фасонка:
+: lower fin plate => : нижняя фасонка

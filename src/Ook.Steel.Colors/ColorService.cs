@@ -96,7 +96,7 @@ namespace Ook.Steel.Colors
         // ---------- what can be coloured ----------
         public static ColorGroup GroupOf(string family, ElementId catId)
         {
-            if (family == FamilyService.WeldName || WeldRingFamily.IsRing(family)) return ColorGroup.Weld;
+            if (family == FamilyService.WeldName || WeldRingFamily.IsRing(family) || WeldButtFamily.IsButt(family)) return ColorGroup.Weld;
             if (FamilyService.BoltNames.Contains(family)) return ColorGroup.Bolt;
             if (FamilyService.PlateNames.Contains(family)) return ColorGroup.Plate;
             return ColorGroup.Profile;
@@ -108,7 +108,7 @@ namespace Ook.Steel.Colors
         {
             var cat = sym?.Category;
             if (cat == null || !Cats.Any(c => Ids.Value(cat.Id) == (long)c)) return null;
-            var fam = sym.FamilyName;
+            var fam = WeldButtFamily.IsButt(sym.FamilyName) ? WeldButtFamily.Prefix : sym.FamilyName;   // one family per seam size: one entry
             var g = GroupOf(fam, cat.Id);
             return new ColorTarget
             {
@@ -162,11 +162,25 @@ namespace Ook.Steel.Colors
 #endif
         }
 
+        static FilterRule Begins(BuiltInParameter p, string v)
+        {
+#if REVIT2022
+            return ParameterFilterRuleFactory.CreateBeginsWithRule(new ElementId(p), v, true);
+#else
+            return ParameterFilterRuleFactory.CreateBeginsWithRule(new ElementId(p), v);
+#endif
+        }
+
         /// <summary>Filter that matches the target, preferring family + type name; falls back to what Revit accepts.</summary>
         static ElementFilter BuildRule(Document doc, ColorTarget t, ISet<ElementId> cats)
         {
             var candidates = new List<ElementFilter>();
-            if (WholeFamily(t.Group))
+            if (t.Family == WeldButtFamily.Prefix)
+            {
+                candidates.Add(new ElementParameterFilter(Begins(BuiltInParameter.ALL_MODEL_FAMILY_NAME, t.Family)));
+                candidates.Add(new ElementParameterFilter(Begins(BuiltInParameter.SYMBOL_FAMILY_NAME_PARAM, t.Family)));
+            }
+            else if (WholeFamily(t.Group))
             {
                 candidates.Add(new ElementParameterFilter(Eq(BuiltInParameter.ALL_MODEL_FAMILY_NAME, t.Family)));
                 candidates.Add(new ElementParameterFilter(Eq(BuiltInParameter.SYMBOL_FAMILY_NAME_PARAM, t.Family)));

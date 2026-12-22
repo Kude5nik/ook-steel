@@ -661,11 +661,8 @@ Fin plate clears the bottom diaphragm weld => Fahnenblech frei von der Naht des 
 Fin plate clears the top diaphragm => Fahnenblech frei vom oberen Schott
 Fin plate clears the bottom diaphragm => Fahnenblech frei vom unteren Schott
 Beam flange to diaphragm weld => Naht Trägergurt an Schott
-Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds => Trägergurte: in der Praxis durchgeschweißte Stumpfnähte an die Schottkanten (Badstreifen, Stegausnehmungen); als Kehlnähte modelliert
-Stub flange beyond the diaphragm: Ls − a = => Stummelgurt hinter dem Schott: Ls − a =
 Stub web + welds => Stummelsteg + Nähte
 Stub web => Stummelsteg
-Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Stummelgurte: in der Praxis durchgeschweißte Stumpfnähte an die Schottkanten; als Kehlnähte modelliert
 Slots in the column for the diaphragm were not created. => Ausschnitte in der Stütze für das Schott wurden nicht erstellt.
 Slots for the diaphragm were not created: the column is not a family instance. => Ausschnitte für das Schott wurden nicht erstellt: die Stütze ist keine Familieninstanz.
 
@@ -1059,3 +1056,12 @@ lengthened along its axis to reach the cap plate => entlang der Achse bis zur Ko
 Revit could not cut the column top to the slope: it is cut square below the cap plate, cut it by hand. => Revit konnte den Stützenkopf nicht schräg schneiden: er ist gerade unter der Kopfplatte geschnitten, von Hand anpassen.
 Stiffeners kept clear of the beam root radius (no corner snipes) => Steifen halten Abstand zur Trägerausrundung (ohne Eckausschnitte)
 The beam lies on the column top: use the column cap subtypes (О). => Der Träger liegt auf dem Stützenkopf: Kopfplattentypen (О) verwenden.
+Flanges to the diaphragm edges: full penetration butt welds, modelled as a flat seam in the root gap (backing bar and web access holes on the drawing) => Gurte an die Schottkanten: durchgeschweißte Stumpfnähte, als flache Naht im Wurzelspalt modelliert (Badstreifen und Stegausnehmungen in der Zeichnung)
+Gap stub flange to diaphragm (weld root) => Spalt Stummelgurt bis Schott (Wurzelspalt)
+(usual, room for fit-up errors) => (üblich, Spielraum für Montageabweichungen)
+Stub flange beyond the diaphragm: Ls − a − g = => Stummelgurt hinter dem Schott: Ls − a − g =
+the diaphragms are centred on the thickest flange => die Schotte sind auf den dicksten Gurt zentriert
+Fin plate of the deeper beam below a middle diaphragm => Fahnenblech des höheren Trägers unter einem mittleren Schott
+: no room for a fin plate below the middle diaphragm => : kein Platz für ein Fahnenblech unter dem mittleren Schott
+, lower fin plate: => , unteres Fahnenblech:
+: lower fin plate => : unteres Fahnenblech

@@ -661,11 +661,8 @@ Fin plate clears the bottom diaphragm weld => Le gousset dégage la soudure du d
 Fin plate clears the top diaphragm => Le gousset dégage le diaphragme supérieur
 Fin plate clears the bottom diaphragm => Le gousset dégage le diaphragme inférieur
 Beam flange to diaphragm weld => Soudure semelle de poutre sur diaphragme
-Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds => Semelles de poutre : en pratique soudures bout à bout à pleine pénétration sur les rives des diaphragmes (latte support, trous d'accès dans l'âme) ; modélisées en soudures d'angle
-Stub flange beyond the diaphragm: Ls − a = => Semelle du tronçon au-delà du diaphragme : Ls − a =
 Stub web + welds => Âme du tronçon + soudures
 Stub web => Âme du tronçon
-Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Semelles du tronçon : en pratique soudures bout à bout à pleine pénétration sur les rives des diaphragmes ; modélisées en soudures d'angle
 Slots in the column for the diaphragm were not created. => Les découpes du poteau pour le diaphragme n'ont pas été créées.
 Slots for the diaphragm were not created: the column is not a family instance. => Les découpes pour le diaphragme n'ont pas été créées : le poteau n'est pas une instance de famille.
 
@@ -1059,3 +1056,12 @@ lengthened along its axis to reach the cap plate => allongé suivant son axe jus
 Revit could not cut the column top to the slope: it is cut square below the cap plate, cut it by hand. => Revit n'a pas pu couper la tête du poteau suivant la pente: elle est coupée d'équerre sous la platine, à couper à la main.
 Stiffeners kept clear of the beam root radius (no corner snipes) => Raidisseurs dégagés du congé de la poutre (sans grugeage d'angle)
 The beam lies on the column top: use the column cap subtypes (О). => La poutre repose sur la tête du poteau: utilisez les types de platine de tête (О).
+Flanges to the diaphragm edges: full penetration butt welds, modelled as a flat seam in the root gap (backing bar and web access holes on the drawing) => Semelles sur les rives des diaphragmes : soudures bout à bout à pleine pénétration, modélisées en cordon plat dans le jeu à la racine (latte support et trous d'accès sur le plan)
+Gap stub flange to diaphragm (weld root) => Jeu entre la semelle du tronçon et le diaphragme (racine)
+(usual, room for fit-up errors) => (usuel, marge pour les écarts d'assemblage)
+Stub flange beyond the diaphragm: Ls − a − g = => Semelle du tronçon au-delà du diaphragme : Ls − a − g =
+the diaphragms are centred on the thickest flange => les diaphragmes sont centrés sur la semelle la plus épaisse
+Fin plate of the deeper beam below a middle diaphragm => Gousset de la poutre la plus haute sous un diaphragme intermédiaire
+: no room for a fin plate below the middle diaphragm => : pas de place pour un gousset sous le diaphragme intermédiaire
+, lower fin plate: => , gousset inférieur :
+: lower fin plate => : gousset inférieur

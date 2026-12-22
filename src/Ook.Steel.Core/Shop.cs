@@ -165,7 +165,7 @@ namespace Ook.Steel.Core
         }
 
         public static bool IsBolt(Element e) => FamilyService.BoltNames.Contains((e as FamilyInstance)?.Symbol?.FamilyName);
-        public static bool IsWeld(Element e) => (e as FamilyInstance)?.Symbol?.FamilyName == FamilyService.WeldName;
+        public static bool IsWeld(Element e) => (e as FamilyInstance)?.Symbol?.FamilyName is string n && (n == FamilyService.WeldName || WeldButtFamily.IsButt(n));
         public static bool IsPlate(Element e) => FamilyService.PlateNames.Contains((e as FamilyInstance)?.Symbol?.FamilyName);
         public static bool IsSiteWeld(Element e)
         {
@@ -292,9 +292,12 @@ namespace Ook.Steel.Core
             int leg = w.LookupParameter("Leg")?.AsInteger() ?? 6;
             if (len <= 0 || candidates.Count == 0) return null;
             var y = tr.BasisY.Normalize(); var zz = tr.BasisZ.Normalize(); var x = tr.BasisX.Normalize();
+            // butt weld: the other plate edge is on the far side of the seam
+            double gap = 0, thk = 0; bool butt = WeldButtFamily.IsButt(w.Symbol.FamilyName);
+            if (butt) { gap = U.Mm(w.Symbol.LookupParameter("Gap")?.AsDouble() ?? 0); thk = U.Mm(w.Symbol.LookupParameter("Thickness")?.AsDouble() ?? 0); }
             foreach (var f in new[] { 0.5, 0.25, 0.75 })
             {
-                var p = tr.Origin + x * U.Ft(len * f) + zz * U.Ft(Math.Max(1.5, 0.4 * leg)) - y * U.Ft(1.5);
+                var p = tr.Origin + x * U.Ft(len * f) + (butt ? zz * U.Ft(gap + 1.5) + y * U.Ft(thk / 2) : zz * U.Ft(Math.Max(1.5, 0.4 * leg)) - y * U.Ft(1.5));
                 var hit = new FilteredElementCollector(doc, candidates).WherePasses(new ElementIntersectsSolidFilter(Probe.Cube(p, 1.0))).FirstElementId();
                 if (hit != null && hit != ElementId.InvalidElementId) return hit;
             }

@@ -661,11 +661,8 @@ Fin plate clears the bottom diaphragm weld => Blacha węzłowa omija spoinę dol
 Fin plate clears the top diaphragm => Blacha węzłowa omija górną przeponę
 Fin plate clears the bottom diaphragm => Blacha węzłowa omija dolną przeponę
 Beam flange to diaphragm weld => Spoina pasa belki do przepony
-Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds => Pasy belki: w praktyce spoiny czołowe z pełnym przetopem do krawędzi przepon (podkładka, wycięcia w środniku); zamodelowane jako pachwinowe
-Stub flange beyond the diaphragm: Ls − a = => Pas wspornika za przeponą: Ls − a =
 Stub web + welds => Środnik wspornika + spoiny
 Stub web => Środnik wspornika
-Stub flanges: full penetration butt welds to the diaphragm edges in practice; modelled as fillet welds => Pasy wspornika: w praktyce spoiny czołowe z pełnym przetopem do krawędzi przepon; zamodelowane jako pachwinowe
 Slots in the column for the diaphragm were not created. => Wycięcia w słupie pod przeponę nie zostały utworzone.
 Slots for the diaphragm were not created: the column is not a family instance. => Wycięcia pod przeponę nie zostały utworzone: słup nie jest wystąpieniem rodziny.
 
@@ -1059,3 +1056,12 @@ lengthened along its axis to reach the cap plate => wydłużony wzdłuż osi do 
 Revit could not cut the column top to the slope: it is cut square below the cap plate, cut it by hand. => Revit nie mógł przyciąć wierzchu słupa do spadku: jest przycięty prosto pod blachą, przytnij go ręcznie.
 Stiffeners kept clear of the beam root radius (no corner snipes) => Żebra odsunięte od zaokrąglenia belki (bez ścięć naroży)
 The beam lies on the column top: use the column cap subtypes (О). => Belka leży na wierzchu słupa: użyj typów głowicowych (О).
+Flanges to the diaphragm edges: full penetration butt welds, modelled as a flat seam in the root gap (backing bar and web access holes on the drawing) => Pasy do krawędzi przepon: spoiny czołowe z pełnym przetopem, zamodelowane jako płaska spoina w szczelinie graniowej (podkładka i wycięcia w środniku na rysunku)
+Gap stub flange to diaphragm (weld root) => Szczelina od pasa wspornika do przepony (grań spoiny)
+(usual, room for fit-up errors) => (zwykle, zapas na niedokładność montażu)
+Stub flange beyond the diaphragm: Ls − a − g = => Pas wspornika za przeponą: Ls − a − g =
+the diaphragms are centred on the thickest flange => przepony są wyśrodkowane na najgrubszym pasie
+Fin plate of the deeper beam below a middle diaphragm => Blacha węzłowa wyższej belki pod środkową przeponą
+: no room for a fin plate below the middle diaphragm => : brak miejsca na blachę pod środkową przeponą
+, lower fin plate: => , dolna blacha:
+: lower fin plate => : dolna blacha
