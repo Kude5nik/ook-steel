@@ -16,6 +16,9 @@ namespace Ook.Steel.BeamColumn
     /// the column face. Haunch flange to end plate / beam flange: full penetration butt welds (not modelled).</summary>
     public class HaunchedEndPlate : ExtendedEndPlate
     {
+        public HaunchedEndPlate() { }
+        /// <summary>О6: the end plate is flush at the beam top (no bolt row above it).</summary>
+        protected HaunchedEndPlate(bool flushTop) : base(flushTop) { }
         public override string Kind => "BeamColumn.HaunchedEndPlate";
         public override string Title => "Haunched end plate to column flange";
         public override string Description => "Rigid (eaves). Extended end plate with a welded haunch under the beam, bolted to the column flange; column stiffeners at the top flange and the haunch flange. Sloped rafters allowed.";

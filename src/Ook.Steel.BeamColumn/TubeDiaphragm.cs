@@ -254,7 +254,7 @@ namespace Ook.Steel.BeamColumn
         /// outward from the beam), projecting pr beyond every tube face. The column is cut by it; with welds, the tube is
         /// welded to both faces all round (shop). Returns the plate (null if it could not be placed).</summary>
         public static FamilyInstance Through(Document doc, BeamColumnCtx c, double yInner, XYZ n, double td, double pr, bool welds, int kf,
-            IList<(double, double)> frontGaps, ConnectionRecord rec, List<string> notes)
+            IList<(double, double)> frontGaps, ConnectionRecord rec, List<string> notes, bool cap = false)
         {
             var (lo, hi) = Across(c);
             FamilyInstance pl;
@@ -263,11 +263,11 @@ namespace Ook.Steel.BeamColumn
             rec.Parts.Add(pl.Id);
             doc.Regenerate();
             if (c.Round) OctagonBack(doc, c, pl, -c.ColDepthN - pr, lo - pr, hi + pr, c.ColRadius + pr, yInner, n, td, notes);
-            CutOrHole(doc, c, pl, td);
+            if (!cap) CutOrHole(doc, c, pl, td);   // cap: the column ends under this plate (О6)
             if (welds)
             {
                 double up = n.DotProduct(c.V) > 0 ? 1 : -1;
-                RingWelds(doc, c, yInner + up * td, n, w => pl, kf, true, null, rec, notes);         // outer face: all round
+                if (!cap) RingWelds(doc, c, yInner + up * td, n, w => pl, kf, true, null, rec, notes);         // outer face: all round
                 RingWelds(doc, c, yInner, -n, w => pl, kf, true, frontGaps, rec, notes);              // inner face (beam side)
             }
             return pl;

@@ -1,16 +1,21 @@
+using System;
+using System.Collections.Generic;
 using Ook.Steel.Core.UI;
-// Proposed column cap subtypes О1–О5 (for approval; pictures move into the plugin classes once approved).
-// Left: side view along the beam; right: section of the beam, looking along it at the column.
-static class CapProposals
+
+namespace Ook.Steel.BeamColumn
+{
+/// <summary>Pictures of the column cap subtypes О1–О6 (approved by Pavel 2026-12-22) and their dimension sketches. Left: side view along the
+/// beam; right: section of the beam, looking along it at the column. No Revit types here (tools/SketchSvg renders them).</summary>
+public static class CapSketches
 {
     static Ink3 P => Sketch.Plate; static Ink3 I => Sketch.Ink; static Ink3 B => Sketch.Bolt;
     const double Top = 34, Bot = 114, Cx = 104, Sx = 273;   // beam top / bottom, column axis in the side view and in the section
     const double L = 68, R = 140;                           // column faces in the side view
 
     // Column below the cap (yTop = underside of the cap) in both views.
-    static Sketch Column(double yTop, bool tube)
+    static Sketch Column(double yTop, MemberKind k)
     {
-        var k = tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI;
+        bool tube = k != MemberKind.ColumnI;
         double t = tube ? 6 : 8;
         var s = Sketch.Plain().Mem(L, yTop, R - L, 230 - yTop, k).MemLine(L + t, yTop, L + t, 230, k, tube).MemLine(R - t, yTop, R - t, 230, k, tube);
         s.Mem(Sx - 36, yTop, 72, 230 - yTop, k);
@@ -46,23 +51,26 @@ static class CapProposals
         return s.BoltV(Sx - 15, Bot - 7, under, 3).BoltV(Sx + 15, Bot - 7, under, 3);
     }
 
-    public static Sketch Through(bool tube)
+    public static Sketch Through(MemberKind k)
     {
-        var s = Section(Beam(Column(Bot + 7, tube), -5, 212));
+        bool tube = k != MemberKind.ColumnI;
+        var s = Section(Beam(Column(Bot + 7, k), -5, 212));
         Cap(s, tube ? 42 : L - 6, tube ? 166 : R + 6, Bot, 7);
         Stiff(s, tube);
         return tube ? Bolts(s, Bot + 7, 54, 154) : Bolts(s, Bot + 7, 88, 120);
     }
-    public static Sketch EndOne(bool tube)
+    public static Sketch EndOne(MemberKind k)
     {
-        var s = Section(Beam(Column(Bot + 7, tube), tube ? 42 : L, 212));
+        bool tube = k != MemberKind.ColumnI;
+        var s = Section(Beam(Column(Bot + 7, k), tube ? 42 : L, 212));
         Cap(s, tube ? 42 : L - 6, tube ? 166 : R + 6, Bot, 7);
         Stiff(s, tube);
         return tube ? Bolts(s, Bot + 7, 54, 154) : Bolts(s, Bot + 7, 88, 120);
     }
-    public static Sketch EndTwo(bool tube)
+    public static Sketch EndTwo(MemberKind k)
     {
-        var s = Section(Beam(Beam(Column(Bot + 7, tube), -5, Cx - 4), Cx + 4, 212));
+        bool tube = k != MemberKind.ColumnI;
+        var s = Section(Beam(Beam(Column(Bot + 7, k), -5, Cx - 4), Cx + 4, 212));
         Cap(s, tube ? 42 : L - 6, tube ? 166 : R + 6, Bot, 7);
         Stiff(s, tube);
         return tube ? Bolts(s, Bot + 7, 54, 154) : Bolts(s, Bot + 7, 88, 120);
@@ -71,7 +79,7 @@ static class CapProposals
     public static Sketch BearingRibs()
     {
         const double g = 6, t = 9; double y = Bot + g, u = y + t;
-        var s = Beam(Beam(Column(u, false), -5, Cx - 8), Cx + 8, 212);
+        var s = Beam(Beam(Column(u, MemberKind.ColumnI), -5, Cx - 8), Cx + 8, 212);
         Cap(s, L - 6, R + 6, y, t);
         s.Rect(Cx - 8, Top, 6.5, y - Top, P, true).Rect(Cx + 1.5, Top, 6.5, y - Top, P, true).Solid(Cx - 1.5, 76, 3, 34, P);
         s.BoltH(Cx - 8, Cx + 8, 85, 3).BoltH(Cx - 8, Cx + 8, 100, 3);
@@ -83,10 +91,10 @@ static class CapProposals
         return s.Rect(Sx - 32, u, 30, 52, P, true).Rect(Sx + 2, u, 30, 52, P, true).Solid(Sx - 5, u + 4, 3, 48, I).Solid(Sx + 2, u + 4, 3, 48, I);
     }
     // Rigid: thick extended cap, bolts on both sides of the column flanges (tube: outside only, ribs under the cap).
-    public static Sketch Rigid(bool tube)
+    public static Sketch Rigid(MemberKind k)
     {
-        const double t = 11; double u = Bot + t;
-        var s = Section(Beam(Column(u, tube), -5, 212));
+        bool tube = k != MemberKind.ColumnI; const double t = 11; double u = Bot + t;
+        var s = Section(Beam(Column(u, k), -5, 212));
         Cap(s, tube ? 28 : 40, tube ? 180 : 168, Bot, t);
         Stiff(s, tube);
         if (!tube) return Bolts(s, u, 51, 88, 120, 157);
@@ -97,7 +105,7 @@ static class CapProposals
     static double _a, _px;
     static (double x, double y) Tr(double x, double y)
     {
-        double c = System.Math.Cos(_a), n = System.Math.Sin(_a), dx = x - _px, dy = y - Bot;
+        double c = Math.Cos(_a), n = Math.Sin(_a), dx = x - _px, dy = y - Bot;
         return (_px + dx * c - dy * n, Bot + dx * n + dy * c);
     }
     static double[] Q(double x, double y, double w, double h)
@@ -117,7 +125,7 @@ static class CapProposals
         foreach (var y in new[] { Top + 7, Bot - 7 }) { var (a, b) = Tr(x0, y); var (c, d) = Tr(x1, y); s.MemLine(a, b, c, d, MemberKind.BeamI); }
     }
     // Column cut to the underside of the cap; yl(x) = height of the cut at x.
-    static Sketch CutColumn(System.Func<double, double> yl, bool ridge)
+    static Sketch CutColumn(Func<double, double> yl, bool ridge)
     {
         var (f, l) = Sketch.MemberColors(MemberKind.ColumnI); var k = MemberKind.ColumnI;
         var s = Sketch.Plain();
@@ -137,8 +145,8 @@ static class CapProposals
     // Cap plate and column cut follow the beam slope. up = the beam rises to the right; end = the beam ends on the column.
     public static Sketch Sloped(bool up, bool end)
     {
-        _a = (up ? -9 : 9) * System.Math.PI / 180; _px = Cx;
-        double t = System.Math.Tan(_a), c = System.Math.Cos(_a);
+        _a = (up ? -9 : 9) * Math.PI / 180; _px = Cx;
+        double t = Math.Tan(_a), c = Math.Cos(_a);
         var s = CutColumn(x => Bot + 7 / c + (x - Cx) * t, false);
         TBeam(s, end ? L - 2 : -5, 212);
         TP(s, L - 8, Bot, R - L + 16, 7);
@@ -150,8 +158,8 @@ static class CapProposals
     // Two beams on two cap plates that meet on the column axis: ridge (both fall away) or valley (both rise).
     public static Sketch Ridge(bool ridge)
     {
-        double g = (ridge ? 9 : -9) * System.Math.PI / 180, t = System.Math.Tan(g), c = System.Math.Cos(g);
-        var s = CutColumn(x => Bot + 7 / c + System.Math.Abs(x - Cx) * t, true);
+        double g = (ridge ? 9 : -9) * Math.PI / 180, t = Math.Tan(g), c = Math.Cos(g);
+        var s = CutColumn(x => Bot + 7 / c + Math.Abs(x - Cx) * t, true);
         _px = Cx;
         foreach (int d in new[] { -1, 1 })
         {
@@ -171,9 +179,9 @@ static class CapProposals
     // ---- beam from the side at the column top (eaves): column on the left, cap plate = top stiffener in line with the beam top flange ----
     const double A = 26, F = 86;   // column faces in the side view
     const double T2 = 46, B2 = 126;   // beam top / bottom at the end plate
-    static Sketch SideColumn(double topL, double topR, bool tube)
+    static Sketch SideColumn(double topL, double topR, MemberKind k)
     {
-        var k = tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var (f, l) = Sketch.MemberColors(k); double t = tube ? 6 : 8;
+        bool tube = k != MemberKind.ColumnI; var (f, l) = Sketch.MemberColors(k); double t = tube ? 6 : 8;
         double y(double x) => topL + (topR - topL) * (x - A) / (F - A);
         return Sketch.Plain().MemPoly(new[] { A, topL, F, topR, F, 230, A, 230 }, f, l).MemLine(A + t, y(A + t), A + t, 230, k, tube).MemLine(F - t, y(F - t), F - t, 230, k, tube);
     }
@@ -192,7 +200,7 @@ static class CapProposals
     public static Sketch Eaves(double m)
     {
         double yb = 172, dy = m * (F - A);
-        var s = SideColumn(T2 + 7 + dy, T2 + 7, false);
+        var s = SideColumn(T2 + 7 + dy, T2 + 7, MemberKind.ColumnI);
         var (_, bl) = Sketch.MemberColors(MemberKind.BeamI);
         Shear(s, F + 8, 212, T2, B2, m, false);
         s.MemLine(F + 8, T2 + 7 - m * 8, 212, T2 + 7 - m * (212 - F), MemberKind.BeamI).MemLine(F + 8, B2 - 7 - m * 8, 212, B2 - 7 - m * (212 - F), MemberKind.BeamI);
@@ -211,10 +219,9 @@ static class CapProposals
         return s;
     }
     // О6 on a tube: the cap plate is the top diaphragm, a through diaphragm at the bottom flange, beam flanges welded to them.
-    public static Sketch EavesTube()
+    public static Sketch EavesTube(MemberKind k)
     {
-        var k = MemberKind.ColumnSquareTube;
-        var s = SideColumn(T2 + 8, T2 + 8, true);
+        var s = SideColumn(T2 + 8, T2 + 8, k);
         s.Mem(F + 14, T2, 212 - F - 14, B2 - T2, MemberKind.BeamI).MemLine(F + 14, T2 + 7, 212, T2 + 7, MemberKind.BeamI).MemLine(F + 14, B2 - 7, 212, B2 - 7, MemberKind.BeamI);
         s.Rect(A - 10, T2, F - A + 22, 8, P, true).Rect(A - 10, B2 - 8, F - A + 22, 8, P, true);
         s.Rect(F, 62, 48, 48, P, true).Solid(F, 62, 3, 48, I).Dot(F + 36, 72, 4, B).Dot(F + 36, 86, 4, B).Dot(F + 36, 100, 4, B);
@@ -230,7 +237,7 @@ static class CapProposals
     public static Sketch SideCapped(double m)
     {
         const double c0 = 30; double bt = T2 + 4;
-        var s = SideColumn(c0 + 6, c0 + 6, false).Rect(A - 5, c0, F - A + 10, 6, P, true).Weld(A, c0 + 6, -4, 4).Weld(F, c0 + 6, 4, 4);
+        var s = SideColumn(c0 + 6, c0 + 6, MemberKind.ColumnI).Rect(A - 5, c0, F - A + 10, 6, P, true).Weld(A, c0 + 6, -4, 4).Weld(F, c0 + 6, 4, 4);
         Shear(s, F + 10, 212, bt, bt + 80, m, false);
         s.MemLine(F + 10, bt + 7 - m * 10, 212, bt + 7 - m * (212 - F), MemberKind.BeamI).MemLine(F + 10, bt + 73 - m * 10, 212, bt + 73 - m * (212 - F), MemberKind.BeamI);
         Shear(s, F, F + 46, bt + 14, bt + 66, m, true).Solid(F, bt + 14, 3, 52, I);
@@ -240,19 +247,95 @@ static class CapProposals
         foreach (var y in new[] { 25, 40, 55 }) s.BoltH(Sx + 7.5, Sx - 2.5, bt + y, 3);
         return s;
     }
-    public static (string, string, Sketch)[] More => new (string, string, Sketch)[]
+
+    // ---------------- dimension sketches ----------------
+    /// <summary>О1–О5 (n = 1…5): side view, section across the beam; О1–О3 also the sloped case.</summary>
+    public static IList<(string, Sketch)> Dims(int n, MemberKind k)
     {
-        ("O1u", "О1. Наклонная неразрезная балка", Sloped(true, false)), ("O2u", "О2. Восходящая балка", Sloped(true, true)), ("O2d", "О2. Нисходящая балка", Sloped(false, true)),
-        ("O3r", "О3. Конёк: две балки вниз от колонны", Ridge(true)), ("O3v", "О3. Ендова: две балки вверх от колонны", Ridge(false)), ("O6", "О6. Жёсткий угол рамы, балка сбоку", Eaves(0)),
-        ("O6u", "О6. То же, восходящая балка", Eaves(0.15)), ("O6d", "О6. То же, нисходящая балка", Eaves(-0.15)), ("O6t", "О6 на трубе", EavesTube()),
-        ("P1c", "П1 + плита сверху (галочка)", SideCapped(0)), ("P1cu", "П1 + плита, восходящая балка", SideCapped(0.15)), ("P1cd", "П1 + плита, нисходящая балка", SideCapped(-0.15)),
-    };
-    public static (string, string, Sketch)[] All => new (string, string, Sketch)[]
+        if (n == 4) return DimsBearing();
+        bool tube = k != MemberKind.ColumnI, rigid = n == 5, two = n == 3; var b = MemberKind.BeamI;
+        const double l = 110, r = 220, top = 40, bot = 120; double tf = tube ? 7 : 10, u = bot + 12, c = rigid && tube ? 78 : rigid || tube ? 50 : 16, m = 165;
+        var s = Sketch.Plain().Mem(l, u, r - l, 220 - u, k).MemLine(l + tf, u, l + tf, 220, k, tube).MemLine(r - tf, u, r - tf, 220, k, tube);
+        double end = tube || rigid ? c : 8;
+        void Bm(double x0, double x1) => s.Mem(x0, top, x1 - x0, bot - top, b).MemLine(x0, top + 8, x1, top + 8, b).MemLine(x0, bot - 8, x1, bot - 8, b);
+        if (two) { Bm(0, m - 6); Bm(m + 6, 330); } else Bm(n == 2 ? l - end : 0, 330);
+        s.Rect(l - c, bot, r - l + 2 * c, 12, P, true).Weld(l, u, -6, 6).Weld(r, u, 6, 6);
+        foreach (var x in new[] { l, r - tf }) s.Rect(x, top + 8, tf, bot - top - 16, P, true);
+        double a1 = r - tf - 27, a2 = r + 27, a3 = a2 + 28;
+        if (!tube) foreach (var x in new[] { a1, 2 * m - a1 }) s.BoltV(x, bot - 8, u, 3.5);
+        if (tube || rigid) foreach (var x in new[] { a2, 2 * m - a2 }) s.BoltV(x, bot - 8, u, 3.5);
+        if (tube && rigid)
+        {
+            foreach (var x in new[] { a3, 2 * m - a3 }) s.BoltV(x, bot - 8, u, 3.5);
+            s.Tri(l, u, l - c + 5, u, l, u + 60, P).Tri(r, u, r + c - 5, u, r, u + 60, P).DimV(20, u, u + 60, "hg", "hg", l).DimH(a2, a3, 24, "p1", "p1", bot - 12);
+        }
+        if (!tube) s.DimH(a1, r - tf, 24, "ai", "a1", bot - 12);
+        if (tube || rigid) s.DimH(r, a2, tube && rigid ? 24 : 24, "ao", "a2", bot - 12);
+        s.DimH(r, r + c, 212, "ox", "c1", u).DimV(316, bot, u, "tc", "tc", r + c);
+        if (two) s.DimH(m - 6, m + 6, 24, "gap", "g", top);
+        if (n == 2 || rigid) s.DimH(l - end, l, 24, "be", "u", n == 2 ? top : bot);
+        s.Tag(l + tf / 2, 80, 70, 70, "ts", "ts").Tag(r + 3, u + 4, 262, 160, "kf", "kf1");
+
+        var q = Sketch.Plain().Mem(l, u, r - l, 220 - u, k);
+        if (tube) q.MemLine(l + 7, u, l + 7, 220, k, true).MemLine(r - 7, u, r - 7, 220, k, true); else q.MemLine(m - 3, u, m - 3, 220, k, true).MemLine(m + 3, u, m + 3, 220, k, true);
+        Across(q, m, top, bot, 90, 8);
+        q.Rect(l - 16, bot, r - l + 32, 12, P, true).Weld(l, u, -6, 6).Weld(r, u, 6, 6);
+        q.Rect(m - 43, top + 8, 39, bot - top - 16, P, true).Rect(m + 4, top + 8, 39, bot - top - 16, P, true).Solid(m - 7, top + 14, 3, bot - top - 28, I).Solid(m + 4, top + 14, 3, bot - top - 28, I);
+        foreach (var x in new[] { m - 27, m + 27 }) q.BoltV(x, bot - 8, u, 3.5);
+        if (rigid && tube) q.Rect(m - 4, u, 8, 60, P, true).Tag(m, u + 45, 250, 190, "tg", "tg");
+        q.DimH(m - 27, m + 27, 24, "g", "p2", bot - 12).DimH(r, r + 16, 212, "oy", "c2", u).Tag(m + 6, 70, 250, 60, "kfs", "kf2");
+        var list = new List<(string, Sketch)> { ("Side", s), ("Across the beam", q) };
+        if (n == 1) list.Add(("Sloped beam", Sloped(true, false)));
+        if (n == 2) list.Add(("Sloped beam", Sloped(true, true)));
+        if (n == 3) { list.Add(("Ridge", Ridge(true))); list.Add(("Valley", Ridge(false))); }
+        return list;
+    }
+    static Sketch Across(Sketch s, double x, double y0, double y1, double bf, double tf)
     {
-        ("O1", "О1. Неразрезная балка на оголовке", Through(false)), ("O1t", "О1 на трубе", Through(true)),
-        ("O2", "О2. Конец одной балки на оголовке", EndOne(false)), ("O2t", "О2 на трубе", EndOne(true)),
-        ("O3", "О3. Концы двух балок на оголовке", EndTwo(false)), ("O3t", "О3 на трубе", EndTwo(true)),
-        ("O4", "О4. Две балки с опорными рёбрами", BearingRibs()),
-        ("O5", "О5. Жёсткий узел, широкая плита", Rigid(false)), ("O5t", "О5 на трубе", Rigid(true)),
-    };
+        var (f, l) = Sketch.MemberColors(MemberKind.BeamI); double a = x - bf / 2, b = x + bf / 2, w0 = x - 4, w1 = x + 4;
+        return s.MemPoly(new[] { a, y0, b, y0, b, y0 + tf, w1, y0 + tf, w1, y1 - tf, b, y1 - tf, b, y1, a, y1, a, y1 - tf, w0, y1 - tf, w0, y0 + tf, a, y0 + tf }, f, l);
+    }
+    static IList<(string, Sketch)> DimsBearing()
+    {
+        const double l = 95, r = 235, m = 165, top = 30, bot = 110, g = 10, y = bot + g, u = y + 12; var k = MemberKind.ColumnI; var b = MemberKind.BeamI;
+        var s = Sketch.Plain().Mem(l, u, r - l, 220 - u, k).MemLine(l + 10, u, l + 10, 220, k).MemLine(r - 10, u, r - 10, 220, k);
+        foreach (var (x0, x1) in new[] { (0.0, m - 14), (m + 14, 330.0) }) s.Mem(x0, top, x1 - x0, bot - top, b).MemLine(x0, top + 8, x1, top + 8, b).MemLine(x0, bot - 8, x1, bot - 8, b);
+        s.Rect(l - 15, y, r - l + 30, 12, P, true).Weld(l, u, -6, 6).Weld(r, u, 6, 6);
+        s.Rect(m - 14, top, 11, y - top, P, true).Rect(m + 3, top, 11, y - top, P, true).Solid(m - 3, 62, 6, 46, P);
+        s.Repeat("rows", 75, 94, 2, true, (q, v) => q.BoltH(m - 14, m + 14, v, 3.5), (q, v, w) => q.DimV(300, v, w, "bp", "p1", m + 20));
+        foreach (var x in new[] { m - 38, m + 38 }) s.Rect(x - 12, bot, 24, g, P, true).BoltV(x, bot - 8, u, 3.5);
+        s.Rect(m - 6, u, 12, 62, P, true).Weld(m - 6, u, -5, 5).Weld(m + 6, u, 5, 5);
+        s.DimV(300, 94, bot, "bb", "c", m + 20).DimV(318, bot, y, "ar", "ar", m + 50).DimH(m + 14, m + 38, 16, "a", "a1", bot - 12).DimH(m + 3, m + 14, 16, "tr", "tr", top)
+         .DimH(m - 3, m + 3, 16, "gs", "g", top).DimH(r, r + 15, 212, "ox", "c1", u).DimV(20, y, u, "tc", "tc", l - 15).DimV(55, u, u + 62, "hrc", "hr", m - 6).Tag(m, u + 40, 200, 200, "trc", "ts").Tag(l - 3, u + 4, 70, 205, "kf", "kf1");
+        var q2 = Sketch.Plain().Mem(110, u, 110, 220 - u, k).MemLine(m - 3, u, m - 3, 220, k, true).MemLine(m + 3, u, m + 3, 220, k, true).Rect(m - 47, top, 94, y - top, P, true);
+        Across(q2, m, top, bot, 90, 8).Rect(94, y, 142, 12, P, true).Weld(110, u, -6, 6).Weld(220, u, 6, 6).Solid(m - 7, top + 12, 3, bot - top - 24, I).Solid(m + 4, top + 12, 3, bot - top - 24, I);
+        q2.Repeat("rows", 75, 94, 2, true, (q, v) => q.Dot(m - 27, v, 4.5, B).Dot(m + 27, v, 4.5, B));
+        q2.Rect(m - 48, u, 45, 62, P, true).Rect(m + 3, u, 45, 62, P, true).Solid(m - 6, u + 5, 3, 57, I).Solid(m + 3, u + 5, 3, 57, I);
+        q2.DimH(m - 27, m + 27, 16, "g", "p2", 75).DimH(220, 236, 212, "oy", "c2", u).Tag(m + 6, 50, 250, 45, "kr", "kf").Tag(m + 5, u + 45, 262, 190, "krc", "kf2");
+        return new List<(string, Sketch)> { ("Side", s), ("Across the beam", q2) };
+    }
+    /// <summary>О6 on an I-column: as Ж5, the end plate is flush at the top and the cap plate takes the place of the top stiffener.</summary>
+    public static IList<(string, Sketch)> DimsEaves(IList<(string, Sketch)> endPlate)
+    {
+        const double l = 60, f = 130, top = 50, bot = 120, pb = 205; var k = MemberKind.ColumnI; var b = MemberKind.BeamI;
+        var s = Sketch.Plain().Mem(l, top + 10, f - l, 210 - top, k).MemLine(l + 10, top + 10, l + 10, 220, k).MemLine(f - 10, top + 10, f - 10, 220, k)
+            .Mem(f + 10, top, 200 - 10, bot - top, b).MemLine(f + 10, top + 8, 330, top + 8, b).MemLine(f + 10, bot - 8, 330, bot - 8, b)
+            .Rect(l - 14, top, f - l + 14, 10, P, true).Weld(l, top + 10, -5, 5).Rect(f, top - 8, 10, pb - top + 8, P, true)
+            .Tri(f + 10, bot, f + 10, pb - 14, 290, bot, P).Rect(l + 10, pb - 14, f - l - 20, 8, P, true);
+        foreach (var y in new[] { 78.0, 96, 138, 170 }) s.BoltH(f + 10, f - 10, y, 3.5);
+        s.DimV(30, top, top + 10, "tc", "tc", l - 14).DimH(l - 14, l, 30, "ox", "c1", top).DimH(f, f + 10, 16, "tp", "tp", top - 8).DimH(f + 10, 290, 214, "Lh", "Lh", bot).DimV(316, bot, pb - 6, "hH", "hH", 200)
+         .Tag(l + 3, top + 14, 25, 100, "kf", "kf3").Tag((l + f) / 2, pb - 10, 40, 200, "tst", "ts");
+        return new List<(string, Sketch)> { ("Side", s), endPlate[0] };
+    }
+    /// <summary>Tick "Cap plate on the column top" of the side joints.</summary>
+    public static (string, Sketch) DimsTop()
+    {
+        const double l = 90, f = 190, y = 50; var k = MemberKind.ColumnI; var b = MemberKind.BeamI;
+        var s = Sketch.Plain().Mem(l, y + 12, f - l, 220 - y - 12, k).MemLine(l + 10, y + 12, l + 10, 220, k).MemLine(f - 10, y + 12, f - 10, 220, k)
+            .Mem(f + 14, 95, 330 - f - 14, 90, b).MemLine(f + 14, 103, 330, 103, b).MemLine(f + 14, 177, 330, 177, b)
+            .Rect(l - 18, y, f - l + 36, 12, P, true).Weld(l, y + 12, -6, 6).Weld(f, y + 12, 6, 6);
+        s.DimV(300, y + 12, 95, "capZ", "z", f + 18).DimV(45, y, y + 12, "capT", "tc", l - 18).DimH(f, f + 18, 30, "capO", "c", y).Tag(l - 3, y + 16, 40, 110, "capK", "kf");
+        return ("Cap plate", s);
+    }
+}
 }

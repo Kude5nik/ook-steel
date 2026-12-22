@@ -266,6 +266,10 @@ namespace Ook.Steel.Core
 
         /// <summary>true for a run from the command file: always the whole model, whatever is selected.</summary>
         public static bool IgnoreSelection;
+        /// <summary>Counts the runs: subtypes that make their own test members start their list anew in every run.</summary>
+        public static int RunNo;
+        /// <summary>Variants tested besides the registered subtypes with their defaults (e.g. a side joint with the cap plate ticked).</summary>
+        public static readonly List<IConnectionType> Extra = new List<IConnectionType>();
         public static Result Run(UIApplication ui) => Run(ui, true);
 
         /// <summary>show = false: run from the command file (no dialog; results only in the log).</summary>
@@ -275,9 +279,10 @@ namespace Ook.Steel.Core
             var rep = new StringBuilder(); int pass = 0, fail = 0, skip = 0; bool stopped = false;
             void Line(string s) { rep.AppendLine(s); Log.Write("TEST " + s); }
 
-            var pairs = FindPairs(ui);
+            var pairs = FindPairs(ui); RunNo++;
+            var types = Registry.Types.Values.Concat(Extra).ToList();
             Line($"Self test: {pairs.Count} column-beam pair(s), {Registry.Types.Count} connection type(s)");
-            int step = 0, steps = pairs.Count * Registry.Types.Count;
+            int step = 0, steps = pairs.Count * types.Count;
             Flow.Quiet = true;
             using (var progress = new UI.ProgressWindow(steps, "Ook self test"))
             using (var tg = new TransactionGroup(doc, "Ook self test"))
@@ -311,16 +316,16 @@ namespace Ook.Steel.Core
                     var stopFile = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.PathName), "ook-stop.txt");
                     if (System.IO.File.Exists(stopFile)) System.IO.File.Delete(stopFile); // left from an earlier run
                     // columns drawn with the beam tool: vertical framing made for the test, far from the model
-                    var standing = StandingBeams(doc, pairs, Line, ref pass, ref fail); steps += standing.Count * Registry.Types.Count;
+                    var standing = StandingBeams(doc, pairs, Line, ref pass, ref fail); steps += standing.Count * types.Count;
                     var made0 = new HashSet<long>(standing.Select(x => Ids.Value(x.Item1.Id)));
                     foreach (var (col, beam) in pairs.Concat(standing).ToList())
-                        foreach (var type in Registry.Types.Values)
+                        foreach (var type in types)
                         {
                             if (stopped) break;
                             progress.Report(step, $"{step * 100 / Math.Max(1, steps)} %   ✔ {pass}   ✖ {fail}"); step++;
                             if (progress.StopRequested || System.IO.File.Exists(stopFile)) { stopped = true; System.IO.File.Delete(stopFile); Line("STOPPED on request, the rest is not tested"); break; }
                             if (!col.IsValidObject || !beam.IsValidObject) { skip++; Line("SKIP: a member of the pair is no longer in the model"); break; }
-                            var name = $"{type.Kind} col {Ids.Value(col.Id)} beam {Ids.Value(beam.Id)}";
+                            var name = $"{type.Kind}{(Extra.Contains(type) ? " (extra)" : "")} col {Ids.Value(col.Id)} beam {Ids.Value(beam.Id)}";
                             IList<Element> members = new List<Element> { col, beam };
                             object ctx; ElementId made = null; var madeAll = new List<ElementId>();
                             try { ctx = type.Analyze(doc, members); }
@@ -337,7 +342,7 @@ namespace Ook.Steel.Core
                                 ctx = null;
                                 if (mm != null)
                                 {
-                                    made = mm.Last().Id; madeAll = mm.Skip(members.Count).Select(e => e.Id).ToList(); members = mm;
+                                    made = mm.Last().Id; madeAll = mm.Where(e => members.All(o => o.Id != e.Id)).Select(e => e.Id).ToList(); members = mm;
                                     try { ctx = type.Analyze(doc, members); name += madeAll.Count > 1 ? $" + {madeAll.Count} test beams" : $" + mirrored beam {Ids.Value(made)}"; }
                                     catch (OokException ex3) { ex = ex3; }
                                 }
@@ -359,7 +364,7 @@ namespace Ook.Steel.Core
                                 }
                                 foreach (var c in checks.Where(c => c.Level == Severity.Error)) errs.Add("default check: " + c.Text);
                                 foreach (var c in checks.Where(c => c.Level == Severity.Warning)) Line($"  note {name}: {c.Text}");
-                                var beamState = MemberState(beam);
+                                string State() => string.Join(" / ", members.Select(MemberState)); var beamState = State();
                                 Flow.Warnings.Clear();
                                 var rec = Flow.Run(doc, type, members, p, null, type.Title);
                                 // parts that could not be built are errors; Revit warnings are notes
@@ -391,8 +396,8 @@ namespace Ook.Steel.Core
                                     type.Restore(doc, r); Flow.DeleteParts(doc, r); t.Commit();
                                 }
                                 if (rec2.Parts.Any(id => doc.GetElement(id) != null)) errs.Add("delete: parts left in the model");
-                                var after = MemberState(beam);
-                                if (after != beamState) errs.Add($"delete: beam not restored ({beamState} -> {after})");
+                                var after = State();
+                                if (after != beamState) errs.Add($"delete: members not restored ({beamState} -> {after})");
                             }
                             catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
                             if (made != null)
@@ -415,7 +420,11 @@ namespace Ook.Steel.Core
         {
             var fi = beam as FamilyInstance; var lc = beam.Location as LocationCurve;
             string ext(BuiltInParameter b) => U.F(U.Mm(fi?.get_Parameter(b)?.AsDouble() ?? 0));
-            return $"ext {ext(BuiltInParameter.START_EXTENSION)}/{ext(BuiltInParameter.END_EXTENSION)} line {Log.P(lc?.Curve.GetEndPoint(0))}-{Log.P(lc?.Curve.GetEndPoint(1))}";
+            string top = "";
+            if (Pairs.IsColumn(beam))
+                try { top = " top " + U.F(U.Mm(GeoUtil.Extents(beam, XYZ.Zero, XYZ.BasisX, XYZ.BasisY, XYZ.BasisZ).max[2])); } catch (Exception ex) { top = " top? " + ex.Message; }
+            if (lc == null) return "column" + top;
+            return $"ext {ext(BuiltInParameter.START_EXTENSION)}/{ext(BuiltInParameter.END_EXTENSION)} line {Log.P(lc?.Curve.GetEndPoint(0))}-{Log.P(lc?.Curve.GetEndPoint(1))}{top}";
         }
 
         static List<(Element col, Element beam)> FindPairs(UIApplication ui)

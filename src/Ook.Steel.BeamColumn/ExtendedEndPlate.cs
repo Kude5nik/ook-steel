@@ -115,6 +115,12 @@ namespace Ook.Steel.BeamColumn
         protected virtual double UnderFlangeGap(BeamColumnCtx c, ParamSet p) => 0;
         /// <summary>Column stiffener opposite the beam bottom flange (Ж5 has it at the haunch flange instead).</summary>
         protected virtual bool BottomFlangeStiffener => true;
+        /// <summary>Column stiffener opposite the beam top flange (О6: the cap plate takes its place).</summary>
+        protected virtual bool TopFlangeStiffener => true;
+        /// <summary>Element that carries the end plate (null: a reference plane).</summary>
+        protected virtual Element PlateHost(BeamColumnCtx c) => c.Round ? null : c.Column;   // round tube (stub end): no flat face
+        /// <summary>Cuts the end of a sloped beam parallel to the column face, tp from it.</summary>
+        protected virtual void CutPlumb(Document doc, BeamColumnCtx c0, double tp, ConnectionRecord rec) => BeamColumnAnalysis.TrimBeamPlumb(doc, c0, tp, rec);
         /// <summary>The beam as the column web sees it (compression flange level), for web reinforcement.</summary>
         protected virtual BeamColumnCtx ForColumnWeb(BeamColumnCtx c, ParamSet p) => c;
         /// <summary>Extra parts after the end plate, bolts and welds (inside the same transaction).</summary>
@@ -217,7 +223,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
+        public virtual void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
 
         public virtual Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
@@ -229,7 +235,7 @@ namespace Ook.Steel.BeamColumn
             int kff = p.I("kff"), kfw = p.I("kfw");
 
             var cp = AtPlate(c, p);
-            if (c.PlumbCut) BeamColumnAnalysis.TrimBeamPlumb(doc, (BeamColumnCtx)ctx, tp, rec);
+            if (c.PlumbCut) CutPlumb(doc, (BeamColumnCtx)ctx, tp, rec);
             else BeamColumnAnalysis.TrimBeam(doc, cp, tp, rec);
 
             var N = -c.O; var Uv = c.Right; var Up = c.V;
@@ -240,7 +246,7 @@ namespace Ook.Steel.BeamColumn
             double webC = BeamColumnAnalysis.WebCenterRight(c);
             double yPB = PlateBottom(c, p);
             var f = new LocalFrame { O = cp.Pc + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = N };
-            var plate = Place.Plate(doc, c.Round ? null : c.Column, f, B, H, tp, f.P(B / 2, H / 2, 0));   // round tube (stub end): no flat face
+            var plate = Place.Plate(doc, PlateHost(c), f, B, H, tp, f.P(B / 2, H / 2, 0));
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
 
@@ -251,7 +257,7 @@ namespace Ook.Steel.BeamColumn
             var notes = new List<string>();
             if (welds) PlateWelds(doc, c, p, plate, f, B, yPB, UnderFlangeGap(c, p), tanS, rec, notes);
 
-            if (ColumnStiffening && p.B("stiff")) Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (c.yTop, c.tfTop, Up) });
+            if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (c.yTop, c.tfTop, Up) });
             BuildExtra(doc, c, c0, p, rec, plate, notes);
             if (ColumnStiffening) ColumnWeb.Build(doc, ForColumnWeb(c, p), p, welds, kfw, site, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
@@ -294,6 +300,27 @@ namespace Ook.Steel.BeamColumn
             Weld(plate, f.P(wR, w0, tp), Up, N, Uv, w1 - w0, kfw);
         }
 
+        /// <summary>Fits a web stiffener of an I-section to the root radii (r) by Revit coping; if Revit refuses, the plate starts r off
+        /// the web (Wd: from the web outward, w: plate width). True: coped (or no radius), the plate reaches the web.</summary>
+        internal static bool FitToRoot(Document doc, FamilyInstance st, FamilyInstance member, XYZ Wd, double w, double r, string what)
+        {
+            if (r <= 0.5) return false;
+            try
+            {
+                st.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0);
+                st.AddCoping(member); doc.Regenerate(); return true;
+            }
+            catch (Exception ex) { Log.Write("Stiffener coping: " + ex.Message); }
+            // keep clear of the root radii: start r from the web
+            ElementTransformUtils.MoveElement(doc, st.Id, Wd * U.Ft(r));
+            var pw = st.LookupParameter("Рзм.Ширина"); var pl = st.LookupParameter("Рзм.Длина");
+            foreach (var prm in new[] { pw, pl }) if (prm != null && !prm.IsReadOnly && Math.Abs(U.Mm(prm.AsDouble()) - w) < 0.5) prm.Set(U.Ft(w - r));
+            doc.Regenerate();
+            string note = $"Stiffeners kept clear of the {what} root radius (no corner snipes)";
+            if (!Flow.Warnings.Contains(note)) Flow.Warnings.Add(note);
+            return false;
+        }
+
         /// <summary>Column web stiffeners at the beam flange levels, both sides of the column web, between the column flanges.
         /// Hosted on the beam flange outer face plane (horizontal) with an offset so they are centred on the flange; cut to fit
         /// the column root radii by Revit coping (falls back to a plate kept clear of the radii).</summary>
@@ -320,23 +347,7 @@ namespace Ook.Steel.BeamColumn
                     try { st = Place.Plate(doc, hostless ? null : host ?? c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), -(tf / 2 + tst / 2) + outMm); }
                     catch (Exception ex) { Log.Write("Stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                     rec.Parts.Add(st.Id);
-                    bool coped = false;
-                    if (r > 0.5)
-                        try
-                        {
-                            st.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0);
-                            st.AddCoping((FamilyInstance)c.Column); doc.Regenerate(); coped = true;
-                        }
-                        catch (Exception ex) { Log.Write("Stiffener coping: " + ex.Message); }
-                    if (r > 0.5 && !coped)
-                    {
-                        // keep clear of the root radii: start r from the web
-                        ElementTransformUtils.MoveElement(doc, st.Id, Wd * U.Ft(r));
-                        var pw = st.LookupParameter("Рзм.Ширина"); var pl = st.LookupParameter("Рзм.Длина");
-                        foreach (var prm in new[] { pw, pl }) if (prm != null && !prm.IsReadOnly && Math.Abs(U.Mm(prm.AsDouble()) - w) < 0.5) prm.Set(U.Ft(w - r));
-                        doc.Regenerate();
-                        if (!Flow.Warnings.Contains("Stiffeners kept clear of the column root radius (no corner snipes)")) Flow.Warnings.Add("Stiffeners kept clear of the column root radius (no corner snipes)");
-                    }
+                    bool coped = FitToRoot(doc, st, (FamilyInstance)c.Column, Wd, w, r, "column");
                     if (!welds) continue;
                     // welds on the stiffener faces: to both column flanges and to the web
                     double c0 = coped || r < 0.5 ? r : 0; // corner taken by the root radius

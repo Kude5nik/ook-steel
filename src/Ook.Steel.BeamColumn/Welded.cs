@@ -23,11 +23,13 @@ namespace Ook.Steel.BeamColumn
         /// <summary>ЖК2: round tube column (TubeCol too): square-fronted through diaphragms chamfered to an octagon at the back,
         /// welds all round the tube; web on the P1 fin plate (it supports round columns).</summary>
         protected readonly bool RoundCol;
+        /// <summary>О6 on a tube: the column ends at the beam, its cap plate is the top diaphragm.</summary>
+        protected readonly bool CapTop;
         readonly FinPlate _fin;
         public WeldedBeam() : this(false) { }
-        protected WeldedBeam(bool tube, bool round = false)
+        protected WeldedBeam(bool tube, bool round = false, bool cap = false)
         {
-            TubeCol = tube || round; RoundCol = round;
+            CapTop = cap; TubeCol = tube || round; RoundCol = round;
             _fin = tube && !round ? new FinPlateToTube() : (FinPlate)new FinPlateToFlange();
             _fin.InRigidJoint = true;
         }
@@ -40,7 +42,7 @@ namespace Ook.Steel.BeamColumn
             .Rect(110, 95, 40, 30, Sketch.Plate, true).Dot(136, 104, 4, Sketch.Bolt).Dot(136, 116, 4, Sketch.Bolt);
         public IList<(string, BuiltInCategory)> MemberPrompts => _fin.MemberPrompts;
 
-        public object Analyze(Document doc, IList<Element> members)
+        public virtual object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
             if (RoundCol) BeamColumnAnalysis.RequireRound(c, Title);
@@ -119,7 +121,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public List<Check> Evaluate(object ctx, ParamSet p)
+        public virtual List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = (BeamColumnCtx)ctx;
             if (TubeCol) return EvaluateTube(c, p);
@@ -223,6 +225,11 @@ namespace Ook.Steel.BeamColumn
 
         Element BuildTube(Document doc, BeamColumnCtx c, ParamSet p, ConnectionRecord rec)
         {
+            if (CapTop)
+            {
+                double z = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up)) + c.yTop - c.tfTop;
+                ColumnTop.Fit(doc, c, z, z, new (XYZ, XYZ, XYZ, bool)[0], rec);
+            }
             var main = _fin.Build(doc, c, p, rec);   // trims the beam to a + root gap from the tube face
             bool welds = p.B("welds"), siteB = p.S("weldTypeB") == "Site";
             double pr = p.D("pr"), td = p.D("td"); int kff = p.I("kff"), kfd = p.I("kfd");
@@ -231,7 +238,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var (yIn, yOut, n) in new[] { (c.yTop - c.tfTop, c.yTop, c.V), (c.yBot + c.tfBot, c.yBot, -c.V) })
             {
                 // several beams (ЖТ2м/ЖК2м): the diaphragms are shared, made by TubeMulti
-                var dia = c.Node != null ? (n.DotProduct(c.V) > 0 ? c.Node.Top : c.Node.Bot) : TubeDiaphragm.Through(doc, c, yIn, n, td, pr, welds, kfd, null, rec, notes);
+                var dia = c.Node != null ? (n.DotProduct(c.V) > 0 ? c.Node.Top : c.Node.Bot) : TubeDiaphragm.Through(doc, c, yIn, n, td, pr, welds, kfd, null, rec, notes, CapTop && n.DotProduct(c.V) > 0);
                 // haunched beam (TubeMulti, beams of different depth): the haunch flange is welded to the bottom diaphragm instead
                 if (welds && !(c.Haunch > 0 && n.DotProduct(c.V) < 0)) TubeDiaphragm.FlangeToDiaphragm(doc, c, dia, yOut, n, pr, fl, fh, kff, siteB, rec, notes);
             }
@@ -243,6 +250,7 @@ namespace Ook.Steel.BeamColumn
         {
             if (TubeCol) BeamColumnAnalysis.UncutColumn(doc, rec);
             BeamColumnAnalysis.RestoreBeam(doc, rec);
+            if (CapTop) ColumnTop.Restore(doc, rec);
         }
     }
 

@@ -112,6 +112,56 @@ namespace Ook.Steel.Core.Geometry
             var views = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Where(Ok).ToList();
             return views.FirstOrDefault(v => v.ViewType == ViewType.ThreeD) ?? (Ok(doc.ActiveView) ? doc.ActiveView : views.FirstOrDefault()) ?? doc.ActiveView;
         }
+        /// <summary>Reference plane through p, containing the directions u and v; deleted with the connection.</summary>
+        static ReferencePlane NewWorkPlane(Document doc, XYZ p, XYZ u, XYZ v)
+        {
+            var rp = doc.Create.NewReferencePlane(p, p + u, v, WorkPlaneView(doc));
+            try { rp.Name = "Ook " + Ids.Value(rp.Id); } catch { }
+            WorkPlanes.Add(rp.Id);
+            return rp;
+        }
+
+        /// <summary>Cuts a member by a plane: everything on the side n of the plane through p goes (family OOK_Cutter, a box void on its
+        /// own reference plane). dir: a direction in the plane; half: only the part from p on toward dir is cut (two planes that meet on
+        /// a column axis). The result is measured; false (nothing left behind) if Revit did not cut this member. The cutter is deleted
+        /// with the connection, the member is whole again then.</summary>
+        public static bool CutByPlane(Document doc, Element member, XYZ p, XYZ n, XYZ dir, bool half)
+        {
+            int planes = WorkPlanes.Count; FamilyInstance fi = null; string why;
+            try
+            {
+                var sym = CutterFamily.Type(doc);
+                var o = half ? p : p - dir * Core.U.Ft(CutterFamily.Length / 2);
+                var rp = NewWorkPlane(doc, o, dir, n.CrossProduct(dir).Normalize());
+                doc.Regenerate();
+                fi = doc.Create.NewFamilyInstance(rp.GetReference(), o, dir, sym);
+                doc.Regenerate();
+                if (fi.GetTransform().BasisZ.DotProduct(n) < 0 && fi.CanFlipWorkPlane) { fi.IsWorkPlaneFlipped = !fi.IsWorkPlaneFlipped; doc.Regenerate(); }
+                var T = fi.GetTransform();
+                if (T.BasisZ.DotProduct(n) < 0.999 || T.BasisX.DotProduct(dir) < 0.999 || T.Origin.DistanceTo(o) > Core.U.Ft(0.5))
+                    throw new OokException($"cutter turned wrong: Z={T.BasisZ} X={T.BasisX} off {Core.U.F(Core.U.Mm(T.Origin.DistanceTo(o)))}");
+                if (!InstanceVoidCutUtils.CanBeCutWithVoid(member)) throw new OokException("Revit does not cut this element with voids");
+                InstanceVoidCutUtils.AddInstanceVoidCut(doc, member, fi);
+                doc.Regenerate();
+                double left = 0; int pts = 0;
+                foreach (var so in GeoUtil.Solids(member)) foreach (Edge e in so.Edges) foreach (var q in e.Tessellate())
+                { pts++; if (!half || (q - p).DotProduct(dir) > Core.U.Ft(1)) left = Math.Max(left, Core.U.Mm((q - p).DotProduct(n))); }
+                Log.Write($"Plane cut of {Ids.Value(member.Id)}: {Core.U.F(left)} mm left beyond the plane");
+                if (pts > 0 && left < 0.5) { WorkPlanes.Add(fi.Id); return true; }
+                why = "the member was not cut";
+            }
+            catch (Exception ex) { why = ex.Message; }
+            Log.Write($"Plane cut of {Ids.Value(member.Id)} failed: {why}");
+            try
+            {
+                if (fi != null && fi.IsValidObject) doc.Delete(fi.Id);
+                while (WorkPlanes.Count > planes) { var id = WorkPlanes[WorkPlanes.Count - 1]; WorkPlanes.RemoveAt(WorkPlanes.Count - 1); if (doc.GetElement(id) != null) doc.Delete(id); }
+                doc.Regenerate();
+            }
+            catch (Exception ex) { Log.Write("Plane cut clean-up: " + ex.Message); }
+            return false;
+        }
+
         public static bool DiagPlateCuts = false; // true: log PLATECUT corner map once (diagnostic)
         public static FamilyInstance Plate(Document doc, Element hostElem, LocalFrame f, double lenMm, double widMm, double tMm, XYZ insidePoint, double nOffsetMm = 0)
         {
@@ -133,9 +183,7 @@ namespace Ook.Steel.Core.Geometry
             {
                 // a sketch plane reference is refused by NewFamilyInstance ("Failed to create family instance on face"):
                 // a reference plane through insidePoint (plane of f.U and f.V) carries the plate; the caller's connection deletes it with its parts
-                var rp = doc.Create.NewReferencePlane(insidePoint, insidePoint + f.U, f.V, WorkPlaneView(doc));
-                try { rp.Name = "Ook " + Ids.Value(rp.Id); } catch { }
-                WorkPlanes.Add(rp.Id);
+                var rp = NewWorkPlane(doc, insidePoint, f.U, f.V);
                 hostRef = rp.GetReference(); faceOrigin = insidePoint;
             }
             var loc = insidePoint - f.N * (insidePoint - faceOrigin).DotProduct(f.N);

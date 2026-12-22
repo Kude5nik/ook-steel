@@ -112,8 +112,33 @@ namespace Ook.Steel.BeamColumn
         /// <param name="channel">The subtype can take a channel beam; the others refuse it (reason on the greyed card).</param>
         public static BeamColumnCtx Analyze(Document doc, IList<Element> members, bool channel = false)
         {
-            var col = members[0]; var beam = members[1];
-            if (!(beam.Location is LocationCurve lc) || !(lc.Curve is Line line)) throw new OokException("The beam must be straight.");
+            var c = ReadMembers(members[0], members[1], channel, out var line);
+            double Dist(XYZ p) { var d = p - c.ColAxisPt; return (d - c.Up * d.DotProduct(c.Up)).GetLength(); }
+            var e0 = line.GetEndPoint(0); var e1 = line.GetEndPoint(1);
+            c.End = Dist(e0) <= Dist(e1) ? 0 : 1;
+            c.EndPt = c.End == 0 ? e0 : e1;
+            c.O = (c.EndPt - (c.End == 0 ? e1 : e0)).Normalize();
+            ReadFace(c, c.EndPt);
+            double on = c.O.DotProduct(c.N);
+            if (on > -0.2) throw new OokException("The beam does not point at the column face.");
+            c.Pc = c.EndPt + c.O * ((c.F - c.EndPt).DotProduct(c.N) / on);
+            if ((c.Pc - c.EndPt).DotProduct(c.O) > U.Ft(Pairs.ReachMm))
+                throw new OokException($"The beam end is more than {U.F(Pairs.ReachMm)} mm away from the column face.");
+            c.BeamLineOnColA = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.ColA));
+            ReadBeam(doc, c);
+            // a beam that lies on the column (caps О1–О5) is not a beam framing into its side
+            double k = Math.Cos(c.SlopeDeg * Math.PI / 180), beamBot = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up)) + c.yBot / k;
+            if (ColumnTop.Height(c.Column, c.Up, c.ColAxisPt) < beamBot + 1) throw new OokException("The beam lies on the column top: use the column cap subtypes (О).");
+            return c;
+        }
+
+        /// <summary>Column and beam sections and the column axis: the part of the analysis shared by beams framing into the
+        /// side of a column and beams lying on its top (CapAnalysis).</summary>
+        internal static BeamColumnCtx ReadMembers(Element col, Element beam, bool channel, out Line line)
+        {
+            line = null;
+            if (!(beam.Location is LocationCurve lc) || !(lc.Curve is Line ln)) throw new OokException("The beam must be straight.");
+            line = ln;
             var c = new BeamColumnCtx { Column = col, Beam = beam };
             c.Bm = Section.Read(beam);
             if (c.Bm.Box) throw new OokException("Tube beams are not supported (I or H beams only).");
@@ -138,11 +163,12 @@ namespace Ook.Steel.BeamColumn
             if (c.Col != null && c.Col.Channel) throw new OokException("Channel columns are not supported (I, H and tube columns only).");
             Log.Write($"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.Box ? $"tube {U.F(U.Mm(c.Col.H))}x{U.F(U.Mm(c.Col.B))}x{U.F(U.Mm(c.Col.WallT))} r={U.F(U.Mm(c.Col.CornerR))}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
 
-            double Dist(XYZ p) { var d = p - c.ColAxisPt; return (d - c.Up * d.DotProduct(c.Up)).GetLength(); }
-            var e0 = line.GetEndPoint(0); var e1 = line.GetEndPoint(1);
-            c.End = Dist(e0) <= Dist(e1) ? 0 : 1;
-            c.EndPt = c.End == 0 ? e0 : e1;
-            c.O = (c.EndPt - (c.End == 0 ? e1 : e0)).Normalize();
+            return c;
+        }
+
+        /// <summary>Beam slope and the column face the direction c.O points at, with its flat zone. at: a point of the beam line.</summary>
+        internal static void ReadFace(BeamColumnCtx c, XYZ at)
+        {
             double sinSlope = c.O.DotProduct(c.Up);
             c.SlopeDeg = Math.Asin(Math.Min(1, Math.Abs(sinSlope))) * 180 / Math.PI;
             if (c.SlopeDeg > 45.01) throw new OokException($"Beam slope {U.F(c.SlopeDeg)}° is more than 45°.");
@@ -152,12 +178,12 @@ namespace Ook.Steel.BeamColumn
             if (c.Round)
             {
                 // tangent plane where the beam axis (in plan) points at the column
-                var toAxis = c.ColAxisPt - c.EndPt; toAxis -= c.Up * toAxis.DotProduct(c.Up);
+                var toAxis = c.ColAxisPt - at; toAxis -= c.Up * toAxis.DotProduct(c.Up);
                 double off = toAxis.CrossProduct(c.Oh).DotProduct(c.Up); // beam line offset from the column centre (signed)
                 if (Math.Abs(off) > U.Ft(c.ColRadius * 0.5)) throw new OokException("The beam line passes too far from the round column centre.");
                 c.N = -c.Oh;
                 c.ColA = c.Up.CrossProduct(c.N).Normalize();
-                var axisAtBeam = c.ColAxisPt + c.Up * (c.EndPt - c.ColAxisPt).DotProduct(c.Up);
+                var axisAtBeam = c.ColAxisPt + c.Up * (at - c.ColAxisPt).DotProduct(c.Up);
                 c.F = axisAtBeam + c.N * U.Ft(c.ColRadius);
                 c.ToFlange = true; c.SkewDeg = 0;
                 c.ColAMin = -0.5 * c.ColRadius; c.ColAMax = 0.5 * c.ColRadius; // plates within ±30° of the tangent point
@@ -180,7 +206,7 @@ namespace Ook.Steel.BeamColumn
                     double wlo = alongD ? c.Col.WMin : c.Col.DMin, whi = alongD ? c.Col.WMax : c.Col.DMax;
                     c.F = c.Col.Origin + a * (nF.DotProduct(a) > 0 ? hi : lo);
                     c.ColDepthN = U.Mm(hi - lo); c.ColFaceB = U.Mm(whi - wlo);
-                    (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(col);
+                    (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(c.Column);
                     Log.Write($"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
                     c.ColFaceTf = U.Mm(c.Col.WallT);
                     c.ColA = w;
@@ -205,13 +231,11 @@ namespace Ook.Steel.BeamColumn
                     c.ColOutstand = U.Mm(plus ? c.Col.WMax - c.Col.Web2 : c.Col.Web1 - c.Col.WMin);
                 }
             }
-            double on = c.O.DotProduct(c.N);
-            if (on > -0.2) throw new OokException("The beam does not point at the column face.");
-            c.Pc = c.EndPt + c.O * ((c.F - c.EndPt).DotProduct(c.N) / on);
-            if ((c.Pc - c.EndPt).DotProduct(c.O) > U.Ft(Pairs.ReachMm))
-                throw new OokException($"The beam end is more than {U.F(Pairs.ReachMm)} mm away from the column face.");
-            c.BeamLineOnColA = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.ColA));
+        }
 
+        /// <summary>Beam directions and section sizes relative to its location line, and the bolt sizes available.</summary>
+        internal static void ReadBeam(Document doc, BeamColumnCtx c)
+        {
             c.V = c.Bm.D; // perpendicular to the beam, points up
             c.Right = c.O.CrossProduct(c.V).Normalize();
             if (Math.Abs(c.Right.DotProduct(c.Up)) > Math.Sin(Math.PI / 180))
@@ -237,7 +261,6 @@ namespace Ook.Steel.BeamColumn
                 }
             foreach (var kv in FamilyService.Iso)
                 if (!c.BoltDims.ContainsKey(kv.Key)) c.BoltDims[kv.Key] = (kv.Value.e, kv.Value.m, kv.Value.h);
-            return c;
         }
 
         /// <summary>Applicability filter shared by every beam-to-column type: face (flange/web), slope, skew and round columns.
@@ -284,6 +307,17 @@ namespace Ook.Steel.BeamColumn
         /// we use the end extension parameter, or (if Revit keeps it read-only) move the end of the location line along the axis.</summary>
         public static void TrimBeam(Document doc, BeamColumnCtx c, double gapMm, ConnectionRecord rec)
         {
+            var ext = (c.Pc - c.EndPt).DotProduct(c.O) - U.Ft(EndSetback(c, gapMm));
+            double longer = U.Mm(ext);
+            if (gapMm >= 0 && longer > 5) // a beam drawn short of the column (sloped beams run into the column first: not reported)
+                Flow.Warnings.Add($"Beam {Ids.Value(c.Beam.Id)} lengthened along its axis to reach the column: {U.F(longer)} mm");
+            MoveBeamEnd(doc, c, ext, rec);
+        }
+
+        /// <summary>Puts the beam end c.End at the distance ext (feet, along c.O) from the end of its location line. The original
+        /// state is stored once (RestoreBeam).</summary>
+        internal static void MoveBeamEnd(Document doc, BeamColumnCtx c, double ext, ConnectionRecord rec)
+        {
             var fi = (FamilyInstance)c.Beam;
             var p = ExtParam(fi, c.End);
             if (!rec.State.ContainsKey("end"))
@@ -297,10 +331,6 @@ namespace Ook.Steel.BeamColumn
             }
             if (StructuralFramingUtils.IsJoinAllowedAtEnd(fi, c.End)) { StructuralFramingUtils.DisallowJoinAtEnd(fi, c.End); doc.Regenerate(); }
             p = ExtParam(fi, c.End);
-            var ext = (c.Pc - c.EndPt).DotProduct(c.O) - U.Ft(EndSetback(c, gapMm));
-            double longer = U.Mm(ext);
-            if (gapMm >= 0 && longer > 5) // a beam drawn short of the column (sloped beams run into the column first: not reported)
-                Flow.Warnings.Add($"Beam {Ids.Value(c.Beam.Id)} lengthened along its axis to reach the column: {U.F(longer)} mm");
             if (p != null && !p.IsReadOnly)
             {
                 p.Set(ext);

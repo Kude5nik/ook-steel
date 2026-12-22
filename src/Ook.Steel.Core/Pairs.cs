@@ -47,6 +47,8 @@ namespace Ook.Steel.Core
                 foreach (var (end, other) in new[] { (p0, p1), (p1, p0) })
                 {
                     Element best = null; double bestD = double.MaxValue;
+                    // a beam lying on a column top (caps): its underside within ReachMm above the column (or the column end inside the beam)
+                    bool OnTop(XYZ q) => cols.Any(x => InPlan(x.bb, q, tol) && Above(b, q, x.bb));
                     var dir = new XYZ(end.X - other.X, end.Y - other.Y, 0);
                     dir = dir.GetLength() > 1e-9 ? dir.Normalize() : XYZ.Zero;
                     foreach (var (c, bb) in cols)
@@ -64,7 +66,7 @@ namespace Ook.Steel.Core
                             }
                             if (!hits) continue;
                         }
-                        if (end.Z < bb.Min.Z - ztol || end.Z > bb.Max.Z + ztol) continue;
+                        if (end.Z < bb.Min.Z - ztol || (end.Z > bb.Max.Z + ztol && !OnTop(end))) continue;
                         var mid = (bb.Min + bb.Max) / 2;
                         double d = Math.Sqrt((end.X - mid.X) * (end.X - mid.X) + (end.Y - mid.Y) * (end.Y - mid.Y));
                         if (d < bestD) { bestD = d; best = c; }
@@ -73,7 +75,35 @@ namespace Ook.Steel.Core
                     if (seen.Add(Key(best.Id, b.Id))) res.Add(new List<Element> { best, b });
                 }
             }
+            // beams that run on over a column top
+            foreach (var b in sel.Where(e => IsBeam(e) && !parts.Contains(Ids.Value(e.Id))))
+            {
+                if (!(b.Location is LocationCurve lc) || !(lc.Curve is Line l)) continue;
+                XYZ p0 = l.GetEndPoint(0), p1 = l.GetEndPoint(1), d = new XYZ(p1.X - p0.X, p1.Y - p0.Y, 0); double len = d.GetLength();
+                if (len < U.Ft(100)) continue;
+                foreach (var (c, bb) in cols)
+                {
+                    var mid = (bb.Min + bb.Max) / 2; double t = ((mid.X - p0.X) * d.X + (mid.Y - p0.Y) * d.Y) / len / len;
+                    if (t <= 0 || t >= 1) continue;
+                    var q = p0 + (p1 - p0) * t;
+                    if (InPlan(bb, q, 0) && Above(b, q, bb) && seen.Add(Key(c.Id, b.Id))) res.Add(new List<Element> { c, b });
+                }
+            }
             return res;
+        }
+
+        static bool InPlan(BoundingBoxXYZ bb, XYZ q, double tol) => q.X >= bb.Min.X - tol && q.X <= bb.Max.X + tol && q.Y >= bb.Min.Y - tol && q.Y <= bb.Max.Y + tol;
+        /// <summary>Is the column top (box bb) just under or inside the beam at point q of its line? The subtype checks it exactly.</summary>
+        static bool Above(Element beam, XYZ q, BoundingBoxXYZ bb)
+        {
+            if (!(beam.Location is LocationCurve lc) || !(lc.Curve is Line l) || !(beam is FamilyInstance fi)) return false;
+            var up = XYZ.BasisZ; double lo = double.MaxValue, hi = double.MinValue; var dir = l.Direction; var n = (up - dir * dir.DotProduct(up));
+            if (n.GetLength() < 0.5) return false;
+            n = n.Normalize();
+            foreach (var so in Geometry.GeoUtil.Solids(fi)) foreach (Edge e in so.Edges) foreach (var v in e.Tessellate()) { double y = (v - l.GetEndPoint(0)).DotProduct(n); lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
+            if (lo > hi) return false;
+            double k = n.Z, slack = U.Ft(100) + (bb.Max.X - bb.Min.X + bb.Max.Y - bb.Min.Y) / 2 * Math.Sqrt(Math.Max(0, 1 - k * k)) / k;
+            return bb.Max.Z >= q.Z + lo / k - U.Ft(ReachMm) - slack && bb.Max.Z <= q.Z + hi / k + slack;
         }
 
         /// <summary>Extents of a column. A vertical framing member may be cut back by a join at its end: its location line counts too.</summary>

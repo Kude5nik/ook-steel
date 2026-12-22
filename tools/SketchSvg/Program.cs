@@ -26,7 +26,15 @@ else if (args.Length > 1 && args[1] == "counts")
 }
 else if (args.Length > 1 && args[1] == "angles") { Add(AngleProposals.All); Add(AngleProposals.Plans); }
 else if (args.Length > 1 && args[1] == "channels") { Add(ChannelSheet.All); Add(ChannelSheet.Dims); }
-else if (args.Length > 1 && args[1] == "caps") { Add(CapProposals.All); Add(CapProposals.More); }
+else if (args.Length > 1 && args[1] == "caps") {
+    var ks = new[] { MemberKind.ColumnI, MemberKind.ColumnSquareTube, MemberKind.ColumnRoundTube };
+    foreach (var k in ks) { Add(new[] { ("O1", "О1 " + k, Ook.Steel.BeamColumn.CapSketches.Through(k)), ("O2", "О2 " + k, Ook.Steel.BeamColumn.CapSketches.EndOne(k)), ("O3", "О3 " + k, Ook.Steel.BeamColumn.CapSketches.EndTwo(k)), ("O5", "О5 " + k, Ook.Steel.BeamColumn.CapSketches.Rigid(k)), ("O6", "О6 " + k, k == ks[0] ? Ook.Steel.BeamColumn.CapSketches.Eaves(0.1) : Ook.Steel.BeamColumn.CapSketches.EavesTube(k)) }); }
+    Add(new[] { ("O4", "О4", Ook.Steel.BeamColumn.CapSketches.BearingRibs()) });
+    foreach (var k in ks) foreach (int n in new[] { 1, 2, 3, 5 }) foreach (var (v, sk) in Ook.Steel.BeamColumn.CapSketches.Dims(n, k)) Add(new[] { ("d", $"О{n} {k} {v}", sk) });
+    foreach (var (v, sk) in Ook.Steel.BeamColumn.CapSketches.Dims(4, ks[0])) Add(new[] { ("d", "О4 " + v, sk) });
+    foreach (var (v, sk) in Ook.Steel.BeamColumn.CapSketches.DimsEaves(Ook.Steel.BeamColumn.DimSketches.ExtendedEndPlate(true, true))) Add(new[] { ("d", "О6 " + v, sk) });
+    var top = Ook.Steel.BeamColumn.CapSketches.DimsTop(); Add(new[] { ("d", top.Item1, top.Item2) });
+}
 else if (args.Length > 1 && args[1] == "extra2") Add(TubeProposals.Extra2);
 else if (args.Length > 1 && args[1] == "extra") Add(TubeProposals.Extra);
 else if (args.Length > 1 && args[1] == "round") Add(TubeProposals.Round);

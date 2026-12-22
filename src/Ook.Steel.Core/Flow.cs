@@ -423,7 +423,7 @@ namespace Ook.Steel.Core
         {
             var ids = r.Parts.Where(id => doc.GetElement(id) != null && !r.Members.Contains(id)).ToList();
             if (r.State != null && r.State.TryGetValue(WorkPlanesKey, out var wp) && !string.IsNullOrEmpty(wp))
-                foreach (var v in wp.Split(',')) if (long.TryParse(v, out var n)) { var id = Ids.Make(n); if (doc.GetElement(id) is ReferencePlane) ids.Add(id); }
+                foreach (var v in wp.Split(',')) if (long.TryParse(v, out var n)) { var id = Ids.Make(n); var e = doc.GetElement(id); if (e is ReferencePlane || Families.CutterFamily.Is(e)) ids.Add(id); }
             if (ids.Count > 0) doc.Delete(ids);
         }
 
@@ -465,6 +465,12 @@ namespace Ook.Steel.Core
                 mark.Show(type, ctx, members);
                 var fields = type.Fields(doc, ctx);
                 var same = SameAs(doc, rec, fields);
+                // fields added to the subtype after this connection was built: their defaults
+                if (fields.Any(f => f.Kind != FieldKind.Info && !rec.Params.ContainsKey(f.Key)))
+                {
+                    var def = type.Defaults(doc, ctx);
+                    foreach (var f in fields.Where(f => !rec.Params.ContainsKey(f.Key) && def.ContainsKey(f.Key))) rec.Params[f.Key] = def[f.Key];
+                }
                 var pw = new ParamWindow(type, fields, rec.Params, v => type.Evaluate(ctx, v), true, host, same: same.Count, ctx: ctx);
                 if (pw.ShowDialog() != true) return Result.Cancelled;
                 if (pw.Result == ParamResult.Replace) return Replace(doc, rec, members, same, mark);
