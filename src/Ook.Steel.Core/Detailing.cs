@@ -55,13 +55,13 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>Pitch in the force direction (p1, factor 2.2) or across it (p2, factor 2.4), plus the upper limit
-        /// min(14t; 200) (EN), min(8·d0; 12t) (DBN).</summary>
-        public static void Pitch(List<Check> L, string what, double p, int d, bool across, double tmin)
+        /// min(14t; 200) (EN), min(8·d0; 12t) (DBN; dbnMax: false where the bolts are in two separate parts).</summary>
+        public static void Pitch(List<Check> L, string what, double p, int d, bool across, double tmin, bool dbnMax = true)
         {
             double f = across ? 2.4 : 2.2;
             L.Add(Check.Rule(p >= f * D0(d) - 1e-6, Severity.Error, $"{what} = {U.F(p)} ≥ {U.F(f)}·d0 = {U.F(f * D0(d))}"));
             double en = Math.Min(14 * tmin, 200), dbn = MaxPitchDbn(d, tmin);
-            if (p > en + 1e-6 || en <= dbn) L.Add(Check.Rule(p <= en + 1e-6, Severity.Warning, $"{what} ≤ min(14t; 200) = {U.F(en)}"));
+            if (!dbnMax || p > en + 1e-6 || en <= dbn) L.Add(Check.Rule(p <= en + 1e-6, Severity.Warning, $"{what} ≤ min(14t; 200) = {U.F(en)}"));
             else L.Add(Check.Rule(p <= dbn + 1e-6, Severity.Warning, $"{what} ≤ min(8·d0; 12t) = {U.F(dbn)}" + Dbn));
         }
 

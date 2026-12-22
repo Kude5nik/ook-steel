@@ -190,7 +190,7 @@ namespace Ook.Steel.BeamColumn
             {
                 AngleRules.LegBolt(L, "Leg on the column", b, wc, a, d, nut);
                 AngleRules.CornerBolts(L, c, "Beam and column bolts", wb, wc, t, d);
-                Detailing.Pitch(L, "Column bolts cross centres", c.tw + 2 * wc, d, true, Math.Min(t, c.ColFaceTf));
+                Detailing.Pitch(L, "Column bolts cross centres", c.tw + 2 * wc, d, true, Math.Min(t, c.ColFaceTf), dbnMax: false);
             }
 
             // on the column
