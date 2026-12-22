@@ -40,6 +40,8 @@ namespace Ook.Steel.Core.UI
                     sp.Children.Add(new TextBlock { Text = Lang.T(t.Description), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, FontSize = 11 });
                     if (Registry.SlopeText(t.Kind, null) is string slope)
                         sp.Children.Add(new TextBlock { Text = Lang.T(slope), Foreground = Brushes.Black, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
+                    if (Registry.Limits.TryGetValue(t.Kind, out var limit))
+                        sp.Children.Add(new TextBlock { Text = Lang.T(limit), Foreground = Brushes.Black, TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                     if (t is IMemberViews mv && mv.ChannelBeams)
                         sp.Children.Add(new TextBlock { Text = Lang.T("Also for channel beams"), Foreground = Brushes.DimGray, FontSize = 11, FontStyle = FontStyles.Italic, Margin = new Thickness(0, 2, 0, 0) });
                     var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };

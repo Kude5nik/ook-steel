@@ -236,7 +236,20 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 - "SelfTestPairs groups[;kinds][;img][;seat][;top]": usual column + beam sections on members of its own, every subtype with Auto sizes, everything rolled back. Groups I, box, round, limit, channel, multi, or one name.
 - Sections missing in Pavel's file are replaced by the nearest: 40К2 → 40К1, tube 150x8 → 200x10, 400x16 → 300x10, round 168 → 152x5, 273 → 325x8, 426 → 355.6x8.
 - Found and fixed: (1) a tube column family with a base or head plate inside was read as an I-section: faces shorter than 60 mm along the axis no longer count (GeoUtil.SectionFaces), a head plate gives a warning in the cap nodes; (2) М20 on 100 mm flanges in Ж4/ЖТ1: smaller bolt; (3) П/ПТ4 angle ignored the toe welds on a tube; (4) О4 on a narrow column: end plate bolts hit the flange bolt heads; (5) Д1 with beams of different depth: stiffeners lay in each other, now one stiffener where flanges are within its thickness; (6) Д2: plates sized by the shallower beam; (7) Ж5/О6 lowest row: room for the socket; (8) seat stiffener height follows the beam depth; (9) gauge limit of a stub splice used the tube wall.
-- Sizes cannot solve these, they stay as warnings: П1с long fin plate (z > tp/0.15), Ж4с web bolts between the column flanges, taper washers of channels.
+- Also fixed: (10) long ring welds of a round tube could run the wrong way round and cross a neighbouring stub web; (11) ЖК1м with beams closer than 90° was built without an arm: now refused; (12) ЖТ2м/ЖК2м gave a false "0.6·h" warning for a deeper beam that has two fin plates.
+- Sizes cannot solve these, they stay as warnings: П1с long fin plate (z > tp/0.15), Ж4с web bolts between the column flanges, taper washers of channels. Short plates of Д2 on the deeper beam (< 0.6·h).
+
+### Nodes for 2–4 beams (tested sections 300, 200, 450; limits are on the cards, Registry.Limits)
+| Node | Opposite | 90° | Three | Four | Different depth | Limit |
+|---|---|---|---|---|---|---|
+| Д1 | yes | no | no | no | yes | I-column, flanges; more column stiffeners with different depth |
+| Д2 | yes | no | no | no | with a warning | column web; tops level, plates by the shallower beam |
+| ЖТ1м | yes | yes | yes | yes | no | square tube, one beam per side |
+| ЖТ2м, ЖТ3м | yes | yes | yes | yes | yes | square tube, one beam per side |
+| ЖК1м | yes | yes | yes | yes | no | round tube, at least 90° between beams (wide ring at 120°–135°: warning) |
+| ЖК2м, ЖК3м | yes | yes | yes | yes | yes | round tube, any angle, tested down to 45° |
+
+Beam tops must be at one level everywhere (2 mm). ЖТ3м/ЖК3м with 450 + 200: no room for a socket at two bolts beside the haunch (note after building).
 
 ## Default sizes that pass every check (Pavel 2026-12-22 22:15 Kyiv: "пока не исправляй, просто запомни"; DONE in v99, see above)
 - With Auto on, the numbers should be picked so that no check fails. Example: П2, I300 on 30К1, M20: p2 90 gives a plate 160 wide > flange 150; p2 80 passes.

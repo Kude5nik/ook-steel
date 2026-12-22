@@ -408,6 +408,8 @@ namespace Ook.Steel.BeamColumn
                     if (seen.Add(c.Text)) L.Add(new Check(c.Level, "Beam " + Ids.Value(t.Beams[j].Id) + ": " + c.Text));
             }
             p["info_beams"] = string.Join("\n", t.C.Select((c, j) => $"{BeamColumnAnalysis.TypeName(t.Beams[j])} ({Ids.Value(t.Beams[j].Id)}): h={U.F(c.hb)}, b={U.F(TubeDiaphragm.Flange(c).hi - TubeDiaphragm.Flange(c).lo)}, tf={U.F(c.tfTop)}"));
+            // a deeper beam has a second fin plate below the middle diaphragm: together they hold the web over its depth
+            if (LowerFins(t, p).Count > 0) L.RemoveAll(c => c.Text.Contains("nominal torsional restraint"));
             MultiChecks(t, p, L);
             if (!External)
             {

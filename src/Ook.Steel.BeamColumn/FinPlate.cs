@@ -508,7 +508,7 @@ namespace Ook.Steel.BeamColumn
                         // check where its middle is and, if it went the other way, start it at the other end
                         doc.Regenerate();
                         double fm = (f1 + f2) / 2, got = ArcMiddle(ring, c, ax0);
-                        if (!double.IsNaN(got) && Math.Abs(TubeDiaphragm.Wrap(got - fm)) > (f2 - f1) / 4 + 0.05)
+                        if (!double.IsNaN(got) && Math.Abs(TubeDiaphragm.Wrap(got - fm)) > Math.Max(0.01, Math.Abs(TubeDiaphragm.Wrap(f2 - f1)) / 2)) // the wrong way round is off by the arc length
                         {
                             doc.Delete(ring.Id);
                             double fs2 = fwd ? f2 : f1;

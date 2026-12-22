@@ -104,6 +104,8 @@ namespace Ook.Steel.Core
         /// <summary>Set by a category: largest beam slope of a subtype (degrees, 0 = horizontal only) and the slope of the picked beam
         /// for the subtype cards (ctx may be null). up: rises from the column; null = no direction (the beam runs over the column).</summary>
         public static System.Func<string, object, (double max, double slope, bool? up)> Slope;
+        /// <summary>Set by a category: which beams a subtype for several beams takes (a line on its card), by kind.</summary>
+        public static readonly Dictionary<string, string> Limits = new Dictionary<string, string>();
         /// <summary>Line on a subtype card: "Slope up to 30°; your beam: 5° up from the column".</summary>
         public static string SlopeText(string kind, object ctx)
         {

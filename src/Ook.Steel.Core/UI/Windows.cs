@@ -104,6 +104,8 @@ namespace Ook.Steel.Core.UI
                 // mass placement (counts): many beams, so only the limit
                 if (Registry.SlopeText(t.Kind, why == null && counts == null ? ctxOf?.Invoke(t) : null) is string slope)
                     sp.Children.Add(new TextBlock { Text = Lang.T(slope), Foreground = Brushes.Black, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
+                if (Registry.Limits.TryGetValue(t.Kind, out var limit))
+                    sp.Children.Add(new TextBlock { Text = Lang.T(limit), Foreground = Brushes.Black, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (used)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Already used"), Foreground = LastBrush, FontWeight = FontWeights.Bold, Width = 240, FontSize = 13, Margin = new Thickness(0, 4, 0, 0) });
                 if (isLast)

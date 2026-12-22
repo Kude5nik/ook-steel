@@ -208,7 +208,8 @@ namespace Ook.Steel.BeamColumn
                     var (rlo, rhi) = TubeDiaphragm.RingRoundWidth(c, hr, wc - fB / 2, wc + fB / 2);
                     double len = Lp + c.ColDepthN + hr;
                     p["info_fplate"] = $"{U.F(ft)} × {U.F(len)} × {U.F(rhi - rlo)} (ring hr {U.F(hr)}), M{d} L={U.F(boltL)}";
-                    L.Add(Check.Rule(Lp >= hr + 50 - 1e-6, Severity.Warning, $"Flange plate beyond the tube {U.F(Lp)} ≥ hr + 50 = {U.F(hr + 50)} (room for the taper from the ring)"));
+                    L.Add(Check.Rule(Lp >= hr + 50 - 1e-6, Lp < hr + 10 ? Severity.Error : Severity.Warning, // no arm left outside the ring
+                        $"Flange plate beyond the tube {U.F(Lp)} ≥ hr + 50 = {U.F(hr + 50)} (room for the taper from the ring)"));
                     double mc = TubeDiaphragm.RoundCentre(c), rho = c.ColRadius + hr;
                     L.Add(Check.Rule(wc - fB / 2 >= mc - rho - 1e-6 && wc + fB / 2 <= mc + rho + 1e-6, Severity.Warning, $"Flange plate width {U.F(fB)} within the ring width {U.F(2 * rho)} (otherwise no taper, the plate is wider than the ring)"));
                 }

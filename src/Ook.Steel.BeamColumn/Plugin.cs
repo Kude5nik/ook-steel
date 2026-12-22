@@ -26,6 +26,17 @@ namespace Ook.Steel.BeamColumn
         public void Register()
         {
             foreach (var t in Types) Registry.Add(t);
+            // found by the pair test 2026-12-22 (docs/DECISIONS.md, table "Nodes for 2-4 beams")
+            foreach (var (k, text) in new[] {
+                ("TwoSidedExtended", "Two opposite beams, also of different depth (then the column gets more stiffeners)."),
+                ("TwoSidedWebEndPlates", "Two opposite beams, tops at one level, webs in one line. Beams of different depth: the plates suit the shallower one."),
+                ("TubeExternalDiaphragmsMulti", "One beam per side of the tube, tops at one level, all beams of one depth."),
+                ("TubeThroughDiaphragmsMulti", "One beam per side of the tube, tops at one level. Beams of different depth are allowed."),
+                ("TubeStubSpliceMulti", "One beam per side of the tube, tops at one level. Beams of different depth are allowed."),
+                ("RoundExternalRingMulti", "Beams at least 90° apart in plan: closer ones make the ring too wide. Tops at one level, all beams of one depth."),
+                ("RoundThroughDiaphragmsMulti", "Any angle in plan, at least 45° between beams. Tops at one level, beams of different depth are allowed."),
+                ("RoundStubSpliceMulti", "Any angle in plan, at least 45° between beams. Tops at one level, beams of different depth are allowed.") })
+                Registry.Limits["BeamColumn." + k] = text;
             SelfTest.Extra.Clear();
             SelfTest.Extra.AddRange(new IConnectionType[] { new CappedTest(new FinPlateToFlange()), new CappedTest(new EndPlateFullDepth()), new CappedTest(new FinPlateToTube()),
                 new SlopedTest(new FinPlateToFlange(), false, 12, -40), new SlopedTest(new FinPlateToWeb(), true, 25, -12), new SlopedTest(new FinPlateToTube(), false, 25, -12), new SlopedTest(new FinPlateThroughTube(), false, 25, -12),
