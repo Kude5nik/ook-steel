@@ -221,3 +221,6 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 - Resources/Bolts.rfa is corrected with the developer command BoltFamilyDetail. LoadFamily of a nested family wrote the sizes of M48 into the current type M30: after any edit of this family run FamilyProbe.SetSizes and compare all types.
 - Self Test checks the visibility of one bolt and one weld per family.
 - П2 stays: Pavel asked whether an end plate welded only to the web is usual. It is (SCI P358 4.1, 4.2).
+
+## Default sizes that pass every check (Pavel 2026-12-22 22:15 Kyiv: "пока не исправляй, просто запомни"; NOT started)
+- With Auto on, the numbers should be picked so that no check fails. Example: П2, I300 on 30К1, M20: p2 90 gives a plate 160 wide > flange 150; p2 80 passes. Wait for his go.
