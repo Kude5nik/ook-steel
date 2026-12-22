@@ -117,7 +117,7 @@ namespace Ook.Steel.Core
         public static Result Run(UIApplication ui, bool show)
         {
             var doc = ui.ActiveUIDocument.Document;
-            var rep = new StringBuilder(); int pass = 0, fail = 0, skip = 0;
+            var rep = new StringBuilder(); int pass = 0, fail = 0, skip = 0; bool stopped = false;
             void Line(string s) { rep.AppendLine(s); Log.Write("TEST " + s); }
 
             var pairs = FindPairs(ui);
@@ -150,9 +150,14 @@ namespace Ook.Steel.Core
                             Line($"Existing connection {old.Kind} on beam {Ids.Value(beamId)} removed for the test (restored afterwards)");
                         }
 
+                    // "ook-stop.txt" next to the log stops the test between two connections (Revit takes no commands while it runs)
+                    var stopFile = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.PathName), "ook-stop.txt");
+                    if (System.IO.File.Exists(stopFile)) System.IO.File.Delete(stopFile); // left from an earlier run
                     foreach (var (col, beam) in pairs)
                         foreach (var type in Registry.Types.Values)
                         {
+                            if (stopped) break;
+                            if (System.IO.File.Exists(stopFile)) { stopped = true; System.IO.File.Delete(stopFile); Line("STOPPED on request, the rest is not tested"); break; }
                             if (!col.IsValidObject || !beam.IsValidObject) { skip++; Line("SKIP: a member of the pair is no longer in the model"); break; }
                             var name = $"{type.Kind} col {Ids.Value(col.Id)} beam {Ids.Value(beam.Id)}";
                             IList<Element> members = new List<Element> { col, beam };
@@ -230,11 +235,11 @@ namespace Ook.Steel.Core
                             if (errs.Count == 0) { pass++; Line($"PASS {name}"); }
                             else { fail++; Line($"FAIL {name}"); foreach (var e in errs) Line("   - " + e); }
                         }
-                    TemplateTest(doc, pairs, Line, ref pass, ref fail);
+                    if (!stopped) TemplateTest(doc, pairs, Line, ref pass, ref fail);
                 }
                 finally { Flow.Quiet = false; tg.RollBack(); }
             }
-            Line($"Result: {pass} passed, {fail} failed, {skip} not applicable. Model unchanged.");
+            Line($"Result: {pass} passed, {fail} failed, {skip} not applicable. " + (stopped ? "STOPPED before the end. " : "") + "Model unchanged.");
             if (show) TaskDialog.Show("Ook self test", rep.ToString());
             return fail == 0 ? Result.Succeeded : Result.Failed;
         }
