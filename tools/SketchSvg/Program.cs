@@ -35,6 +35,7 @@ else if (args.Length > 1 && args[1] == "caps") {
     foreach (var (v, sk) in Ook.Steel.BeamColumn.CapSketches.DimsEaves(Ook.Steel.BeamColumn.DimSketches.ExtendedEndPlate(true, true))) Add(new[] { ("d", "О6 " + v, sk) });
     var top = Ook.Steel.BeamColumn.CapSketches.DimsTop(); Add(new[] { ("d", top.Item1, top.Item2) });
 }
+else if (args.Length > 1 && args[1] == "slopes") Add(SlopeProposals.All);
 else if (args.Length > 1 && args[1] == "extra2") Add(TubeProposals.Extra2);
 else if (args.Length > 1 && args[1] == "extra") Add(TubeProposals.Extra);
 else if (args.Length > 1 && args[1] == "round") Add(TubeProposals.Round);

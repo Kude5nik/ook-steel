@@ -106,7 +106,7 @@ namespace Ook.Steel.BeamColumn
             CapParts.ColumnLength(L, z - t.Top);
             foreach (var s in t.S)
             {
-                double ext = s.EndA - gs / 2 - tr;
+                double ext = Math.Min(s.EndA, s.EndA - gs / 2 - tr);
                 L.Add(Check.Rule(ext <= Pairs.ReachMm + 1e-6, Severity.Error, $"Beam lengthened by {U.F(Math.Max(0, ext))} ≤ {U.F(Pairs.ReachMm)}"));
             }
             double dz = Math.Abs(t.S[0].Z0 - t.S[1].Z0);

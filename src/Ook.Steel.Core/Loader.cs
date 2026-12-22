@@ -43,6 +43,7 @@ namespace Ook.Steel.Core
             Commands["SelfTest"] = SelfTest.Run;
             Commands["Watch"] = ui => Result.Succeeded; // the watcher starts in Run for every command
             Commands["SelfTestFile"] = ui => { SelfTest.IgnoreSelection = true; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; } };
+            Commands["SelfTestCaps"] = ui => { SelfTest.IgnoreSelection = true; SelfTest.Only = "BeamColumn.Cap"; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; SelfTest.Only = null; } }; // caps and the extra variants only
             Commands["SelfTestSelected"] = ui => SelfTest.Run(ui, false);
             Commands["UiShots"] = UI.UiShots.Run;
             Commands["UpdateWelds"] = WeldSymbols.Command;

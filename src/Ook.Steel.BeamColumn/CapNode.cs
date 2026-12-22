@@ -229,7 +229,7 @@ namespace Ook.Steel.BeamColumn
             CapParts.ColumnLength(L, change);
             foreach (var s in t.S.Where(s => !double.IsNaN(s.EndS)))
             {
-                double ext = s.EndA - EndU(t, s, p);
+                double ext = Math.Min(s.EndA, s.EndA - EndU(t, s, p));   // a beam drawn to the column axis may always run on over the plate
                 L.Add(Check.Rule(ext <= Pairs.ReachMm + 1e-6, Severity.Error, $"Beam lengthened by {U.F(Math.Max(0, ext))} ≤ {U.F(Pairs.ReachMm)}"));
             }
             // cap plate
@@ -327,7 +327,8 @@ namespace Ook.Steel.BeamColumn
             }
             if (welds)
                 for (int j = 0; j < plates.Count; j++)
-                    CapParts.ColumnWelds(doc, t, plates[j], tc, caps[j], one ? -1e6 : 0, 1e6, kf, site, rec, notes, true, t.S[0].WebR, gus ? p.D("tg") / 2 + kfs : 0);
+                    CapParts.ColumnWelds(doc, t, plates[j], tc, caps[j], one ? -1e6 : plates[j].M < 0 ? (kf + 1) * -plates[j].M : 0, 1e6,   // ridge: the welds of the two plates lean toward each other
+                        kf, site, rec, notes, true, t.S[0].WebR, gus ? p.D("tg") / 2 + kfs : 0);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return caps[0];
         }

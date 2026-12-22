@@ -266,6 +266,8 @@ namespace Ook.Steel.Core
 
         /// <summary>true for a run from the command file: always the whole model, whatever is selected.</summary>
         public static bool IgnoreSelection;
+        /// <summary>Start of the kinds to test (with the Extra variants), null: everything.</summary>
+        public static string Only;
         /// <summary>Counts the runs: subtypes that make their own test members start their list anew in every run.</summary>
         public static int RunNo;
         /// <summary>Variants tested besides the registered subtypes with their defaults (e.g. a side joint with the cap plate ticked).</summary>
@@ -280,7 +282,7 @@ namespace Ook.Steel.Core
             void Line(string s) { rep.AppendLine(s); Log.Write("TEST " + s); }
 
             var pairs = FindPairs(ui); RunNo++;
-            var types = Registry.Types.Values.Concat(Extra).ToList();
+            var types = Registry.Types.Values.Where(x => Only == null || x.Kind.StartsWith(Only)).Concat(Extra).ToList();
             Line($"Self test: {pairs.Count} column-beam pair(s), {Registry.Types.Count} connection type(s)");
             int step = 0, steps = pairs.Count * types.Count;
             Flow.Quiet = true;
@@ -406,8 +408,8 @@ namespace Ook.Steel.Core
                             if (errs.Count == 0) { pass++; Line($"PASS {name}"); }
                             else { fail++; Line($"FAIL {name}"); foreach (var e in errs) Line("   - " + e); }
                         }
-                    if (!stopped) TemplateTest(doc, pairs, Line, ref pass, ref fail);
-                    if (!stopped) NodeToolsTest(doc, pairs, Line, ref pass, ref fail);
+                    if (!stopped && Only == null) TemplateTest(doc, pairs, Line, ref pass, ref fail);
+                    if (!stopped && Only == null) NodeToolsTest(doc, pairs, Line, ref pass, ref fail);
                 }
                 finally { Flow.Quiet = false; tg.RollBack(); }
             }
