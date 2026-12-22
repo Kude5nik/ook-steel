@@ -213,3 +213,4 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 ## Slope on the subtype cards (Pavel 2026-12-22 21:57 Kyiv "давай так"; v97)
 - One card per subtype, NO separate cards for sloped beams. Now: a text line on every card, "Slope up to 30°; your beam: 5° up from the column" or "Horizontal beams only" (Registry.SlopeText, limits in Plugin.MaxSlope: keep them equal to the Require calls).
 - With the isometric cards (not before his go): the picture itself follows the picked beam: level, rising or falling. The catalogue keeps the level picture.
+- Pavel 21:58 Kyiv: the isometric picture also follows the NUMBER of picked beams (2, 3, 4 beams at one column), by the same logic. Part of the isometric cards work.
