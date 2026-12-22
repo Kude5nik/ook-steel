@@ -27,6 +27,12 @@ namespace Ook.Steel.Core
                 try { UI.Look.RevitHwnd = ui.MainWindowHandle; } catch { }
                 try { if (CommandFile.DevMode(folder)) CommandFile.Ensure(folder); } catch (Exception ex) { Log.Write("Command watcher not started: " + ex.Message); }
                 Lang.Init(ui.Application, folder, AppDomain.CurrentDomain.GetData("OokSteel.Locale") as string);
+                if (command.StartsWith("SelfTestNodes "))   // only the subtypes a change touches (Pavel 2026-12-22)
+                {
+                    SelfTest.Nodes = new HashSet<string>(command.Substring(14).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0)); SelfTest.IgnoreSelection = true;
+                    try { SelfTest.Run(ui, false); } finally { SelfTest.Nodes = null; SelfTest.IgnoreSelection = false; }
+                    return;
+                }
                 if (!Commands.TryGetValue(command, out var f)) { Msg.Info(Lang.T("Unknown command") + ": " + command); return; }
                 f(ui);
             }

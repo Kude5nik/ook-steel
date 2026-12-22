@@ -268,6 +268,14 @@ namespace Ook.Steel.Core
         public static bool IgnoreSelection;
         /// <summary>Start of the kinds to test (with the Extra variants), null: everything.</summary>
         public static string Only;
+        /// <summary>Subtypes to test (command "SelfTestNodes Seat,Welded+"): kinds without "BeamColumn."; + adds the Extra variants. Null: by Only.</summary>
+        public static HashSet<string> Nodes;
+        static bool Wanted(string kind, bool extra)
+        {
+            if (Nodes == null) return extra || Only == null || kind.StartsWith(Only);
+            var k = kind.Substring(kind.IndexOf('.') + 1);
+            return Nodes.Contains(k + "+") || !extra && Nodes.Contains(k);
+        }
         /// <summary>Counts the runs: subtypes that make their own test members start their list anew in every run.</summary>
         public static int RunNo;
         /// <summary>Variants tested besides the registered subtypes with their defaults (e.g. a side joint with the cap plate ticked).</summary>
@@ -282,7 +290,8 @@ namespace Ook.Steel.Core
             void Line(string s) { rep.AppendLine(s); Log.Write("TEST " + s); }
 
             var pairs = FindPairs(ui); RunNo++;
-            var types = Registry.Types.Values.Where(x => Only == null || x.Kind.StartsWith(Only)).Concat(Extra).ToList();
+            var types = Registry.Types.Values.Where(x => Wanted(x.Kind, false)).Concat(Extra.Where(x => Wanted(x.Kind, true))).ToList();
+            if (Nodes != null) Line("Only: " + string.Join(", ", types.Select(x => x.Kind).Distinct()));
             Line($"Self test: {pairs.Count} column-beam pair(s), {Registry.Types.Count} connection type(s)");
             int step = 0, steps = pairs.Count * types.Count;
             Flow.Quiet = true;
@@ -408,8 +417,8 @@ namespace Ook.Steel.Core
                             if (errs.Count == 0) { pass++; Line($"PASS {name}"); }
                             else { fail++; Line($"FAIL {name}"); foreach (var e in errs) Line("   - " + e); }
                         }
-                    if (!stopped && Only == null) TemplateTest(doc, pairs, Line, ref pass, ref fail);
-                    if (!stopped && Only == null) NodeToolsTest(doc, pairs, Line, ref pass, ref fail);
+                    if (!stopped && Only == null && Nodes == null) TemplateTest(doc, pairs, Line, ref pass, ref fail);
+                    if (!stopped && Only == null && Nodes == null) NodeToolsTest(doc, pairs, Line, ref pass, ref fail);
                 }
                 finally { Flow.Quiet = false; tg.RollBack(); }
             }
