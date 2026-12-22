@@ -986,6 +986,15 @@ namespace Ook.Steel.BeamColumn
                         // through plate: the same welds at the far wall, legs pointing away from the tube
                         if (Tube == 2) rec.Parts.Add(Place.Weld(doc, plate, f.P(g.Face - c.ColDepthN, 0, z), f.V, n, -f.U, g.H, kf, site).Id);
                         var root = f.P(g.Face, 0, z);
+                        if (c.Round)
+                        {
+                            // plate beside the tube axis (channel): toward the axis the tube bulges out past the plate edge, so the
+                            // weld starts there at the highest tube point under its leg
+                            double aF = U.Mm((root - c.ColAxisPt).DotProduct(c.ColA)), aT = aF + kf * n.DotProduct(c.ColA);
+                            double top = aF * aT <= 0 ? 0 : Math.Min(BeamColumnAnalysis.TubeDepth(c, aF), BeamColumnAnalysis.TubeDepth(c, aT));
+                            double behind = -U.Mm((root - c.F).DotProduct(c.N)); // weld root behind the tangent plane
+                            if (behind > top) root += f.U * U.Ft((behind - top) / f.U.DotProduct(c.N));
+                        }
                         double nN = n.DotProduct(c.N), uN = f.U.DotProduct(c.N);
                         if (c.Round || c.SkewDeg < 0.5)
                             rec.Parts.Add(Place.Weld(doc, plate, root, f.V, n, f.U, g.H, kf, site).Id);
