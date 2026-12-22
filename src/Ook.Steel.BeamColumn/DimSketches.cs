@@ -148,13 +148,13 @@ namespace Ook.Steel.BeamColumn
             var t = Sketch.Plain().Mem(0, 0, 50, 220, col).MemLine(7, 0, 7, 220, col, true).MemLine(43, 0, 43, 220, col, true)
                 .Mem(190, bt, 140, bb - bt, bm).MemLine(190, bt + 8, 330, bt + 8, bm).MemLine(190, bb - 8, 330, bb - 8, bm)
                 .Rect(50, bt + 8, 120, bb - bt - 16, Sketch.Plate, true, 1)                         // stub web
-                .Rect(-1, bt - 4, 64, 12, Sketch.Plate, true).Rect(-1, bb - 8, 64, 12, Sketch.Plate, true) // through diaphragms
-                .Rect(63, bt, 107, 8, Sketch.Plate, true).Rect(63, bb - 8, 107, 8, Sketch.Plate, true)  // stub flanges
+                .Rect(-1, bt - 3, 64, 14, Sketch.Plate, true).Rect(-1, bb - 11, 64, 14, Sketch.Plate, true) // through diaphragms, centred on the flanges
+                .Rect(67, bt, 103, 8, Sketch.Plate, true).Rect(67, bb - 8, 103, 8, Sketch.Plate, true)  // stub flanges
                 .Rect(170, pt, 10, pb - pt, Sketch.Plate, true).Rect(180, pt, 10, pb - pt, Sketch.Plate, true)
-                .Weld(50, bt - 4, 5, -5).Weld(50, bb + 4, 5, 5).Weld(63, bt, 6, -6).Weld(63, bb, 6, 6)
+                .Weld(50, bt - 3, 5, -5).Weld(50, bb + 3, 5, 5).Solid(63, bt, 4, 8, Sketch.Ink).Solid(63, bb - 8, 4, 8, Sketch.Ink)   // flange butt welds, flat
                 .Weld(170, bt, -6, -6).Weld(170, bb, -6, 6).Weld(190, bt, 6, -6).Weld(190, bb, 6, 6);
             foreach (var y in rows) t.BoltH(170, 190, y, 3.5);
-            t.DimH(50, 170, 212, "Ls", "Ls", bb).DimH(50, 63, 28, "pr", "a", bt - 4).DimV(80, bt - 4, bt + 8, "td", "td", 63)
+            t.DimH(50, 170, 212, "Ls", "Ls", bb).DimH(50, 63, 28, "pr", "a", bt - 3).DimH(63, 67, 196, "root", "g", bb).DimV(80, bt - 3, bt + 11, "td", "td", 63)
              .DimH(170, 180, 10, "tp", "tp", pt).DimH(180, 190, 10, "tp", "tp", pt)
              .Tag(120, bt + 4, 125, 28, "tfs", "tfs").Tag(110, 100, 120, 120, "tws", "tws").Tag(52, bb + 6, 30, 200, "kfd", "kfd")
              .Tag(196, bt - 4, 250, 30, "kff", "kf1").Tag(193, 110, 250, 125, "kfw", "kf2");
@@ -245,11 +245,11 @@ namespace Ook.Steel.BeamColumn
                 var tc = round ? MemberKind.ColumnRoundTube : MemberKind.ColumnSquareTube; var tb = MemberKind.BeamI;
                 var s = Sketch.Plain().Mem(20, 0, 60, 220, tc).MemLine(27, 0, 27, 220, tc, true).MemLine(73, 0, 73, 220, tc, true)
                     .Mem(99, 50, 231, 120, tb).MemLine(99, 58, 330, 58, tb).MemLine(99, 162, 330, 162, tb)
-                    .Rect(8, 46, 87, 12, Sketch.Plate, true).Rect(8, 162, 87, 12, Sketch.Plate, true)   // through diaphragms, inner face flush
-                    .Weld(20, 46, -5, -5).Weld(80, 46, 5, -5).Weld(20, 174, -5, 5).Weld(80, 174, 5, 5)
-                    .Weld(95, 50, 7, -7).Weld(95, 170, 7, 7).Rect(80, 82, 70, 56, Sketch.Plate, false, 1);
-                s.DimH(80, 95, 28, "pr", "a", 46).DimH(95, 99, 196, "root", "g", 170).DimV(120, 46, 58, "td", "td", 95)
-                 .Tag(100, 46, 150, 25, "kff", "kf1").Tag(83, 176, 60, 205, "kfd", "kfd");
+                    .Rect(8, 47, 87, 14, Sketch.Plate, true).Rect(8, 159, 87, 14, Sketch.Plate, true)   // through diaphragms, centred on the flanges
+                    .Weld(20, 47, -5, -5).Weld(80, 47, 5, -5).Weld(20, 173, -5, 5).Weld(80, 173, 5, 5)
+                    .Solid(95, 50, 4, 8, Sketch.Ink).Solid(95, 162, 4, 8, Sketch.Ink).Rect(80, 82, 70, 56, Sketch.Plate, false, 1);
+                s.DimH(80, 95, 28, "pr", "a", 47).DimH(95, 99, 196, "root", "g", 170).DimV(120, 47, 61, "td", "td", 95)
+                 .Tag(83, 175, 60, 205, "kfd", "kfd");
                 var tl = new List<(string, Sketch)> { ("Side", s), ("Diaphragm", TubeDiaphragmPlan(160, round)) };
                 foreach (var (n, sk) in FinPlate(false, round ? 0 : 1, round)) tl.Add(("Web fin plate: " + n, sk));
                 return tl;

@@ -221,14 +221,14 @@ public static class CapSketches
     // О6 on a tube: the cap plate is the top diaphragm, a through diaphragm at the bottom flange, beam flanges welded to them.
     public static Sketch EavesTube(MemberKind k)
     {
-        var s = SideColumn(T2 + 8, T2 + 8, k);
+        var s = SideColumn(T2 + 9, T2 + 9, k);   // diaphragms centred on the flanges
         s.Mem(F + 14, T2, 212 - F - 14, B2 - T2, MemberKind.BeamI).MemLine(F + 14, T2 + 7, 212, T2 + 7, MemberKind.BeamI).MemLine(F + 14, B2 - 7, 212, B2 - 7, MemberKind.BeamI);
-        s.Rect(A - 10, T2, F - A + 22, 8, P, true).Rect(A - 10, B2 - 8, F - A + 22, 8, P, true);
+        s.Rect(A - 10, T2 - 2, F - A + 21, 11, P, true).Rect(A - 10, B2 - 9, F - A + 21, 11, P, true);
         s.Rect(F, 62, 48, 48, P, true).Solid(F, 62, 3, 48, I).Dot(F + 36, 72, 4, B).Dot(F + 36, 86, 4, B).Dot(F + 36, 100, 4, B);
-        s.Weld(A, T2 + 8, -5, 5).Weld(F, T2 + 8, 5, 5).Weld(A, B2, -5, 5).Weld(F, B2, 5, 5).Weld(A, B2 - 8, -5, -5);
-        s.Solid(F + 11, T2 - 2, 4, 7, I).Solid(F + 11, B2 - 5, 4, 7, I);
-        s.Mem(Sx - 36, T2 + 8, 72, 230 - T2 - 8, k).MemLine(Sx - 30, T2 + 8, Sx - 30, 230, k, true).MemLine(Sx + 30, T2 + 8, Sx + 30, 230, k, true);
-        s.Rect(Sx - 44, T2, 88, 8, P, true).Rect(Sx - 44, B2 - 8, 88, 8, P, true);
+        s.Weld(A, T2 + 9, -5, 5).Weld(F, T2 + 9, 5, 5).Weld(A, B2 + 2, -5, 5).Weld(F, B2 + 2, 5, 5).Weld(A, B2 - 9, -5, -5);
+        s.Solid(F + 11, T2, 3.5, 7, I).Solid(F + 11, B2 - 7, 3.5, 7, I);
+        s.Mem(Sx - 36, T2 + 9, 72, 230 - T2 - 9, k).MemLine(Sx - 30, T2 + 9, Sx - 30, 230, k, true).MemLine(Sx + 30, T2 + 9, Sx + 30, 230, k, true);
+        s.Rect(Sx - 44, T2 - 2, 88, 11, P, true).Rect(Sx - 44, B2 - 9, 88, 11, P, true);
         BeamSectionAt(s, T2, B2).Rect(Sx + 2.5, 62, 5, 48, P, true);
         foreach (var y in new[] { 72, 86, 100 }) s.BoltH(Sx + 7.5, Sx - 2.5, y, 3);
         return s;

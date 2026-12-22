@@ -403,6 +403,23 @@ namespace Ook.Steel.Core.Geometry
             return fi;
         }
 
+        /// <summary>Full penetration butt weld between the edge face of host (outward normal n) and a plate gMm away from it: a flat seam
+        /// over the plate thickness tMm, from start (on the edge, at one plate face) along dir for lengthMm; side: from that plate face to
+        /// the other one. Null when the family for this size is not loaded (see WeldButtFamily).</summary>
+        public static FamilyInstance WeldButt(Document doc, Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double lengthMm, double gMm, double tMm, bool site)
+        {
+            var sym = WeldButtFamily.Type(doc, gMm, tMm, site);
+            if (sym == null) return null;
+            var mid = start + dir * Core.U.Ft(lengthMm / 2) + side * Core.U.Ft(tMm / 2);
+            var face = GeoUtil.FaceAt(host, n, mid, Core.U.Ft(2)) ?? throw new OokException($"Host face for weld not found on element {Ids.Value(host.Id)}.");
+            var x = dir; var s0 = start;
+            if (n.CrossProduct(x).DotProduct(side) < 0) { x = -dir; s0 = start + dir * Core.U.Ft(lengthMm); }
+            var loc = s0 - n * (s0 - face.Origin).DotProduct(n);
+            var fi = doc.Create.NewFamilyInstance(face.Ref, loc, x, sym);
+            fi.LookupParameter("Length")?.Set(Core.U.Ft(lengthMm));
+            return fi;
+        }
+
         /// <summary>Fillet weld on a host face (outward normal n), running from start along dir for lengthMm,
         /// triangle on the side 'side' (unit vector in the face plane, perpendicular to dir).</summary>
         public static FamilyInstance Weld(Document doc, Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double lengthMm, int legMm, bool site)

@@ -68,7 +68,7 @@ namespace Ook.Steel.Colors
             acts.Children.Add(Btn("Undo changes", (s, e) => Mark(RowAction.None)));
             bottom.Children.Add(acts);
 
-            _new = new CheckBox { Content = Lang.T("Give a colour to every placed type that has none"), IsChecked = true, Margin = new Thickness(0, 8, 0, 0) };
+            _new = new CheckBox { Content = Lang.T("Give a colour to every placed type that has none"), IsChecked = false, Margin = new Thickness(0, 8, 0, 0) };
             bottom.Children.Add(_new);
             _unused = new CheckBox { Content = Lang.T($"Delete colour filters of types that no longer exist ({orphanCount})"), IsChecked = false, IsEnabled = orphanCount > 0, Margin = new Thickness(0, 4, 0, 0) };
             bottom.Children.Add(_unused);
@@ -146,7 +146,7 @@ namespace Ook.Steel.Colors
             {
                 case RowAction.SetColor: r.Swatch.Background = Brush(r.NewColor); r.Status.Text = Lang.T("new colour"); break;
                 case RowAction.Palette: r.Swatch.Background = Brushes.White; r.Status.Text = Lang.T("palette colour"); break;
-                case RowAction.Remove: r.Swatch.Background = Brushes.White; r.Status.Text = Lang.T("remove colour"); break;
+                case RowAction.Remove: r.Swatch.Background = Brushes.White; r.Status.Text = Lang.T(r.Current.HasValue ? "remove colour" : "no colour"); break;
                 default:
                     r.Swatch.Background = r.Current.HasValue ? (Brush)Brush(r.Current.Value) : Brushes.White;
                     r.Status.Text = r.Current.HasValue ? "" : Lang.T("no colour"); break;
@@ -157,9 +157,9 @@ namespace Ook.Steel.Colors
         {
             var picked = Picked().ToList();
             if (picked.Count == 0) { Msg.Info(Lang.T("Tick one or more types first."), Lang.T("Section Colors"), this); return; }
+            if (a == RowAction.Remove) _new.IsChecked = false;   // else the removed types would get a colour again (Pavel 2026-12-22)
             foreach (var r in picked)
             {
-                if (a == RowAction.Remove && !r.Current.HasValue) continue;
                 r.Action = a; Paint(r);
             }
         }

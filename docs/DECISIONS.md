@@ -82,7 +82,7 @@ One thread per batch of 2–3 related subtypes, started from this file. One Self
 
 ## Open questions for Pavel (collected, answer later in one list)
 - ЖТ1: external diaphragm built from 4 plates (no hole in a single plate); ring width hr default max(50, 0.2·b0) and the warning below 0.15·b0 are proportions, not a calculation. OK?
-- ЖТ2/ЖТ3: through diaphragm a = 25, t = flange t + 2 → next standard thickness, inner face flush with the flange inner face. OK, or centre the diaphragm on the flange?
+- ЖТ2/ЖТ3: through diaphragm a = 25, t = flange t + 2 → next standard thickness, inner face flush with the flange inner face. OK, or centre the diaphragm on the flange? (2026-12-22: Pavel chose centred, flange + 6; see "Правки часть 2".)
 - ЖТ2/ЖТ3: the column is cut by the diaphragms with Revit coping / solid cut (same as ПТ2); check in Revit that the tube really shows the cuts.
 - ЖТ2: beam web only bolted to a fin plate (no web weld), as in the picture. Add a web weld option?
 - ЖТ1–ЖТ3: flange-to-diaphragm butt welds modelled as one fillet weld on the outer side.
@@ -178,3 +178,11 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 - Proposed: slope for П2с, П7с, П3 (tilted seat plate), Ж3, Ж6, ЖТ3, ЖК3 and 30° instead of 15° for П2, П7, Ж1, Ж2, Ж5, Д1. Picture: beam-column/previews/side-sloped-v3.png (tools/SketchSvg/SlopeProposals.cs). П4/П5 stay horizontal (Pavel, 2026-12-22 morning).
 - 18:46 Kyiv Pavel doubted the Ж3 plate and ЖТ3/ЖК3 on v1 and missed falling beams. The nodes are right in code, v1 was drawn wrong; v2 shows each node rising and falling. ЖТ3/ЖК3: diaphragm projects pr, stub flange butted to its edge (kink there on a slope), stub web to the tube wall. Ж3: the plate is for erection only, web and flanges are welded to the column. Cards ЖТ2/ЖК2/ЖТ3/ЖК3 corrected in the plugin (after v92, not deployed yet).
 - 19:19 Kyiv Pavel: is the Ж3 plate not parallel to the beam? П3 bolt must be square to the beam. v3: Ж3 plate top and bottom edges along the beam, far edge and bolt line square to it, near edge on the column. П1/П1с/ПТ1/ПТ2 on a slope are today an upright rectangle with a tilted bolt line (FinPlate.Geom); asked him whether to give them the same shape. No code yet.
+
+## Fix batch "Правки часть 2" (approved by Pavel 2026-12-22 19:02 Kyiv, v93)
+- Section Colors: the tick "Give a colour to every placed type that has none" is always off when the window opens, and "Remove colour" switches it off. Rows marked for removal are never coloured in the same Apply.
+- Through diaphragms (ЖТ2, ЖТ3, ЖК2, ЖК3, their multi-sided variants, О6 on tubes): t = flange t + 6 → next standard thickness, centred on the flange (replaces "flange + 2, inner faces flush"). Several beams: from the thickest flange of all beams. TubeDiaphragm.ExtraT / InnerDepth.
+- Flange to diaphragm: butt weld as a flat seam, family OOK_WeldButt <gap>x<thickness> (WeldButtFamily.cs, one family per size, sizes in the parameter "butt", loaded by Flow.Run before the transaction). Stub flanges now also have a root gap (parameter "root", default 6). The stub web has access holes at the flange welds. I-column nodes keep fillet welds. In Section Colors all sizes are one entry.
+- Haunch of ЖТ2м/ЖК2м started 25 mm (a) too far from the diaphragm: "gap" already includes a. Now a + root gap.
+- ЖТ2м/ЖК2м: a deeper beam gets a second fin plate below each middle diaphragm (tick "fin2", on by default for new nodes; older nodes keep one plate until the tick is set). Bolts, plate thickness and edge distances as the first plate, centred in the zone.
+- Self Test: every straight weld must touch a part on both of its faces (moved 2.5 mm toward each).

@@ -530,6 +530,24 @@ namespace Ook.Steel.Core
                     if (v > 50 && !pen) errs.Add($"{stage}: {N(p)} overlaps {N(q)} by {U.F(v)} mm³");
                 }
             }
+            // every weld must touch two parts: moved 2.5 mm toward each of its faces it runs into the part welded there
+            // (v92: the haunch of ЖТ2м stood 25 mm off its diaphragm and no check saw it)
+            foreach (var w in parts.OfType<FamilyInstance>().Where(Probe.IsWeld))
+            {
+                var tr = w.GetTransform(); bool butt = Families.WeldButtFamily.IsButt(w.Symbol.FamilyName);
+                foreach (var dir in new[] { -tr.BasisZ.Normalize(), butt ? tr.BasisZ.Normalize() : -tr.BasisY.Normalize() })
+                {
+                    double v = 0;
+                    var moved = S(w).Select(x => SolidUtils.CreateTransformed(x, Transform.CreateTranslation(dir * U.Ft(2.5)))).ToList();
+                    foreach (var q in all.Where(q => q.Id != w.Id && !IsBolt(q) && !Probe.IsWeld(q) && !Families.WeldRingFamily.IsRing((q as FamilyInstance)?.Symbol.FamilyName)))
+                    {
+                        foreach (var x in moved) foreach (var y in S(q))
+                            try { var r = BooleanOperationsUtils.ExecuteBooleanOperation(x, y, BooleanOperationsType.Intersect); if (r != null) v += r.Volume * Math.Pow(U.MmPerFt, 3); } catch { }
+                        if (v > 1) break;
+                    }
+                    if (v <= 1) { errs.Add($"{stage}: {N(w)} does not touch a part on its side {dir}"); break; }
+                }
+            }
             // every bolt must pass through at least two elements (plate + member, or two plates)
             foreach (var b in parts.Where(IsBolt))
             {

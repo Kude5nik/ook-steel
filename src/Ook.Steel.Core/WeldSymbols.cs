@@ -46,7 +46,7 @@ namespace Ook.Steel.Core
             if (old.Count > 0) doc.Delete(old);
 
             var welds = new FilteredElementCollector(doc, v.Id).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
-                .Where(fi => fi.Symbol?.Family?.Name == FamilyService.WeldName || WeldRingFamily.IsRing(fi.Symbol?.Family?.Name)).ToList();
+                .Where(fi => fi.Symbol?.Family?.Name == FamilyService.WeldName || WeldRingFamily.IsRing(fi.Symbol?.Family?.Name) || WeldButtFamily.IsButt(fi.Symbol?.Family?.Name)).ToList();
             var vd = v.ViewDirection.Normalize();
             var org = v.Origin;
             if (v is ViewPlan vp && vp.GenLevel != null) org = new XYZ(0, 0, vp.GenLevel.Elevation);
@@ -85,6 +85,12 @@ namespace Ook.Steel.Core
             var root = Project(pl, t.Origin);
             var dir = Project(pl, t.Origin + x) - root; dir = dir.Normalize();
             var edge = root + across * U.Ft(leg * bodyIn);              // visible outer edge of the weld
+            if (WeldButtFamily.IsButt(w.Symbol?.Family?.Name))
+            {
+                // flat seam: the symbols are centred on it
+                var c0 = Project(pl, t.Origin + t.BasisY * ((w.Symbol.LookupParameter("Thickness")?.AsDouble() ?? 0) / 2) + t.BasisZ * ((w.Symbol.LookupParameter("Gap")?.AsDouble() ?? 0) / 2));
+                edge = c0 - across * (site ? cr : tick / 2);
+            }
             int n = Math.Max(1, (int)Math.Floor(len / step));
             double start = (len - (n - 1) * step) / 2;
             var curves = new List<Curve>();

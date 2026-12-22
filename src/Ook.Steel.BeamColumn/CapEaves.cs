@@ -148,7 +148,7 @@ namespace Ook.Steel.BeamColumn
         public override List<Check> Evaluate(object ctx, ParamSet p)
         {
             var L = base.Evaluate(ctx, p); var c = (BeamColumnCtx)ctx; var t = CapCtx.Of(c);
-            double z = U.Mm((c.Pc - t.Cx).DotProduct(c.Up)) + c.yTop - c.tfTop;
+            double z = U.Mm((c.Pc - t.Cx).DotProduct(c.Up)) + c.yTop - TubeDiaphragm.InnerDepth(p.D("td"), c.tfTop);
             CapParts.ColumnLength(L, z - t.Top);
             L.Add(new Check(Severity.Info, "The top diaphragm is the cap plate: the column ends under it"));
             return L;
