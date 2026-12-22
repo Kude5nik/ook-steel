@@ -1133,3 +1133,8 @@ Connection angles => Anschlusswinkel
 End plates => Kopfplatten
 Cap plates => Stützenkopfplatten
 Haunch and stub plates => Vouten- und Stummelbleche
+is the smallest allowed (EN 1993-1-8 4.5.2); thin part t = => ist der kleinste zulässige (EN 1993-1-8 4.5.2); dünnes Teil t =
+weld with care, it burns through easily => vorsichtig schweißen, brennt leicht durch
+no room for the weld, length => kein Platz für die Naht, Länge
+a shorter weld carries no load => eine kürzere Naht trägt nicht
+longer: check the end for buckling => sonst das Ende auf Beulen prüfen

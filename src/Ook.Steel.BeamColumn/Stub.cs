@@ -121,7 +121,7 @@ namespace Ook.Steel.BeamColumn
             if (!OnTube) BeamColumnAnalysis.OnColumnFace(L, c, false, "Stub", Math.Min(a1, a2), Math.Max(a1, a2));
             if (welds)
             {
-                if (!OnTube) Detailing.FilletWeld(L, "Stub flange to column weld", kff, tfs, c.ColFaceTf, (bf - tws) / 2);
+                if (!OnTube) Detailing.FilletWeld(L, "Stub flange to column weld", kff, tfs, c.ColFaceTf, bf);
                 Detailing.FilletWeld(L, "Stub web to column weld", kfw, tws, c.ColFaceTf, hw);
                 Detailing.FilletWeld(L, "Stub web to flange weld", kfw, tws, tfs, Ls);
             }

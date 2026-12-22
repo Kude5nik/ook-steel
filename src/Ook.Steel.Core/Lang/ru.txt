@@ -1224,3 +1224,8 @@ Connection angles => Уголки узлов
 End plates => Фланцы
 Cap plates => Плиты оголовка
 Haunch and stub plates => Пластины вутов и консолей
+is the smallest allowed (EN 1993-1-8 4.5.2); thin part t = => — наименьший допустимый (EN 1993-1-8 4.5.2); тонкая деталь t =
+weld with care, it burns through easily => варить осторожно, легко прожечь
+no room for the weld, length => нет места для шва, длина
+a shorter weld carries no load => более короткий шов в расчёте не учитывается
+longer: check the end for buckling => если больше, проверьте торец на устойчивость

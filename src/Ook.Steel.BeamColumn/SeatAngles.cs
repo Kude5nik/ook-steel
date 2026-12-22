@@ -156,7 +156,7 @@ namespace Ook.Steel.BeamColumn
             double webC = BeamColumnAnalysis.WebCenterRight(c);
             double pc = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * webC;
             double m = Tube && welds ? kf : 0;
-            BeamColumnAnalysis.OnColumnFace(L, c, Web, m > 0 ? "Angles + welds" : "Angles", pc - Ls / 2 - m, pc + Ls / 2 + m);
+            BeamColumnAnalysis.OnColumnFace(L, c, Web, m > 0 ? "Angles + welds" : "Angles", pc - Ls / 2 - m, pc + Ls / 2 + m, !Tube);
             var colBolts = new[] { pc - gc / 2, pc + gc / 2 };
             if (Tube) BeamColumnAnalysis.TubeWall(L, c, "Seat angle", sa.T);
             else if (Web) { BeamColumnAnalysis.BeamBetweenColumnFlanges(L, c, gap); AngleRules.ColumnWebBolts(L, c, colBolts, nut); }

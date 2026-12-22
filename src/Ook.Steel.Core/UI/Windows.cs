@@ -98,7 +98,7 @@ namespace Ook.Steel.Core.UI
                 bool used = usedKind != null && t.Kind == usedKind, isLast = !used && LastSubtype.Is(t.Kind);
                 string why = null; reasons?.TryGetValue(t, out why);
                 var sp = new StackPanel();
-                sp.Children.Add((why == null && t is IMemberViews mv ? mv.PreviewFor(ctxOf?.Invoke(t)) : t.Preview).ToElement(240));
+                sp.Children.Add(Registry.Picture(t, why == null ? ctxOf?.Invoke(t) : null, counts != null).ToElement(240));
                 sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(new TextBlock { Text = Lang.T(t.Description), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11 });
                 // mass placement (counts): many beams, so only the limit
@@ -288,7 +288,7 @@ namespace Ook.Steel.Core.UI
             }
             _sketchHost = new Border { Width = sw, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
             left.Children.Add(_sketchHost);
-            if (_views.Count == 0) _sketchHost.Child = type.Preview.ToElement(Math.Min(sw, 400));
+            if (_views.Count == 0) _sketchHost.Child = Registry.Picture(type, ctx).ToElement(Math.Min(sw, 400));
             else DrawSketch();
             DockPanel.SetDock(left, Dock.Left);
             root.Children.Add(left);

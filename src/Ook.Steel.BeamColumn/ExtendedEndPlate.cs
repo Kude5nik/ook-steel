@@ -252,7 +252,7 @@ namespace Ook.Steel.BeamColumn
             {
                 double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA);
                 double pc = c.BeamLineOnColA + sgn * webC;
-                BeamColumnAnalysis.OnColumnFace(L, c, false, "Plate", pc - B / 2, pc + B / 2);
+                BeamColumnAnalysis.OnColumnFace(L, c, false, "Plate", pc - B / 2, pc + B / 2, true);
                 double wc = U.Mm(c.Col.WebCenter);
                 Detailing.ClearOfRoot(L, "Column web", Math.Min(Math.Abs(pc - g / 2 - wc), Math.Abs(pc + g / 2 - wc)) - ColWebZone(c), d, nut);
                 Detailing.EdgeMin(L, "Column flange edge distance", Math.Min(pc - g / 2 - c.ColAMin, c.ColAMax - (pc + g / 2)), d, Detailing.Rolled);
@@ -262,7 +262,7 @@ namespace Ook.Steel.BeamColumn
             {
                 double ts = p.D("seT"), bs = p.D("seB"), hs = p.D("seH"), ks = p.D("seK"), m = welds ? ks : 0;
                 double webC = BeamColumnAnalysis.WebCenterRight(c), pc = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * webC;
-                L.Add(Check.Rule(ts >= tp + 10 - 1e-6, Severity.Error, $"Seat projects beyond the end plate: t seat {U.F(ts)} ≥ t plate + 10 = {U.F(tp + 10)}"));
+                L.Add(Check.Rule(ts >= tp + 10 - 1e-6, ts < tp ? Severity.Error : Severity.Warning, $"Seat projects beyond the end plate: t seat {U.F(ts)} ≥ t plate + 10 = {U.F(tp + 10)}"));
                 L.Add(Check.Rule(hs >= 100 - 1e-6, Severity.Warning, $"Seat height {U.F(hs)} ≥ 100 (weld length)"));
                 L.Add(Check.Rule(bs >= g + d - 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≥ p2 + d = {U.F(g + d)} (even bearing under the end plate)"));
                 BeamColumnAnalysis.OnColumnFace(L, c, false, welds ? "Seat + welds" : "Seat", pc - bs / 2 - m, pc + bs / 2 + m);
@@ -286,7 +286,7 @@ namespace Ook.Steel.BeamColumn
 
             if (welds)
             {
-                Detailing.FilletWeld(L, "Beam flange weld", kff, tp, Math.Min(c.tfTop, c.tfBot), (bfMin - c.tw) / 2 - c.r);
+                Detailing.FilletWeld(L, "Beam flange weld", kff, tp, Math.Min(c.tfTop, c.tfBot), bfMin);   // the outer run; the inner ones are its returns
                 Detailing.FilletWeld(L, "Beam web weld", kfw, tp, c.tw, c.hb - c.tfTop - c.tfBot - 2 * c.r);
                 if (stiff && ColumnStiffening) Detailing.FilletWeld(L, "Stiffener weld", kfw, tst, Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf),
                     U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin)) - c.ColR); // shortest run: along the flange, clear of the root radius

@@ -104,18 +104,18 @@ namespace Ook.Steel.BeamColumn
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             // bearing stiffener (DBN В.2.6-198 / SP 16: projection of the planed end ≤ 1.5 t)
-            L.Add(Check.Rule(ar <= 1.5 * tr + 1e-6, Severity.Error, $"Stiffener projection below the beam {U.F(ar)} ≤ 1.5·t = {U.F(1.5 * tr)}"));
+            L.Add(Check.Rule(ar <= 1.5 * tr + 1e-6, Severity.Warning, $"Stiffener projection below the beam {U.F(ar)} ≤ 1.5·t = {U.F(1.5 * tr)} (longer: check the end for buckling, DBN V.2.6-198)"));
             L.Add(Check.Rule(ar >= 10 - 1e-6, Severity.Warning, $"Stiffener projection below the beam {U.F(ar)} ≥ 10 (bearing clear of the bottom flange)"));
             L.Add(Check.Rule(br >= bf - 1e-6, Severity.Warning, $"Stiffener width {U.F(br)} ≥ beam flange width {U.F(bf)}"));
             L.Add(Check.Rule(tr >= c.tw - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tr)} ≥ beam web tw = {U.F(c.tw)}"));
             L.Add(new Check(Severity.Info, "Bearing end of the stiffener planed; bearing stress, stiffener buckling and the seat welds by calculation"));
             // seat
-            L.Add(Check.Rule(ts >= tr + 10 - 1e-6, Severity.Error, $"Seat projects beyond the stiffener: t seat {U.F(ts)} ≥ t stiffener + 10 = {U.F(tr + 10)}"));
+            L.Add(Check.Rule(ts >= tr + 10 - 1e-6, ts < tr ? Severity.Error : Severity.Warning, $"Seat projects beyond the stiffener: t seat {U.F(ts)} ≥ t stiffener + 10 = {U.F(tr + 10)}"));
             L.Add(Check.Rule(bs >= br + 20 - 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≥ stiffener width + 20 = {U.F(br + 20)}"));
             L.Add(Check.Rule(hs >= 100, Severity.Warning, $"Seat height {U.F(hs)} ≥ 100 (weld length)"));
             double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA), pc = c.BeamLineOnColA + sgn * webC;
             BeamColumnAnalysis.OnColumnFace(L, c, false, welds ? "Seat + welds" : "Seat", pc - bs / 2 - (welds ? kfs : 0), pc + bs / 2 + (welds ? kfs : 0));
-            BeamColumnAnalysis.OnColumnFace(L, c, false, "Stiffener", pc - br / 2, pc + br / 2);
+            BeamColumnAnalysis.OnColumnFace(L, c, false, "Stiffener", pc - br / 2, pc + br / 2, true);
             // erection bolts
             Detailing.Pitch(L, "Gauge", g, d, true, Math.Min(tr, c.ColFaceTf));
             Detailing.EdgeMin(L, "Stiffener side edge", (br - g) / 2, d);

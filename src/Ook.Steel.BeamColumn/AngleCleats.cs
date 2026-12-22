@@ -202,7 +202,7 @@ namespace Ook.Steel.BeamColumn
             double sgn = c.Right.DotProduct(c.ColA);
             double pc = c.BeamLineOnColA + sgn * webC;
             double m = welds ? kf : 0;
-            BeamColumnAnalysis.OnColumnFace(L, c, Web, m > 0 ? "Angles + welds" : "Angles", pc - c.tw / 2 - b - m, pc + c.tw / 2 + b + m);
+            BeamColumnAnalysis.OnColumnFace(L, c, Web, m > 0 ? "Angles + welds" : "Angles", pc - c.tw / 2 - b - m, pc + c.tw / 2 + b + m, !Tube);
             var colBolts = new[] { pc - c.tw / 2 - wc, pc + c.tw / 2 + wc };
             if (Tube) BeamColumnAnalysis.TubeWall(L, c, "Angle leg", t);
             else if (Web) { BeamColumnAnalysis.BeamBetweenColumnFlanges(L, c, gap); AngleRules.ColumnWebBolts(L, c, colBolts, nut); }

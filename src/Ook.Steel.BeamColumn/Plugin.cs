@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using Ook.Steel.Core;
+using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.BeamColumn
 {
@@ -20,6 +22,24 @@ namespace Ook.Steel.BeamColumn
             if (!(ctx is BeamColumnCtx c)) return (max, 0, null);
             if (kind == "BeamColumn.Seat" && c.Round) max = 0;   // П3 on a round tube: horizontal beams only
             return (max, c.SlopeDeg, -c.O.DotProduct(c.Up) > 0);
+        }
+
+        /// <summary>What the isometric card shows of the picked members.</summary>
+        static Sketch CardOf(string kind, object ctx, bool many)
+        {
+            var v = new IsoView();
+            MemberKind Col(BeamColumnCtx c) => c.Round ? MemberKind.ColumnRoundTube : c.Box ? MemberKind.ColumnSquareTube : MemberKind.ColumnI;
+            double Rise(BeamColumnCtx c) => many ? 0 : -c.O.DotProduct(c.Up) > 0 ? c.SlopeDeg : -c.SlopeDeg;   // + = up from the column
+            if (ctx is BeamColumnCtx b) { v.Col = Col(b); v.Channel = b.Channel; v.Slopes = new[] { Rise(b) }; }
+            else if (ctx is TwoSidedCtx d) v.Slopes = new[] { Rise(d.C1), Rise(d.C2) };
+            else if (ctx is TubeMultiCtx m)
+                v.Yaws = m.C.Select(c => System.Math.Atan2(-c.Oh.Y, -c.Oh.X) * 180 / System.Math.PI).ToArray();
+            else if (ctx is CapCtx t)
+            {
+                v.Col = Col(t.C);
+                if (t.S.Count > 0) { v.Slopes = t.S.Select(x => many ? 0 : x.SlopeDeg).ToArray(); v.End = t.S.Count == 1 && !double.IsNaN(t.S[0].EndS); }
+            }
+            return IsoCards.Card(kind.Substring(kind.IndexOf('.') + 1), v);
         }
 
         public static readonly IConnectionType[] Types = { new Capped(new FinPlateToFlange()), new Capped(new FinPlateToWeb()), new Capped(new EndPlateToFlange()), new Capped(new EndPlateToWeb()), new Capped(new EndPlateFullDepth()), new Capped(new EndPlateFullDepthToWeb()), new Capped(new SeatToFlange()), new Capped(new SeatToWeb()), new Capped(new BearingSeat()), new Capped(new FinPlateToTube()), new Capped(new FinPlateThroughTube()), new Capped(new SeatToTube()), new Capped(new AngleCleatsToFlange()), new Capped(new AngleCleatsToWeb()), new Capped(new AngleCleatsToTube()), new Capped(new SeatAnglesToFlange()), new Capped(new SeatAnglesToWeb()), new Capped(new SeatAnglesToTube()), new CapThrough(), new CapEnd(), new CapTwoEnds(), new CapBearing(), new CapRigid(), new CapEaves(), new ExtendedEndPlate(), new FlushEndPlate(), new HaunchedEndPlate(), new StubSplice(), new TwoSidedExtended(), new TwoSidedWebEndPlates(), new WeldedBeam(), new FlangePlates(), new FlangePlatesToWeb(), new FlangePlatesWelded(), new ExternalDiaphragms(), new WeldedBeamTube(), new StubSpliceTube(), new ExternalRingRound(), new WeldedBeamRound(), new StubSpliceRound(), new ExternalDiaphragmsMulti(), new WeldedBeamTubeMulti(), new StubSpliceTubeMulti(), new ExternalRingRoundMulti(), new WeldedBeamRoundMulti(), new StubSpliceRoundMulti() };
@@ -58,7 +78,9 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.TubeExternalDiaphragmsMulti"] = "ЖТ1м", ["BeamColumn.TubeThroughDiaphragmsMulti"] = "ЖТ2м", ["BeamColumn.TubeStubSpliceMulti"] = "ЖТ3м",
                 ["BeamColumn.RoundExternalRingMulti"] = "ЖК1м", ["BeamColumn.RoundThroughDiaphragmsMulti"] = "ЖК2м", ["BeamColumn.RoundStubSpliceMulti"] = "ЖК3м" })
                 Registry.Codes[kv.Key] = kv.Value;
-            Registry.Slope = SlopeOf;
+            Registry.Slope = SlopeOf; Registry.Card = CardOf;
+            // the standard pictures are drawn ahead, so that the subtype window opens at once
+            System.Threading.Tasks.Task.Run(() => { foreach (var t in Types) Registry.Picture(t); });
             Loader.Commands["BeamColumn"] = ui => Flow.Create(ui, "Beam to Column", Types, Pairs.ColumnBeam);
         }
     }

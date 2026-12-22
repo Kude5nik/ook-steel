@@ -199,7 +199,7 @@ namespace Ook.Steel.BeamColumn
             double sgn = c.Right.DotProduct(c.ColA);
             double pc = c.BeamLineOnColA + sgn * ctr;                  // plate centre along ColA
             double lo = pc - B / 2, hi = pc + B / 2;
-            BeamColumnAnalysis.OnColumnFace(L, c, Web, "Plate", lo, hi);
+            BeamColumnAnalysis.OnColumnFace(L, c, Web, "Plate", lo, hi, true);
             if (!Web)
             {
                 double wc = ColWebC(c);

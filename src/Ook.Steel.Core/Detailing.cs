@@ -98,8 +98,13 @@ namespace Ook.Steel.Core
             L.Add(Check.Rule(kf >= WeldFamily.MinLeg && kf <= WeldFamily.MaxLeg && Math.Abs(kf - Math.Round(kf)) < 1e-9, Severity.Error,
                 $"{what}: leg is a whole number {WeldFamily.MinLeg}…{WeldFamily.MaxLeg} mm"));
             L.Add(Check.Rule(a >= 3 - 1e-9, Severity.Error, $"{what}: throat a = 0.7·kf = {U.F(a)} ≥ 3 mm (EN 1993-1-8 4.5.2)"));
-            L.Add(Check.Rule(kf <= 1.2 * tThin + 1e-9, Severity.Error, $"{what}: kf = {U.F(kf)} ≤ 1.2·t min = {U.F(1.2 * tThin)} (DBN V.2.6-198)"));
-            L.Add(Check.Rule(length >= Math.Max(30, 6 * a) - 1e-6, Severity.Error, $"{what}: length {U.F(length)} ≥ max(30; 6a) = {U.F(Math.Max(30, 6 * a))}"));
+            // DBN only, so a warning. Below about t = 4.2 the two norms leave no leg at all (IPE 80, IPE 100 webs): the smallest one of EN is taken
+            if (1.2 * tThin < 5 && Math.Abs(kf - 5) < 1e-9) L.Add(new Check(Severity.Info, $"{what}: kf = 5 is the smallest allowed (EN 1993-1-8 4.5.2); thin part t = {U.F(tThin)}: weld with care, it burns through easily"));
+            else L.Add(Check.Rule(kf <= 1.2 * tThin + 1e-9, Severity.Warning, $"{what}: kf = {U.F(kf)} ≤ 1.2·t min = {U.F(1.2 * tThin)} (DBN V.2.6-198)"));
+            // EN 1993-1-8 4.5.1(2): a shorter weld is not forbidden, it must not be counted on to carry load
+            double least = Math.Max(30, 6 * a);
+            if (length < kf) L.Add(new Check(Severity.Error, $"{what}: no room for the weld, length {U.F(length)}"));
+            else L.Add(Check.Rule(length >= least - 1e-6, Severity.Warning, $"{what}: length {U.F(length)} ≥ max(30; 6a) = {U.F(least)} (a shorter weld carries no load, EN 1993-1-8 4.5.1)"));
         }
 
         /// <summary>Nominal bolt length (EN ISO 4014 series) for a grip: grip + washers under the head and the nut + nut + 2 thread pitches.</summary>

@@ -35,7 +35,7 @@ namespace Ook.Steel.Core.UI
                 {
                     inModel.TryGetValue(t.Kind, out var n);
                     var sp = new StackPanel { Width = 240 };
-                    sp.Children.Add(t.Preview.ToElement(240));
+                    sp.Children.Add(Registry.Picture(t).ToElement(240));
                     sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap });
                     sp.Children.Add(new TextBlock { Text = Lang.T(t.Description), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, FontSize = 11 });
                     if (Registry.SlopeText(t.Kind, null) is string slope)

@@ -106,6 +106,15 @@ namespace Ook.Steel.Core
         public static System.Func<string, object, (double max, double slope, bool? up)> Slope;
         /// <summary>Set by a category: which beams a subtype for several beams takes (a line on its card), by kind.</summary>
         public static readonly Dictionary<string, string> Limits = new Dictionary<string, string>();
+        /// <summary>Set by a category: isometric picture of a subtype. ctx: geometry context of the picked members (null: typical node);
+        /// many: mass placement, the slopes differ from place to place, so the beams are shown level.</summary>
+        public static System.Func<string, object, bool, UI.Sketch> Card;
+        /// <summary>Picture of a subtype for its card; the flat preview when there is no isometric one.</summary>
+        public static UI.Sketch Picture(IConnectionType t, object ctx = null, bool many = false)
+        {
+            try { if (Card?.Invoke(t.Kind, ctx, many) is UI.Sketch s) return s; } catch (System.Exception ex) { Log.Write($"Card {t.Kind}: {ex.Message}"); }
+            return ctx != null && t is IMemberViews mv ? mv.PreviewFor(ctx) : t.Preview;
+        }
         /// <summary>Line on a subtype card: "Slope up to 30°; your beam: 5° up from the column".</summary>
         public static string SlopeText(string kind, object ctx)
         {

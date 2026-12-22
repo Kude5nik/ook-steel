@@ -1133,3 +1133,8 @@ Connection angles => Cornières d'assemblage
 End plates => Platines d'about
 Cap plates => Platines de tête
 Haunch and stub plates => Tôles de jarrets et de consoles
+is the smallest allowed (EN 1993-1-8 4.5.2); thin part t = => est le minimum admis (EN 1993-1-8 4.5.2) ; pièce mince t =
+weld with care, it burns through easily => souder avec soin, risque de perçage
+no room for the weld, length => pas de place pour la soudure, longueur
+a shorter weld carries no load => une soudure plus courte ne compte pas
+longer: check the end for buckling => sinon vérifier le voilement du bout

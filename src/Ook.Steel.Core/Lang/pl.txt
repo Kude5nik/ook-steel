@@ -1133,3 +1133,8 @@ Connection angles => Kątowniki węzłów
 End plates => Blachy czołowe
 Cap plates => Blachy głowicowe
 Haunch and stub plates => Blachy skosów i wsporników
+is the smallest allowed (EN 1993-1-8 4.5.2); thin part t = => to najmniejszy dopuszczalny (EN 1993-1-8 4.5.2); cienka część t =
+weld with care, it burns through easily => spawać ostrożnie, łatwo przepalić
+no room for the weld, length => brak miejsca na spoinę, długość
+a shorter weld carries no load => krótsza spoina nie przenosi obciążenia
+longer: check the end for buckling => dłuższy: sprawdzić koniec na wyboczenie

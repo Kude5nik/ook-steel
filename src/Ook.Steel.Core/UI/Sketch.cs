@@ -112,7 +112,9 @@ namespace Ook.Steel.Core.UI
             return this;
         }
         /// <summary>One visible face of an isometric picture (Iso): opaque, outlined in its own colour so that no gaps show between pieces.</summary>
-        internal Sketch IsoFace(double[] pts, Ink3 fill) => Poly(pts, fill, fill, 1, 0.3, false);
+        /// <summary>Isometric picture (Iso.ToSketch): hundreds of small faces, drawn as one image instead of one WPF shape per face.</summary>
+        internal bool OneImage;
+        internal Sketch IsoFace(double[] pts, Ink3 fill) => Poly(pts, fill, fill, 1, 0.8, false);
         /// <summary>Member outline (closed polygon) in member colours.</summary>
         public Sketch MemPoly(double[] pts, Ink3 fill, Ink3 line) => Poly(pts, line, fill, 1, 1.5, true);
         /// <summary>Points of a regular polygon with n corners round (cx, cy) (circles in plan: n = 48; octagon: n = 8, rotated by half a step).</summary>
@@ -341,8 +343,39 @@ namespace Ook.Steel.Core.UI
 
 #if !SKETCH_NO_WPF
         static Color C(Ink3 c, double a = 1) => Color.FromArgb((byte)Math.Round(a * 255), c.R, c.G, c.B);
+        FrameworkElement AsImage(double width)
+        {
+            var (vx, vy, k) = View(); double sw = Math.Min(k, 1.4);
+            Point Pt(double x, double y) => new Point((x - vx) * k, (y - vy) * k);
+            var brushes = new Dictionary<Ink3, Brush>(); var pens = new Dictionary<(Ink3, double), Pen>();
+            Brush B(Ink3 c) { if (!brushes.TryGetValue(c, out var b)) { b = new SolidColorBrush(C(c)); b.Freeze(); brushes[c] = b; } return b; }
+            Pen P(Ink3 c, double w) { if (!pens.TryGetValue((c, w), out var q)) { q = new Pen(B(c), w * sw) { LineJoin = PenLineJoin.Bevel }; q.Freeze(); pens[(c, w)] = q; } return q; }
+            var g = new DrawingGroup();
+            using (var dc = g.Open())
+            {
+                var all = new Rect(0, 0, W, H);
+                dc.PushClip(new RectangleGeometry(all)); dc.DrawRectangle(B(Background), null, all);   // also fixes the size of the image
+                foreach (var i in _items)
+                    if (i.Kind == K.Line) dc.DrawLine(P(i.C, i.Sw), Pt(i.X1, i.R > 0 ? i.Y1 : i.Y2), Pt(i.X2, i.R > 0 ? i.Y2 : i.Y1));
+                    else if (i.Kind == K.Tri)
+                    {
+                        var geo = new StreamGeometry();
+                        using (var o = geo.Open())
+                        {
+                            o.BeginFigure(Pt(i.Pts[0], i.Pts[1]), true, true);
+                            for (int j = 2; j < i.Pts.Length; j += 2) o.LineTo(Pt(i.Pts[j], i.Pts[j + 1]), true, false);
+                        }
+                        geo.Freeze(); dc.DrawGeometry(B(i.FillC), i.Sw > 0 ? P(i.C, i.Sw) : null, geo);
+                    }
+                dc.Pop();
+            }
+            g.Freeze(); var img = new DrawingImage(g); img.Freeze();
+            return new Image { Source = img, Width = width, Height = width * H / W, Stretch = Stretch.Uniform };
+        }
+
         public FrameworkElement ToElement(double width, string active = null)
         {
+            if (OneImage) return AsImage(width);
             var (vx, vy, k) = View();
             double sw = Math.Min(k, 1.4);
             var c = new Canvas { Width = W, Height = H, Background = new SolidColorBrush(C(Background)), ClipToBounds = true };

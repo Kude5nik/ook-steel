@@ -48,12 +48,14 @@ namespace Ook.Steel.Core.UI
         // ---- frame of the next parts ----
         P3 _o = new P3(0, 0, 0), _x = Ux, _y = Uy, _z = Uz;
         /// <summary>The next parts are given in a frame of their own: origin in the picture axes, turned by yaw (degrees, counter-clockwise
-        /// from above) and rising by slope degrees along its x.</summary>
-        public Iso At(double ox = 0, double oy = 0, double oz = 0, double yaw = 0, double slope = 0)
+        /// from above) and rising by slope degrees along its x. plumb: uprights stay upright (a sloped beam whose end is cut plumb and its
+        /// plates); else the frame is turned as a whole (a beam on a sloped cap plate, square to it).</summary>
+        public Iso At(double ox = 0, double oy = 0, double oz = 0, double yaw = 0, double slope = 0, bool plumb = false)
         {
             double a = yaw * Math.PI / 180, b = slope * Math.PI / 180;
-            _o = new P3(ox, oy, oz); _x = new P3(Math.Cos(a) * Math.Cos(b), Math.Sin(a) * Math.Cos(b), Math.Sin(b));
-            _y = new P3(-Math.Sin(a), Math.Cos(a), 0); _z = _x.Cross(_y);
+            _o = new P3(ox, oy, oz); _y = new P3(-Math.Sin(a), Math.Cos(a), 0);
+            _x = plumb ? new P3(Math.Cos(a), Math.Sin(a), Math.Tan(b)) : new P3(Math.Cos(a) * Math.Cos(b), Math.Sin(a) * Math.Cos(b), Math.Sin(b));
+            _z = plumb ? Uz : _x.Cross(_y);
             return this;
         }
         P3 Dir(P3 p) => _x * p.X + _y * p.Y + _z * p.Z;
@@ -67,33 +69,52 @@ namespace Ook.Steel.Core.UI
             _faces.Add(new Face { P = p, Edge = edge, N = n, Fill = Mix(Mix(fill, White, own ? 0.1 : 0.35), Mix(fill, line, own ? 0.28 : 0.38), k), Line = line, Sw = sw });
         }
 
-        /// <summary>Extruded section. cells: convex pieces of the section in (u, v), counter-clockwise seen against w; a side shared by two
-        /// pieces is marked by the same points in both and is not drawn. rise: slope of the far end along the picture x (a column cut under a
-        /// sloped plate).</summary>
-        Iso Extrude(P3 o, P3 u, P3 v, double len, IList<double[]> cells, Ink3 fill, Ink3 line, double sw, bool smooth = false, double rise = 0)
+        /// <summary>Normal of a flat outline (some of its points may lie on one line).</summary>
+        static P3 NormalOf(List<P3> p)
         {
+            var n = new P3(0, 0, 0);
+            for (int i = 1; i + 1 < p.Count; i++) n += (p[i] - p[0]).Cross(p[i + 1] - p[0]);
+            return n.Unit();
+        }
+        /// <summary>Extruded section. cells: convex pieces of the section in (u, v), counter-clockwise seen against u × v; a side shared by two
+        /// pieces is marked by the same points in both and is not drawn. top: height added to the far end by the picture x (a column cut under
+        /// sloped plates).</summary>
+        Iso Extrude(P3 o, P3 u, P3 v, double len, IList<double[]> cells, Ink3 fill, Ink3 line, double sw, bool smooth = false, Func<double, double> top = null)
+        {
+            var w = Dir(u.Cross(v));                                   // not square to the section in a plumb frame
             o = _o + Dir(o); u = Dir(u); v = Dir(v);
-            var w = u.Cross(v).Unit();
+            var nw = u.Cross(v).Unit();
             string Key(double x1, double y1, double x2, double y2) => $"{x1:0.##},{y1:0.##},{x2:0.##},{y2:0.##}";
             var sides = new HashSet<string>();
             foreach (var c in cells) for (int i = 0, n = c.Length / 2; i < n; i++) { int j = (i + 1) % n; sides.Add(Key(c[2 * i], c[2 * i + 1], c[2 * j], c[2 * j + 1])); }
+            // no lengthwise line where a side only goes on in the next piece
+            var ends = new Dictionary<string, List<(double x, double y)>>();
+            foreach (var c in cells)
+                for (int i = 0, n = c.Length / 2; i < n; i++)
+                {
+                    int j = (i + 1) % n; if (sides.Contains(Key(c[2 * j], c[2 * j + 1], c[2 * i], c[2 * i + 1]))) continue;
+                    double dx = c[2 * j] - c[2 * i], dy = c[2 * j + 1] - c[2 * i + 1], l = Math.Sqrt(dx * dx + dy * dy);
+                    foreach (var q in new[] { i, j }) { string k = $"{c[2 * q]:0.##},{c[2 * q + 1]:0.##}"; if (!ends.TryGetValue(k, out var d)) ends[k] = d = new List<(double, double)>(); d.Add((dx / l, dy / l)); }
+                }
+            bool Straight(double[] c, int q) => ends.TryGetValue($"{c[2 * q]:0.##},{c[2 * q + 1]:0.##}", out var d) && d.Count == 2 && Math.Abs(d[0].x - d[1].x) + Math.Abs(d[0].y - d[1].y) < 1e-6;
             foreach (var c in cells)
             {
                 int n = c.Length / 2;
                 var a = Enumerable.Range(0, n).Select(i => o + u * c[2 * i] + v * c[2 * i + 1]).ToList();
                 var real = Enumerable.Range(0, n).Select(i => { int j = (i + 1) % n; return !sides.Contains(Key(c[2 * j], c[2 * j + 1], c[2 * i], c[2 * i + 1])); }).ToList();
-                P3 Far(P3 q) => q + w * (len + rise * (q.X - _o.X));
-                Add(a.Select(Far).ToList(), real.ToList(), (w - Ux * rise).Unit(), fill, line, sw);
+                P3 Far(P3 q) => q + w * (len + (top?.Invoke(q.X) ?? 0));
+                var far = a.Select(Far).ToList();
+                Add(far, real.ToList(), top == null ? nw : NormalOf(far), fill, line, sw);
                 var back = a.AsEnumerable().Reverse().ToList();
-                Add(back, Enumerable.Range(0, n).Select(i => real[((n - 2 - i) % n + n) % n]).ToList(), w * -1, fill, line, sw);
+                Add(back, Enumerable.Range(0, n).Select(i => real[((n - 2 - i) % n + n) % n]).ToList(), nw * -1, fill, line, sw);
                 P3 Out(int i) => (a[(i + 1) % n] - a[i]).Cross(w).Unit();
                 for (int i = 0; i < n; i++)
                 {
                     if (!real[i]) continue;
                     int j = (i + 1) % n;
                     // round section: lengthwise lines only at the outline
-                    bool e0 = !smooth || Out((i + n - 1) % n).Dot(_view) < 1e-6, e1 = !smooth || Out(j).Dot(_view) < 1e-6;
-                    Add(new List<P3> { a[i], a[j], Far(a[j]), Far(a[i]) }, new List<bool> { true, e1, true, e0 }, Out(i), fill, line, sw);
+                    bool e0 = !Straight(c, i) && (!smooth || Out((i + n - 1) % n).Dot(_view) < 1e-6), e1 = !Straight(c, j) && (!smooth || Out(j).Dot(_view) < 1e-6);
+                    Add(new List<P3> { a[i], a[j], far[j], far[i] }, new List<bool> { true, e1, true, e0 }, Out(i), fill, line, sw);
                 }
             }
             return this;
@@ -108,34 +129,71 @@ namespace Ook.Steel.Core.UI
             return new[]
             {
                 new[] { -x, z, -w, z, w, z, x, z, x, y, -x, y },
-                new[] { -w, -z, w, -z, w, z, -w, z },
+                new[] { -w, -z, w, -z, w, 0, -w, 0 }, new[] { -w, 0, w, 0, w, z, -w, z },
                 new[] { -x, -y, x, -y, x, -z, w, -z, -w, -z, -x, -z },
             };
         }
 
-        /// <summary>I-column, flange toward the beam at x = 0, from z0 to z1.</summary>
-        public Iso ColumnI(double h, double b, double tf, double tw, double z0, double z1, double rise = 0) =>
-            Extrude(new P3(-h / 2, 0, z0), Uy * -1, Ux, z1 - z0, ISection(h, b, tf, tw), Column, LineOf(Column), 1.2, false, rise);
-        /// <summary>Square tube column, wall toward the beam at x = 0.</summary>
-        public Iso ColumnTube(double b, double t, double z0, double z1)
+        /// <summary>I-column on the frame origin, web along x (web = true: across, its flanges at ±y), from z0 to z1. top: cut of its top.
+        /// open: heights between which the near flange of a column seen across is left out, so that a joint on the web is seen.</summary>
+        public Iso ColumnI(double h, double b, double tf, double tw, double z0, double z1, bool web = false, Func<double, double> top = null, double[] open = null)
+        {
+            var sec = ISection(h, b, tf, tw); P3 u = web ? Ux : Uy * -1, v = web ? Uy : Ux;
+            if (!web || open == null) return Extrude(new P3(0, 0, z0), u, v, z1 - z0, sec, Column, LineOf(Column), 1.2, false, top);
+            Extrude(new P3(0, 0, z0), u, v, open[0] - z0, sec, Column, LineOf(Column), 1.2);
+            // without the near flange: the web keeps its edge there
+            Extrude(new P3(0, 0, open[0]), u, v, open[1] - open[0], sec.Take(sec.Length - 1).ToArray(), Column, LineOf(Column), 1.2);
+            return Extrude(new P3(0, 0, open[1]), u, v, z1 - open[1], sec, Column, LineOf(Column), 1.2);
+        }
+        /// <summary>Square tube column round the frame origin. open: heights between which the near wall is left out.</summary>
+        public Iso ColumnTube(double b, double t, double z0, double z1, Func<double, double> top = null, double[] open = null)
         {
             double o = b / 2, i = b / 2 - t;
-            return Extrude(new P3(-o, 0, z0), Ux, Uy, z1 - z0, new[]
+            var sec = new[]
             {
                 new[] { -o, -o, o, -o, i, -i, -i, -i }, new[] { o, -o, o, o, i, i, i, -i },
                 new[] { o, o, -o, o, -i, i, i, i }, new[] { -o, o, -o, -o, -i, -i, -i, i },
-            }, Column, LineOf(Column), 1.2);
+            };
+            if (open == null) return Extrude(new P3(0, 0, z0), Ux, Uy, z1 - z0, sec, Column, LineOf(Column), 1.2, false, top);
+            Extrude(new P3(0, 0, z0), Ux, Uy, open[0] - z0, sec, Column, LineOf(Column), 1.2);
+            Extrude(new P3(0, 0, open[0]), Ux, Uy, open[1] - open[0], sec.Skip(1).ToArray(), Column, LineOf(Column), 1.2);
+            return Extrude(new P3(0, 0, open[1]), Ux, Uy, z1 - open[1], sec, Column, LineOf(Column), 1.2);
         }
-        /// <summary>I-beam from x0 to x1, its top at z = top.</summary>
-        public Iso BeamI(double x0, double x1, double top, double h, double b, double tf, double tw)
+        /// <summary>Round tube column (outer diameter d) round the frame origin.</summary>
+        public Iso ColumnRound(double d, double t, double z0, double z1, Func<double, double> top = null)
         {
-            return Extrude(new P3(x0, 0, top - h / 2), Uy, Uz, x1 - x0, ISection(h, b, tf, tw), Beam, LineOf(Beam), 1.2);
+            const int N = 32; var line = LineOf(Column); double r = d / 2, ri = r - t;
+            P3 At(double q, int i, bool far) { double f = 2 * Math.PI * (i + 0.5) / N, x = q * Math.Cos(f), y = q * Math.Sin(f); return _o + Dir(new P3(x, y, z0)) + Uz * (far ? z1 - z0 + (top?.Invoke(_o.X + x) ?? 0) : 0); }
+            P3 Rad(int i) { double f = 2 * Math.PI * (i + 1.0) / N; return Dir(new P3(Math.Cos(f), Math.Sin(f), 0)); }
+            for (int i = 0; i < N; i++)
+            {
+                // lengthwise lines only where the surface turns away from the viewer
+                bool Turn(int k, int s) => s * Rad((k + N) % N).Dot(_view) < 1e-6;
+                Add(new List<P3> { At(r, i, false), At(r, i + 1, false), At(r, i + 1, true), At(r, i, true) }, new List<bool> { true, Turn(i + 1, 1), true, Turn(i - 1, 1) }, Rad(i), Column, line, 1.2);
+                Add(new List<P3> { At(ri, i + 1, false), At(ri, i, false), At(ri, i, true), At(ri, i + 1, true) }, new List<bool> { true, Turn(i - 1, -1), true, Turn(i + 1, -1) }, Rad(i) * -1, Column, line, 1.2);
+                var ring = new List<P3> { At(r, i, true), At(r, i + 1, true), At(ri, i + 1, true), At(ri, i, true) };
+                Add(ring, new List<bool> { true, false, true, false }, NormalOf(ring), Column, line, 1.2);
+            }
+            return this;
         }
+        /// <summary>I-beam from x0 to x1, its top at z = top; c: another role (a stub).</summary>
+        public Iso BeamI(double x0, double x1, double top, double h, double b, double tf, double tw, Ink3? c = null) =>
+            Extrude(new P3(x0, 0, top - h / 2), Uy, Uz, x1 - x0, ISection(h, b, tf, tw), c ?? Beam, LineOf(c ?? Beam), 1.2);
+        /// <summary>Channel beam: web from y = 0 to tw away from the viewer's side, flanges behind it.</summary>
+        public Iso BeamU(double x0, double x1, double top, double h, double b, double tf, double tw) =>
+            Extrude(new P3(x0, 0, top - h / 2), Uy, Uz, x1 - x0, new[]
+            {
+                new[] { 0, h / 2 - tf, tw, h / 2 - tf, b, h / 2 - tf, b, h / 2, 0, h / 2 },
+                new[] { 0, -h / 2 + tf, tw, -h / 2 + tf, tw, h / 2 - tf, 0, h / 2 - tf },
+                new[] { 0, -h / 2, b, -h / 2, b, -h / 2 + tf, tw, -h / 2 + tf, 0, -h / 2 + tf },
+            }, Beam, LineOf(Beam), 1.2);
         /// <summary>Plate: a box between two corners; c: colour of its role.</summary>
         public Iso Plate(double x0, double x1, double y0, double y1, double z0, double z1, Ink3 c) => Box(x0, x1, y0, y1, z0, z1, c, LineOf(c), 1.2);
         /// <summary>Plate with any convex outline in the x–z plane, between y0 and y1; points counter-clockwise seen from the viewer.</summary>
         public Iso PlateXZ(double y0, double y1, Ink3 c, params double[] pts) =>
             Extrude(new P3(0, y1, 0), Ux, Uz, y1 - y0, new[] { pts }, c, LineOf(c), 1.2);
+        /// <summary>Level plate from convex pieces in plan (counter-clockwise from above; a side with the same points in two pieces is not drawn).</summary>
+        public Iso PlateXY(double z0, double z1, Ink3 c, params double[][] cells) => Extrude(new P3(0, 0, z0), Ux, Uy, z1 - z0, cells, c, LineOf(c), 1.2);
         Iso Box(double x0, double x1, double y0, double y1, double z0, double z1, Ink3 f, Ink3 l, double sw) =>
             Extrude(new P3(x0, y0, z0), Ux, Uy, z1 - z0, new[] { new[] { 0, 0, x1 - x0, 0, x1 - x0, y1 - y0, 0, y1 - y0 } }, f, l, sw);
 
@@ -234,7 +292,7 @@ namespace Ook.Steel.Core.UI
             double x0 = all.Min(X), x1 = all.Max(X), y0 = all.Min(Y), y1 = all.Max(Y);
             double k = Math.Min((Sketch.W - 2 * margin) / (x1 - x0), (Sketch.H - 2 * margin) / (y1 - y0));
             double ox = (Sketch.W - k * (x1 - x0)) / 2 - k * x0, oy = (Sketch.H - k * (y1 - y0)) / 2 - k * y0;
-            var s = Sketch.Plain();
+            var s = Sketch.Plain(); s.OneImage = true;
             Draw(Build(_faces), f =>
             {
                 var q = new double[2 * f.P.Count];

@@ -120,7 +120,7 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(dw <= 2 + 1e-6, Severity.Error, $"Beam webs in one line, offset {U.F(dw)} ≤ 2"));
             if (off > 2) L.Add(new Check(Severity.Warning, $"Beam web {U.F(off)} mm off the column axis: the load is eccentric"));
             // bearing end plates
-            L.Add(Check.Rule(ar <= 1.5 * tr + 1e-6, Severity.Error, $"End plate projection below the beam {U.F(ar)} ≤ 1.5·t = {U.F(1.5 * tr)}"));
+            L.Add(Check.Rule(ar <= 1.5 * tr + 1e-6, Severity.Warning, $"End plate projection below the beam {U.F(ar)} ≤ 1.5·t = {U.F(1.5 * tr)} (longer: check the end for buckling, DBN V.2.6-198)"));
             L.Add(Check.Rule(ar >= 10 - 1e-6, Severity.Warning, $"End plate projection below the beam {U.F(ar)} ≥ 10 (bearing clear of the bottom flange)"));
             L.Add(Check.Rule(tr >= tw - 1e-6, Severity.Warning, $"End plate t = {U.F(tr)} ≥ beam web tw = {U.F(tw)}"));
             L.Add(Check.Rule(gs >= 4 && gs <= 40, Severity.Error, $"Shim thickness {U.F(gs)} within 4…40"));

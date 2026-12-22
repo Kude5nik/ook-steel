@@ -631,11 +631,12 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(H >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate height {U.F(H)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (needed for nominal torsional restraint of the beam end, SCI P358)"));
         }
 
-        /// <summary>Part placed on the column face between lo and hi (along ColA, mm, welds included) stays on the flange width / flat part of the web.</summary>
-        public static void OnColumnFace(List<Check> L, BeamColumnCtx c, bool web, string what, double lo, double hi)
+        /// <summary>Part placed on the column face between lo and hi (along ColA, mm, welds included) stays on the flange width / flat part of the web.
+        /// bolted: a bolted part may stand over the flange edge (its bolts have their own edge check), so only a warning.</summary>
+        public static void OnColumnFace(List<Check> L, BeamColumnCtx c, bool web, string what, double lo, double hi, bool bolted = false)
         {
             double room = Math.Min(lo - c.ColAMin, c.ColAMax - hi);
-            L.Add(Check.Rule(room >= -1e-6, Severity.Error, web
+            L.Add(Check.Rule(room >= -1e-6, bolted && !web ? Severity.Warning : Severity.Error, web
                 ? $"{what} on the flat part of the column web (clear of root radii): free {U.F(room)} ≥ 0"
                 : $"{what} within the column flange width {U.F(c.ColAMax - c.ColAMin)}: free edge {U.F(room)} ≥ 0"));
         }
