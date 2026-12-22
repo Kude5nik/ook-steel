@@ -127,6 +127,29 @@ namespace Ook.Steel.Colors
             return new ColorTarget { Family = t.Family, TypeName = "", Role = role, Group = ColorGroup.Plate, CategoryId = t.CategoryId, CategoryName = t.CategoryName, Key = "R|" + role };
         }
 
+        /// <summary>Role mode: every role gets its filter at once, also the ones no part has yet, so that connections built later are coloured
+        /// without opening the window again; and "Plates without a role" is made to match only them (created while the model had no role
+        /// parameter, it matched every plate, Pavel 2026-12-23). skip: keys whose colour was just removed by hand. Inside a transaction;
+        /// needs ShopParams.Ensure before. Returns the number of new filters.</summary>
+        public static int CompleteRoles(Document doc, Dictionary<string, ColorEntry> map, ISet<string> skip)
+        {
+            if (SharedParameterElement.Lookup(doc, ShopParams.RoleGuid) == null) return 0;
+            var cat = Category.GetCategory(doc, BuiltInCategory.OST_StructConnections); int n = 0;
+            var plate = new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>().FirstOrDefault(x => FamilyService.PlateNames.Contains(x.Name));
+            if (plate != null && map.TryGetValue("R|", out var none) && doc.GetElement(none.FilterId) is ParameterFilterElement f)
+            {
+                var cats = new HashSet<ElementId>(f.GetCategories());
+                f.SetElementFilter(BuildRule(doc, new ColorTarget { Family = plate.Name, TypeName = "", Role = "", Group = ColorGroup.Plate, CategoryName = cat.Name, Key = "R|" }, cats));
+            }
+            foreach (var role in PartRole.All)
+            {
+                var t = new ColorTarget { Family = "", TypeName = "", Role = role, Group = ColorGroup.Plate, CategoryId = cat.Id, CategoryName = cat.Name, Key = "R|" + role };
+                if (map.ContainsKey(t.Key) || skip.Contains(t.Key)) continue;
+                map[t.Key] = CreateFilter(doc, t, Palette.Role(role)); n++;
+            }
+            return n;
+        }
+
         public static ColorTarget TargetOf(FamilySymbol sym)
         {
             var cat = sym?.Category;

@@ -52,7 +52,7 @@ namespace Ook.Steel.Colors
 
         // ---------- colours by part role (Pavel 2026-12-22, measured from his drawings) ----------
         public static readonly Rgb Red = new Rgb(239, 127, 117), Green = new Rgb(166, 193, 176), Dark = new Rgb(81, 83, 82),
-            Extension = new Rgb(152, 152, 152), RoleBolt = new Rgb(48, 50, 54), RoleWeld = new Rgb(74, 120, 168);
+            Extension = new Rgb(104, 104, 104), RoleBolt = new Rgb(48, 50, 54), RoleWeld = new Rgb(74, 120, 168);
 
         /// <summary>First bolt colour of the role mode (v99), too light (Pavel 2026-12-23): such models are offered the new one.</summary>
         public static readonly Rgb OldRoleBolt = new Rgb(140, 140, 140);

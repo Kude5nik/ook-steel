@@ -14,7 +14,7 @@ namespace Ook.Steel.Colors
         {
             Loader.Commands["SectionColors"] = Run;
             SelfTest.Paint = ColorService.PaintByRole;
-            Loader.Commands["ColorsTest"] = ColorsTest.Run;
+            Loader.Commands["ColorsTest"] = ui => ColorsTest.Run(ui); Loader.Commands["ColorsTestFile"] = ui => ColorsTest.Run(ui, false);
             // Pavel 2026-12-22: colours are given and removed only with the Section Colors button, never by building a connection
             Flow.AfterBuild -= OnBuilt;   // Register may run again after a reload (also drops the hook of an older loaded copy of this class)
         }
@@ -34,7 +34,7 @@ namespace Ook.Steel.Colors
                 List<ColorRow> RowsOf(ColorMode m)
                 {
                     var targets = ColorService.AllTargets(doc, m);
-                    if (m == (now ?? m)) { var keys = new HashSet<string>(targets.Select(t => t.Key)); orphans = map.Values.Where(v => !keys.Contains(v.Key)).ToList(); }
+                    if (m == (now ?? m)) { var keys = new HashSet<string>(targets.Select(t => t.Key)); orphans = map.Values.Where(v => !keys.Contains(v.Key) && !PartRole.All.Contains(v.Key.StartsWith("R|") ? v.Key.Substring(2) : "")).ToList(); }
                     // another mode: the model is coloured anew, every placed part gets the colour of that mode
                     if (now != null && m != now) return targets.Select(t => new ColorRow { Target = t, Action = t.Count > 0 ? RowAction.Palette : RowAction.None }).ToList();
                     return targets.Select(t => new ColorRow { Target = t, Current = map.TryGetValue(t.Key, out var e) ? e.Color : (Rgb?)null,
@@ -62,6 +62,7 @@ namespace Ook.Steel.Colors
         static void Apply(Document doc, ColorsWindow w, Dictionary<string, ColorEntry> map, List<ColorEntry> orphans, bool otherMode)
         {
             int created = 0, changed = 0, removed = 0, views = 0;
+            if (w.Mode == ColorMode.Role) ShopParams.Ensure(doc);   // the role filters need the parameter (own transaction)
             using (var t = new Transaction(doc, "Ook: section colors"))
             {
                 t.Start();
@@ -92,6 +93,9 @@ namespace Ook.Steel.Colors
                 if (w.ColorNew)
                     foreach (var r in w.Rows.Where(r => r.Target.Count > 0 && r.Action == RowAction.None && !map.ContainsKey(r.Target.Key)))
                     { map[r.Target.Key] = ColorService.CreateFilter(doc, r.Target, ColorService.NextColor(r.Target, map, mode)); created++; }
+
+                if (mode == ColorMode.Role)
+                    created += ColorService.CompleteRoles(doc, map, new HashSet<string>(w.Rows.Where(r => r.Action == RowAction.Remove).Select(r => r.Target.Key)));
 
                 if (toDelete.Count > 0) doc.Delete(toDelete);
                 ColorService.Save(doc, map, mode);

@@ -13,7 +13,7 @@ namespace Ook.Steel.Colors
     /// </summary>
     public static class ColorsTest
     {
-        public static Result Run(UIApplication uiapp)
+        public static Result Run(UIApplication uiapp, bool dialog = true)
         {
             var doc = uiapp.ActiveUIDocument.Document;
             var errs = new List<string>();
@@ -23,6 +23,7 @@ namespace Ook.Steel.Colors
                 tg.Start();
                 try
                 {
+                    ShopParams.Ensure(doc);
                     using (var t = new Transaction(doc, "test"))
                     {
                         t.Start();
@@ -34,6 +35,8 @@ namespace Ook.Steel.Colors
                             if (map.ContainsKey(tg2.Key)) continue;
                             map[tg2.Key] = ColorService.CreateFilter(doc, tg2, ColorService.NextColor(tg2, map, mode));
                         }
+                        if (mode == ColorMode.Role) ColorService.CompleteRoles(doc, map, new HashSet<string>());
+                        if (mode == ColorMode.Role && PartRole.All.Any(r => !map.ContainsKey("R|" + r))) errs.Add("a role has no filter");
                         ColorService.Save(doc, map, mode);
                         var again = ColorService.Load(doc);
                         if (again.Count != map.Count) errs.Add($"storage: saved {map.Count}, loaded {again.Count}");
@@ -52,6 +55,17 @@ namespace Ook.Steel.Colors
                                 errs.Add($"{x.Key}: filter '{f.Name}' matches {got.Count}, expected {expect.Count}");
                             n++;
                         }
+                        // "Plates without a role" must leave every part with a role alone, also when it was made before the first role
+                        if (map.TryGetValue("R|", out var none))
+                        {
+                            var flt = ((ParameterFilterElement)doc.GetElement(none.FilterId)).GetElementFilter();
+                            int bad = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructConnections).WhereElementIsNotElementType().WherePasses(flt).ToElements()
+                                .Count(e => !string.IsNullOrEmpty(e.get_Parameter(ShopParams.RoleGuid)?.AsString()));
+                            Log.Write($"TEST colors: 'without a role' filter present, {bad} part(s) with a role in it");
+                            if (bad > 0) errs.Add($"'without a role' filter takes {bad} parts that have a role");
+                        }
+                        else Log.Write("TEST colors: no 'without a role' filter in the model");
+                        Log.Write("TEST colors: parts by role: " + string.Join(", ", targets.Where(x => x.Role != null).Select(x => $"{x.Role}={x.Count}")));
                         var view = doc.ActiveView;
                         if (ColorService.CanColor(view))
                         {
@@ -108,7 +122,7 @@ namespace Ook.Steel.Colors
             }
             foreach (var e in errs) Log.Write("TEST colors FAIL " + e);
             Log.Write($"TEST colors: {n} types checked, {errs.Count} errors");
-            TaskDialog.Show("Ook colors test", $"{n} types checked, {errs.Count} errors." + (errs.Count > 0 ? "\n\n" + string.Join("\n", errs.Take(15)) : "") + "\n\nThe model was not changed.");
+            if (dialog) TaskDialog.Show("Ook colors test", $"{n} types checked, {errs.Count} errors." + (errs.Count > 0 ? "\n\n" + string.Join("\n", errs.Take(15)) : "") + "\n\nThe model was not changed.");
             return Result.Succeeded;
         }
     }

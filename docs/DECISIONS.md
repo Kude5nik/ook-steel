@@ -257,3 +257,7 @@ Beam tops must be at one level everywhere (2 mm). ЖТ3м/ЖК3м with 450 + 200
 ## v100 (2026-12-23)
 - Default bolt colour of the role mode 48/50/54 instead of 140 (Pavel: darker). A model that has the old one gets it marked for change when Section Colors opens; Apply repaints it.
 - UI/Iso.cs draws in the role colours, with parts turned in plan or sloped (`At`). Second trial: О1 under a sloped beam, ЖТ2м with three beams, Ж5 (tools/SketchSvg, `iso`). Not used by the plugin until Pavel approves.
+
+## v101 (2026-12-23)
+- Section Colors by role: all six role filters are created at the first Apply; "Plates without a role" only takes plates that have none (made before the role parameter existed, it took every plate and new nodes stayed red). Apply repairs older models. Checked in Revit 2022 on the ЖТ3м of the test model (command ColorsTestFile, rolled back): 18 types, 0 errors.
+- Haunch and stub 104 (was 152) in the model and on the cards. Cards only: red 224/67/56; dark and red parts are lightened less, so they keep their colour.

@@ -39,9 +39,10 @@ namespace Ook.Steel.Core.UI
         static Ink3 Mix(Ink3 a, Ink3 b, double k) => new Ink3((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k));
         static readonly Ink3 White = Ink3.Hex(0xffffff), Black = Ink3.Hex(0x000000);
 
-        // colours of the cards = the default colours of Section Colors (Ook.Steel.Colors.Palette), one picture language in the window and in the model
-        public static readonly Ink3 Column = Ink3.Hex(0xb4b4b4), Beam = Ink3.Hex(0x7e7e7e), Rib = Ink3.Hex(0x515352), Cover = Ink3.Hex(0xef7f75),
-            End = Ink3.Hex(0xa6c1b0), Extension = Ink3.Hex(0x989898), WeldInk = Ink3.Hex(0x4a78a8), BoltInk = Ink3.Hex(0x303236);
+        // colours of the cards = the default colours of Section Colors (Ook.Steel.Colors.Palette), one picture language in the window and in the
+        // model; only the red is brighter here (Pavel 2026-12-23)
+        public static readonly Ink3 Column = Ink3.Hex(0xb4b4b4), Beam = Ink3.Hex(0x7e7e7e), Rib = Ink3.Hex(0x515352), Cover = Ink3.Hex(0xe04338),
+            End = Ink3.Hex(0xa6c1b0), Extension = Ink3.Hex(0x686868), WeldInk = Ink3.Hex(0x4a78a8), BoltInk = Ink3.Hex(0x303236);
         static Ink3 LineOf(Ink3 c) => Mix(c, Black, 0.62);
 
         // ---- frame of the next parts ----
@@ -60,9 +61,10 @@ namespace Ook.Steel.Core.UI
         void Add(List<P3> p, List<bool> edge, P3 n, Ink3 fill, Ink3 line, double sw)
         {
             if (n.Dot(_view) < 1e-6) return;                       // faces away from the viewer
-            // light from above, a little from the front: top light, front middle, right side dark
+            // light from above (weaker on dark and red parts: they must keep their colour), a little from the front: top light, front middle, right side dark
             double k = n.Z > 0.5 ? 0 : Math.Min(1, 0.35 + 0.65 * Math.Max(0, n.X) + 0.5 * Math.Max(0, -n.Z));
-            _faces.Add(new Face { P = p, Edge = edge, N = n, Fill = Mix(Mix(fill, White, 0.35), Mix(fill, line, 0.38), k), Line = line, Sw = sw });
+            bool own = fill.G < 110;
+            _faces.Add(new Face { P = p, Edge = edge, N = n, Fill = Mix(Mix(fill, White, own ? 0.1 : 0.35), Mix(fill, line, own ? 0.28 : 0.38), k), Line = line, Sw = sw });
         }
 
         /// <summary>Extruded section. cells: convex pieces of the section in (u, v), counter-clockwise seen against w; a side shared by two
