@@ -577,6 +577,9 @@ namespace Ook.Steel.Core
                 string msg = $"{stage}: {N(w)} (L {U.F(U.Mm(len))}) stands {(g > 900 ? "over 40" : U.F(g))} mm off the part it welds";
                 errs.Add(msg);
             }
+            // bolts at Medium and Fine, welds not at Coarse (one of each family)
+            foreach (var fi in parts.Where(x => IsBolt(x) || Probe.IsWeld(x)).OfType<FamilyInstance>().GroupBy(x => x.Symbol.FamilyName).Select(x => x.First()))
+                if (Families.DetailLevels.Problem(fi, IsBolt(fi)) is string bad) errs.Add($"{stage}: {N(fi)} is {bad}");
             // every bolt must pass through at least two elements (plate + member, or two plates)
             foreach (var b in parts.Where(IsBolt))
             {

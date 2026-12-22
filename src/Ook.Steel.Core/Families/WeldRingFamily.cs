@@ -134,6 +134,7 @@ namespace Ook.Steel.Core.Families
                     fm.Set(pLeg, 6); fm.Set(pAng, 2 * Math.PI); fm.Set(pLen, U.Ft(2 * Math.PI * rMm)); fm.Set(pRad, U.Ft(rMm)); fm.Set(pMat, matId); fm.Set(pSite, 0);
                     fm.NewType("Site");
                     fm.Set(pRad, U.Ft(rMm)); fm.Set(pMat, matId); fm.Set(pSite, 1);
+                    DetailLevels.Set(fd);
                     t.Commit();
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(path));

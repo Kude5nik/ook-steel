@@ -305,6 +305,7 @@ namespace Ook.Steel.Core
                     t.Commit();
                     result = rec;
                 }
+                Families.DetailLevels.Update(doc); // families loaded by an older build: bolts at Medium, no welds at Coarse
                 if (!Quiet && AfterBuild != null)
                     foreach (Action<Document, ConnectionRecord> h in AfterBuild.GetInvocationList())
                     {

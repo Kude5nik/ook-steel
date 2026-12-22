@@ -16,7 +16,8 @@ namespace Ook.Steel.Core.Families
     {
         public const int MinLeg = 3, MaxLeg = 20;
 
-        public static string CachePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "OOK_Weld.rfa");
+        /// <summary>v2: welds not shown at the Coarse detail level (DetailLevels).</summary>
+        public static string CachePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "v2", "OOK_Weld.rfa");
 
         /// <summary>Loads the weld family into doc (building it first if needed). Must be called OUTSIDE a transaction.</summary>
         public static Family Ensure(Document doc)
@@ -115,6 +116,7 @@ namespace Ook.Steel.Core.Families
                     fm.Set(pLen, U.Ft(100)); fm.Set(pLeg, 6); fm.Set(pMat, matId); fm.Set(pSite, 0);
                     fm.NewType("Site");
                     fm.Set(pMat, matId); fm.Set(pSite, 1);
+                    DetailLevels.Set(fd);
                     t.Commit();
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(path));

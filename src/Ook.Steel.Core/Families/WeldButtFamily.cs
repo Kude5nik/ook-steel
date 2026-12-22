@@ -98,6 +98,7 @@ namespace Ook.Steel.Core.Families
                     fm.Set(pLen, U.Ft(100)); fm.Set(pGap, z); fm.Set(pThk, y); fm.Set(pMat, matId); fm.Set(pSite, 0);
                     fm.NewType("Site");
                     fm.Set(pGap, z); fm.Set(pThk, y); fm.Set(pMat, matId); fm.Set(pSite, 1);
+                    DetailLevels.Set(fd);
                     t.Commit();
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(path));

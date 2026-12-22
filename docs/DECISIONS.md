@@ -214,3 +214,10 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 - One card per subtype, NO separate cards for sloped beams. Now: a text line on every card, "Slope up to 30°; your beam: 5° up from the column" or "Horizontal beams only" (Registry.SlopeText, limits in Plugin.MaxSlope: keep them equal to the Require calls).
 - With the isometric cards (not before his go): the picture itself follows the picked beam: level, rising or falling. The catalogue keeps the level picture.
 - Pavel 21:58 Kyiv: the isometric picture also follows the NUMBER of picked beams (2, 3, 4 beams at one column), by the same logic. Part of the isometric cards work.
+
+## Detail levels (Pavel 2026-12-22 22:07 Kyiv; v98)
+- Bolts are shown at Medium and Fine, welds too; at Coarse neither (members are lines there). Families/DetailLevels.cs. Weld family cache is now %AppData%\Ook\SteelConnections\v2.
+- A project with families of an older build is corrected once, after the next connection is built: the bolt family is loaded again from the plugin, weld families are edited in place. The first bolt family ("Стальные болты") is left as it is.
+- Resources/Bolts.rfa is corrected with the developer command BoltFamilyDetail. LoadFamily of a nested family wrote the sizes of M48 into the current type M30: after any edit of this family run FamilyProbe.SetSizes and compare all types.
+- Self Test checks the visibility of one bolt and one weld per family.
+- П2 stays: Pavel asked whether an end plate welded only to the web is usual. It is (SCI P358 4.1, 4.2).

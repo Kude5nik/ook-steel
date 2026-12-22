@@ -32,7 +32,7 @@ namespace Ook.Steel.Core
 
         public static Result Run(UIApplication ui) => Inspect(ui, Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-probe.rfa"));
 
-        static Result Inspect(UIApplication ui, string path)
+        internal static Result Inspect(UIApplication ui, string path)
         {
             void Line(string s) => Log.Write("PROBE " + s);
             if (!File.Exists(path)) { Line("no " + path); return Result.Failed; }
@@ -79,6 +79,38 @@ namespace Ook.Steel.Core
             new double[] { 36, 55, 22.5, 31, 37, 66, 5 }, new double[] { 39, 60, 25, 33.4, 42, 72, 6 }, new double[] { 42, 65, 26, 34, 45, 78, 8 }, new double[] { 45, 70, 28, 36, 48, 85, 8 },
             new double[] { 48, 75, 30, 38, 52, 92, 8 }, new double[] { 52, 80, 33, 42, 56, 98, 8 }, new double[] { 56, 85, 35, 45, 62, 105, 10 }, new double[] { 60, 90, 38, 48, 66, 110, 10 }, new double[] { 64, 95, 40, 51, 70, 115, 10 },
         };
+
+        /// <summary>Sizes and names of every type, each in its own transactions, then checked: loading a nested family or a change of another
+        /// type can write the values of one type into the current one (M30 took over M48 on 2026-12-22).</summary>
+        internal static bool SetSizes(Document fd, Action<string> Line)
+        {
+            var fm = fd.FamilyManager; bool ok = true;
+            FamilyParameter P(string n) => fm.get_Parameter(n) ?? throw new OokException("no parameter " + n);
+            void Do(string what, Action a) { using (var t = new Transaction(fd, what)) { SelfTest.Quiet(t); t.Start(); a(); fd.Regenerate(); if (t.Commit() != TransactionStatus.Committed) Line(what + ": rolled back"); } }
+            FamilyType T(string n) => fm.Types.Cast<FamilyType>().First(x => x.Name == n);
+            int D(string n) => int.Parse(new string(n.Where(char.IsDigit).ToArray()));
+            List<string> Names() => fm.Types.Cast<FamilyType>().Select(x => x.Name).ToList();
+            for (int pass = 1; pass <= 2; pass++)
+                foreach (var tn in Names())
+                {
+                    int d = D(tn); var z = Sizes.First(x => (int)x[0] == d);
+                    var len = new Dictionary<string, double> { ["d"] = d, ["s"] = z[1], ["k"] = z[2], ["m"] = z[3], ["d1"] = z[4], ["d2"] = z[5], ["h"] = z[6], ["ДиаметрОтверстия"] = Detailing.D0(d) };
+                    var txt = new Dictionary<string, string> { ["Найменування болта"] = $"Bolt EN ISO 4014 M{d}", ["Найменування гайки"] = $"Nut EN ISO 4032 M{d}", ["Найменування шайби"] = $"Washer EN ISO 7089 {d}" };
+                    bool Right() => len.All(kv => Math.Abs(U.Mm(T(tn).AsDouble(P(kv.Key)) ?? 0) - kv.Value) < 0.01) && txt.All(kv => T(tn).AsString(P(kv.Key)) == kv.Value);
+                    if (pass == 2) { if (!Right()) { ok = false; Line($"type {tn} is WRONG"); } continue; }
+                    Do("type " + tn, () => { fm.CurrentType = T(tn); });
+                    Do("sizes " + tn, () => { foreach (var kv in len) fm.Set(P(kv.Key), U.Ft(kv.Value)); });
+                    Do("texts " + tn, () =>
+                    {
+                        foreach (var kv in txt) fm.Set(P(kv.Key), kv.Value);
+                        fm.Set(P("МассаГайки"), (0.866 * z[1] * z[1] - Math.PI / 4 * d * d) * z[3] * 7.85e-6);
+                        fm.Set(P("МассаШайбы"), Math.PI / 4 * (z[5] * z[5] - z[4] * z[4]) * z[6] * 7.85e-6);
+                        fm.Set(P("КонтрГайка"), 0); fm.Set(P("ШайбаПодГайкой"), 1); fm.Set(P("ШайбаПодБолт"), 1);
+                    });
+                }
+            Do("current type", () => { fm.CurrentType = T("M20"); });
+            return ok;
+        }
 
         /// <summary>Developer command "BoltFamilyMake": makes the plugin's bolt family from Pavel's "398" file (ook-probe.rfa): sizes and names by
         /// EN ISO, the hole apart from the washer bore, bolt, nut and washers inside the family (one bolt = one element), no lock nut by default.</summary>
@@ -138,24 +170,7 @@ namespace Ook.Steel.Core
                 // the M48 of the source file is not sound (it holds the values of another type and takes them over again): made anew
                 Do("delete M48", () => { fm.CurrentType = T("M48"); fm.DeleteCurrentType(); });
                 Do("new M48", () => { fm.CurrentType = T("M45"); fm.NewType("M48"); });
-                for (int pass = 1; pass <= 2; pass++)
-                    foreach (var tn in Names())
-                    {
-                        int d = D(tn); var z = Sizes.First(x => (int)x[0] == d);
-                        var len = new Dictionary<string, double> { ["d"] = d, ["s"] = z[1], ["k"] = z[2], ["m"] = z[3], ["d1"] = z[4], ["d2"] = z[5], ["h"] = z[6], ["ДиаметрОтверстия"] = Detailing.D0(d) };
-                        var txt = new Dictionary<string, string> { ["Найменування болта"] = $"Bolt EN ISO 4014 M{d}", ["Найменування гайки"] = $"Nut EN ISO 4032 M{d}", ["Найменування шайби"] = $"Washer EN ISO 7089 {d}" };
-                        bool Right() => len.All(kv => Math.Abs(U.Mm(T(tn).AsDouble(P(kv.Key)) ?? 0) - kv.Value) < 0.01) && txt.All(kv => T(tn).AsString(P(kv.Key)) == kv.Value);
-                        if (pass == 2) { if (!Right()) Line($"type {tn} is WRONG"); continue; }
-                        Do("type " + tn, () => { fm.CurrentType = T(tn); });
-                        Do("sizes " + tn, () => { foreach (var kv in len) fm.Set(P(kv.Key), U.Ft(kv.Value)); });
-                        Do("texts " + tn, () =>
-                        {
-                            foreach (var kv in txt) fm.Set(P(kv.Key), kv.Value);
-                            fm.Set(P("МассаГайки"), (0.866 * z[1] * z[1] - Math.PI / 4 * d * d) * z[3] * 7.85e-6);
-                            fm.Set(P("МассаШайбы"), Math.PI / 4 * (z[5] * z[5] - z[4] * z[4]) * z[6] * 7.85e-6);
-                            fm.Set(P("КонтрГайка"), 0); fm.Set(P("ШайбаПодГайкой"), 1); fm.Set(P("ШайбаПодБолт"), 1);
-                        });
-                    }
+                SetSizes(fd, Line);
                 Do("material", () =>
                 {
                     if (fd.GetElement(fm.CurrentType.AsElementId(P("Материал"))) is Material m) try { m.Name = "Steel, bolts"; } catch (Exception ex) { Line("material: " + ex.Message); }
