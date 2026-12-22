@@ -11,6 +11,19 @@ if (args.Length > 1 && args[1] == "dims")
         }
 }
 else if (args.Length > 1 && args[1] == "angledims") { foreach (var (n, set) in new[] { ("П4", Ook.Steel.BeamColumn.DimSketches.AngleCleats(false, false)), ("П4с", Ook.Steel.BeamColumn.DimSketches.AngleCleats(true, false)), ("ПТ4", Ook.Steel.BeamColumn.DimSketches.AngleCleats(false, true)), ("П5", Ook.Steel.BeamColumn.DimSketches.SeatAngles(false, false)), ("П5с", Ook.Steel.BeamColumn.DimSketches.SeatAngles(true, false)), ("ПТ5", Ook.Steel.BeamColumn.DimSketches.SeatAngles(false, true)) }) foreach (var (v, sk) in set) sb.Append($"<figure>{sk.ToSvg(520)}<figcaption>{n} {v}</figcaption></figure>\n"); }
+else if (args.Length > 1 && args[1] == "counts")
+{
+    // bolt rows that follow the typed number (dimensions window)
+    foreach (var (n, set, key) in new[] { ("П1", Ook.Steel.BeamColumn.DimSketches.FinPlate(false), "rows"), ("П7", Ook.Steel.BeamColumn.DimSketches.EndPlate(false, true), "rows"),
+        ("П4", Ook.Steel.BeamColumn.DimSketches.AngleCleats(false, false), "rows"), ("Ж1", Ook.Steel.BeamColumn.DimSketches.ExtendedEndPlate(false, false), "mid"),
+        ("П3с", Ook.Steel.BeamColumn.DimSketches.Seat(false, false, true), "ns") })
+        foreach (var c in new[] { 1, 2, 5, 8 })
+        {
+            var (v, sk) = set[0];
+            sb.Append($"<figure>{sk.WithCounts(k => k == key ? c : (int?)null).ToSvg(330)}<figcaption>{n} {v}: {key}={c}</figcaption></figure>\n");
+            if (set.Count > 1 && key != "ns") sb.Append($"<figure>{set[1].sketch.WithCounts(k => k == key ? c : (int?)null).ToSvg(330)}<figcaption>{n} {set[1].name}: {key}={c}</figcaption></figure>\n");
+        }
+}
 else if (args.Length > 1 && args[1] == "angles") { Add(AngleProposals.All); Add(AngleProposals.Plans); }
 else if (args.Length > 1 && args[1] == "channels") { Add(ChannelSheet.All); Add(ChannelSheet.Dims); }
 else if (args.Length > 1 && args[1] == "extra2") Add(TubeProposals.Extra2);

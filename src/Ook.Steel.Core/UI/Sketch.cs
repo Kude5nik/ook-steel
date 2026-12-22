@@ -186,6 +186,80 @@ namespace Ook.Steel.Core.UI
             return this;
         }
 
+        // ---- bolt rows that follow the number typed in the dimensions window (Pavel 2026-12-22: only the count changes, the layout stays) ----
+        class Group
+        {
+            public string Key; public double A, B, Lo, Hi; public bool Inclusive; public int Drawn;
+            public Action<Sketch, double> Draw; public Action<Sketch, double, double> Gap, Ends;
+            public HashSet<Item> Items = new HashSet<Item>(); public HashSet<Dim> Dims = new HashSet<Dim>();
+        }
+        readonly List<Group> _groups = new List<Group>();
+
+        static double[] Positions(double a, double b, int n, bool inclusive)
+        {
+            if (n <= 0) return new double[0];
+            if (inclusive) return n == 1 ? new[] { (a + b) / 2 } : Enumerable.Range(0, n).Select(i => a + (b - a) * i / (n - 1)).ToArray();
+            return Enumerable.Range(0, n).Select(i => a + (b - a) * (i + 1) / (n + 1)).ToArray();
+        }
+
+        /// <summary>Smallest distance between two drawn rows; with more rows the span grows towards Lo..Hi.</summary>
+        const double MinPitch = 14;
+
+        void DrawGroup(Group g, int n)
+        {
+            double a = g.A, b = g.B;
+            if (g.Inclusive && n > 1 && (b - a) / (n - 1) < MinPitch && !double.IsNaN(g.Lo))
+            {
+                double need = MinPitch * (n - 1), mid = (a + b) / 2;
+                a = Math.Max(g.Lo, mid - need / 2); b = Math.Min(g.Hi, a + need); a = Math.Max(g.Lo, b - need);
+            }
+            var pos = Positions(a, b, n, g.Inclusive);
+            if (g.Ends != null && pos.Length > 0) g.Ends(this, pos[0], pos[pos.Length - 1]);
+            foreach (var p in pos) g.Draw(this, p);
+            if (g.Gap == null || pos.Length < 2) return;
+            // pitch dimensions between neighbouring rows; when the rows stand close, only the first one keeps its label
+            // rows close together: one pitch dimension in the middle, so its label stays clear of the edge distances
+            if (Math.Abs(pos[1] - pos[0]) < 20) { int m = (pos.Length - 1) / 2; g.Gap(this, pos[m], pos[m + 1]); return; }
+            for (int i = 0; i + 1 < pos.Length; i++) g.Gap(this, pos[i], pos[i + 1]);
+        }
+
+        /// <summary>Rows (or columns) of bolts whose number is the parameter <paramref name="key"/>: drawn <paramref name="drawn"/> times
+        /// between a and b (inclusive: the first and last row stand on a and b; otherwise they stand strictly between a and b).
+        /// draw(s, position) draws one row; gap(s, p, q) draws the pitch dimension between two rows. <see cref="WithCounts"/> redraws them.</summary>
+        /// <param name="lo">with many rows the first and last may move out to lo..hi (NaN: they stay on a and b)</param>
+        /// <param name="ends">draws what hangs on the first and last row (edge distances)</param>
+        public Sketch Repeat(string key, double a, double b, int drawn, bool inclusive, Action<Sketch, double> draw, Action<Sketch, double, double> gap = null,
+            double lo = double.NaN, double hi = double.NaN, Action<Sketch, double, double> ends = null)
+        {
+            var g = new Group { Key = key, A = a, B = b, Lo = lo, Hi = hi, Inclusive = inclusive, Drawn = drawn, Draw = draw, Gap = gap, Ends = ends };
+            int i0 = _items.Count, d0 = _dims.Count;
+            DrawGroup(g, drawn);
+            for (int i = i0; i < _items.Count; i++) g.Items.Add(_items[i]);
+            for (int i = d0; i < _dims.Count; i++) g.Dims.Add(_dims[i]);
+            _groups.Add(g);
+            return this;
+        }
+
+        /// <summary>A copy with the bolt rows redrawn for the numbers now typed (count(key) = null: as drawn). Counts above 12 are drawn as 12.</summary>
+        public Sketch WithCounts(Func<string, int?> count)
+        {
+            if (_groups.Count == 0 || count == null) return this;
+            var items = new List<Item>(_items); var dims = new List<Dim>(_dims);
+            var redo = new List<(Group g, int n)>();
+            foreach (var g in _groups)
+            {
+                int? n = count(g.Key);
+                if (n == null || n.Value < 0 || n.Value == g.Drawn) continue;
+                items.RemoveAll(g.Items.Contains); dims.RemoveAll(g.Dims.Contains);
+                redo.Add((g, Math.Min(12, n.Value)));
+            }
+            if (redo.Count == 0) return this;
+            var fresh = new Sketch { _fixed = _fixed, _fx0 = _fx0, _fx1 = _fx1, _fy0 = _fy0, _fy1 = _fy1 };
+            fresh._items.AddRange(items); fresh._dims.AddRange(dims);
+            foreach (var (g, n) in redo) fresh.DrawGroup(g, n);
+            return fresh;
+        }
+
         // ---- zoom window: connection parts + the column, with a margin, at the picture's aspect ratio ----
         double _fx0 = double.NaN, _fx1, _fy0, _fy1;   // area that must stay visible (column width at the beam)
         const double Pad = 18;

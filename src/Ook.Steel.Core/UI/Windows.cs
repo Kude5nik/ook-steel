@@ -358,8 +358,13 @@ namespace Ook.Steel.Core.UI
         {
             if (_views.Count == 0) return;
             for (int i = 0; i < _tabs.Count; i++) _tabs[i].IsChecked = i == _view;
-            _sketchHost.Child = new Border { BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(1), Child = _views[_view].sketch.ToElement(_sketchHost.Width - 2, _active) };
+            _sketchHost.Child = new Border { BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(1), Child = _views[_view].sketch.WithCounts(CountOf).ToElement(_sketchHost.Width - 2, _active) };
         }
+
+        /// <summary>Whole number now in a field (bolt rows), for the sketch; null when it is not a number.</summary>
+        int? CountOf(string key) =>
+            _inputs.TryGetValue(key, out var i) && i is TextBox tb && U.TryParse(tb.Text, out var d) && d >= 0 && d < 1000 ? (int?)(int)Math.Round(d)
+            : U.TryParse(Values.S(key), out var v) ? (int?)(int)Math.Round(v) : null;
 
         /// <summary>Auto ticks: from the template if there is one, otherwise sizes (numbers) follow the members and choices are fixed.</summary>
         HashSet<string> AutoFrom(string tplName)
@@ -512,6 +517,7 @@ namespace Ook.Steel.Core.UI
                 _sum.Inlines.Add(new System.Windows.Documents.Run(Look.Mark(Severity.Ok) + " " + Lang.T("Checks OK") + ": " + nOk) { Foreground = Look.For(Severity.Ok) });
                 if (nE > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Error) + " " + Lang.T("Errors") + ": " + nE) { Foreground = Look.For(Severity.Error) });
                 if (nW > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Warning) + " " + Lang.T("Warnings") + ": " + nW) { Foreground = Look.For(Severity.Warning) });
+                DrawSketch(); // bolt rows follow the typed numbers
                 if (_tplNote != null)
                 {
                     var t = CurrentTemplate;
