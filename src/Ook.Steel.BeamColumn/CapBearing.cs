@@ -124,7 +124,7 @@ namespace Ook.Steel.BeamColumn
             double tmin = Math.Min(tr, tf);
             Detailing.Pitch(L, "Gauge p2", g, d, true, tmin);
             Detailing.EdgeMin(L, "End plate side edge", (br - g) / 2, d);
-            Detailing.EdgeMin(L, "Beam flange edge distance", t.S.Min(s => MinEdge(s, g)), d);
+            Detailing.EdgeMin(L, "Beam flange edge distance", t.S.Min(s => MinEdge(s, g)), d, Detailing.Rolled);
             if (n > 1) Detailing.Pitch(L, "Row pitch p1", bp, d, false, tr);
             double kw = Math.Max(r, w * kr);
             L.Add(Check.Rule(g / 2 - tw / 2 - kw >= nut - 1e-6, Severity.Error, $"Nuts clear the beam web{(welds ? " weld" : "")} and root radius: {U.F(g / 2 - tw / 2 - kw)} ≥ {U.F(nut)}"));

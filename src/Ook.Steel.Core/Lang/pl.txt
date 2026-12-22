@@ -757,6 +757,9 @@ Angle (2 pcs) => Kątownik (2 szt.)
 Angle length => Długość kątownika
 Angle length (across the beam) => Długość kątownika (w poprzek belki)
 Angle leg => Ramię kątownika
+Bolt to angle end => Śruba do końca kątownika
+Bolt holes were not made in => Nie wykonano otworów pod śruby w
+Bolt holes were not made => Nie wykonano otworów pod śruby
 Bolt to angle end (vertical) => Śruba do końca kątownika (pionowo)
 Beam bolts from the heel (leg on the beam web) => Śruby belki od naroża (ramię na środniku belki)
 Column bolts from the heel (leg on the column) => Śruby słupa od naroża (ramię na słupie)
@@ -790,7 +793,6 @@ Angles welded along the toes only, with returns of 2·kf at the top; no weld alo
 Bolts not preloaded, normal clearance holes (SCI P358) => Śruby niesprężane, otwory o normalnym luzie (SCI P358)
 Nuts on the far side of the column web clear the column root radii => Nakrętki po drugiej stronie środnika słupa nie kolidują z promieniami
 Top angle bolt to beam end => Śruba kątownika górnego do końca belki
-gauge + 2·1.2·d0 => rozstaw + 2·1.2·d0
 Seat angle: long leg on the column => Kątownik oporowy: dłuższe ramię na słupie
 Top angle t => Kątownik górny t
 seat angle t => kątownik oporowy t

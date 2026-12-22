@@ -176,10 +176,10 @@ namespace Ook.Steel.BeamColumn
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             L.Add(Check.Rule(n >= 2, Severity.Error, $"At least 2 bolt rows on each flange (now {n})"));
-            Detailing.EdgeMin(L, "First row to beam end", feb, d); Detailing.EdgeMax(L, "First row to beam end", feb, tf);
-            Detailing.EdgeMin(L, "Last row to plate end", fe1, d); Detailing.EdgeMax(L, "Last row to plate end", fe1, ft);
+            Detailing.EdgeMin(L, "First row to beam end", feb, d); Detailing.EdgeMax(L, "First row to beam end", feb, d, tf);
+            Detailing.EdgeMin(L, "Last row to plate end", fe1, d); Detailing.EdgeMax(L, "Last row to plate end", fe1, d, ft);
             if (!Web) Detailing.EdgeMin(L, "Flange plate side edge", (fB - g) / 2, d);
-            Detailing.EdgeMin(L, "Beam flange side edge", (bf - g) / 2, d);
+            Detailing.EdgeMin(L, "Beam flange side edge", (bf - g) / 2, d, Detailing.Rolled);
             Detailing.Pitch(L, "Gauge across the flange", g, d, true, Math.Min(ft, tf));
             if (n >= 2) Detailing.Pitch(L, "Pitch along the beam", fp, d, false, Math.Min(ft, tf));
             Detailing.ClearOfRoot(L, "Beam web", g / 2 - c.tw / 2 - c.r, d, nut);

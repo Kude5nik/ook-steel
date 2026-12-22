@@ -25,7 +25,7 @@ namespace Ook.Steel.BeamColumn
         /// w: bolt from the heel (outer face of the other leg), leg: leg length.</summary>
         public static void LegBolt(List<Check> L, string what, double leg, double w, AngleSize a, int d, double nut)
         {
-            Detailing.EdgeMin(L, what + ": bolt to the angle toe", leg - w, d);
+            Detailing.EdgeMin(L, what + ": bolt to the angle toe", leg - w, d, Detailing.Rolled);
             Detailing.ClearOfRoot(L, what + " (angle root)", w - a.T - a.R, d, nut);
         }
 
@@ -61,7 +61,7 @@ namespace Ook.Steel.BeamColumn
             double wc = U.Mm(c.Col.WebCenter), zone = U.Mm(c.Col.Tw) / 2 + c.ColR;
             var ps = pos.ToList();
             Detailing.ClearOfRoot(L, "Column web", ps.Min(x => Math.Abs(x - wc)) - zone, d, nut);
-            Detailing.EdgeMin(L, "Column flange edge distance", Math.Min(ps.Min() - c.ColAMin, c.ColAMax - ps.Max()), d);
+            Detailing.EdgeMin(L, "Column flange edge distance", Math.Min(ps.Min() - c.ColAMin, c.ColAMax - ps.Max()), d, Detailing.Rolled);
         }
 
         /// <summary>Column bolts through the column web: nuts on the far side clear of the column root radii.</summary>
@@ -178,7 +178,7 @@ namespace Ook.Steel.BeamColumn
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             L.Add(Check.Rule(n >= 1, Severity.Error, $"Number of bolt rows {n} ≥ 1"));
-            Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, t);
+            Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, d, t);
             if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, Math.Min(t, c.tw));
             BeamColumnAnalysis.BetweenBeamFlanges(L, c, top, H);
             Detailing.PinnedPlate(L, t, d);   // SCI P358: 8–10 mm cleats with M20 keep the joint pinned

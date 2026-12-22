@@ -433,9 +433,10 @@ namespace Ook.Steel.BeamColumn
             if (!centre && Top() <= hi + 1e-6 && Top() - H() >= lo - 1e-6) return true;
             double room = hi - lo - 0.5;   // "top" is rounded to 0.5 mm
             while (H() > room && p.I("rows") > 2) p.Set("rows", p.I("rows") - 1);
-            double eMin = Math.Ceiling(1.2 * d0), pMin = Math.Ceiling(2.2 * d0);
-            while (H() > room && p.D("e1") - 1 >= eMin) p.Set("e1", p.D("e1") - 1);
+            double eMin = Math.Ceiling(1.2 * d0), eDbn = Math.Ceiling(Detailing.Cut * d0), pMin = Math.Ceiling(2.2 * d0);
+            while (H() > room && p.D("e1") - 1 >= eDbn) p.Set("e1", p.D("e1") - 1);
             while (H() > room && p.D("p1") - 1 >= pMin) p.Set("p1", p.D("p1") - 1);
+            while (H() > room && p.D("e1") - 1 >= eMin) p.Set("e1", p.D("e1") - 1);
             p.Set("top", Math.Round((yTop - (lo + hi) / 2 - H() / 2) * 2) / 2);
             return H() <= room;
         }

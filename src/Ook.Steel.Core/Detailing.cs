@@ -13,21 +13,49 @@ namespace Ook.Steel.Core
         public static int HoleClearance(int d) => d <= 14 ? 1 : d <= 24 ? 2 : 3; // EN 1090-2 normal holes
         public static double D0(int d) => d + HoleClearance(d);
 
-        /// <summary>End or edge distance in a plate/flange: error below 1.2·d0.</summary>
-        public static void EdgeMin(List<Check> L, string what, double e, int d) =>
-            L.Add(Check.Rule(e >= 1.2 * D0(d) - 1e-6, Severity.Error, $"{what} = {U.F(e)} ≥ 1.2·d0 = {U.F(1.2 * D0(d))} (EN 1993-1-8 Tab. 3.3)"));
+        // Bolt placement by two norms: EN 1993-1-8 Table 3.3 and DBN V.2.6-198 Table 16.3 (steel with yield strength up to
+        // 390 MPa; d0 = hole diameter, t = thinnest outer part). Defaults follow the stricter of the two. Breaking EN's
+        // minimum is an error; breaking only DBN is a warning that names DBN. DBN's minimum pitch 2·d0 is below EN's.
+        const string Dbn = " (DBN V.2.6-198)";
 
-        /// <summary>Edge distance upper limit 4t + 40 (warning).</summary>
-        public static void EdgeMax(List<Check> L, string what, double e, double t) =>
-            L.Add(Check.Rule(e <= 4 * t + 40 + 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≤ 4t + 40 = {U.F(4 * t + 40)}"));
+        /// <summary>Minimum distance to a rolled edge across the force: DBN asks no more than EN (1.2·d0).</summary>
+        public const double Rolled = 1.2;
+        /// <summary>Minimum distance along the force, or across it to a cut edge (DBN).</summary>
+        public const double Cut = 1.5;
 
-        /// <summary>Pitch in the force direction (p1, factor 2.2) or across it (p2, factor 2.4), plus the 14t / 200 upper limit.</summary>
+        /// <summary>Largest distance to an edge by the stricter norm: min(4t + 40; 4·d0; 8t).</summary>
+        public static double MaxEdge(int d, double t) => Math.Min(4 * t + 40, MaxEdgeDbn(d, t));
+        static double MaxEdgeDbn(int d, double t) => Math.Min(4 * D0(d), 8 * t);
+
+        /// <summary>Largest pitch by the stricter norm: min(14t; 200; 8·d0; 12t).</summary>
+        public static double MaxPitch(int d, double t) => Math.Min(Math.Min(14 * t, 200), MaxPitchDbn(d, t));
+        static double MaxPitchDbn(int d, double t) => Math.Min(8 * D0(d), 12 * t);
+
+        /// <summary>End or edge distance in a plate/flange: error below 1.2·d0 (EN), warning below dbn·d0 (Cut or Rolled).</summary>
+        public static void EdgeMin(List<Check> L, string what, double e, int d, double dbn = Cut)
+        {
+            bool en = e >= 1.2 * D0(d) - 1e-6;
+            if (!en || dbn <= 1.2) L.Add(Check.Rule(en, Severity.Error, $"{what} = {U.F(e)} ≥ 1.2·d0 = {U.F(1.2 * D0(d))} (EN 1993-1-8 Tab. 3.3)"));
+            else L.Add(Check.Rule(e >= dbn * D0(d) - 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≥ {U.F(dbn)}·d0 = {U.F(dbn * D0(d))}" + Dbn));
+        }
+
+        /// <summary>Edge distance upper limit (warning): 4t + 40 (EN), min(4·d0; 8t) (DBN).</summary>
+        public static void EdgeMax(List<Check> L, string what, double e, int d, double t)
+        {
+            double en = 4 * t + 40, dbn = MaxEdgeDbn(d, t);
+            if (e > en + 1e-6 || en <= dbn) L.Add(Check.Rule(e <= en + 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≤ 4t + 40 = {U.F(en)}"));
+            else L.Add(Check.Rule(e <= dbn + 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≤ min(4·d0; 8t) = {U.F(dbn)}" + Dbn));
+        }
+
+        /// <summary>Pitch in the force direction (p1, factor 2.2) or across it (p2, factor 2.4), plus the upper limit
+        /// min(14t; 200) (EN), min(8·d0; 12t) (DBN).</summary>
         public static void Pitch(List<Check> L, string what, double p, int d, bool across, double tmin)
         {
             double f = across ? 2.4 : 2.2;
             L.Add(Check.Rule(p >= f * D0(d) - 1e-6, Severity.Error, $"{what} = {U.F(p)} ≥ {U.F(f)}·d0 = {U.F(f * D0(d))}"));
-            double mx = Math.Min(14 * tmin, 200);
-            L.Add(Check.Rule(p <= mx + 1e-6, Severity.Warning, $"{what} ≤ min(14t; 200) = {U.F(mx)}"));
+            double en = Math.Min(14 * tmin, 200), dbn = MaxPitchDbn(d, tmin);
+            if (p > en + 1e-6 || en <= dbn) L.Add(Check.Rule(p <= en + 1e-6, Severity.Warning, $"{what} ≤ min(14t; 200) = {U.F(en)}"));
+            else L.Add(Check.Rule(p <= dbn + 1e-6, Severity.Warning, $"{what} ≤ min(8·d0; 12t) = {U.F(dbn)}" + Dbn));
         }
 
         /// <summary>Thin plate for rotation capacity of a pinned joint (SCI P358: t ≤ d/2).</summary>

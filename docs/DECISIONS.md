@@ -194,3 +194,18 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 ## Isometric cards (Pavel 2026-12-22 19:53 Kyiv: "выглядит отлично")
 - AGREED: the cards of the subtype window become isometric pictures drawn by code (UI/Iso.cs, parts list per node, no screenshots). One viewpoint for all nodes, the one of П3 (azimuth 36°, elevation 13°). The dimensions window keeps the flat views.
 - NOT yet: Pavel wants the nodes checked first, so that nothing is redrawn. Do not draw the other cards before he says so. Trial: tools/SketchSvg/IsoProposals.cs (Ж1, ЖТ2, П3), picture beam-column/previews/iso-v2.png.
+
+## New bolt family (Pavel approved 2026-12-22 21:12 Kyiv "согласен меняем"; designations by Euro norms 21:15; v96)
+- Pavel's "398_Болти сталеві із гайками.rfa" replaces our Bolts.rfa in every connection. Embedded as Resources/Bolts.rfa, loaded as "Bolts (EN ISO 4014)". Made in Revit 2022 by the developer command BoltFamilyMake: 21 types M8–M64, class 10.9, sizes EN ISO 4014 / 4032 / 7089, type names "Bolt EN ISO 4014 M20"; the source table had wrong sizes (M48 held M10).
+- Nested bolt, nut and washers are NOT shared, so one bolt set = one element and one schedule row. They were saved under new names (OOK Bolt / Nut / Washer): a non-shared family cannot replace a shared one of the same name.
+- Hole = EN 1090-2 (d + 1 / 2 / 3), separate from the washer bore. The bolt's own void cuts only its host, so BoltHoles.Cut (Flow, before the state is saved) cuts every plate and member the shank passes. Self Test: each bolt has holes in at least two elements and the shank hits nothing.
+- Two washers (under head and nut), bolt length counts both. The lock nut (КонтрГайка) is in the family, off; Pavel postponed it.
+- Older connections keep the old bolt until they are edited or rebuilt. BoltNames lists all three family names.
+
+## Bolt placement by EN and DBN (Pavel approved 2026-12-22 21:26 Kyiv; v96)
+- Defaults follow the stricter norm. Breaking EN's minimum = error; breaking only DBN = warning naming DBN; upper limits = warnings. NO manufacturing or erection tolerances (Pavel: "не добавляем"). All in Core/Detailing.cs.
+- DBN V.2.6-198:2014 with Amendment 1, Table 16.3, read from the official PDF (uscc.ua), steel with Ryn up to 390: pitch min 2d (EN 2.2 / 2.4 governs), max in outer rows 8d or 12t; edge min 1.5d along the force and across it to a cut edge, 1.2d to a rolled edge, max 4d or 8t. d = hole, t = thinnest outer part. SP 16.13330 has other minimums (2.5d, 2d): do not use it for DBN.
+- Not covered: steel above 390 MPa (DBN: pitch 3d, edge 2.5d along the force) and staggered bolts (none in our nodes).
+
+## Tests (Pavel 2026-12-22 21:12 Kyiv)
+- No full Self Test as a habit. A change shared by all nodes: a couple of nodes that differ in what changed. A change of one node: that node only. "SelfTestNodes Kind1,Kind2+".

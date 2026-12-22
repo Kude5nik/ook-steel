@@ -77,9 +77,10 @@ namespace Ook.Steel.BeamColumn
             double bf = HalfL(c) + HalfR(c), colW = c.ColAMax - c.ColAMin;
             double room = Math.Max(colW, bf);   // never wider than the column face (or the beam flange on a narrower column)
             double B = Math.Max(bf, Math.Min(Math.Max(U.Ceil5(bf + 2 * (kff + 5)), g + 2 * U.Ceil5(1.5 * d0)), room)); // flange fillet welds wrap round the flange tips on the plate
+            g = Math.Max(g, U.Ceil5(B - 2 * Detailing.MaxEdge(d, tp))); // wide plate: edge distance within the upper limit
             double e2 = Math.Floor((B - g) / 2);
             double span = (c.yTop - c.tfTop - mx) - (c.yBot + c.tfBot + mx);
-            int mid = span > 300 ? (int)Math.Ceiling(span / 250) - 1 : 0;
+            int mid = span > 300 ? (int)Math.Ceiling(span / Math.Min(250, Detailing.MaxPitch(d, Math.Min(tp, c.ColFaceTf)))) - 1 : 0;
             if (Flush) ex = U.Ceil5(kff); // plate just deep enough for the outer flange welds
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("mx", mx); p.Set("ex", ex); p.Set("e2", e2); p.Set("mid", mid);
             p["tp"] = U.F(tp);
@@ -190,8 +191,8 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(mid >= 0, Severity.Error, "Middle bolt rows ≥ 0"));
             double tmin = Math.Min(tp, c.ColFaceTf);
             if (Flush) L.Add(Check.Rule(!welds || ex >= kff - 1e-6, Severity.Error, $"Plate beyond the beam flanges {U.F(ex)} ≥ flange weld leg {U.F(kff)}"));
-            else { Detailing.EdgeMin(L, "Plate edge beyond the outer rows", ex, d); Detailing.EdgeMax(L, "Plate edge beyond the outer rows", ex, tp); }
-            Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, tp);
+            else { Detailing.EdgeMin(L, "Plate edge beyond the outer rows", ex, d); Detailing.EdgeMax(L, "Plate edge beyond the outer rows", ex, d, tp); }
+            Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, d, tp);
             Detailing.Pitch(L, "Gauge p2", g, d, true, tmin);
             var rows = Rows(c, p);
             if (mid > 0) Detailing.Pitch(L, "Middle rows pitch", rows[1] - rows[2], d, false, tmin);
@@ -219,7 +220,7 @@ namespace Ook.Steel.BeamColumn
                 BeamColumnAnalysis.OnColumnFace(L, c, false, "Plate", pc - B / 2, pc + B / 2);
                 double wc = U.Mm(c.Col.WebCenter);
                 Detailing.ClearOfRoot(L, "Column web", Math.Min(Math.Abs(pc - g / 2 - wc), Math.Abs(pc + g / 2 - wc)) - ColWebZone(c), d, nut);
-                Detailing.EdgeMin(L, "Column flange edge distance", Math.Min(pc - g / 2 - c.ColAMin, c.ColAMax - (pc + g / 2)), d);
+                Detailing.EdgeMin(L, "Column flange edge distance", Math.Min(pc - g / 2 - c.ColAMin, c.ColAMax - (pc + g / 2)), d, Detailing.Rolled);
             }
 
             if (!ColumnStiffening) { }

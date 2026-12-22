@@ -72,7 +72,7 @@ namespace Ook.Steel.BeamColumn
             // channel: the bolt line in the flange must leave the edge distance and room for the head beside the root radius
             // I-beam: the gauge must clear the root radius and leave the edge distance (narrow flanges take smaller bolts)
             int d = c.Channel ? BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => U.Mm(c.Bm.B) - c.tw - c.RootR >= BeamColumnAnalysis.Dims(c, x).e / 2 + 1.2 * Detailing.D0(x) ? double.MaxValue : 0)
-                : BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => Bf(c) >= Gauge(c, x) + 2.4 * Detailing.D0(x) ? double.MaxValue : 0);
+                : BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => Bf(c) >= Gauge(c, x) + 2 * Detailing.Cut * Detailing.D0(x) ? double.MaxValue : 0);
             double d0 = d + BeamColumnAnalysis.HoleClearance(d);
             var dims = BeamColumnAnalysis.Dims(c, d);
             double e = U.Ceil5(2 * d0), gap = 10;
@@ -165,7 +165,7 @@ namespace Ook.Steel.BeamColumn
                 BeamColumnAnalysis.ChannelNote(L, c);
             }
             double eFl = c.Channel ? bf - w1 : (bf - g) / 2;
-            Detailing.EdgeMin(L, "Bolt to beam flange edge", eFl, d);
+            Detailing.EdgeMin(L, "Bolt to beam flange edge", eFl, d, Detailing.Rolled);
             Detailing.ClearOfRoot(L, "Beam web", c.Channel ? w1 - c.tw - c.RootR : g / 2 - c.tw / 2 - c.r, d, nut);
             Detailing.EdgeMin(L, "Bolt to beam end", eb, d);
             double eSeat = a - gB - eb - (ns - 1) * pb;
@@ -178,7 +178,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(Math.Abs(over) <= 2 * kf + 1e-6, Severity.Warning, $"Seat edge from the channel flange tips {U.F(Math.Abs(over))} ≤ 2·kf"));
             }
             else L.Add(Check.Rule(bs <= bf + 2 * kf + 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≤ beam flange {U.F(bf)} + 2·kf"));
-            if (!c.Channel) L.Add(Check.Rule(bs >= g + 2 * 1.2 * d0 - 1e-6, Severity.Error, $"Seat width {U.F(bs)} ≥ gauge + 2·1.2·d0 = {U.F(g + 2.4 * d0)}"));
+            if (!c.Channel) Detailing.EdgeMin(L, "Bolt to seat side edge", (bs - g) / 2, d);
             L.Add(Check.Rule(hs >= a - 1e-6, Severity.Warning, $"Stiffener height {U.F(hs)} ≥ seat projection {U.F(a)} (1.0…1.5×)"));
             L.Add(Check.Rule(tst >= Math.Min(0.8 * ts, 10) - 1e-6, Severity.Warning, $"Stiffener thickness {U.F(tst)} ≥ min(0.8·ts; 10) = {U.F(Math.Min(0.8 * ts, 10))}"));
             double nutStiff = Math.Abs(lines[0] - BeamColumnAnalysis.WebCenterRight(c)) - tst / 2 - (welds ? kf : 0);

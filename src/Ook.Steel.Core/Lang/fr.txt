@@ -757,6 +757,9 @@ Angle (2 pcs) => Cornière (2 pcs)
 Angle length => Longueur de la cornière
 Angle length (across the beam) => Longueur de la cornière (en travers de la poutre)
 Angle leg => Aile de cornière
+Bolt to angle end => Boulon jusqu'au bout de la cornière
+Bolt holes were not made in => Trous de boulons non réalisés dans
+Bolt holes were not made => Trous de boulons non réalisés
 Bolt to angle end (vertical) => Boulon jusqu'au bout de la cornière (vertical)
 Beam bolts from the heel (leg on the beam web) => Boulons de poutre depuis le talon (aile sur l'âme de la poutre)
 Column bolts from the heel (leg on the column) => Boulons de poteau depuis le talon (aile sur le poteau)
@@ -790,7 +793,6 @@ Angles welded along the toes only, with returns of 2·kf at the top; no weld alo
 Bolts not preloaded, normal clearance holes (SCI P358) => Boulons non précontraints, trous à jeu normal (SCI P358)
 Nuts on the far side of the column web clear the column root radii => Les écrous de l'autre côté de l'âme du poteau ne touchent pas les congés
 Top angle bolt to beam end => Boulon de la cornière supérieure jusqu'au bout de la poutre
-gauge + 2·1.2·d0 => entraxe + 2·1.2·d0
 Seat angle: long leg on the column => Cornière d'appui : grande aile sur le poteau
 Top angle t => Cornière supérieure t
 seat angle t => cornière d'appui t

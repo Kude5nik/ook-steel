@@ -504,7 +504,7 @@ namespace Ook.Steel.BeamColumn
                     int n = p.I("frows"); double x0 = p.D("gap") + p.D("feb"), fp = p.D("fp");
                     double e = Enumerable.Range(0, t.C.Count).Select(j => ForBeam(t, p, j).D("hr"))
                         .Min(hj => Enumerable.Range(0, Math.Max(1, n)).Select(i => Math.Abs(x0 + i * fp - hj)).Min());
-                    Detailing.EdgeMin(L, "Bolt row to the butt weld of the arm to the ring", e, d);
+                    Detailing.EdgeMin(L, "Bolt row to the butt weld of the arm to the ring", e, d, Detailing.Rolled);
                     if (t.Lay?.Error == null && t.Lay != null && t.Lay.D.Any(x => x > R0(t) + hr + 0.5))
                         L.Add(new Check(Severity.Info, $"Arms of the beams in line with the ring sides start {U.F(t.Lay.H - R0(t))} from the tube (ring enlarged for the beams at an angle)"));
                     L.Add(new Check(Severity.Info, "External ring: central ring plate round the tube and one arm per beam, butt welded to the ring in the shop (full penetration; not modelled as a weld)"));

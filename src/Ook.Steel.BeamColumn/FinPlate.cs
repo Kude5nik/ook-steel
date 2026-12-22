@@ -749,7 +749,7 @@ namespace Ook.Steel.BeamColumn
             int n = Math.Max(2, Math.Min(nmax, ntarget));
             double H = 2 * e + (n - 1) * pitch;
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", e);
-            p.Set("e2", Math.Max(e, 100 - 10 - e));   // plate at least 100 wide (gap 10 + eb + e2)
+            p.Set("e2", Math.Max(e, Math.Min(100 - 10 - e, Math.Floor(Detailing.MaxEdge(d, tp) / 5) * 5)));   // plate at least 100 wide (gap 10 + eb + e2) while the edge distance stays within its upper limit
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColFaceTf)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
@@ -943,9 +943,9 @@ namespace Ook.Steel.BeamColumn
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             L.Add(Check.Rule(n >= 2, Severity.Error, $"At least 2 bolts (now {n})"));
             double tmin = Math.Min(tp, c.tw);
-            Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, tp);
-            Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, tp);
-            Detailing.EdgeMin(L, "Bolt to beam end", eb, d); Detailing.EdgeMax(L, "Bolt to beam end", eb, c.tw);
+            Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, d, tp);
+            Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, d, tp);
+            Detailing.EdgeMin(L, "Bolt to beam end", eb, d); Detailing.EdgeMax(L, "Bolt to beam end", eb, d, c.tw);
             if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, tmin);
             Detailing.PinnedPlate(L, tp, d);
 

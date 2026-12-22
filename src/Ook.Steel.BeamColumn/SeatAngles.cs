@@ -57,7 +57,7 @@ namespace Ook.Steel.BeamColumn
             double g = GaugeFor(d);
             double gc = g;
             if (!Web && !Tube) gc = Math.Max(g, U.Ceil5(2 * (U.Mm(c.Col.Tw) / 2 + c.ColR + dims.e / 2 + 2)));
-            double Ls = Math.Max(Math.Round(Bf(c)), U.Ceil5(Math.Max(g, gc) + 2.4 * d0));
+            double Ls = Math.Max(Math.Round(Bf(c)), U.Ceil5(Math.Max(g, gc) + 2 * Detailing.Cut * d0));
             p["bolt"] = "M" + d; p["seat"] = seat.Name; p.Set("gap", 10); p.Set("Ls", Ls);
             p.Set("g", g); p.Set("gc", gc);
             p.Set("ws", AngleFamily.Gauge(seat.B)); p.Set("wsv", AngleFamily.Gauge(seat.A));
@@ -120,11 +120,11 @@ namespace Ook.Steel.BeamColumn
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             // bolts in the beam flanges
             Detailing.Pitch(L, "Gauge p2", g, d, true, Math.Min(sa.T, c.tfBot));
-            Detailing.EdgeMin(L, "Bolt to beam flange edge", (bf - g) / 2, d);
+            Detailing.EdgeMin(L, "Bolt to beam flange edge", (bf - g) / 2, d, Detailing.Rolled);
             Detailing.ClearOfRoot(L, "Beam web", g / 2 - c.tw / 2 - c.r, d, nut);
             Detailing.EdgeMin(L, "Bolt to beam end", ws - gap, d);
             if (top) Detailing.EdgeMin(L, "Top angle bolt to beam end", wt - gap, d);
-            L.Add(Check.Rule(Ls >= Math.Max(g, gc) + 2 * 1.2 * d0 - 1e-6, Severity.Error, $"Angle length {U.F(Ls)} ≥ gauge + 2·1.2·d0 = {U.F(Math.Max(g, gc) + 2.4 * d0)}"));
+            Detailing.EdgeMin(L, "Bolt to angle end", (Ls - Math.Max(g, gc)) / 2, d);
             L.Add(Check.Rule(Ls <= bf + 2 * 20 + 1e-6, Severity.Warning, $"Angle length {U.F(Ls)} ≤ beam flange {U.F(bf)} + 40"));
             // seat angle
             AngleRules.LegBolt(L, "Seat angle, leg under the beam", sa.B, ws, sa, d, nut);

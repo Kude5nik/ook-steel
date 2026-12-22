@@ -849,6 +849,9 @@ Angle (2 pcs) => Уголок (2 шт.)
 Angle length => Длина уголка
 Angle length (across the beam) => Длина уголка (поперёк балки)
 Angle leg => Полка уголка
+Bolt to angle end => Болт до торца уголка
+Bolt holes were not made in => Отверстия под болты не сделаны в
+Bolt holes were not made => Отверстия под болты не сделаны
 Bolt to angle end (vertical) => Болт до торца уголка (по вертикали)
 Beam bolts from the heel (leg on the beam web) => Болты балки от обушка (полка на стенке балки)
 Column bolts from the heel (leg on the column) => Болты колонны от обушка (полка на колонне)
@@ -882,7 +885,6 @@ Angles welded along the toes only, with returns of 2·kf at the top; no weld alo
 Bolts not preloaded, normal clearance holes (SCI P358) => Болты без натяжения, отверстия с нормальным зазором (SCI P358)
 Nuts on the far side of the column web clear the column root radii => Гайки с обратной стороны стенки колонны не задевают радиусы колонны
 Top angle bolt to beam end => Болт верхнего уголка до торца балки
-gauge + 2·1.2·d0 => расстояние между болтами + 2·1.2·d0
 Seat angle: long leg on the column => Опорный уголок: длинная полка на колонне
 Top angle t => Верхний уголок t
 seat angle t => опорный уголок t

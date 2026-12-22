@@ -103,7 +103,7 @@ namespace Ook.Steel.BeamColumn
                     else break;
                 // plate at least 0.6·h (torsional restraint, SCI P358) where a wider pitch gives it
                 double pw = U.Ceil5((0.6 * c.hb - 2 * e1) / (n - 1));
-                if (pw > pitch && pw <= Math.Min(14 * tp, 200) && 2 * e1 + (n - 1) * pw <= clear) pitch = pw;
+                if (pw > pitch && pw <= Detailing.MaxPitch(d, Math.Min(tp, c.ColFaceTf)) && 2 * e1 + (n - 1) * pw <= clear) pitch = pw;
             }
             double H = 2 * e1 + (n - 1) * pitch;
             if (Full && c.Channel) e2 = Math.Max(e2, Math.Ceiling(Reach(c, ctr) - g / 2 - 1e-9));
@@ -165,7 +165,7 @@ namespace Ook.Steel.BeamColumn
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             L.Add(Check.Rule(n >= 1, Severity.Error, $"At least 1 bolt row, 2 bolts (now {n} rows)"));
             double tmin = Math.Min(tp, c.ColFaceTf);
-            if (!Full) { Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, tp); }
+            if (!Full) { Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, d, tp); }
             else
             {
                 // sloped beam: a flange turns toward the nuts beside it
@@ -173,7 +173,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(clr - d0 / 2 >= 0, Severity.Error, $"Bolt holes clear the beam flanges{(p.B("welds") ? " and welds" : "")}: {U.F(clr - d0 / 2)} ≥ 0"));
                 L.Add(Check.Rule(clr >= nut + 2, Severity.Warning, $"Nuts clear the beam flanges{(p.B("welds") ? " and welds" : "")} (spanner): {U.F(clr)} ≥ {U.F(nut + 2)}"));
             }
-            Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, tp);
+            Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, d, tp);
             if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, tmin);
             Detailing.Pitch(L, "p2", g, d, true, tmin);
             Detailing.PinnedPlate(L, tp, d);
@@ -200,7 +200,7 @@ namespace Ook.Steel.BeamColumn
                 double holeFree = Math.Min(Math.Abs(pc - g / 2 - wc), Math.Abs(pc + g / 2 - wc)) - ColWebZone(c);
                 Detailing.ClearOfRoot(L, "Column web", holeFree, d, nut);
                 double edgeCol = Math.Min(pc - g / 2 - c.ColAMin, c.ColAMax - (pc + g / 2));
-                Detailing.EdgeMin(L, "Column flange edge distance", edgeCol, d);
+                Detailing.EdgeMin(L, "Column flange edge distance", edgeCol, d, Detailing.Rolled);
             }
             else
             {

@@ -240,7 +240,7 @@ namespace Ook.Steel.BeamColumn
             double off = t.S.Max(s => Math.Abs(s.WebR)), tmin = Math.Min(tc, t.S.Min(s => s.C.tfBot));
             if (off > 2) L.Add(new Check(Severity.Warning, $"Beam web {U.F(off)} mm off the column axis: the load is eccentric"));
             Detailing.Pitch(L, "Gauge p2", g, d, true, tmin);
-            Detailing.EdgeMin(L, "Beam flange edge distance", t.S.Min(s => MinEdge(s, g)), d);
+            Detailing.EdgeMin(L, "Beam flange edge distance", t.S.Min(s => MinEdge(s, g)), d, Detailing.Rolled);
             Detailing.EdgeMin(L, "Cap plate side edge", t.CW / 2 + oy - off - g / 2, d);
             foreach (var s in t.S) Detailing.ClearOfRoot(L, "Beam web", g / 2 - s.C.tw / 2 - s.C.r, d, nut);
             if (!t.Tube)

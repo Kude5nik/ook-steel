@@ -757,6 +757,9 @@ Angle (2 pcs) => Winkel (2 Stk.)
 Angle length => Winkellänge
 Angle length (across the beam) => Winkellänge (quer zum Träger)
 Angle leg => Winkelschenkel
+Bolt to angle end => Schraube bis Winkelende
+Bolt holes were not made in => Schraubenlöcher nicht hergestellt in
+Bolt holes were not made => Schraubenlöcher nicht hergestellt
 Bolt to angle end (vertical) => Schraube bis Winkelende (vertikal)
 Beam bolts from the heel (leg on the beam web) => Trägerschrauben ab Winkelrücken (Schenkel am Trägersteg)
 Column bolts from the heel (leg on the column) => Stützenschrauben ab Winkelrücken (Schenkel an der Stütze)
@@ -790,7 +793,6 @@ Angles welded along the toes only, with returns of 2·kf at the top; no weld alo
 Bolts not preloaded, normal clearance holes (SCI P358) => Schrauben nicht vorgespannt, normale Lochspiele (SCI P358)
 Nuts on the far side of the column web clear the column root radii => Muttern auf der Rückseite des Stützenstegs berühren die Ausrundungen nicht
 Top angle bolt to beam end => Schraube des Kopfwinkels bis Trägerende
-gauge + 2·1.2·d0 => Abstand + 2·1.2·d0
 Seat angle: long leg on the column => Auflagerwinkel: langer Schenkel an der Stütze
 Top angle t => Kopfwinkel t
 seat angle t => Auflagerwinkel t
