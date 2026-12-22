@@ -24,7 +24,9 @@ namespace Ook.Steel.Core
             var res = new List<IList<Element>>();
             var seen = new HashSet<string>();
             double tol = U.Ft(ReachMm), ztol = U.Ft(5);
-            foreach (var b in sel.Where(e => IsCat(e, BuiltInCategory.OST_StructuralFraming)))
+            // parts of connections that are framing families themselves (angles) are not beams
+            var parts = new HashSet<long>(ConnectionStore.All(doc).SelectMany(r => r.Parts).Select(Ids.Value));
+            foreach (var b in sel.Where(e => IsCat(e, BuiltInCategory.OST_StructuralFraming) && !parts.Contains(Ids.Value(e.Id))))
             {
                 if (!(b.Location is LocationCurve lc) || !(lc.Curve is Line)) continue;
                 var p0 = lc.Curve.GetEndPoint(0); var p1 = lc.Curve.GetEndPoint(1);

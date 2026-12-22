@@ -306,5 +306,63 @@ namespace Ook.Steel.BeamColumn
             foreach (var (n, sk) in FinPlate(false, 0, true)) list.Add(("Web fin plate: " + n, sk));
             return list;
         }
+
+        /// <summary>П4 / П4с / ПТ4: double angle web cleats, front (on the angles) and top.</summary>
+        public static IList<(string name, Sketch sketch)> AngleCleats(bool web, bool tube)
+        {
+            var col = tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            var f = Sketch.Plain().Mem(0, 0, 45, 220, col).MemLine(tube ? 38 : 25, 0, tube ? 38 : 25, 220, col, web || tube)
+                .Mem(70, 40, 260, 140, bm).MemLine(70, 47, 330, 47, bm).MemLine(70, 173, 330, 173, bm)
+                .Rect(45, 62, 75, 96, Sketch.Plate, true).Rect(45, 62, 8, 96, Sketch.Plate, true);
+            foreach (var y in new[] { 80.0, 110, 140 })
+            {
+                f.Dot(100, y, 5, Sketch.Bolt).Dot(100, y, 2, Sketch.Background);
+                if (!tube) f.BoltH(53, tube ? 38 : 25, y, 3.5);
+            }
+            if (tube) f.Solid(45, 62, 2.5, 96, Sketch.Ink);
+            f.DimV(178, 40, 62, "top", "c", 155).DimV(178, 62, 80, "e1", "e1", 125).DimV(178, 80, 110, "p1", "p1", 105)
+             .DimV(178, 110, 140, "p1", "p1", 105).DimV(178, 140, 158, "e1", "e1", 125)
+             .DimH(45, 70, 28, "gap", "g", 40).DimH(45, 100, 202, "wb", "w1", 145).Tag(110, 150, 150, 196, "angle", "L");
+            // top: the two angles hug the beam web, legs on the column face
+            var t = Sketch.Plain();
+            if (tube) t.Mem(38, 10, 7, 200, col).Mem(12, 10, 7, 200, col);
+            else if (web) t.Mem(25, 10, 20, 200, col);
+            else t.Mem(25, 10, 20, 200, col).Mem(0, 105, 25, 10, col);
+            t.Mem(70, 50, 260, 116, bm).Mem(70, 104, 260, 8, bm)
+                .Rect(45, 96, 75, 8, Sketch.Plate, true).Rect(45, 29, 8, 75, Sketch.Plate, true)
+                .Rect(45, 112, 75, 8, Sketch.Plate, true).Rect(45, 112, 8, 75, Sketch.Plate, true)
+                .BoltV(100, 96, 120, 3);
+            if (tube) t.Weld(45, 29, 6, -6).Weld(45, 187, 6, 6).Tag(48, 190, 90, 205, "kf", "kf");
+            else t.BoltH(53, 25, 62, 3).BoltH(53, 25, 150, 3).DimV(150, 112, 150, "wc", "w2", 60);
+            t.DimH(45, 70, 18, "gap", "g", 29).DimH(45, 100, 196, "wb", "w1", 120);
+            return new List<(string, Sketch)> { ("Front", f), ("Top", t) };
+        }
+
+        /// <summary>П5 / П5с / ПТ5: seat angle under the beam, top angle on the top flange, optional stiffener: side and from the beam end.</summary>
+        public static IList<(string name, Sketch sketch)> SeatAngles(bool web, bool tube)
+        {
+            var col = tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            double ci = tube ? 33 : 20;   // inner face of the column wall / flange
+            var t = Sketch.Plain().Mem(0, 0, 40, 220, col).MemLine(ci, 0, ci, 220, col, web || tube)
+                .Mem(60, 40, 270, 100, bm).MemLine(60, 47, 330, 47, bm).MemLine(60, 133, 330, 133, bm)
+                .Rect(40, 140, 9, 72, Sketch.Plate, true).Rect(49, 140, 61, 9, Sketch.Plate, true)      // seat angle
+                .Tri(49, 149, 49, 205, 104, 149, Sketch.Plate)                                       // stiffener (option)
+                .Rect(40, 2, 7, 38, Sketch.Plate, true).Rect(47, 33, 53, 7, Sketch.Plate, true)         // top angle
+                .BoltV(90, 133, 149, 3.5).BoltV(80, 47, 33, 3);
+            if (tube) t.Solid(40, 140, 2.5, 72, Sketch.Ink).Solid(40, 2, 2.5, 38, Sketch.Ink).Tag(42, 8, 90, 14, "kf", "kf");
+            else t.BoltH(49, ci, 185, 3.5).BoltH(47, ci, 15, 3).DimV(250, 140, 185, "wsv", "w2", 55).DimV(250, 15, 40, "wtv", "w4", 55);
+            t.DimH(40, 60, 90, "gap", "g").DimH(40, 90, 214, "ws", "w1", 160).DimH(40, 80, 62, "wt", "w3")
+             .Tag(44, 200, 120, 205, "seat", "L1").Tag(70, 36, 160, 22, "topAngle", "L2").Tag(70, 170, 170, 182, "tst", "tst");
+            if (!tube) t.Tag(52, 152, 170, 160, "kf", "kf");
+            // from the beam end: the legs on the column face, bolts into the flanges and into the column
+            var e = BeamSection(Sketch.Plain(), 165, 40, 140, 140)
+                .Rect(95, 140, 140, 9, Sketch.Plate, true).Rect(95, 149, 140, 61, Sketch.Plate, true).Rect(161, 149, 8, 30, Sketch.Plate, true)
+                .Rect(95, 33, 140, 7, Sketch.Plate, true).Rect(95, 2, 140, 31, Sketch.Plate, true);
+            foreach (var x in new[] { 130.0, 200 }) e.BoltV(x, 133, 149, 3.5).BoltV(x, 47, 33, 3);
+            if (!tube) foreach (var x in new[] { 125.0, 205 }) e.Dot(x, 185, 4.5, Sketch.Bolt).Dot(x, 185, 1.8, Sketch.Background).Dot(x, 15, 4, Sketch.Bolt).Dot(x, 15, 1.6, Sketch.Background);
+            e.DimH(130, 200, 118, "g", "p2", 133).DimH(95, 235, 218, "Ls", "b", 210);
+            if (!tube) e.DimH(125, 205, 200, "gc", "p2c", 185);
+            return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
+        }
     }
 }

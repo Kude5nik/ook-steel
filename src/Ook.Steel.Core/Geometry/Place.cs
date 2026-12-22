@@ -257,6 +257,85 @@ namespace Ook.Steel.Core.Geometry
             return fi;
         }
 
+        /// <summary>Level for parts that need one (line-based families): the reference level of the given member, else the
+        /// highest level at or below point p, else any level.</summary>
+        public static Level LevelFor(Document doc, Element member, XYZ p)
+        {
+            var id = member?.get_Parameter(BuiltInParameter.INSTANCE_REFERENCE_LEVEL_PARAM)?.AsElementId();
+            if (id != null && doc.GetElement(id) is Level lv) return lv;
+            if (member != null && doc.GetElement(member.LevelId) is Level lv2) return lv2;
+            var levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation).ToList();
+            if (levels.Count == 0) throw new OokException("The model has no levels.");
+            return levels.LastOrDefault(l => l.Elevation <= p.Z + 1e-6) ?? levels[0];
+        }
+
+        static bool Inside(Element e, XYZ p, XYZ axis, double halfFt)
+        {
+            var ln = Line.CreateBound(p - axis * halfFt, p + axis * halfFt);
+            foreach (var so in GeoUtil.Solids(e))
+            {
+                try { var r = so.IntersectWithCurve(ln, new SolidCurveIntersectionOptions()); if (r != null && r.SegmentCount > 0) return true; }
+                catch (Exception ex) { Log.Write("Angle probe: " + ex.Message); }
+            }
+            return false;
+        }
+
+        /// <summary>Rolled angle (line-based framing family, see AngleFamily) along 'axis' from 'heel' for lengthMm. The outer heel
+        /// corner is at 'heel'; leg A (a.A long) runs along dirA, leg B (a.B long) along dirB (unit vectors square to the axis and to
+        /// each other). The family's origin, justification and section rotation do not matter: the section rotations (0, 90, 180,
+        /// 270°) and both directions of the line are tried, the solid is measured (leg lengths, material at the heel and none at
+        /// the opposite corner) and the fitting one is moved into place. Joins at both ends are switched off (the angle must
+        /// keep its length), extensions are zero. Shared by every connection with angles.</summary>
+        public static FamilyInstance Angle(Document doc, AngleSize a, XYZ heel, XYZ axis, XYZ dirA, XYZ dirB, double lengthMm, Level level)
+        {
+            var sym = AngleFamily.Type(doc, a);
+            var p0 = heel; var p1 = heel + axis * Core.U.Ft(lengthMm);
+            FamilyInstance fi = null; string why = "";
+            foreach (var st in new[] { Autodesk.Revit.DB.Structure.StructuralType.Beam, Autodesk.Revit.DB.Structure.StructuralType.Brace })
+            {
+                try { fi = doc.Create.NewFamilyInstance(Line.CreateBound(p0, p1), sym, level, st); doc.Regenerate(); if (st != Autodesk.Revit.DB.Structure.StructuralType.Beam) Log.Write("Angle placed as a brace"); break; }
+                catch (Exception ex) { why += $"{st}: {ex.Message} "; if (fi != null && fi.IsValidObject) { try { doc.Delete(fi.Id); } catch { } } fi = null; }
+            }
+            if (fi == null) throw new OokException($"Revit could not place the angle {a.Name} ({why.Trim()}).");
+            for (int e = 0; e < 2; e++)
+                if (Autodesk.Revit.DB.Structure.StructuralFramingUtils.IsJoinAllowedAtEnd(fi, e)) Autodesk.Revit.DB.Structure.StructuralFramingUtils.DisallowJoinAtEnd(fi, e);
+            foreach (var b in new[] { BuiltInParameter.START_EXTENSION, BuiltInParameter.END_EXTENSION })
+            { var q = fi.get_Parameter(b); if (q != null && !q.IsReadOnly) q.Set(0.0); }
+            if (Enum.TryParse("STRUCTURAL_ANALYTICAL_MODEL", out BuiltInParameter am))
+            { try { var q = fi.get_Parameter(am); if (q != null && !q.IsReadOnly) q.Set(0); } catch (Exception ex) { Log.Write("Angle analytical model: " + ex.Message); } }
+            doc.Regenerate();
+            var rot = fi.get_Parameter(BuiltInParameter.STRUCTURAL_BEND_DIR_ANGLE);
+            double half = Core.U.Ft(Math.Max(1, lengthMm / 4)), tp = Core.U.Ft(a.T / 2);
+            var tried = new List<string>();
+            for (int flip = 0; flip < 2; flip++)
+            {
+                if (flip == 1) { ((LocationCurve)fi.Location).Curve = Line.CreateBound(p1, p0); doc.Regenerate(); }
+                for (int k = 0; k < 4; k++)
+                {
+                    if (rot != null && !rot.IsReadOnly) { rot.Set(k * Math.PI / 2); doc.Regenerate(); }
+                    else if (k > 0) break;
+                    var (mn, mx) = GeoUtil.Extents(fi, heel, axis, dirA, dirB);
+                    double eu = Core.U.Mm(mx[0] - mn[0]), ea = Core.U.Mm(mx[1] - mn[1]), eb = Core.U.Mm(mx[2] - mn[2]);
+                    tried.Add($"{flip}/{k * 90}: {Core.U.F(eu)}×{Core.U.F(ea)}×{Core.U.F(eb)}");
+                    if (Math.Abs(ea - a.A) > 1 || Math.Abs(eb - a.B) > 1) continue;
+                    var mid = heel + axis * ((mn[0] + mx[0]) / 2);
+                    bool heelFull = Inside(fi, mid + dirA * (mn[1] + tp) + dirB * (mn[2] + tp), axis, half);
+                    bool farEmpty = !Inside(fi, mid + dirA * (mx[1] - tp) + dirB * (mx[2] - tp), axis, half);
+                    if (!heelFull || !farEmpty) { tried[tried.Count - 1] += heelFull ? " (far corner full)" : " (heel empty)"; continue; }
+                    var move = axis * -mn[0] + dirA * -mn[1] + dirB * -mn[2];
+                    if (move.GetLength() > Core.U.Ft(0.05)) { ElementTransformUtils.MoveElement(doc, fi.Id, move); doc.Regenerate(); }
+                    (mn, mx) = GeoUtil.Extents(fi, heel, axis, dirA, dirB);
+                    Log.Write($"Angle {a.Name} {Ids.Value(fi.Id)}: rotation {k * 90}°, line {(flip == 1 ? "reversed" : "as drawn")}, box axis[{Core.U.F(Core.U.Mm(mn[0]))};{Core.U.F(Core.U.Mm(mx[0]))}] A[{Core.U.F(Core.U.Mm(mn[1]))};{Core.U.F(Core.U.Mm(mx[1]))}] B[{Core.U.F(Core.U.Mm(mn[2]))};{Core.U.F(Core.U.Mm(mx[2]))}]");
+                    if (Math.Abs(Core.U.Mm(mx[0] - mn[0]) - lengthMm) > 1)
+                        throw new OokException($"Angle {a.Name}: length {Core.U.F(Core.U.Mm(mx[0] - mn[0]))} instead of {Core.U.F(lengthMm)} (Revit changed the angle end).");
+                    return fi;
+                }
+            }
+            Log.Write($"Angle {a.Name}: no orientation fits, tried " + string.Join("; ", tried));
+            try { doc.Delete(fi.Id); } catch { }
+            throw new OokException($"The angle {a.Name} could not be turned into place (family section not recognised).");
+        }
+
         /// <summary>Round fillet weld round a tube (family OOK_WeldRing D..., see WeldRingFamily) on a host face (outward normal n):
         /// tube axis through 'centre', root radius rMm (the tube radius the family was built for), the arc starts at the radial
         /// direction startDir (in the face plane) and runs sweepRad (≤ 2π) toward n × startDir. Returns null when the family for

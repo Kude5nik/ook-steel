@@ -1,6 +1,14 @@
 using Ook.Steel.Core.UI;
 using Ook.Steel.BeamColumn;
 static class Previews { public static (string,string,Sketch)[] All => new (string,string,Sketch)[] {
+  ("AngleCleatsToFlange","Double angle cleats to column flange",Sketch.ColumnBeam(120).Rect(110, 86, 50, 48, Sketch.Plate, true).Rect(110, 86, 8, 48, Sketch.Plate, true)
+            .Dot(145, 96, 5, Sketch.Bolt).Dot(145, 110, 5, Sketch.Bolt).Dot(145, 124, 5, Sketch.Bolt)
+            .BoltH(101, 118, 96).BoltH(101, 118, 110).BoltH(101, 118, 124)),
+  ("AngleCleatsToWeb","Double angle cleats to column web",Sketch.ColumnWebBeam(87).Rect(77, 86, 50, 48, Sketch.Plate, true).Rect(77, 86, 8, 48, Sketch.Plate, true)
+            .Dot(112, 96, 5, Sketch.Bolt).Dot(112, 110, 5, Sketch.Bolt).Dot(112, 124, 5, Sketch.Bolt)
+            .BoltH(68, 85, 96).BoltH(68, 85, 110).BoltH(68, 85, 124)),
+  ("AngleCleatsToTube","Double angle cleats welded to square tube",Sketch.SquareTubeBeam(120).Rect(110, 86, 50, 48, Sketch.Plate, true).Rect(110, 86, 8, 48, Sketch.Plate, true)
+            .Dot(145, 96, 5, Sketch.Bolt).Dot(145, 110, 5, Sketch.Bolt).Dot(145, 124, 5, Sketch.Bolt).Solid(110, 86, 3, 48, Sketch.Ink)),
   ("BearingSeat","Bearing stiffener on seat to column flange",Sketch.ColumnBeam(124)
             .Rect(114, 70, 10, 95, Sketch.Plate, true).Solid(124, 77, 3, 66, Sketch.Ink)
             .Rect(110, 165, 16, 42, Sketch.Plate, true).Weld(110, 207, 6, 6).Weld(110, 165, 6, -6)
@@ -64,6 +72,15 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Weld(110, 159, 6, 6).Weld(110, 62, 6, -6).Solid(110, 159, 3, 40, Sketch.Ink)),
   ("SeatToWeb","Seat to column web",Sketch.ColumnWebBeam(87).Rect(77, 150, 45, 9, Sketch.Plate, true).Rect(77, 159, 30, 40, Sketch.Plate, true)
             .Rect(77, 62, 30, 8, Sketch.Plate, true).BoltV(107, 159, 143).BoltV(95, 62, 77)),
+  ("SeatAnglesToFlange","Seat and top angles to column flange",Sketch.ColumnBeam(120).Rect(110, 150, 8, 45, Sketch.Plate, true).Rect(118, 150, 47, 8, Sketch.Plate, true)
+            .Rect(110, 25, 8, 45, Sketch.Plate, true).Rect(118, 62, 37, 8, Sketch.Plate, true)
+            .BoltV(145, 159, 143).BoltV(138, 61, 77).BoltH(118, 101, 180).BoltH(118, 101, 40)),
+  ("SeatAnglesToWeb","Seat and top angles to column web",Sketch.ColumnWebBeam(87).Rect(77, 150, 8, 45, Sketch.Plate, true).Rect(85, 150, 47, 8, Sketch.Plate, true)
+            .Rect(77, 25, 8, 45, Sketch.Plate, true).Rect(85, 62, 37, 8, Sketch.Plate, true)
+            .BoltV(112, 159, 143).BoltV(105, 61, 77).BoltH(85, 68, 180).BoltH(85, 68, 40)),
+  ("SeatAnglesToTube","Seat and top angles welded to square tube",Sketch.SquareTubeBeam(120).Rect(110, 150, 8, 45, Sketch.Plate, true).Rect(118, 150, 47, 8, Sketch.Plate, true)
+            .Rect(110, 25, 8, 45, Sketch.Plate, true).Rect(118, 62, 37, 8, Sketch.Plate, true)
+            .BoltV(145, 159, 143).BoltV(138, 61, 77).Solid(110, 150, 3, 45, Sketch.Ink).Solid(110, 25, 3, 45, Sketch.Ink)),
   ("StubSplice","Beam stub on column flange, end plate splice",Sketch.ColumnBeam(177)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
             .Rect(110, 77, 55, 66, Sketch.Plate, true, 1).Rect(110, 70, 55, 7, Sketch.Plate, true).Rect(110, 143, 55, 7, Sketch.Plate, true)
