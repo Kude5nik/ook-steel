@@ -50,6 +50,16 @@ namespace Ook.Steel.BeamColumn
         protected static double HalfL(BeamColumnCtx c) => U.Mm(c.Bm.Outer(-c.Right)); // beam flange edge left of the location line
         protected static double HalfR(BeamColumnCtx c) => U.Mm(c.Bm.Outer(c.Right));
 
+        /// <summary>Weld run inside a beam flange, from the tip to the root radius (mm).</summary>
+        protected static double InnerRun(BeamColumnCtx c) => Math.Min(HalfL(c) - c.tw / 2, HalfR(c) - c.tw / 2) - c.r;
+        /// <summary>Default leg kept within 1.2·t of the beam part and short enough for the run (length ≥ 6a), not under 5.</summary>
+        protected static double FitLeg(double kf, double t, double run)
+        {
+            kf = Math.Min(kf, Math.Floor(1.2 * t + 1e-9));
+            while (kf > 5 && 6 * 0.7 * kf > run) kf--;
+            return Math.Max(5, kf);
+        }
+
         public virtual ParamSet Defaults(Document doc, object ctx)
         {
             var c = View((BeamColumnCtx)ctx, 20); var p = new ParamSet();
@@ -58,7 +68,7 @@ namespace Ook.Steel.BeamColumn
             double d0 = Detailing.D0(d);
             var dims = BeamColumnAnalysis.Dims(c, d);
             double tp = Thick(d);
-            double kff = Detailing.DefaultLeg(tp, Math.Min(c.tfTop, c.tfBot));
+            double kff = FitLeg(Detailing.DefaultLeg(tp, Math.Min(c.tfTop, c.tfBot)), Math.Min(c.tfTop, c.tfBot), InnerRun(c));
             double kfw = Detailing.DefaultLeg(tp, c.tw);
             double mx = U.Ceil5(Math.Max(kff + 1.5 * d, Math.Max(kff, Lean(c, dims.e, dims.m, dims.h)) + dims.e / 2 + 2));
             double ex = U.Ceil5(1.5 * d0);

@@ -63,16 +63,20 @@ namespace Ook.Steel.BeamColumn
 
         static double Bf(BeamColumnCtx c) => 2 * Math.Min(U.Mm(c.Bm.Outer(c.Right)), U.Mm(c.Bm.Outer(-c.Right)));
 
+        /// <summary>Default gauge across the beam flange: heads clear of the root radius, holes 2.4·d0 apart.</summary>
+        static double Gauge(BeamColumnCtx c, int d) => Math.Max(U.Ceil5(2 * (c.tw / 2 + c.r + BeamColumnAnalysis.Dims(c, d).e / 2 + 2)), U.Ceil5(2.4 * Detailing.D0(d)));
+
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx; var p = new ParamSet();
             // channel: the bolt line in the flange must leave the edge distance and room for the head beside the root radius
+            // I-beam: the gauge must clear the root radius and leave the edge distance (narrow flanges take smaller bolts)
             int d = c.Channel ? BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => U.Mm(c.Bm.B) - c.tw - c.RootR >= BeamColumnAnalysis.Dims(c, x).e / 2 + 1.2 * Detailing.D0(x) ? double.MaxValue : 0)
-                : BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes);
+                : BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => Bf(c) >= Gauge(c, x) + 2.4 * Detailing.D0(x) ? double.MaxValue : 0);
             double d0 = d + BeamColumnAnalysis.HoleClearance(d);
             var dims = BeamColumnAnalysis.Dims(c, d);
             double e = U.Ceil5(2 * d0), gap = 10;
-            double g = Math.Max(U.Ceil5(2 * (c.tw / 2 + c.r + dims.e / 2 + 2)), U.Ceil5(2.4 * d0));
+            double g = Gauge(c, d);
             double gB = Sloped.Is(c) ? Math.Ceiling(End(c, gap, false)) : gap;
             double a = Math.Max(120, gB + e + e);
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("eb", e); p.Set("gap", gap);
@@ -232,7 +236,7 @@ namespace Ook.Steel.BeamColumn
             double xSt = -(c.Round ? BeamColumnAnalysis.TubeDepthAcross(c, webC - tst / 2, webC + tst / 2) + 1 : 0);
             // seat: hosted on the underside of the beam bottom flange, thickness downwards
             // sloped beam: the plates start inside the column (corner of the thickness) and their ends are cut along the face
-            if (sl) xS = a - Math.Ceiling(a + Math.Max(0, ts * tan));
+            if (sl) xS = a - Math.Ceiling(a + Math.Max(0, ts * tan) + Sloped.Spare);
             var fs = new LocalFrame { O = P(xS, c.yBot, rLo), U = Out, V = R, N = -Vv };
             var seat = Place.Plate(doc, c.Beam, fs, a - xS, bs, ts, P(gap + (a - gap) / 2, c.yBot, webC), 0);
             rec.Parts.Add(seat.Id);
@@ -242,7 +246,7 @@ namespace Ook.Steel.BeamColumn
             if (sl)
             {
                 // rectangle along the beam from its corner inside the column to the seat edge, then cut along the face
-                double u0 = Math.Min(ySt * tan, (ySt + hs) * tan);
+                double u0 = Math.Min(ySt * tan, (ySt + hs) * tan) + Sloped.Sliver * Math.Abs(tan);
                 xSt = u0 - ySt * tan; wSt = Math.Floor(a + c.yBot * tan - u0 + 0.01);
             }
             var fst = new LocalFrame { O = P(xSt, ySt, webC + c.tw / 2), U = Out, V = Vv, N = R };
@@ -258,7 +262,7 @@ namespace Ook.Steel.BeamColumn
             FamilyInstance topPl = null;
             if (p.B("top"))
             {
-                if (sl) xS = at - Math.Ceiling(at + Math.Max(0, -tt * tan));
+                if (sl) xS = at - Math.Ceiling(at + Math.Max(0, -tt * tan) + Sloped.Spare);
                 var ft = new LocalFrame { O = P(xS, c.yTop, rLo), U = Out, V = R, N = Vv };
                 topPl = Place.Plate(doc, c.Beam, ft, at - xS, bt, tt, P(gap + (at - gap) / 2, c.yTop, webC), 0);
                 rec.Parts.Add(topPl.Id);

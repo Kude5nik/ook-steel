@@ -138,7 +138,10 @@ namespace Ook.Steel.BeamColumn
             if (p.B("welds"))
             {
                 Detailing.FilletWeld(L, "Beam flange weld", kff, Math.Min(c.tfTop, c.tfBot), c.ColFaceTf, (bf - c.tw) / 2 - c.r);
-                Detailing.FilletWeld(L, "Beam web weld", kfw, c.tw, c.ColFaceTf, 30);
+                // longest run on the erection plate side: above or below the plate (runs too short for a weld are left out, see Build)
+                double run0 = c.tfTop + c.r, clear = c.hb - run0 - c.tfBot - c.r;
+                if (p.B("erection")) clear = Math.Max(p.D("top") - run0, c.hb - p.D("top") - p.D("H") - c.tfBot - c.r);
+                Detailing.FilletWeld(L, "Beam web weld", kfw, c.tw, c.ColFaceTf, clear);
                 L.Add(new Check(Severity.Info, "Beam flanges: full penetration butt welds with backing and web access holes (scallops) in practice; modelled as fillet welds, confirm by calculation"));
             }
             if (p.B("stiff"))
@@ -218,8 +221,9 @@ namespace Ook.Steel.BeamColumn
                     if (erection && (s == finSide || p.D("kf") > c.tw))
                     {
                         double pTop = (top0 - p.D("top")) * k + lean, pBot = (top0 - p.D("top") - p.D("H")) * k - lean;
-                        W(P(w0, z), Up, R * s, pBot - w0, kfw);
-                        W(P(pTop, z), Up, R * s, w1 - pTop, kfw);
+                        double min = Math.Max(30, 6 * 0.7 * kfw) - 0.01;   // no shorter fillet welds (EN 1993-1-8 4.5.1)
+                        if (pBot - w0 >= min) W(P(w0, z), Up, R * s, pBot - w0, kfw);
+                        if (w1 - pTop >= min) W(P(pTop, z), Up, R * s, w1 - pTop, kfw);
                     }
                     else W(P(w0, z), Up, R * s, w1 - w0, kfw);
                 }
