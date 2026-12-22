@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.ExtensibleStorage;
 using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Selection;
 using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
 using Ook.Steel.Core.UI;
@@ -16,23 +18,79 @@ namespace Ook.Steel.Core
         public int Scale = 10;
         public List<string> Sides = new List<string>();   // Front, Right, Back, Left, Top, Bottom (order of NodeViews.AllSides)
         public bool View3D = true;
-        public bool Rotate;                               // sides turned to the nearest column face
+        public bool Rotate;                               // sides turned to the nearest column (object) face
+        public bool UseBox;                               // limits = section box of the open 3D view
     }
 
     /// <summary>
-    /// "Node Views": sections of one node from the sides of Revit's ViewCube (Pavel 2026-12-22: by the cube, not by the beam, because a
-    /// node can have 2–4 beams) and a separate 3D view cropped to it. Views are named "&lt;node name&gt; A, B, C…" and "&lt;node name&gt; 3D".
-    /// The views are remembered in the connection record, so running the tool again updates them (dimensions and sheets are kept).
+    /// "Node Views": sections of one node or of any selected objects from the sides of Revit's ViewCube (Pavel 2026-12-22: by the cube, not
+    /// by the beam, because a node can have 2–4 beams) and a separate 3D view cropped to them. Views are named "&lt;name&gt; A, B, C…" and
+    /// "&lt;name&gt; 3D". Every view carries what it was made for, so running the tool again updates it (dimensions and sheets are kept).
     /// </summary>
     public static class NodeViews
     {
         public static readonly string[] AllSides = { "Front", "Right", "Back", "Left", "Top", "Bottom" };
-        const string KName = "views.name", KScale = "views.scale", KRot = "views.rot", KIds = "views.ids";
         const string Id3D = "3D";
         /// <summary>Beam and column shown beyond the parts of the node on every side, mm.</summary>
         const double MarginMm = 200;
 
-        // ---------- node ----------
+        // ---------- what is shown ----------
+
+        /// <summary>What the views are made for: Ook connections of one node, any other elements, or just the section box of a 3D view.</summary>
+        public class Source
+        {
+            public List<ConnectionRecord> Conns = new List<ConnectionRecord>();
+            public List<Element> Elements = new List<Element>();
+            public View3D BoxView;                      // open 3D view with an active section box, or null
+            public bool FromBox;                        // nothing was selected: the section box is the only limit
+            public bool BoxOnly => Conns.Count == 0 && Elements.Count == 0;
+        }
+
+        static bool IsCat(Element e, BuiltInCategory c) => e?.Category != null && Ids.Value(e.Category.Id) == (long)c;
+        static bool IsColumn(Element e) => IsCat(e, BuiltInCategory.OST_StructuralColumns) || IsCat(e, BuiltInCategory.OST_Columns);
+
+        /// <summary>Groups and assemblies are replaced by their elements; annotations and elements without a size are left out.</summary>
+        static List<Element> Physical(Document doc, IEnumerable<Element> els)
+        {
+            var res = new Dictionary<long, Element>();
+            void Take(Element e, int depth)
+            {
+                if (e == null || depth > 10) return;
+                if (e is Group g) { foreach (var id in g.GetMemberIds()) Take(doc.GetElement(id), depth + 1); return; }
+                if (e is AssemblyInstance a) { foreach (var id in a.GetMemberIds()) Take(doc.GetElement(id), depth + 1); return; }
+                if (e.ViewSpecific || e is View || e is DatumPlane || e.Category == null || e.Category.CategoryType != CategoryType.Model || e.get_BoundingBox(null) == null) return;
+                res[Ids.Value(e.Id)] = e;
+            }
+            foreach (var e in els) Take(e, 0);
+            return res.Values.ToList();
+        }
+
+        /// <summary>Selected elements: parts of an Ook connection stand for their whole node; the rest is taken as it is.</summary>
+        public static Source SourceOf(Document doc, IEnumerable<Element> selected, View3D boxView)
+        {
+            var src = new Source { BoxView = boxView };
+            var els = Physical(doc, selected);
+            foreach (var id in els.Select(ConnectionStore.IdOf).Where(x => x != null).Distinct().ToList())
+            {
+                if (src.Conns.Any(c => c.Id == id)) continue;
+                var rec = ConnectionStore.Load(doc, id);
+                if (rec == null || rec.Members.Any(m => doc.GetElement(m) == null)) continue; // broken connection: its parts are ordinary elements
+                foreach (var c in Node(doc, rec)) if (src.Conns.All(x => x.Id != c.Id)) src.Conns.Add(c);
+            }
+            var own = new HashSet<ElementId>(src.Conns.SelectMany(c => c.Parts.Concat(c.Members)));
+            src.Elements = els.Where(e => !own.Contains(e.Id)).ToList();
+            return src;
+        }
+
+        /// <summary>The section box of the view is active: the view, else null.</summary>
+        public static View3D BoxView(View v) => v is View3D a && !a.IsTemplate && a.IsSectionBoxActive ? a : null;
+
+        static List<XYZ> BoxCorners(View3D v)
+        {
+            var bb = v.GetSectionBox(); var res = new List<XYZ>();
+            foreach (var x in new[] { bb.Min.X, bb.Max.X }) foreach (var y in new[] { bb.Min.Y, bb.Max.Y }) foreach (var z in new[] { bb.Min.Z, bb.Max.Z }) res.Add(bb.Transform.OfPoint(new XYZ(x, y, z)));
+            return res;
+        }
 
         /// <summary>The connections of one node: the picked one and the others on the same column at the same height
         /// (a fin plate on each side of a column is two connections but one node on the drawing).</summary>
@@ -60,22 +118,40 @@ namespace Ook.Steel.Core
             return (lo, hi);
         }
 
-        /// <summary>Angle in plan (degrees, −45…45) from the project axes to the nearest column face; for a round column to the first beam.</summary>
-        public static double ColumnAngle(Document doc, ConnectionRecord rec)
+        static double Reduce(XYZ dir)
         {
-            XYZ dir = null; double best = 0;
-            foreach (var f in GeoUtil.PlanarFaces(doc.GetElement(rec.Members[0])))
-            {
-                if (Math.Abs(f.Normal.Z) > 0.5 || f.Area <= best) continue;
-                best = f.Area; dir = f.Normal;
-            }
-            if (dir == null && rec.Members.Count > 1 && doc.GetElement(rec.Members[1])?.Location is LocationCurve lc)
-                dir = lc.Curve.GetEndPoint(1) - lc.Curve.GetEndPoint(0);
             if (dir == null || Math.Sqrt(dir.X * dir.X + dir.Y * dir.Y) < 1e-6) return 0;
             double a = Math.Atan2(dir.Y, dir.X) * 180 / Math.PI;
             a -= 90 * Math.Round(a / 90);
             return Math.Abs(a) < 0.1 ? 0 : a;
         }
+
+        /// <summary>Angle in plan (degrees, −45…45) from the project axes to the nearest column face; without a column, to the largest
+        /// vertical face of the objects; for a round column to the first beam. With the section box: the turn of the box, if it is turned.</summary>
+        public static double Angle(Document doc, Source src, bool useBox)
+        {
+            if (useBox && src.BoxView != null)
+            {
+                double a = Reduce(src.BoxView.GetSectionBox().Transform.BasisX);
+                if (a != 0 || src.BoxOnly) return a;
+            }
+            var all = src.Conns.SelectMany(c => c.Members).Distinct().Select(doc.GetElement).Concat(src.Elements).Where(e => e != null).ToList();
+            var cols = all.Where(IsColumn).ToList();
+            XYZ dir = null; double best = 0;
+            foreach (var e in cols.Count > 0 ? cols : all.Take(200).ToList())
+                foreach (var f in GeoUtil.PlanarFaces(e))
+                {
+                    if (Math.Abs(f.Normal.Z) > 0.5 || f.Area <= best) continue;
+                    best = f.Area; dir = f.Normal;
+                }
+            if (dir == null && all.FirstOrDefault(e => !IsColumn(e) && e.Location is LocationCurve) is Element b)
+            { var c = ((LocationCurve)b.Location).Curve; if (c.IsBound) dir = c.GetEndPoint(1) - c.GetEndPoint(0); }
+            return Reduce(dir);
+        }
+
+        /// <summary>There is a column among the objects (text of the "turn" tick).</summary>
+        public static bool HasColumn(Document doc, Source src) =>
+            src.Conns.SelectMany(c => c.Members).Select(doc.GetElement).Concat(src.Elements).Any(IsColumn);
 
         /// <summary>Box round the node in axes R (right of the Front view), N (away from its viewer) and Z.</summary>
         public class Box
@@ -136,25 +212,62 @@ namespace Ook.Steel.Core
             return res;
         }
 
-        public static Box BoxOf(Document doc, List<ConnectionRecord> node, double angleDeg)
+        static IEnumerable<XYZ> Points(Element e)
+        {
+            var pts = GeoUtil.Solids(e).SelectMany(Points).ToList();
+            if (pts.Count > 0) return pts;
+            var bb = e.get_BoundingBox(null); if (bb == null) return pts; // links, imports, meshes: their bounding box
+            foreach (var x in new[] { bb.Min.X, bb.Max.X }) foreach (var y in new[] { bb.Min.Y, bb.Max.Y }) foreach (var z in new[] { bb.Min.Z, bb.Max.Z }) pts.Add(new XYZ(x, y, z));
+            return pts;
+        }
+
+        static double Size(Element e) { var bb = e.get_BoundingBox(null); return bb == null ? 0 : U.Mm(Math.Max(bb.Max.X - bb.Min.X, Math.Max(bb.Max.Y - bb.Min.Y, bb.Max.Z - bb.Min.Z))); }
+
+        public static Box BoxOf(Document doc, Source src, double angleDeg, bool useBox)
         {
             var b = new Box(angleDeg);
-            foreach (var id in node.SelectMany(r => r.Parts).Distinct())
+            if (useBox)
             {
-                var e = doc.GetElement(id); if (e == null) continue;
-                foreach (var s in GeoUtil.Solids(e)) foreach (var p in Points(s)) b.Add(p, 0, 1, 2);
+                if (src.BoxView == null) throw new OokException("The open view is not a 3D view with a section box.");
+                foreach (var p in BoxCorners(src.BoxView)) b.Add(p, 0, 1, 2);
+                return b; // exactly what the user cropped
             }
-            if (b.Lo[0] > b.Hi[0]) throw new OokException("The parts of this connection were deleted.");
+            // node: the parts give the size, the columns and beams are only shown beside them
+            var parts = src.Conns.SelectMany(r => r.Parts).Distinct().Select(doc.GetElement).Where(e => e != null).ToList();
+            var members = src.Conns.SelectMany(r => r.Members).Distinct().Select(doc.GetElement).Where(e => e != null).ToList();
+            var others = src.Elements.ToList();
+            // a node made by hand or by another program: small parts together with long columns and beams
+            var longOnes = others.Where(e => (IsColumn(e) || IsCat(e, BuiltInCategory.OST_StructuralFraming)) && Size(e) > 1500).ToList();
+            var small = others.Where(e => Size(e) <= 1000).ToList();
+            if (longOnes.Count > 0 && longOnes.Count + small.Count == others.Count && (small.Count > 0 || parts.Count > 0))
+            {
+                var t = new Box(angleDeg);
+                foreach (var e in small.Concat(parts)) foreach (var p in Points(e)) t.Add(p, 0, 1, 2);
+                if (Enumerable.Range(0, 3).All(i => U.Mm(t.Hi[i] - t.Lo[i]) <= 3000)) { parts.AddRange(small); members.AddRange(longOnes); others.Clear(); }
+            }
+            foreach (var e in parts) foreach (var p in Points(e)) b.Add(p, 0, 1, 2);
             double m = U.Ft(MarginMm), far = U.Ft(5000);
-            var lo = (double[])b.Lo.Clone(); var hi = (double[])b.Hi.Clone();
-            // column: its whole section at the height of the node
-            foreach (var c in node.Select(r => r.Members[0]).Distinct())
-                foreach (var p in Slice(doc.GetElement(c), b, new[] { lo[0] - far, lo[1] - far, lo[2] }, new[] { hi[0] + far, hi[1] + far, hi[2] })) b.Add(p, 0, 1);
-            // beams: their whole depth beside the node
-            foreach (var id in node.SelectMany(r => r.Members.Skip(1)).Distinct())
-                foreach (var p in Slice(doc.GetElement(id), b, new[] { lo[0] - m, lo[1] - m, lo[2] - far }, new[] { hi[0] + m, hi[1] + m, hi[2] + far })) b.Add(p, 2);
+            if (parts.Count > 0)
+            {
+                var lo = (double[])b.Lo.Clone(); var hi = (double[])b.Hi.Clone();
+                // column: its whole section at the height of the node; beams: their whole depth beside the node
+                foreach (var e in members)
+                    if (IsColumn(e))
+                        foreach (var p in Slice(e, b, new[] { lo[0] - far, lo[1] - far, lo[2] }, new[] { hi[0] + far, hi[1] + far, hi[2] })) b.Add(p, 0, 1);
+                    else
+                        foreach (var p in Slice(e, b, new[] { lo[0] - m, lo[1] - m, lo[2] - far }, new[] { hi[0] + m, hi[1] + m, hi[2] + far })) b.Add(p, 2);
+            }
+            foreach (var e in others) foreach (var p in Points(e)) b.Add(p, 0, 1, 2);
+            if (b.Lo[0] > b.Hi[0]) throw new OokException("The selected objects have no geometry to show.");
             for (int i = 0; i < 3; i++) { b.Lo[i] -= m; b.Hi[i] += m; }
             return b;
+        }
+
+        /// <summary>A scale at which the longest side of the box takes at most about 300 mm on paper (nodes stay at 1:10).</summary>
+        static int ScaleFor(Box b)
+        {
+            double mm = Enumerable.Range(0, 3).Max(i => U.Mm(b.Hi[i] - b.Lo[i]));
+            return new[] { 10, 15, 20, 25, 50, 100, 200, 500 }.FirstOrDefault(s => mm / s <= 300) is int n && n > 0 ? n : 1000;
         }
 
         /// <summary>Direction of sight and "up" on the screen for a side of the ViewCube.</summary>
@@ -252,96 +365,149 @@ namespace Ook.Steel.Core
             catch (Exception ex) { Log.Write("Node views: 3D orientation: " + ex.Message); }
         }
 
-        // ---------- stored views ----------
+        // ---------- remembered views ----------
 
-        class Stored { public string Side, Letter; public ElementId Id; }
+        static readonly Guid SchemaGuid = new Guid("2c7a5d14-8e3b-4f60-a1d9-5b0c7e2f9a63");
+        const string FData = "Data";
 
-        static List<Stored> Views(ConnectionRecord r)
+        static Schema GetSchema()
         {
-            var res = new List<Stored>();
-            foreach (var s in r.State.S(KIds).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            var s = Schema.Lookup(SchemaGuid); if (s != null) return s;
+            var b = new SchemaBuilder(SchemaGuid);
+            b.SetSchemaName("OokSteelNodeView");
+            b.SetReadAccessLevel(AccessLevel.Public); b.SetWriteAccessLevel(AccessLevel.Public);
+            b.SetDocumentation("View made by Ook Node Views: name, side and the objects it shows");
+            b.AddSimpleField(FData, typeof(string));
+            return b.Finish();
+        }
+
+        /// <summary>One view made by the tool, with what it was made for.</summary>
+        class Made
+        {
+            public View View; public string Name, Side, Letter; public int Scale; public bool Rotate, UseBox;
+            public HashSet<string> Conns = new HashSet<string>(), Els = new HashSet<string>();
+
+            public void Save()
             {
-                var p = s.Split(':');
-                if (p.Length == 3 && long.TryParse(p[1], out var n)) res.Add(new Stored { Side = p[0], Id = Ids.Make(n), Letter = p[2] });
+                var p = new ParamSet { ["name"] = Name, ["side"] = Side, ["letter"] = Letter, ["conns"] = string.Join(";", Conns), ["els"] = string.Join(";", Els) };
+                p.Set("scale", Scale); p.Set("rot", Rotate); p.Set("box", UseBox);
+                var ent = new Entity(GetSchema()); ent.Set(FData, p.Serialize()); View.SetEntity(ent);
+            }
+        }
+
+        /// <summary>Views made by the tool. A view the user renamed or copied is theirs: it no longer has the name it was given.</summary>
+        static List<Made> AllMade(Document doc)
+        {
+            var res = new List<Made>();
+            var sc = Schema.Lookup(SchemaGuid); if (sc == null) return res;
+            HashSet<string> Set(string x) => new HashSet<string>(x.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+            foreach (var v in new FilteredElementCollector(doc).OfClass(typeof(View)).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).Cast<View>())
+            {
+                var ent = v.GetEntity(sc); if (!ent.IsValid()) continue;
+                var p = ParamSet.Parse(ent.Get<string>(FData));
+                var m = new Made { View = v, Name = p.S("name"), Side = p.S("side"), Letter = p.S("letter"), Scale = p.I("scale", 10), Rotate = p.B("rot"), UseBox = p.B("box"), Conns = Set(p.S("conns")), Els = Set(p.S("els")) };
+                if (string.Equals(v.Name, m.Name + " " + m.Letter, StringComparison.CurrentCultureIgnoreCase)) res.Add(m);
             }
             return res;
         }
 
-        static List<Stored> Alive(Document doc, IEnumerable<ConnectionRecord> node) =>
-            node.SelectMany(Views).GroupBy(s => Ids.Value(s.Id)).Select(g => g.First()).Where(s => doc.GetElement(s.Id) is View).ToList();
-
-        /// <summary>Moves the remembered views to a connection that replaces the old one.</summary>
-        public static void CopyState(ConnectionRecord from, ConnectionRecord to)
+        /// <summary>The views made earlier for the same thing: a common connection; without connections the same elements;
+        /// for a bare section box any set made from a box (the name tells which).</summary>
+        static List<Made> MadeFor(Document doc, Source src)
         {
-            foreach (var k in new[] { KName, KScale, KRot, KIds }) if (from.State.ContainsKey(k)) to.State[k] = from.State[k];
+            var conns = new HashSet<string>(src.Conns.Select(c => c.Id)); var els = new HashSet<string>(src.Elements.Select(e => e.UniqueId));
+            return AllMade(doc).Where(m => conns.Count > 0 ? m.Conns.Overlaps(conns) : m.Conns.Count == 0 && m.Els.SetEquals(els)).ToList();
         }
-        public static bool HasViews(ConnectionRecord r) => r.State.S(KIds) != "";
+
+        /// <summary>A connection was replaced by another one: its views now belong to the new one (inside a transaction).</summary>
+        public static void Handover(Document doc, string oldId, string newId)
+        {
+            foreach (var m in AllMade(doc).Where(m => m.Conns.Remove(oldId))) { m.Conns.Add(newId); m.Save(); }
+        }
+        public static bool HasViews(Document doc, string connId) => AllMade(doc).Any(m => m.Conns.Contains(connId));
 
         /// <summary>After a rebuild: weld symbols in the views of the node (own transaction).</summary>
-        public static void RefreshWelds(Document doc, ConnectionRecord r)
+        public static void RefreshWelds(Document doc, string connId)
         {
-            var views = Alive(doc, new[] { r }).Select(s => doc.GetElement(s.Id)).OfType<ViewSection>().ToList();
+            var views = AllMade(doc).Where(m => m.Conns.Contains(connId)).Select(m => m.View).OfType<ViewSection>().ToList();
             if (views.Count == 0) return;
             using (var t = new Transaction(doc, "Ook: weld symbols")) { t.Start(); foreach (var v in views) WeldSymbols.Update(doc, v); t.Commit(); }
         }
 
-        /// <summary>Names of all views of the model, with the view that has each.</summary>
+        /// <summary>Names of all views of the model, with the views that have each.</summary>
         static ILookup<string, ElementId> ViewNames(Document doc) =>
             new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Where(v => !v.IsTemplate).ToLookup(v => v.Name, v => v.Id, StringComparer.CurrentCultureIgnoreCase);
 
-        /// <summary>The stored options of the node, or the defaults with the next free name ("Node 1", "Node 2"…).</summary>
-        public static NodeViewOptions Initial(Document doc, List<ConnectionRecord> node)
+        /// <summary>The options used before for these objects, or the defaults with the next free name ("Node 1", "Node 2"…).</summary>
+        public static NodeViewOptions Initial(Document doc, Source src)
         {
-            var o = new NodeViewOptions { Sides = new List<string> { "Front", "Right", "Top" }, Rotate = true };
-            var alive = Alive(doc, node);
-            var rec = node.FirstOrDefault(r => Views(r).Any(s => alive.Any(a => a.Id == s.Id)));
-            if (rec != null)
+            var o = new NodeViewOptions { Sides = new List<string> { "Front", "Right", "Top" }, Rotate = true, UseBox = src.FromBox || src.BoxOnly && src.BoxView != null };
+            var made = src.BoxOnly || src.FromBox ? new List<Made>() : MadeFor(doc, src);
+            if (made.Count > 0)
             {
-                o.Name = rec.State.S(KName); o.Scale = rec.State.I(KScale, 10); o.Rotate = rec.State.B(KRot);
-                o.Sides = AllSides.Where(s => alive.Any(a => a.Side == s)).ToList(); o.View3D = alive.Any(a => a.Side == Id3D);
+                var set = made.GroupBy(m => m.Name).OrderByDescending(g => g.Max(m => Ids.Value(m.View.Id))).First().ToList(); // the latest set
+                o.Name = set[0].Name; o.Scale = set[0].Scale; o.Rotate = set[0].Rotate;
+                if (src.BoxView != null) o.UseBox = set[0].UseBox || o.UseBox;
+                o.Sides = AllSides.Where(s => set.Any(a => a.Side == s)).ToList(); o.View3D = set.Any(a => a.Side == Id3D);
                 return o;
             }
             var names = ViewNames(doc).Select(g => g.Key).ToList(); int n = 1; string stem = Lang.T("Node");
             while (names.Any(x => x.StartsWith(stem + " " + n + " ", StringComparison.CurrentCultureIgnoreCase))) n++;
             o.Name = stem + " " + n;
+            try { o.Scale = ScaleFor(BoxOf(doc, src, Angle(doc, src, o.UseBox), o.UseBox)); } catch (OokException) { }
             return o;
         }
 
-        /// <summary>null when the name can be used, else the reason.</summary>
-        public static string NameProblem(Document doc, List<ConnectionRecord> node, string name, ILookup<string, ElementId> names = null)
+        /// <summary>The user cropped the 3D view to about one node (every side up to 5 m): the box is offered as the limits.
+        /// A box round half of the building is not.</summary>
+        static bool BoxIsClose(Source src)
         {
-            if (string.IsNullOrWhiteSpace(name)) return "Type the name of the node.";
-            if (!NamingUtils.IsValidName(name)) return "These characters are not allowed in view names: \\ : { } [ ] | ; < > ? ` ~";
-            var own = new HashSet<ElementId>(Alive(doc, node).Select(s => s.Id));
-            names = names ?? ViewNames(doc);
-            var suffixes = Enumerable.Range(0, 26).Select(i => ((char)('A' + i)).ToString()).Concat(new[] { Id3D });
-            return suffixes.Any(s => names[name.Trim() + " " + s].Any(id => !own.Contains(id))) ? "Views with this name already exist and belong to something else. Choose another name." : null;
+            if (src.BoxView == null) return false;
+            var bb = src.BoxView.GetSectionBox(); var d = bb.Max - bb.Min;
+            return U.Mm(Math.Max(d.X, Math.Max(d.Y, d.Z))) <= 5000;
+        }
+
+        /// <summary>null when the name can be used, else the reason.</summary>
+        public static Func<string, string> NameCheck(Document doc, Source src)
+        {
+            var own = new HashSet<ElementId>(MadeFor(doc, src).Select(m => m.View.Id)); var names = ViewNames(doc);
+            var suffixes = Enumerable.Range(0, 26).Select(i => ((char)('A' + i)).ToString()).Concat(new[] { Id3D }).ToList();
+            return name =>
+            {
+                if (string.IsNullOrWhiteSpace(name)) return "Type the name of the node.";
+                if (!NamingUtils.IsValidName(name)) return "These characters are not allowed in view names: \\ : { } [ ] | ; < > ? ` ~";
+                return suffixes.Any(s => names[name.Trim() + " " + s].Any(id => !own.Contains(id))) ? "Views with this name already exist and belong to something else. Choose another name." : null;
+            };
         }
 
         public class Outcome { public List<ElementId> Created = new List<ElementId>(), Updated = new List<ElementId>(); public List<string> Remade = new List<string>(); public Dictionary<string, ElementId> BySide = new Dictionary<string, ElementId>(); }
 
-        /// <summary>Creates or updates the views inside an open transaction and remembers them in every connection of the node.</summary>
-        public static Outcome Build(Document doc, List<ConnectionRecord> node, NodeViewOptions o)
+        /// <summary>Creates or updates the views inside an open transaction.</summary>
+        public static Outcome Build(Document doc, Source src, NodeViewOptions o)
         {
             var res = new Outcome();
-            double angle = o.Rotate ? ColumnAngle(doc, node[0]) : 0;
-            var box = BoxOf(doc, node, angle);
             string name = o.Name.Trim();
-            var problem = NameProblem(doc, node, name); if (problem != null) throw new OokException(problem);
+            var problem = NameCheck(doc, src)(name); if (problem != null) throw new OokException(problem);
+            var box = BoxOf(doc, src, o.Rotate ? Angle(doc, src, o.UseBox) : 0, o.UseBox);
             // views made under another name stay as they are; this name gets its own set
-            var stored = Alive(doc, node).Where(s => string.Equals(doc.GetElement(s.Id).Name, name + " " + s.Letter, StringComparison.CurrentCultureIgnoreCase)).ToList();
-            var keep = stored.Where(s => s.Side == Id3D ? !o.View3D : !o.Sides.Contains(s.Side)).ToList(); // unticked: left alone
-            var now = new List<Stored>(keep);
+            var stored = MadeFor(doc, src).Where(m => string.Equals(m.Name, name, StringComparison.CurrentCultureIgnoreCase)).ToList();
+            var letters = new HashSet<string>(stored.Select(m => m.Letter)); // a letter once given never moves to another side
+            string Free() { var l = Enumerable.Range(0, 26).Select(i => ((char)('A' + i)).ToString()).First(x => !letters.Contains(x)); letters.Add(l); return l; }
+            void Remember(View v, string side, string letter)
+            {
+                new Made { View = v, Name = name, Side = side, Letter = letter, Scale = o.Scale, Rotate = o.Rotate, UseBox = o.UseBox,
+                    Conns = new HashSet<string>(src.Conns.Select(c => c.Id)), Els = new HashSet<string>(src.Elements.Select(e => e.UniqueId)) }.Save();
+                res.BySide[side] = v.Id;
+            }
             var type = doc.GetDefaultElementTypeId(ElementTypeGroup.ViewTypeSection);
             if (!(doc.GetElement(type) is ViewFamilyType vt) || vt.ViewFamily != ViewFamily.Section)
                 type = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().FirstOrDefault(t => t.ViewFamily == ViewFamily.Section)?.Id
                     ?? throw new OokException("The project has no section view type.");
-            string Free() => Enumerable.Range(0, 26).Select(i => ((char)('A' + i)).ToString()).First(l => stored.All(s => s.Letter != l) && now.All(s => s.Letter != l));
 
             foreach (var side in AllSides.Where(o.Sides.Contains))
             {
                 var old = stored.FirstOrDefault(s => s.Side == side);
-                var v = old == null ? null : doc.GetElement(old.Id) as ViewSection;
+                var v = old?.View as ViewSection;
                 string letter = old?.Letter ?? Free();
                 if (v != null && Refit(v, box, side)) res.Updated.Add(v.Id);
                 else
@@ -355,30 +521,43 @@ namespace Ook.Steel.Core
                 }
                 Dress(v, o.Scale);
                 v.CropBoxActive = true; v.CropBoxVisible = false;
-                now.Add(new Stored { Side = side, Id = v.Id, Letter = letter });
-                res.BySide[side] = v.Id;
+                Remember(v, side, letter);
             }
             if (o.View3D)
             {
-                var old = stored.FirstOrDefault(s => s.Side == Id3D);
-                var v = old == null ? null : doc.GetElement(old.Id) as View3D;
+                var v = stored.FirstOrDefault(s => s.Side == Id3D)?.View as View3D;
                 bool isNew = v == null;
                 if (isNew) { v = New3D(doc); v.ViewTemplateId = ElementId.InvalidElementId; v.Name = name + " " + Id3D; res.Created.Add(v.Id); } else res.Updated.Add(v.Id);
                 Dress(v, o.Scale);
                 Fit3D(v, box, isNew);
-                now.Add(new Stored { Side = Id3D, Id = v.Id, Letter = Id3D });
-                res.BySide[Id3D] = v.Id;
+                Remember(v, Id3D, Id3D);
             }
             doc.Regenerate();
             foreach (var side in AllSides)
                 if (res.BySide.TryGetValue(side, out var id)) WeldSymbols.Update(doc, (View)doc.GetElement(id));
-            foreach (var r in node)
-            {
-                r.State[KName] = name; r.State.Set(KScale, o.Scale); r.State.Set(KRot, o.Rotate);
-                r.State[KIds] = string.Join(",", now.Select(s => s.Side + ":" + Ids.Value(s.Id) + ":" + s.Letter));
-                ConnectionStore.UpdateState(doc, r);
-            }
             return res;
+        }
+
+        /// <summary>What to show: the selection; with nothing selected the section box of the open 3D view; else the user picks an object
+        /// (a part of an Ook connection stands for its node, a member with one connection too).</summary>
+        static Source Pick(UIDocument uidoc)
+        {
+            var doc = uidoc.Document; var bv = BoxView(doc.ActiveView);
+            var sel = Physical(doc, uidoc.Selection.GetElementIds().Select(doc.GetElement));
+            if (sel.Count == 0 && bv != null && BoxIsClose(new Source { BoxView = bv }))
+            {
+                // nothing selected in a cropped 3D view: the box itself, with the Ook connections in it (for weld symbols and updates)
+                var ids = new FilteredElementCollector(doc, bv.Id).WhereElementIsNotElementType().Select(ConnectionStore.IdOf).Where(x => x != null).Distinct().ToList();
+                return new Source { BoxView = bv, FromBox = true, Conns = ids.Select(i => ConnectionStore.Load(doc, i)).Where(r => r != null && r.Members.All(m => doc.GetElement(m) != null)).ToList() };
+            }
+            if (sel.Count == 0)
+            {
+                var e = doc.GetElement(uidoc.Selection.PickObject(ObjectType.Element, Lang.T("Click a part of the node or any object. To take several objects, select them before pressing the button.")));
+                var conns = ConnectionStore.IdOf(e) == null ? ConnectionStore.ConnectionsOfMember(doc, e.Id) : new List<string>();
+                sel = conns.Count == 1 ? ConnectionStore.Load(doc, conns[0]).Parts.Select(doc.GetElement).Where(x => x != null).ToList() : Physical(doc, new[] { e });
+                if (sel.Count == 0) throw new OokException("The selected objects have no geometry to show.");
+            }
+            return SourceOf(doc, sel, bv);
         }
 
         public static Result Command(UIApplication uiapp)
@@ -388,18 +567,17 @@ namespace Ook.Steel.Core
             {
                 using (var mark = new Highlight(uidoc))
                 {
-                    var rec = Flow.PickConnection(uidoc);
-                    if (rec.Members.Any(m => doc.GetElement(m) == null)) throw new OokException("A member of this connection was deleted.");
-                    var node = Node(doc, rec);
-                    mark.Show(node.SelectMany(r => r.Members.Concat(r.Parts)).Select(doc.GetElement));
-                    var names = ViewNames(doc);
-                    var w = new NodeViewsWindow(Initial(doc, node), ColumnAngle(doc, rec), n => NameProblem(doc, node, n, names),
-                        Alive(doc, node).Count > 0);
+                    if (doc.IsFamilyDocument) throw new OokException("Open a project: this tool does not work in the family editor.");
+                    var src = Pick(uidoc);
+                    mark.Show(src.Conns.SelectMany(r => r.Members.Concat(r.Parts)).Select(doc.GetElement).Concat(src.Elements));
+                    var before = MadeFor(doc, src).Select(m => m.Name).Distinct().ToList();
+                    var w = new NodeViewsWindow(Initial(doc, src), b => Angle(doc, src, b), HasColumn(doc, src), NameCheck(doc, src),
+                        n => before.Contains(n, StringComparer.CurrentCultureIgnoreCase), src.BoxView != null, src.FromBox);
                     if (w.ShowDialog() != true) return Result.Cancelled;
                     Outcome res;
                     using (var t = new Transaction(doc, "Ook: node views " + w.Options.Name))
                     {
-                        t.Start(); res = Build(doc, node, w.Options);
+                        t.Start(); res = Build(doc, src, w.Options);
                         if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the views.");
                     }
                     string List(IEnumerable<ElementId> ids) => string.Join("\n", ids.Select(i => "• " + doc.GetElement(i).Name));

@@ -5,9 +5,9 @@ title:
   fr_fr: "Vues du\nnœud"
   pl: "Widoki\nwęzła"
 tooltip:
-  en_us: "Makes the drawing views of one node: sections from the chosen sides of the ViewCube and a 3D view cropped to the node, named with your node name, at the chosen scale and with weld symbols. Run it again to update them."
-  ru: "Создаёт виды одного узла для чертежа: разрезы с выбранных сторон видового куба и отдельный 3D-вид с обрезкой по узлу, с вашим именем узла, в выбранном масштабе и со знаками швов. Повторный запуск обновляет их."
-  de_de: "Erstellt die Zeichnungsansichten eines Knotens: Schnitte von den gewählten Seiten des ViewCube und eine auf den Knoten begrenzte 3D-Ansicht, mit Ihrem Knotennamen, im gewählten Maßstab und mit Nahtsymbolen. Erneut ausführen zum Aktualisieren."
-  fr_fr: "Crée les vues de dessin d'un nœud : coupes depuis les faces choisies du ViewCube et une vue 3D cadrée sur le nœud, avec votre nom de nœud, à l'échelle choisie et avec les symboles de soudure. Relancez pour les mettre à jour."
-  pl: "Tworzy widoki rysunkowe jednego węzła: przekroje z wybranych ścian kostki ViewCube i widok 3D przycięty do węzła, z Twoją nazwą węzła, w wybranej skali i z symbolami spoin. Uruchom ponownie, aby je zaktualizować."
+  en_us: "Makes drawing views of a node or of any objects: select a part of the node, or any objects, or crop a 3D view with its section box and select nothing. You get sections from the chosen sides of the ViewCube and a cropped 3D view, named with your name, at the chosen scale, with weld symbols. Run it again to update them."
+  ru: "Создаёт виды для чертежа узла или любых объектов: выделите деталь узла, или любые объекты, или подрежьте 3D-вид рамкой и ничего не выделяйте. Получите разрезы с выбранных сторон видового куба и обрезанный 3D-вид, с вашим именем, в выбранном масштабе, со знаками швов. Повторный запуск обновляет их."
+  de_de: "Erstellt Zeichnungsansichten eines Knotens oder beliebiger Objekte: ein Teil des Knotens oder beliebige Objekte auswählen, oder eine 3D-Ansicht mit dem Schnittbereich begrenzen und nichts auswählen. Schnitte von den gewählten Seiten des ViewCube und eine begrenzte 3D-Ansicht, mit Ihrem Namen, im gewählten Maßstab, mit Nahtsymbolen. Erneut ausführen zum Aktualisieren."
+  fr_fr: "Crée les vues de dessin d'un assemblage ou de n'importe quels objets : sélectionnez une pièce de l'assemblage, ou des objets, ou cadrez une vue 3D avec sa zone de coupe sans rien sélectionner. Coupes depuis les faces choisies du ViewCube et une vue 3D cadrée, avec votre nom, à l'échelle choisie, avec les symboles de soudure. Relancez pour les mettre à jour."
+  pl: "Tworzy widoki rysunkowe węzła lub dowolnych obiektów: zaznacz element węzła, dowolne obiekty albo przytnij widok 3D ramką przekroju i nic nie zaznaczaj. Przekroje z wybranych ścian kostki ViewCube i przycięty widok 3D, z Twoją nazwą, w wybranej skali, z symbolami spoin. Uruchom ponownie, aby je zaktualizować."
 author: Ook

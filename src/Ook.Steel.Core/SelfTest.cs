@@ -133,17 +133,19 @@ namespace Ook.Steel.Core
                 }
                 if (fit.Count == 0) { Line("SKIP node tools: no pair fits a fin plate"); return; }
                 var picks = new List<ConnectionRecord> { fit[0].r };
-                var turned = fit.Select(f => f.r).FirstOrDefault(r => Math.Abs(NodeViews.ColumnAngle(doc, r)) > 1); if (turned != null && turned.Id != picks[0].Id) picks.Add(turned);
+                var turned = fit.Select(f => f.r).FirstOrDefault(r => Math.Abs(NodeViews.Angle(doc, new NodeViews.Source { Conns = { r } }, false)) > 1); if (turned != null && turned.Id != picks[0].Id) picks.Add(turned);
                 int k = 0;
                 foreach (var pick in picks)
                 {
                     k++;
-                    var node = NodeViews.Node(doc, ConnectionStore.Load(doc, pick.Id));
+                    NodeViews.Source Src() => NodeViews.SourceOf(doc, ConnectionStore.Load(doc, pick.Id).Parts.Select(doc.GetElement), null);
+                    var src = Src(); var node = src.Conns;
+                    if (src.Elements.Count > 0) errs.Add($"{src.Elements.Count} part(s) of the node taken as foreign objects");
                     var o = new NodeViewOptions { Name = "OOK TEST " + k, Scale = 10, Sides = NodeViews.AllSides.ToList(), View3D = true, Rotate = true };
-                    double angle = NodeViews.ColumnAngle(doc, pick);
+                    double angle = NodeViews.Angle(doc, src, false);
                     NodeViews.Outcome a, b;
-                    using (var t = new Transaction(doc, "node views")) { Quiet(t); t.Start(); a = NodeViews.Build(doc, node, o); if (t.Commit() != TransactionStatus.Committed) { errs.Add("views were rolled back by Revit"); continue; } }
-                    var box = NodeViews.BoxOf(doc, node, angle);
+                    using (var t = new Transaction(doc, "node views")) { Quiet(t); t.Start(); a = NodeViews.Build(doc, src, o); if (t.Commit() != TransactionStatus.Committed) { errs.Add("views were rolled back by Revit"); continue; } }
+                    var box = NodeViews.BoxOf(doc, src, angle, false);
                     int letter = 0;
                     foreach (var side in NodeViews.AllSides)
                     {
@@ -159,15 +161,59 @@ namespace Ook.Steel.Core
                     var v3 = (View3D)doc.GetElement(a.BySide["3D"]);
                     if (v3.Name != o.Name + " 3D" || !v3.IsSectionBoxActive) errs.Add("3D view: wrong name or no section box");
                     // second run: the same views are updated, at another scale
-                    o.Scale = 20; node = NodeViews.Node(doc, ConnectionStore.Load(doc, pick.Id));
-                    using (var t = new Transaction(doc, "node views")) { Quiet(t); t.Start(); b = NodeViews.Build(doc, node, o); t.Commit(); }
+                    o.Scale = 20; src = Src();
+                    using (var t = new Transaction(doc, "node views")) { Quiet(t); t.Start(); b = NodeViews.Build(doc, src, o); t.Commit(); }
                     if (b.Created.Count > 0 || b.Updated.Count != 7) errs.Add($"second run: {b.Created.Count} made, {b.Updated.Count} updated instead of 7");
                     if (((View)doc.GetElement(a.BySide["Front"]))?.Scale != 20) errs.Add("second run: the scale did not change");
                     Line($"  node views {k}: column at {U.F(angle)}°, {node.Count} connection(s) in the node, created {a.Created.Count}, updated {b.Updated.Count}");
                 }
+                // any objects: the column and the beam of a pair taken as plain elements, then the section box of a 3D view
+                var foreign = fit[0].m.Where(e => e.IsValidObject).ToList();
+                var fsrc = NodeViews.SourceOf(doc, foreign, null);
+                if (fsrc.Conns.Count > 0 || fsrc.Elements.Count != foreign.Count) errs.Add($"objects: {fsrc.Conns.Count} connection(s), {fsrc.Elements.Count} element(s) taken from {foreign.Count} member(s)");
+                var fo = new NodeViewOptions { Name = "OOK TEST OBJ", Scale = 50, Sides = new List<string> { "Front", "Top" }, View3D = true, Rotate = true };
+                NodeViews.Outcome fa, fb;
+                using (var t = new Transaction(doc, "object views")) { Quiet(t); t.Start(); fa = NodeViews.Build(doc, fsrc, fo); t.Commit(); }
+                var fbox = NodeViews.BoxOf(doc, fsrc, NodeViews.Angle(doc, fsrc, false), false);
+                foreach (var side in fo.Sides)
+                {
+                    if (!fa.BySide.TryGetValue(side, out var id)) { errs.Add($"objects {side}: no view"); continue; }
+                    var v = (View)doc.GetElement(id);
+                    if (!NodeViews.LooksFrom(v, fbox, side)) errs.Add($"objects {side}: looks along {-v.ViewDirection}");
+                    var seen = new HashSet<ElementId>(new FilteredElementCollector(doc, v.Id).ToElementIds());
+                    if (foreign.Any(e => !seen.Contains(e.Id))) errs.Add($"objects {side}: an object is not in the view");
+                }
+                using (var t = new Transaction(doc, "object views")) { Quiet(t); t.Start(); fb = NodeViews.Build(doc, NodeViews.SourceOf(doc, foreign, null), fo); t.Commit(); }
+                if (fb.Created.Count > 0 || fb.Updated.Count != 3) errs.Add($"objects second run: {fb.Created.Count} made, {fb.Updated.Count} updated instead of 3");
+                Line($"  object views: {foreign.Count} object(s), created {fa.Created.Count}, updated {fb.Updated.Count}");
+                // section box: a 3D view cropped round the first node, nothing selected
+                View3D bv;
+                using (var t = new Transaction(doc, "box view"))
+                {
+                    Quiet(t); t.Start();
+                    var vt = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(x => x.ViewFamily == ViewFamily.ThreeDimensional);
+                    bv = View3D.CreateIsometric(doc, vt.Id);
+                    var nb = NodeViews.BoxOf(doc, NodeViews.SourceOf(doc, ConnectionStore.Load(doc, picks[0].Id).Parts.Select(doc.GetElement), null), 0, false);
+                    bv.SetSectionBox(new BoundingBoxXYZ { Min = new XYZ(nb.Lo[0], nb.Lo[1], nb.Lo[2]), Max = new XYZ(nb.Hi[0], nb.Hi[1], nb.Hi[2]) });
+                    bv.IsSectionBoxActive = true;
+                    t.Commit();
+                }
+                var bsrc = new NodeViews.Source { BoxView = NodeViews.BoxView(bv) };
+                if (bsrc.BoxView == null) errs.Add("box: the 3D view has no active section box");
+                else
+                {
+                    var bo = new NodeViewOptions { Name = "OOK TEST BOX", Scale = 10, Sides = new List<string> { "Front", "Right" }, View3D = true, Rotate = true, UseBox = true };
+                    NodeViews.Outcome ba;
+                    using (var t = new Transaction(doc, "box views")) { Quiet(t); t.Start(); ba = NodeViews.Build(doc, bsrc, bo); t.Commit(); }
+                    if (ba.Created.Count != 3) errs.Add($"box: {ba.Created.Count} view(s) made instead of 3");
+                    var want = bsrc.BoxView.GetSectionBox(); var got = ((View3D)doc.GetElement(ba.BySide["3D"])).GetSectionBox();
+                    if (want.Transform.OfPoint(want.Min).DistanceTo(got.Transform.OfPoint(got.Min)) > 0.01 || want.Transform.OfPoint(want.Max).DistanceTo(got.Transform.OfPoint(got.Max)) > 0.01)
+                        errs.Add("box: the 3D view of the node is not cropped like the section box");
+                    Line($"  box views: created {ba.Created.Count}");
+                }
             }
             catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
-            if (errs.Count == 0) { pass++; Line("PASS node views: 6 sides and 3D, names, directions, parts seen, update"); }
+            if (errs.Count == 0) { pass++; Line("PASS node views: 6 sides and 3D, names, directions, parts seen, update; any objects; section box"); }
             else { fail++; Line("FAIL node views"); foreach (var e in errs) Line("   - " + e); }
 
             // ---- the same connections: found, rebuilt with another value; then replaced by another subtype, the views follow
@@ -205,7 +251,7 @@ namespace Ook.Steel.Core
                         else
                         {
                             errs.AddRange(Verify(doc, now[0], "replace"));
-                            if (NodeViews.HasViews(r0) && !NodeViews.HasViews(now[0])) errs.Add("replace: the views of the node were forgotten");
+                            if (NodeViews.HasViews(doc, r0.Id) && !NodeViews.HasViews(doc, now[0].Id)) errs.Add("replace: the views of the node were forgotten");
                             if (now[0].Params.ContainsKey(Templates.Key)) errs.Add("replace: empty template name stored");
                         }
                     }

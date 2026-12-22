@@ -55,11 +55,12 @@ namespace Ook.Steel.Core.UI
                 }
             }
             finally { LastSubtype.Preview = null; }
-            foreach (var (o, a, has, file) in new[]
+            foreach (var (o, a, col, has, box, forced, file) in new[]
             {
-                (new NodeViewOptions { Name = Lang.T("Node") + " 1", Sides = new List<string> { "Front", "Right", "Top" } }, 0.0, false, "node-views"),
-                (new NodeViewOptions { Name = Lang.T("Node") + " 1", Scale = 25, Rotate = true, Sides = new List<string> { "Front", "Bottom" } }, 30.0, true, "node-views-turned")
-            }) Shot(new NodeViewsWindow(o, a, s => null, has), folder, file);
+                (new NodeViewOptions { Name = Lang.T("Node") + " 1", Sides = new List<string> { "Front", "Right", "Top" } }, 0.0, true, false, false, false, "node-views"),
+                (new NodeViewOptions { Name = Lang.T("Node") + " 1", Scale = 25, Rotate = true, Sides = new List<string> { "Front", "Bottom" } }, 30.0, true, true, true, false, "node-views-turned"),
+                (new NodeViewOptions { Name = Lang.T("Node") + " 2", Scale = 50, Rotate = true, UseBox = true, Sides = new List<string> { "Front", "Right", "Top" } }, 12.5, false, false, true, true, "node-views-box")
+            }) Shot(new NodeViewsWindow(o, u => a, col, s => null, s => has, box, forced), folder, file);
             Log.Write($"UI shots: done, {Math.Min(n, 4)} pair(s), selection left {uidoc.Selection.GetElementIds().Count}, {folder}");
             return Result.Succeeded;
         }

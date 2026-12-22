@@ -8,7 +8,7 @@ using System.Windows.Shapes;
 
 namespace Ook.Steel.Core.UI
 {
-    /// <summary>Node Views: name of the node, sides of the ViewCube, scale. Sides are the cube's own English words in every language (Pavel).</summary>
+    /// <summary>Node Views: name of the node (or of any objects), sides of the ViewCube, limits, scale. Sides are the cube's own English words in every language (Pavel).</summary>
     public class NodeViewsWindow : Window
     {
         public NodeViewOptions Options { get; }
@@ -17,17 +17,22 @@ namespace Ook.Steel.Core.UI
         readonly TextBox _own = new TextBox { Width = 50, Padding = new Thickness(2), VerticalContentAlignment = VerticalAlignment.Center };
         readonly List<RadioButton> _scales = new List<RadioButton>();
         readonly Dictionary<string, CheckBox> _sides = new Dictionary<string, CheckBox>();
-        readonly CheckBox _v3d, _rot;
+        readonly CheckBox _v3d, _rot, _box;
+        readonly TextBlock _rotText = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        readonly Func<bool, double> _angle; readonly bool _hasColumn;
         readonly TextBlock _msg = new TextBlock { TextWrapping = TextWrapping.Wrap, MinHeight = 34, Margin = new Thickness(0, 10, 0, 0) };
         readonly Button _ok;
         readonly Func<string, string> _nameProblem;
-        readonly bool _hasViews; readonly string _oldName;
+        readonly Func<string, bool> _hasSet;
         readonly Dictionary<string, Polygon> _faces = new Dictionary<string, Polygon>();
         bool _ready;
 
-        public NodeViewsWindow(NodeViewOptions o, double columnAngle, Func<string, string> nameProblem, bool hasViews)
+        /// <param name="angle">turn of the views in plan for "limits from the section box" off/on</param>
+        /// <param name="hasSet">views with this name were made earlier for the same objects (they are updated)</param>
+        /// <param name="box">the open 3D view has a section box; <paramref name="boxOnly"/>: nothing else was selected, so the box is the only limit</param>
+        public NodeViewsWindow(NodeViewOptions o, Func<bool, double> angle, bool hasColumn, Func<string, string> nameProblem, Func<string, bool> hasSet, bool box, bool boxOnly)
         {
-            Options = o; _nameProblem = nameProblem; _hasViews = hasViews; _oldName = o.Name;
+            Options = o; _nameProblem = nameProblem; _hasSet = hasSet; _angle = angle; _hasColumn = hasColumn;
             Look.OwnByRevit(this);
             Title = Lang.T("Node views"); FontFamily = Look.Font; Width = 460; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -58,9 +63,13 @@ namespace Ook.Steel.Core.UI
             _v3d = Box("3D", o.View3D, k, 0);
             row.Children.Add(g); root.Children.Add(row);
 
-            _rot = new CheckBox { IsChecked = o.Rotate, Margin = new Thickness(0, 8, 0, 0), Content = new TextBlock { TextWrapping = TextWrapping.Wrap,
-                Text = Lang.T("Turn the views to the column") + " (" + U.F(Math.Round(columnAngle, 1)) + "°)" },
-                Visibility = Math.Abs(columnAngle) < 0.1 ? Visibility.Collapsed : Visibility.Visible };
+            _box = new CheckBox { IsChecked = box && (o.UseBox || boxOnly), IsEnabled = !boxOnly, Margin = new Thickness(0, 8, 0, 0),
+                Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = Lang.T("Take the limits from the section box of the 3D view") + (boxOnly ? " (" + Lang.T("nothing else is selected") + ")" : "") },
+                Visibility = box ? Visibility.Visible : Visibility.Collapsed };
+            _box.Checked += (s, e) => Check(); _box.Unchecked += (s, e) => Check();
+            root.Children.Add(_box);
+            _rot = new CheckBox { IsChecked = o.Rotate, Margin = new Thickness(0, 8, 0, 0), Content = _rotText };
+            _rot.Checked += (s, e) => Check(); _rot.Unchecked += (s, e) => Check();
             root.Children.Add(_rot);
 
             root.Children.Add(Head("View scale"));
@@ -98,13 +107,18 @@ namespace Ook.Steel.Core.UI
         bool Check()
         {
             if (!_ready) return false;
-            Options.Name = _name.Text.Trim(); Options.Scale = ScaleValue(); Options.Rotate = _rot.IsChecked == true; Options.View3D = _v3d.IsChecked == true;
+            Options.Name = _name.Text.Trim(); Options.Scale = ScaleValue(); Options.View3D = _v3d.IsChecked == true;
+            Options.UseBox = _box.Visibility == Visibility.Visible && _box.IsChecked == true;
+            double a = _angle(Options.UseBox);
+            _rot.Visibility = Math.Abs(a) < 0.1 ? Visibility.Collapsed : Visibility.Visible;
+            Options.Rotate = _rot.Visibility == Visibility.Visible && _rot.IsChecked == true;
+            _rotText.Text = Lang.T(Options.UseBox ? "Turn the views like the section box" : _hasColumn ? "Turn the views to the column" : "Turn the views to the objects") + " (" + U.F(Math.Round(a, 1)) + "°)";
             Options.Sides = NodeViews.AllSides.Where(s => _sides[s].IsChecked == true).ToList();
             foreach (var f in _faces) f.Value.Fill = new SolidColorBrush(Options.Sides.Contains(f.Key) ? Color.FromRgb(0xf3, 0xb9, 0xbd) : Color.FromRgb(0xf2, 0xf4, 0xf7));
             string err = _nameProblem(Options.Name) ?? (Options.Scale == 0 ? "Type a scale from 1 to 1000." : Options.Sides.Count == 0 && !Options.View3D ? "Tick at least one view." : null);
-            bool update = _hasViews && string.Equals(Options.Name, _oldName, StringComparison.CurrentCultureIgnoreCase);
+            bool update = err == null && _hasSet(Options.Name);
             _ok.IsEnabled = err == null; _ok.Content = Lang.T(update ? "Update views" : "Create views");
-            _msg.Text = err != null ? Lang.T(err) : update ? Lang.T("This node already has views with this name: they are updated. Type another name to make a new set.")
+            _msg.Text = err != null ? Lang.T(err) : update ? Lang.T("Views with this name were made for these objects before: they are updated. Type another name to make a new set.")
                 : Lang.T("View names") + ": " + string.Join(", ", Options.Sides.Select((s, i) => Options.Name + " " + (char)('A' + i)).Concat(Options.View3D ? new[] { Options.Name + " 3D" } : new string[0]));
             _msg.Foreground = err != null ? Look.For(Severity.Error) : Brushes.DimGray;
             return err == null;

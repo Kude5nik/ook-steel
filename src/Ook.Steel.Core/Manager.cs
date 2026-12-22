@@ -236,12 +236,11 @@ namespace Ook.Steel.Core
                                 if (err != null) throw new OokException(err.Text);
                                 if (string.IsNullOrEmpty(p.S(Templates.Key))) p.Remove(Templates.Key);
                                 var now = Flow.Run(doc, type, members, p, null, type.Title);
-                                if (NodeViews.HasViews(r))
+                                if (NodeViews.HasViews(doc, r.Id))
                                 {
                                     // the views made for the old connection now belong to the new one
-                                    NodeViews.CopyState(r, now);
-                                    using (var t = new Transaction(doc, "Ook: node views")) { t.Start(); ConnectionStore.UpdateState(doc, now); t.Commit(); }
-                                    if (!Flow.Quiet) NodeViews.RefreshWelds(doc, now);
+                                    using (var t = new Transaction(doc, "Ook: node views")) { t.Start(); NodeViews.Handover(doc, r.Id, now.Id); t.Commit(); }
+                                    if (!Flow.Quiet) NodeViews.RefreshWelds(doc, now.Id);
                                 }
                                 one.Assimilate(); done++;
                             }

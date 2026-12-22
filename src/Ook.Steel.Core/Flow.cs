@@ -289,8 +289,8 @@ namespace Ook.Steel.Core
                     }
                 if (!Quiet)
                     try { Status.Recolor(doc, result); } catch (Exception ex) { Log.Write("Status colours: " + ex); }
-                if (!Quiet && NodeViews.HasViews(result))
-                    try { NodeViews.RefreshWelds(doc, result); } catch (Exception ex) { Log.Write("Node views: " + ex); }
+                if (!Quiet)
+                    try { NodeViews.RefreshWelds(doc, result.Id); } catch (Exception ex) { Log.Write("Node views: " + ex); }
                 if (!Quiet && !Batch && WeldSymbols.Supports(doc.ActiveView))
                 {
                     try
