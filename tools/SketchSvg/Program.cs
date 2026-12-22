@@ -26,7 +26,7 @@ else if (args.Length > 1 && args[1] == "counts")
 }
 else if (args.Length > 1 && args[1] == "angles") { Add(AngleProposals.All); Add(AngleProposals.Plans); }
 else if (args.Length > 1 && args[1] == "channels") { Add(ChannelSheet.All); Add(ChannelSheet.Dims); }
-else if (args.Length > 1 && args[1] == "caps") Add(CapProposals.All);
+else if (args.Length > 1 && args[1] == "caps") { Add(CapProposals.All); Add(CapProposals.More); }
 else if (args.Length > 1 && args[1] == "extra2") Add(TubeProposals.Extra2);
 else if (args.Length > 1 && args[1] == "extra") Add(TubeProposals.Extra);
 else if (args.Length > 1 && args[1] == "round") Add(TubeProposals.Round);
