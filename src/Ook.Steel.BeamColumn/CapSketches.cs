@@ -271,7 +271,7 @@ public static class CapSketches
         }
         if (!tube) s.DimH(a1, r - tf, 24, "ai", "a1", bot - 12);
         if (tube || rigid) s.DimH(r, a2, tube && rigid ? 24 : 24, "ao", "a2", bot - 12);
-        s.DimH(r, r + c, 212, "ox", "c1", u).DimV(316, bot, u, "tc", "tc", r + c);
+        s.DimH(r, r + c, 212, "ox", "c1", u).DimV(300, bot, u, "tc", "tc", r + c);
         if (two) s.DimH(m - 6, m + 6, 24, "gap", "g", top);
         if (n == 2 || rigid) s.DimH(l - end, l, 24, "be", "u", n == 2 ? top : bot);
         s.Tag(l + tf / 2, 80, 70, 70, "ts", "ts").Tag(r + 3, u + 4, 262, 160, "kf", "kf1");
@@ -285,6 +285,7 @@ public static class CapSketches
         if (rigid && tube) q.Rect(m - 4, u, 8, 60, P, true).Tag(m, u + 45, 250, 190, "tg", "tg");
         q.DimH(m - 27, m + 27, 24, "g", "p2", bot - 12).DimH(r, r + 16, 212, "oy", "c2", u).Tag(m + 6, 70, 250, 60, "kfs", "kf2");
         var list = new List<(string, Sketch)> { ("Side", s), ("Across the beam", q) };
+        if (tube) return list;   // the sloped pictures show an I-column
         if (n == 1) list.Add(("Sloped beam", Sloped(true, false)));
         if (n == 2) list.Add(("Sloped beam", Sloped(true, true)));
         if (n == 3) { list.Add(("Ridge", Ridge(true))); list.Add(("Valley", Ridge(false))); }
@@ -305,7 +306,7 @@ public static class CapSketches
         s.Repeat("rows", 75, 94, 2, true, (q, v) => q.BoltH(m - 14, m + 14, v, 3.5), (q, v, w) => q.DimV(300, v, w, "bp", "p1", m + 20));
         foreach (var x in new[] { m - 38, m + 38 }) s.Rect(x - 12, bot, 24, g, P, true).BoltV(x, bot - 8, u, 3.5);
         s.Rect(m - 6, u, 12, 62, P, true).Weld(m - 6, u, -5, 5).Weld(m + 6, u, 5, 5);
-        s.DimV(300, 94, bot, "bb", "c", m + 20).DimV(318, bot, y, "ar", "ar", m + 50).DimH(m + 14, m + 38, 16, "a", "a1", bot - 12).DimH(m + 3, m + 14, 16, "tr", "tr", top)
+        s.DimV(300, 94, bot, "bb", "c", m + 20).DimV(300, bot, y, "ar", "ar", m + 50).DimH(m + 14, m + 38, 16, "a", "a1", bot - 12).DimH(m + 3, m + 14, 16, "tr", "tr", top)
          .DimH(m - 3, m + 3, 16, "gs", "g", top).DimH(r, r + 15, 212, "ox", "c1", u).DimV(20, y, u, "tc", "tc", l - 15).DimV(55, u, u + 62, "hrc", "hr", m - 6).Tag(m, u + 40, 200, 200, "trc", "ts").Tag(l - 3, u + 4, 70, 205, "kf", "kf1");
         var q2 = Sketch.Plain().Mem(110, u, 110, 220 - u, k).MemLine(m - 3, u, m - 3, 220, k, true).MemLine(m + 3, u, m + 3, 220, k, true).Rect(m - 47, top, 94, y - top, P, true);
         Across(q2, m, top, bot, 90, 8).Rect(94, y, 142, 12, P, true).Weld(110, u, -6, 6).Weld(220, u, 6, 6).Solid(m - 7, top + 12, 3, bot - top - 24, I).Solid(m + 4, top + 12, 3, bot - top - 24, I);
@@ -323,7 +324,7 @@ public static class CapSketches
             .Rect(l - 14, top, f - l + 14, 10, P, true).Weld(l, top + 10, -5, 5).Rect(f, top - 8, 10, pb - top + 8, P, true)
             .Tri(f + 10, bot, f + 10, pb - 14, 290, bot, P).Rect(l + 10, pb - 14, f - l - 20, 8, P, true);
         foreach (var y in new[] { 78.0, 96, 138, 170 }) s.BoltH(f + 10, f - 10, y, 3.5);
-        s.DimV(30, top, top + 10, "tc", "tc", l - 14).DimH(l - 14, l, 30, "ox", "c1", top).DimH(f, f + 10, 16, "tp", "tp", top - 8).DimH(f + 10, 290, 214, "Lh", "Lh", bot).DimV(316, bot, pb - 6, "hH", "hH", 200)
+        s.DimV(30, top, top + 10, "tc", "tc", l - 14).DimH(l - 14, l, 30, "ox", "c1", top).DimH(f, f + 10, 16, "tp", "tp", top - 8).DimH(f + 10, 290, 214, "Lh", "Lh", bot).DimV(300, bot, pb - 6, "hH", "hH", 200)
          .Tag(l + 3, top + 14, 25, 100, "kf", "kf3").Tag((l + f) / 2, pb - 10, 40, 200, "tst", "ts");
         return new List<(string, Sketch)> { ("Side", s), endPlate[0] };
     }

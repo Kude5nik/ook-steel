@@ -33,7 +33,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Highest point of the beam under the plate, mm from the axis point.</summary>
         static double BeamTop(CapCtx t, double over)
         {
-            var c = t.C; double k = Math.Max(0.1, -c.O.DotProduct(-c.Oh * -1)), m = -c.O.DotProduct(c.Up) / k;
+            var c = t.C; double k = Math.Max(0.1, c.O.DotProduct(c.Oh)), m = -c.O.DotProduct(c.Up) / k;
             double range = c.ToFlange ? over : t.CW / 2 - t.Tw / 2 + over;
             return U.Mm((c.Pc - t.Cx).DotProduct(t.Up)) + c.yTop / k + Math.Max(0, m) * range;
         }

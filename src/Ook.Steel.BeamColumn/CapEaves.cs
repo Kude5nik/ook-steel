@@ -95,7 +95,7 @@ namespace Ook.Steel.BeamColumn
             {
                 new FieldDef("Cap plate", "tc", "Cap plate thickness", FieldKind.Choice) { Options = CapParts.ThicknessOptions, Sym = "tc" },
                 new FieldDef("Cap plate", "ox", "Beyond the column, on the back") { Sym = "c1" },
-                new FieldDef("Cap plate", "oy", "Beyond the column, across") { Sym = "c2" },
+                new FieldDef("Cap plate", "oy", "Beyond the column, across"),
                 new FieldDef("Cap plate", "info_cap", "Cap plate", FieldKind.Info),
                 new FieldDef("Cap plate", "info_col", "Column length", FieldKind.Info),
             });
