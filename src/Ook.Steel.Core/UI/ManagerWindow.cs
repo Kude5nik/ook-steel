@@ -46,6 +46,7 @@ namespace Ook.Steel.Core.UI
             DockPanel.SetDock(close, Dock.Right);
             bottom.Children.Add(close);
             var files = new StackPanel { Orientation = Orientation.Horizontal };
+            files.Children.Add(Btn("catalog", "All connection types…", false));
             files.Children.Add(Btn("export", "Export templates…", false));
             files.Children.Add(Btn("import", "Import templates…", false));
             bottom.Children.Add(files);

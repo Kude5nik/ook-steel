@@ -871,3 +871,6 @@ Click the next member. => Kliknij następny element.
 connection created => połączenie utworzone
 connection rebuilt => połączenie przebudowane
 Undo: Ctrl+Z => Cofnij: Ctrl+Z
+All connection types… => Wszystkie typy połączeń…
+All connection types => Wszystkie typy połączeń
+In the model => W modelu

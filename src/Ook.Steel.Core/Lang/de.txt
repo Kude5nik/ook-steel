@@ -871,3 +871,6 @@ Click the next member. => Das nächste Bauteil anklicken.
 connection created => Anschluss erstellt
 connection rebuilt => Anschluss neu erstellt
 Undo: Ctrl+Z => Rückgängig: Strg+Z
+All connection types… => Alle Anschlusstypen…
+All connection types => Alle Anschlusstypen
+In the model => Im Modell

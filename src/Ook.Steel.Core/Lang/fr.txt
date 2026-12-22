@@ -871,3 +871,6 @@ Click the next member. => Cliquez l'élément suivant.
 connection created => assemblage créé
 connection rebuilt => assemblage reconstruit
 Undo: Ctrl+Z => Annuler : Ctrl+Z
+All connection types… => Tous les types d'assemblage…
+All connection types => Tous les types d'assemblage
+In the model => Dans le modèle

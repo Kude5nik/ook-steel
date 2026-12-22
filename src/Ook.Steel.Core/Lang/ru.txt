@@ -964,3 +964,6 @@ Click the next member. => Щёлкните следующий элемент.
 connection created => узел создан
 connection rebuilt => узел перестроен
 Undo: Ctrl+Z => Отменить: Ctrl+Z
+All connection types… => Все типы узлов…
+All connection types => Все типы узлов
+In the model => В модели

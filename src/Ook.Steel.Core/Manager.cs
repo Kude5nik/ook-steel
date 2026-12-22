@@ -88,6 +88,14 @@ namespace Ook.Steel.Core
             {
                 case "export": Export(doc, w); return false;
                 case "import": Import(doc, w); return false;
+                case "catalog":
+                {
+                    var all = ConnectionStore.All(doc).Where(r => !IsOrphan(doc, r)).ToList();
+                    var cw = new CatalogWindow(w, all.GroupBy(r => r.Kind).ToDictionary(x => x.Key, x => x.Count()));
+                    if (cw.ShowDialog() != true || cw.SelectKind == null) return false;
+                    uidoc.Selection.SetElementIds(all.Where(r => r.Kind == cw.SelectKind).SelectMany(r => r.Parts).Where(id => doc.GetElement(id) != null).Distinct().ToList());
+                    return true;
+                }
             }
             if (row == null) return false;
             var recs = Records(doc, row, only);
