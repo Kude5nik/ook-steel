@@ -13,9 +13,9 @@ namespace Ook.Steel.Core
 {
     class CategoryFilter : ISelectionFilter
     {
-        readonly BuiltInCategory _cat;
-        public CategoryFilter(BuiltInCategory c) { _cat = c; }
-        public bool AllowElement(Element e) => e.Category != null && Ids.Value(e.Category.Id) == (long)_cat;
+        readonly BuiltInCategory[] _cats;
+        public CategoryFilter(params BuiltInCategory[] c) { _cats = c; }
+        public bool AllowElement(Element e) => e.Category != null && _cats.Any(c => Ids.Value(e.Category.Id) == (long)c);
         public bool AllowReference(Reference r, XYZ p) => false;
     }
 
@@ -58,10 +58,18 @@ namespace Ook.Steel.Core
         public static readonly List<string> BatchNotes = new List<string>();
         /// <summary>Raised after a connection is built or rebuilt, inside its undo group (e.g. section colours). Not raised in self test.</summary>
         public static event Action<Document, ConnectionRecord> AfterBuild;
-        static void ShowWarnings()
+        /// <summary>After one connection: a short note that closes by itself, or (with notes) an information window. Ctrl+Z is named
+        /// because students often do not know that the whole connection is one undo step.</summary>
+        static void ShowWarnings(IConnectionType type, bool rebuilt)
         {
             if (Batch) BatchNotes.AddRange(Warnings);
-            else if (Warnings.Count > 0 && !Quiet) TaskDialog.Show("Ook", Lang.T("The connection was created with notes") + ":\n\n" + Lang.T(string.Join("\n", Warnings)) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName);
+            else if (!Quiet)
+            {
+                var head = (Registry.Code(type.Kind) is string code ? code + " · " : "") + Lang.T(type.Title) + ": " + Lang.T(rebuilt ? "connection rebuilt" : "connection created");
+                var undo = Lang.T("Undo: Ctrl+Z");
+                if (Warnings.Count > 0) Msg.Info(head + "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", Warnings.Distinct())) + "\n\n" + undo);
+                else Msg.Toast(head + ". " + undo);
+            }
             if (!Quiet) Warnings.Clear(); // the self test (Quiet) reads them after each build
         }
         /// <summary>Members first (pre-selection or picking), then only the subtypes that fit them are offered
@@ -83,18 +91,31 @@ namespace Ook.Steel.Core
                     var sets = finder(doc, pre);
                     var connected = Pairs.Connected(doc);
                     var fresh = sets.Where(m => !connected.Contains(Pairs.Key(m[0].Id, m[1].Id))).ToList();
-                    if (sets.Count == 0) throw new OokException("No members that meet for a connection were found in the selection.");
-                    if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection.");
+                    if (sets.Count == 0) throw new OokException("No column and beam that meet were found in the selection. Select a column and a beam that ends at it (a gap of up to 250 mm is fine).");
+                    if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection. To change one, use Edit Connection.");
                     if (fresh.Count > 1 || sets.Count > 1) return CreateMany(doc, title, list, fresh, sets.Count - fresh.Count, mark);
                     pre = fresh[0].ToList();
                 }
-                foreach (var (prompt, cat) in prompts)
+                // members in any order (Pavel 2026-12-22): the first click may be any of them, then the ones still missing are asked for
+                var got = new Element[prompts.Count];
+                if (pre.Count == prompts.Count)
+                    for (int i = 0; i < prompts.Count; i++)
+                        got[i] = pre.FirstOrDefault(e => e.Category != null && Ids.Value(e.Category.Id) == (long)prompts[i].Item2 && !got.Contains(e));
+                bool first = got.All(g => g == null);
+                while (got.Any(g => g == null))
                 {
-                    var hit = pre.FirstOrDefault(e => e.Category != null && Ids.Value(e.Category.Id) == (long)cat && !members.Contains(e));
-                    if (hit != null && pre.Count == prompts.Count) { members.Add(hit); continue; }
-                    var r = uidoc.Selection.PickObject(ObjectType.Element, new CategoryFilter(cat), Lang.T(prompt));
-                    members.Add(doc.GetElement(r));
+                    var open = Enumerable.Range(0, prompts.Count).Where(i => got[i] == null).ToList();
+                    var cats = open.Select(i => prompts[i].Item2).Distinct().ToList();
+                    string text = cats.Count > 1 ? Lang.T(first ? "Click the column or the beam, in any order. To place many connections at once, box-select the members before pressing the button."
+                        : "Click the next member.") : Lang.T(prompts[open[0]].Item1);
+                    var e = doc.GetElement(uidoc.Selection.PickObject(ObjectType.Element, new CategoryFilter(cats.ToArray()), text));
+                    first = false;
+                    int slot = open.First(i => e.Category != null && Ids.Value(e.Category.Id) == (long)prompts[i].Item2);
+                    if (got.Contains(e)) continue;
+                    got[slot] = e;
+                    mark.Show(got.Where(g => g != null));
                 }
+                members.AddRange(got);
                 var ctxs = new Dictionary<IConnectionType, object>();
                 var reasons = new Dictionary<IConnectionType, string>();
                 foreach (var t in list)
@@ -118,8 +139,8 @@ namespace Ook.Steel.Core
                 return Commit(doc, type, members, pw, host, null);
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
-            catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
-            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
+            catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
             finally { mark.Dispose(); }
         }
 
@@ -248,7 +269,7 @@ namespace Ook.Steel.Core
             if (BatchNotes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", BatchNotes.Take(15)));
             BatchNotes.Clear();
             Log.Write(msg);
-            if (!Quiet) TaskDialog.Show("Ook", msg);
+            if (!Quiet) Msg.Info(msg);
             return done > 0 ? Result.Succeeded : Result.Cancelled;
         }
 
@@ -302,7 +323,7 @@ namespace Ook.Steel.Core
                 }
                 tg.Assimilate();
             }
-            ShowWarnings();
+            ShowWarnings(type, old != null);
             return result;
         }
 
@@ -392,7 +413,7 @@ namespace Ook.Steel.Core
             if (skipped.Count > 0) msg += "\n\n" + Lang.T("Left unchanged (the checks fail with the new values)") + ":\n" + string.Join("\n", skipped.Take(30));
             if (BatchNotes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", BatchNotes.Distinct().Take(15)));
             Log.Write(msg);
-            if (show && !Quiet) TaskDialog.Show("Ook", msg);
+            if (show && !Quiet) Msg.Info(msg);
             return msg;
         }
 
@@ -422,8 +443,8 @@ namespace Ook.Steel.Core
                     else if (list.Count > 1) throw new OokException("This member has several connections. Select a plate, bolt or weld of the one to edit.");
                 }
             }
-            if (id == null) throw new OokException("The selected element is not part of an Ook connection.");
-            return ConnectionStore.Load(doc, id) ?? throw new OokException("Connection data not found (the main plate may have been deleted).");
+            if (id == null) throw new OokException("This element is not part of an Ook connection. Click a plate, bolt or weld made by Ook.");
+            return ConnectionStore.Load(doc, id) ?? throw new OokException("The data of this connection is lost: its main plate was deleted. Undo with Ctrl+Z, or delete the remaining parts and create the connection again.");
         }
 
         public static Result Edit(UIApplication uiapp)
@@ -466,8 +487,8 @@ namespace Ook.Steel.Core
                 return Result.Succeeded;
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
-            catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
-            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
+            catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
             finally { mark.Dispose(); }
         }
 
@@ -534,7 +555,7 @@ namespace Ook.Steel.Core
             var notes = BatchNotes.Distinct().Take(15).ToList(); BatchNotes.Clear();
             if (notes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", notes));
             Log.Write(msg);
-            if (!Quiet) TaskDialog.Show("Ook", msg);
+            if (!Quiet) Msg.Info(msg);
             return msg;
         }
 

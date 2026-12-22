@@ -1,8 +1,8 @@
-# Tools shared by all connection categories.
+# Tools shared by all connection categories, in the order of work (Pavel 2026-12-22).
 layout:
   - Edit Connection
-  - Connection Manager
-  - Connection Status
   - Node Views
   - Update Welds
+  - Connection Status
   - Section Colors
+  - Connection Manager

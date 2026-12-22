@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
+using Ook.Steel.Core.UI;
 using Autodesk.Revit.UI;
 using Ook.Steel.Core;
 
@@ -46,8 +47,8 @@ namespace Ook.Steel.Colors
                 Apply(doc, win, map, orphans);
                 return Result.Succeeded;
             }
-            catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
-            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
+            catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
         }
 
         static void Apply(Document doc, ColorsWindow w, Dictionary<string, ColorEntry> map, List<ColorEntry> orphans)
@@ -102,7 +103,7 @@ namespace Ook.Steel.Colors
                 t.Commit();
             }
             Log.Write($"Colors window: {created} new, {changed} changed, {removed} removed, {views} views/templates updated");
-            TaskDialog.Show(Lang.T("Section Colors"), Lang.T($"New colours: {created}\nChanged: {changed}\nRemoved: {removed}\nViews and templates updated: {views}"));
+            Msg.Info(Lang.T($"New colours: {created}\nChanged: {changed}\nRemoved: {removed}\nViews and templates updated: {views}"), Lang.T("Section Colors"));
         }
     }
 }

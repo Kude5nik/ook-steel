@@ -586,13 +586,13 @@ namespace Ook.Steel.Core
                     if (res.Updated.Count > 0) msg += (msg == "" ? "" : "\n\n") + Lang.T("Views updated") + ":\n" + List(res.Updated);
                     if (res.Remade.Count > 0) msg += "\n\n" + Lang.T("Made anew because the node or its direction changed (dimensions in them are lost)") + ": " + string.Join(", ", res.Remade);
                     Log.Write("Node views 1:" + w.Options.Scale + ": " + msg.Replace("\n", " "));
-                    TaskDialog.Show("Ook", msg);
+                    Msg.Info(msg);
                     return Result.Succeeded;
                 }
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
-            catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
-            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
+            catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
         }
     }
 }

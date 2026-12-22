@@ -132,3 +132,12 @@ One thread per batch of 2–3 related subtypes, started from this file. One Self
 - API: ViewSection.CreateSection box: BasisZ = direction of sight, BasisY = up, BasisX = up × sight (right-handed box; the screen's right is sight × up). Top and Bottom are made directly, no helper side view.
 - Edit Connection: "Replace with another…" (Flow.Replace: subtypes checked on the members without the old connection, inside a rolled-back group; the old one is removed only after the last window) and the tick "Apply to all the same connections" (Flow.SameAs: same subtype, member types and values) for both rebuild and replace. One undo step, progress window with Stop, failed places keep the old connection and are listed.
 - Self Test: "node views" (Ook node, plain column+beam as objects, a cropped 3D view) and "edit tools" (NodeToolsTest). UiShots also saves node-views*.png and *-edit.png.
+
+## Ease of use for students (Pavel 2026-12-22 09:11 Kyiv, v82; NOT tested in Revit yet)
+Pavel's audience is mostly students; he will make a YouTube video. He accepted items 2–8 of the review, rejected 1 (no first-run "how to use" window).
+- Members in any order: the first click accepts the column or the beam, then the missing one is asked for (Flow.Create; CategoryFilter takes several categories). The first prompt says that many connections can be made by box-selecting the members first.
+- F1 on every button opens its section of README.md on GitHub (bundle.yaml help_url). Replace with the video link when Pavel has it.
+- Tools panel order follows the work: Edit Connection, Node Views, Update Welds, Connection Status, Section Colors, Connection Templates (was "Connection Manager"; the folder name stays "Connection Manager.pushbutton").
+- Messages: UI/Msg.cs. Info = blue "i", errors = red "!", never Revit's yellow triangle (Pavel). After one connection, a toast at the bottom right "П1 · Fin plate: connection created. Undo: Ctrl+Z" that closes by itself; with notes, an info window. Choices with several answers stay TaskDialogs with command links (no icon). Msg.Info(owner: this) from plugin windows so Revit stays disabled under them.
+- Error texts a student meets now say what to do next (no levels, no templates, no connections, selection has no meeting members, lost connection data, not an Ook element).
+- Icons: sketches v2 in /mnt/project-files/code/icons-sketch-v2.png (script tools/make_icons.py), awaiting Pavel's choice of Node Views and Templates variants; not installed yet.

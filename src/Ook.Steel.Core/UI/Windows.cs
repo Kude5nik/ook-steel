@@ -434,7 +434,7 @@ namespace Ook.Steel.Core.UI
                     MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             var t = new ConnTemplate { Kind = _host.Kind, Name = name, Values = TemplateValues(), Auto = AutoKeys };
             try { _host.Save(t); }
-            catch (Exception ex) { MessageBox.Show(this, Lang.T(ex.Message), Lang.T("Template")); return; }
+            catch (Exception ex) { Msg.Info(Lang.T(ex.Message), Lang.T("Template"), this); return; }
             if (existing != null) _host.List.Remove(existing);
             _host.List.Add(t);
             _host.List.Sort((a, b) => NaturalComparer.Instance.Compare(a.Name, b.Name));

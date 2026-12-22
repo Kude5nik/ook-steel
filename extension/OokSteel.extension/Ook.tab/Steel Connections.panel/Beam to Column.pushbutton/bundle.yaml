@@ -5,9 +5,10 @@ title:
   fr_fr: "Poutre sur\npoteau"
   pl: "Belka do\nsłupa"
 tooltip:
-  en_us: "Create a beam-to-column steel connection. Pick the connection type, then the column and the beam."
-  ru: "Создать узел балки к колонне. Выберите тип узла, затем колонну и балку."
-  de_de: "Träger-Stützen-Anschluss erstellen. Anschlusstyp wählen, dann Stütze und Träger."
-  fr_fr: "Créer un assemblage poutre-poteau. Choisissez le type, puis le poteau et la poutre."
-  pl: "Utwórz połączenie belki ze słupem. Wybierz typ połączenia, potem słup i belkę."
+  en_us: "Create a beam-to-column steel connection. Click the column and the beam (any order), then choose the connection type and its sizes. For many connections at once, box-select the members first. Ctrl+Z undoes it."
+  ru: "Создать узел балки к колонне. Щёлкните колонну и балку (в любом порядке), затем выберите тип узла и размеры. Чтобы сделать много узлов сразу, сначала выделите элементы рамкой. Ctrl+Z отменяет."
+  de_de: "Träger-Stützen-Anschluss erstellen. Stütze und Träger anklicken (beliebige Reihenfolge), dann Anschlusstyp und Maße wählen. Für viele Anschlüsse auf einmal die Bauteile vorher mit einem Rahmen auswählen. Strg+Z macht es rückgängig."
+  fr_fr: "Créer un assemblage poutre-poteau. Cliquez le poteau et la poutre (dans n'importe quel ordre), puis choisissez le type et ses dimensions. Pour plusieurs assemblages à la fois, sélectionnez d'abord les éléments par une fenêtre. Ctrl+Z annule."
+  pl: "Utwórz połączenie belki ze słupem. Kliknij słup i belkę (w dowolnej kolejności), potem wybierz typ połączenia i wymiary. Aby utworzyć wiele połączeń naraz, najpierw zaznacz elementy ramką. Ctrl+Z cofa."
+help_url: "https://github.com/Kude5nik/ook-steel#beam-to-column"
 author: Ook

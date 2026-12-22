@@ -265,7 +265,7 @@ namespace Ook.Steel.Core.Geometry
             if (id != null && doc.GetElement(id) is Level lv) return lv;
             if (member != null && doc.GetElement(member.LevelId) is Level lv2) return lv2;
             var levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => l.Elevation).ToList();
-            if (levels.Count == 0) throw new OokException("The model has no levels.");
+            if (levels.Count == 0) throw new OokException("The model has no levels. Create a level (Structure tab → Level) and try again.");
             return levels.LastOrDefault(l => l.Elevation <= p.Z + 1e-6) ?? levels[0];
         }
 

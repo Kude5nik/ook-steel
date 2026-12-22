@@ -32,8 +32,8 @@ namespace Ook.Steel.Core
                 w.ShowDialog();
                 return Result.Succeeded;
             }
-            catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
-            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message)); return Result.Failed; }
+            catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); return Result.Failed; }
         }
 
         static string TypeTitle(string kind) =>
@@ -198,7 +198,7 @@ namespace Ook.Steel.Core
             var notes = Flow.BatchNotes.Distinct().Take(15).ToList(); Flow.BatchNotes.Clear();
             if (notes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", notes));
             Log.Write(msg);
-            TaskDialog.Show("Ook", msg);
+            Msg.Info(msg);
             return false;
         }
 
@@ -298,11 +298,11 @@ namespace Ook.Steel.Core
         static void Export(Document doc, System.Windows.Window owner)
         {
             var list = Templates.All(doc);
-            if (list.Count == 0) throw new OokException("There are no templates in this model.");
+            if (list.Count == 0) throw new OokException("There are no templates in this model yet. To make one, press Save as template… in the window with the connection sizes.");
             var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "Ook templates (*.ooktpl)|*.ooktpl", FileName = "Ook templates.ooktpl" };
             if (dlg.ShowDialog(owner) != true) return;
             File.WriteAllText(dlg.FileName, Serialize(list), new UTF8Encoding(false));
-            TaskDialog.Show("Ook", Lang.T("Templates exported") + ": " + list.Count + "\n" + dlg.FileName);
+            Msg.Info(Lang.T("Templates exported") + ": " + list.Count + "\n" + dlg.FileName);
         }
 
         static void Import(Document doc, System.Windows.Window owner)
@@ -338,7 +338,7 @@ namespace Ook.Steel.Core
                 }
                 t.Commit();
             }
-            TaskDialog.Show("Ook", Lang.T("Templates imported") + ": " + n);
+            Msg.Info(Lang.T("Templates imported") + ": " + n);
         }
     }
 }

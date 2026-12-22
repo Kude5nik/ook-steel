@@ -1,0 +1,52 @@
+# Ook Steel: steel connections for Revit
+
+A pyRevit extension for Revit 2022–2027. It builds steel connections (plates, bolts, welds, cuts) between beams and columns that are already in your model. You do no strength calculation in it. It checks detailing rules (weld sizes, bolt spacing, edge distances) by EN 1993-1-8.
+
+Press **F1** on any Ook button to open its section of this page.
+
+## Install
+
+1. Install [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases).
+2. Copy the folder `OokSteel.extension` to `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories).
+3. Restart Revit. The buttons are on the **Ook** tab.
+
+## Beam to Column
+
+1. Press **Beam to Column**.
+2. Click the column and the beam, in any order.
+3. Choose the connection type. Types that do not fit these members are grey, and the reason is written on them.
+4. Check the sizes. They are set from the member sizes. Errors are red, warnings yellow. **Show all checks** lists the passed ones too.
+5. Press **Create**. The whole connection is one undo step: **Ctrl+Z**.
+
+**Many connections at once:** select the members with a box before pressing the button. The plugin finds every place where a beam meets a column and builds the chosen type at each place.
+
+**Templates:** in the sizes window, **Save as template…** keeps the values under a name, for example "Ж1-1". Later you choose that template from the list.
+
+## Edit Connection
+
+Press the button and click any plate, bolt or weld of a connection. You can change its values and rebuild it, delete it, or **Replace with another…** type. Tick **Apply to all the same** to change every connection with the same type, members and values.
+
+## Node Views
+
+You get drawing views of one node: sections from the sides of the ViewCube and a cropped 3D view, all with your name ("Node 1 A", "Node 1 B", "Node 1 3D").
+
+- Select a part of a node, or any objects, then press the button.
+- Or crop a 3D view with its section box, select nothing and press the button.
+
+You can pick the scale, the sides and whether to turn the views to the column. Run it again to update the same views.
+
+## Update Welds
+
+This button redraws the weld symbols in the open plan, section or elevation, sized for the view scale. Ticks mean shop welds and crosses mean site welds. Run it again after you change the view scale.
+
+## Connection Status
+
+This button checks every connection again and colours its parts in the open view: green OK, yellow warnings, red errors. It also fills the parameters **Ook Status** and **Ook Ship Mark**. Press it again to refresh the colours or to clear them.
+
+## Section Colors
+
+This button colours columns, beams, plates, bolts and welds by type with view filters. You get the same colours in 3D views, plans and sections. Materials are not changed.
+
+## Connection Templates
+
+You see every template with its connections. Here you can edit a template (all its connections are rebuilt), replace its connections with another type, select them, detach one from its template, rename or delete a template, and export or import templates to a file.

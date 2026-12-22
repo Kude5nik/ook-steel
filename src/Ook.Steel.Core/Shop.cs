@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Autodesk.Revit.DB;
+using Ook.Steel.Core.UI;
 using Autodesk.Revit.UI;
 using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Geometry;
@@ -504,7 +505,7 @@ namespace Ook.Steel.Core
         {
             var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; var view = doc.ActiveView;
             var recs = ConnectionStore.All(doc);
-            if (recs.Count == 0) { TaskDialog.Show("Ook", Lang.T("There are no Ook connections in the model.")); return Result.Cancelled; }
+            if (recs.Count == 0) { Msg.Info(Lang.T("There are no Ook connections in the model yet. Create one with Beam to Column first.")); return Result.Cancelled; }
             bool can = CanColor(view);
             if (can && _views.Contains(ViewKey(doc, view)))
             {

@@ -35,7 +35,7 @@ namespace Ook.Steel.Core.UI
         {
             _load = load; _act = act;
             Look.OwnByRevit(this);
-            Title = Lang.T("Connection Manager"); FontFamily = Look.Font; Width = 680; Height = 560;
+            Title = Lang.T("Connection Templates"); FontFamily = Look.Font; Width = 680; Height = 560;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var root = new DockPanel { Margin = new Thickness(12) };
@@ -87,7 +87,7 @@ namespace Ook.Steel.Core.UI
                 var row = (_tree.SelectedItem as TreeViewItem)?.Tag as MgrRow;
                 bool closeIt;
                 try { closeIt = _act(key, row, _onlySel.IsChecked == true && _onlySel.Visibility == Visibility.Visible); }
-                catch (Exception ex) { Look.KeepModal(this); MessageBox.Show(this, Lang.T(ex.Message), "Ook"); return; }
+                catch (Exception ex) { Msg.Info(Lang.T(ex.Message), null, this); return; }
                 if (closeIt) { DialogResult = true; return; }
                 Look.KeepModal(this);
                 Fill(row);

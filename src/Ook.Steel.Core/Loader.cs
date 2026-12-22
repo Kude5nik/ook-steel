@@ -1,4 +1,5 @@
 using System;
+using Ook.Steel.Core.UI;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -26,10 +27,10 @@ namespace Ook.Steel.Core
                 try { UI.Look.RevitHwnd = ui.MainWindowHandle; } catch { }
                 try { if (CommandFile.DevMode(folder)) CommandFile.Ensure(folder); } catch (Exception ex) { Log.Write("Command watcher not started: " + ex.Message); }
                 Lang.Init(ui.Application, folder, AppDomain.CurrentDomain.GetData("OokSteel.Locale") as string);
-                if (!Commands.TryGetValue(command, out var f)) { TaskDialog.Show("Ook", Lang.T("Unknown command") + ": " + command); return; }
+                if (!Commands.TryGetValue(command, out var f)) { Msg.Info(Lang.T("Unknown command") + ": " + command); return; }
                 f(ui);
             }
-            catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message)); }
+            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); }
         }
 
         static bool _init;

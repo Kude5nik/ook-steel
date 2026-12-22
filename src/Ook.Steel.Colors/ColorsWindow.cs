@@ -1,4 +1,5 @@
 using System;
+using Ook.Steel.Core.UI;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -155,7 +156,7 @@ namespace Ook.Steel.Colors
         void Mark(RowAction a)
         {
             var picked = Picked().ToList();
-            if (picked.Count == 0) { MessageBox.Show(this, Lang.T("Tick one or more types first."), Lang.T("Section Colors")); return; }
+            if (picked.Count == 0) { Msg.Info(Lang.T("Tick one or more types first."), Lang.T("Section Colors"), this); return; }
             foreach (var r in picked)
             {
                 if (a == RowAction.Remove && !r.Current.HasValue) continue;
@@ -166,7 +167,7 @@ namespace Ook.Steel.Colors
         void ChangeColor()
         {
             var picked = Picked().ToList();
-            if (picked.Count == 0) { MessageBox.Show(this, Lang.T("Tick one or more types first."), Lang.T("Section Colors")); return; }
+            if (picked.Count == 0) { Msg.Info(Lang.T("Tick one or more types first."), Lang.T("Section Colors"), this); return; }
             var start = picked[0].Action == RowAction.SetColor ? picked[0].NewColor : picked[0].Current ?? Palette.Profile(0);
             var c = PickColor?.Invoke(start);
             if (c == null) return;
