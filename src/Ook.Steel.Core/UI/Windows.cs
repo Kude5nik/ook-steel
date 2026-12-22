@@ -483,7 +483,7 @@ namespace Ook.Steel.Core.UI
                 try { checks = _evaluate(Values); }
                 catch (Exception ex) { checks = new List<Check> { new Check(Severity.Error, ex.Message) }; }
                 foreach (var f in _fields.Where(x => x.Kind == FieldKind.Info))
-                    ((TextBlock)_inputs[f.Key]).Text = Lang.T(Values.S(f.Key));
+                    ((TextBlock)_inputs[f.Key]).Text = U.TryParse(Values.S(f.Key), out var v) ? U.F(v) : Lang.T(Values.S(f.Key)); // 357.99999 → 358
                 _checks.Children.Clear();
                 foreach (var c in checks.Where(x => _allChecks || x.Level >= Severity.Warning).OrderByDescending(x => x.Level))
                     _checks.Children.Add(new TextBlock { Text = Look.Mark(c.Level) + "  " + Lang.T(c.Text), Foreground = Look.For(c.Level), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) });
