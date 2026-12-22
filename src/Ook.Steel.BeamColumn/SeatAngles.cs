@@ -52,8 +52,8 @@ namespace Ook.Steel.BeamColumn
             foreach (var x in smaller) if ((Bf(c) - GaugeFor(d)) / 2 < 1.2 * Detailing.D0(d)) d = x;
             double d0 = Detailing.D0(d);
             var dims = BeamColumnAnalysis.Dims(c, d);
-            var seat = AngleFamily.Parse(c.hb <= 400 && d <= 24 ? "L140x90x10" : "L160x100x12");
-            var top = AngleFamily.Parse(d <= 12 ? "L63x6" : d <= 16 ? "L75x6" : d <= 20 ? "L90x8" : d <= 24 ? "L100x8" : "L125x8");
+            var seat = AngleFamily.Parse(c.hb <= 400 && d <= 24 ? "L150x90x10" : "L150x100x12");
+            var top = AngleFamily.Parse(d <= 12 ? "L60x6" : d <= 16 ? "L75x6" : d <= 20 ? "L90x8" : d <= 24 ? "L100x8" : "L120x8");
             double g = GaugeFor(d);
             double gc = g;
             if (!Web && !Tube) gc = Math.Max(g, U.Ceil5(2 * (U.Mm(c.Col.Tw) / 2 + c.ColR + dims.e / 2 + 2)));

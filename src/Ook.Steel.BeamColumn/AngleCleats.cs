@@ -49,7 +49,7 @@ namespace Ook.Steel.BeamColumn
             using (var t = new Transaction(doc, "Load Ook angle families"))
             {
                 t.Start();
-                foreach (var eq in sizes.Where(a => a != null).Select(a => a.Equal).Distinct()) AngleFamily.Ensure(doc, eq);
+                foreach (var k in sizes.Where(a => a != null).Select(a => (a.Equal, a.En)).Distinct()) AngleFamily.Ensure(doc, k.Equal, k.En);
                 t.Commit();
             }
         }
@@ -73,7 +73,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Default angle for web cleats by bolt size (SCI P358: 90×90×8…10 with M20).</summary>
-        public static AngleSize CleatFor(int d) => AngleFamily.Parse(d <= 10 ? "L50x5" : d <= 12 ? "L63x6" : d <= 16 ? "L75x8" : d <= 20 ? "L90x8" : d <= 24 ? "L100x10" : d <= 27 ? "L125x10" : "L125x12");
+        public static AngleSize CleatFor(int d) => AngleFamily.Parse(d <= 10 ? "L50x5" : d <= 12 ? "L60x6" : d <= 16 ? "L75x8" : d <= 20 ? "L90x8" : d <= 24 ? "L100x10" : d <= 27 ? "L120x10" : "L120x12");
     }
 
     /// <summary>П4 / П4с / ПТ4: double angle web cleats (SCI P358 ch. 4), pinned. Two equal angles, one each side of the beam web,
