@@ -121,3 +121,4 @@ One thread per batch of 2–3 related subtypes, started from this file. One Self
 - The last chosen subtype per category is marked "Last used" and focused (Enter takes it); stored in %AppData%\Ook\SteelConnections\last-subtypes.txt.
 - Developer command `UiShots` (ook-command.txt): saves pictures of the windows to dlls/<version>/ui-shots, for checking the UI without the mouse.
 - `build.sh` builds two versions in parallel and also makes dist/OokSteelDev.extension.
+- П4/П5 angle nodes stay limited to horizontal beams square to the column (Pavel 2026-12-22: rare case, the subtype is simply unavailable, greyed with the reason). Do not extend them.
