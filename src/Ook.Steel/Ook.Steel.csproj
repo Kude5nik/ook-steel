@@ -7,6 +7,8 @@
     <Compile Include="..\Ook.Steel.BeamColumn\**\*.cs" Exclude="..\Ook.Steel.BeamColumn\obj\**" />
     <Compile Include="..\Ook.Steel.Colors\**\*.cs" Exclude="..\Ook.Steel.Colors\obj\**" />
     <EmbeddedResource Include="..\Ook.Steel.Core\Resources\Plate.rfa" LogicalName="Ook.Steel.Core.Plate.rfa" />
+    <EmbeddedResource Include="..\Ook.Steel.Core\Resources\WeldBase.rfa" LogicalName="Ook.Steel.Core.WeldBase.rfa" />
+    <EmbeddedResource Include="..\Ook.Steel.Core\Resources\Cutter.rfa" LogicalName="Ook.Steel.Core.Cutter.rfa" />
     <EmbeddedResource Include="..\Ook.Steel.Core\Resources\Bolts.rfa" LogicalName="Ook.Steel.Core.Bolts.rfa" />
     <EmbeddedResource Include="..\Ook.Steel.Core\Resources\AngleEqual.rfa" LogicalName="Ook.Steel.Core.AngleEqual.rfa" />
     <EmbeddedResource Include="..\Ook.Steel.Core\Resources\AngleUnequal.rfa" LogicalName="Ook.Steel.Core.AngleUnequal.rfa" />

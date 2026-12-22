@@ -447,7 +447,7 @@ namespace Ook.Steel.Core
         {
             var views = AllMade(doc).Where(m => m.Conns.Contains(connId)).Select(m => m.View).OfType<ViewSection>().ToList();
             if (views.Count == 0) return;
-            using (var t = new Transaction(doc, "Ook: weld symbols")) { t.Start(); foreach (var v in views) WeldSymbols.Update(doc, v); t.Commit(); }
+            foreach (var v in views) WeldSymbols.Refresh(doc, v);
         }
 
         /// <summary>Names of all views of the model, with the views that have each.</summary>
@@ -591,6 +591,7 @@ namespace Ook.Steel.Core
                         n => before.Contains(n, StringComparer.CurrentCultureIgnoreCase), src.BoxView != null, src.FromBox);
                     if (w.ShowDialog() != true) return Result.Cancelled;
                     Outcome res;
+                    Families.WeldLineFamily.Ensure(doc, w.Options.Scale);
                     using (var t = new Transaction(doc, "Ook: node views " + w.Options.Name))
                     {
                         t.Start(); res = Build(doc, src, w.Options);

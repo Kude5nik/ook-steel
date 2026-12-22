@@ -259,9 +259,7 @@ namespace Ook.Steel.Core
                     }
                 }
                 finally { Flow.Batch = false; }
-                if (WeldSymbols.Supports(doc.ActiveView))
-                    try { using (var tr = new Transaction(doc, "Ook: weld symbols")) { tr.Start(); WeldSymbols.Update(doc, doc.ActiveView); tr.Commit(); } }
-                    catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
+                WeldSymbols.Refresh(doc, doc.ActiveView);
                 tg.Assimilate();
             }
             return (done, skipped, stopped);

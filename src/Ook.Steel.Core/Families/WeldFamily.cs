@@ -55,6 +55,42 @@ namespace Ook.Steel.Core.Families
             return s;
         }
 
+        /// <summary>A new face based family document (category Structural Connections) to build a weld in. It comes from a family inside the
+        /// plugin, so nothing depends on the Revit family templates: many installations have none, and their names follow the Revit language.
+        /// The template of the computer is only the fallback.</summary>
+        internal static Document NewDoc(Application app)
+        {
+            Document fd = null;
+            try
+            {
+                var path = FamilyService.ExtractResource("WeldBase.rfa", "OOK_Base_" + System.Diagnostics.Process.GetCurrentProcess().Id + ".rfa");
+                fd = app.OpenDocumentFile(path);
+                using (var t = new Transaction(fd, "Empty base"))
+                {
+                    SelfTest.Quiet(t); t.Start();
+                    var fm = fd.FamilyManager;
+                    // the solid of the base weld is the one driven by a parameter; the host body of the family stays
+                    bool Driven(GenericForm g) => g.Parameters.Cast<Parameter>().Any(q => { try { return fm.GetAssociatedFamilyParameter(q) != null; } catch { return false; } });
+                    var forms = new FilteredElementCollector(fd).OfClass(typeof(GenericForm)).Cast<GenericForm>().Where(Driven).Select(g => g.Id).ToList();
+                    if (forms.Count != 1) throw new OokException($"Base weld family: {forms.Count} solids instead of 1.");
+                    fd.Delete(forms);
+                    foreach (var n in new[] { "Length", "Gap", "Thickness", "Weld Material", "Site Weld" })
+                        if (fm.get_Parameter(n) is FamilyParameter fp) fm.RemoveParameter(fp);
+                    foreach (var ft in fm.Types.Cast<FamilyType>().Where(x => x.Name == "Site").ToList()) { fm.CurrentType = ft; fm.DeleteCurrentType(); }
+                    if (t.Commit() != TransactionStatus.Committed) throw new OokException("Base weld family could not be emptied.");
+                }
+                return fd;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Base weld family, a Revit template is used instead: " + ex);
+                try { fd?.Close(false); } catch { }
+            }
+            var tpl = FindTemplate(app);
+            Log.Write("Building a family from template " + tpl);
+            return app.NewFamilyDocument(tpl);
+        }
+
         internal static string FindTemplate(Application app)
         {
             var roots = new[] { app.FamilyTemplatePath, Path.GetDirectoryName(app.FamilyTemplatePath ?? "") }
@@ -81,9 +117,8 @@ namespace Ook.Steel.Core.Families
 
         public static void Build(Application app, string path)
         {
-            var tpl = FindTemplate(app);
-            Log.Write("Building weld family from template " + tpl);
-            var fd = app.NewFamilyDocument(tpl);
+            Log.Write("Building weld family");
+            var fd = NewDoc(app);
             try
             {
                 using (var t = new Transaction(fd, "Build weld"))

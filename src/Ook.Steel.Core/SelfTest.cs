@@ -386,6 +386,7 @@ namespace Ook.Steel.Core
                                 {
                                     var symErr = new List<string>(); int drawn = 0, nv = 0;
                                     var views = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Where(WeldSymbols.Supports).Take(12).ToList();
+                                    foreach (int sc in views.Select(v => v.Scale).Distinct()) Families.WeldLineFamily.Ensure(doc, sc);
                                     using (var t = new Transaction(doc, "weld symbols"))
                                     {
                                         t.Start();

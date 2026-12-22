@@ -65,9 +65,8 @@ namespace Ook.Steel.Core.Families
 
         static void Build(Application app, string path, double g, double th)
         {
-            var tpl = WeldFamily.FindTemplate(app);
-            Log.Write($"Building butt weld family {U.F(g)} x {U.F(th)} from template {tpl}");
-            var fd = app.NewFamilyDocument(tpl);
+            Log.Write($"Building butt weld family {U.F(g)} x {U.F(th)}");
+            var fd = WeldFamily.NewDoc(app);
             try
             {
                 using (var t = new Transaction(fd, "Build butt weld"))

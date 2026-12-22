@@ -259,9 +259,7 @@ namespace Ook.Steel.Core
                 }
                 finally { Batch = false; }
                 var notes = BatchNotes.Distinct().ToList();
-                if (WeldSymbols.Supports(doc.ActiveView))
-                    try { using (var tr = new Transaction(doc, "Ook: weld symbols")) { tr.Start(); WeldSymbols.Update(doc, doc.ActiveView); tr.Commit(); } }
-                    catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
+                WeldSymbols.Refresh(doc, doc.ActiveView);
                 tg.Assimilate();
                 BatchNotes.Clear(); BatchNotes.AddRange(notes);
             }
@@ -321,15 +319,7 @@ namespace Ook.Steel.Core
                     try { Status.Recolor(doc, result); } catch (Exception ex) { Log.Write("Status colours: " + ex); }
                 if (!Quiet)
                     try { NodeViews.RefreshWelds(doc, result.Id); } catch (Exception ex) { Log.Write("Node views: " + ex); }
-                if (!Quiet && !Batch && WeldSymbols.Supports(doc.ActiveView))
-                {
-                    try
-                    {
-                        using (var t = new Transaction(doc, "Ook: weld symbols"))
-                        { t.Start(); WeldSymbols.Update(doc, doc.ActiveView); t.Commit(); }
-                    }
-                    catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
-                }
+                if (!Quiet && !Batch) WeldSymbols.Refresh(doc, doc.ActiveView);
                 tg.Assimilate();
             }
             ShowWarnings(type, old != null);
@@ -419,9 +409,7 @@ namespace Ook.Steel.Core
                 }
             }
             finally { Batch = false; }
-            if (WeldSymbols.Supports(doc.ActiveView))
-                try { using (var tr = new Transaction(doc, "Ook: weld symbols")) { tr.Start(); WeldSymbols.Update(doc, doc.ActiveView); tr.Commit(); } }
-                catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
+            WeldSymbols.Refresh(doc, doc.ActiveView);
             var msg = Lang.T("Template") + " " + t.Name + ": " + Lang.T("connections rebuilt") + " " + done + " / " + list.Count;
             if (skipped.Count > 0) msg += "\n\n" + Lang.T("Left unchanged (the checks fail with the new values)") + ":\n" + string.Join("\n", skipped.Take(30));
             if (BatchNotes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", BatchNotes.Distinct().Take(15)));
@@ -561,9 +549,7 @@ namespace Ook.Steel.Core
         /// <summary>Weld symbols of the active view after many connections were built (inside the caller's undo group).</summary>
         public static void RefreshWelds(Document doc)
         {
-            if (Quiet || !WeldSymbols.Supports(doc.ActiveView)) return;
-            try { using (var tr = new Transaction(doc, "Ook: weld symbols")) { tr.Start(); WeldSymbols.Update(doc, doc.ActiveView); tr.Commit(); } }
-            catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
+            if (!Quiet) WeldSymbols.Refresh(doc, doc.ActiveView);
         }
 
         /// <summary>Report after work on many connections: result, places left as they were, notes.</summary>

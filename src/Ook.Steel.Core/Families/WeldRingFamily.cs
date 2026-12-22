@@ -90,9 +90,8 @@ namespace Ook.Steel.Core.Families
 
         static void Build(Application app, string path, double rMm)
         {
-            var tpl = WeldFamily.FindTemplate(app);
-            Log.Write($"Building ring weld family R={U.F(rMm)} from template {tpl}");
-            var fd = app.NewFamilyDocument(tpl);
+            Log.Write($"Building ring weld family R={U.F(rMm)}");
+            var fd = WeldFamily.NewDoc(app);
             try
             {
                 using (var t = new Transaction(fd, "Build ring weld"))

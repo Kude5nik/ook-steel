@@ -29,6 +29,8 @@ namespace Ook.Steel.Core.Families
             return null;
         }
 
+        public static bool HasResource(string res) => typeof(FamilyService).Assembly.GetManifestResourceInfo("Ook.Steel.Core." + res) != null;
+
         public static string ExtractResource(string res, string fileName)
         {
             var dir = Path.Combine(Path.GetTempPath(), "OokSteel");
