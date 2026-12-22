@@ -530,23 +530,42 @@ namespace Ook.Steel.Core
                     if (v > 50 && !pen) errs.Add($"{stage}: {N(p)} overlaps {N(q)} by {U.F(v)} mm³");
                 }
             }
-            // every weld must touch two parts: moved 2.5 mm toward each of its faces it runs into the part welded there
+            // every weld must touch two parts: a line from inside the weld through each of its two faces runs into the part welded there
             // (v92: the haunch of ЖТ2м stood 25 mm off its diaphragm and no check saw it)
+            var solidParts = all.Where(q => !IsBolt(q) && !Probe.IsWeld(q) && !Families.WeldRingFamily.IsRing((q as FamilyInstance)?.Symbol.FamilyName)).ToList();
             foreach (var w in parts.OfType<FamilyInstance>().Where(Probe.IsWeld))
             {
-                var tr = w.GetTransform(); bool butt = Families.WeldButtFamily.IsButt(w.Symbol.FamilyName);
-                foreach (var dir in new[] { -tr.BasisZ.Normalize(), butt ? tr.BasisZ.Normalize() : -tr.BasisY.Normalize() })
+                var tr = w.GetTransform(); XYZ x = tr.BasisX.Normalize(), y = tr.BasisY.Normalize(), z = tr.BasisZ.Normalize();
+                double len = w.LookupParameter("Length")?.AsDouble() ?? 0;
+                bool butt = Families.WeldButtFamily.IsButt(w.Symbol.FamilyName);
+                double dz = butt ? (w.Symbol.LookupParameter("Gap")?.AsDouble() ?? 0) / 2 : U.Ft((w.LookupParameter("Leg")?.AsInteger() ?? 6) / 4.0);
+                double dy = butt ? (w.Symbol.LookupParameter("Thickness")?.AsDouble() ?? 0) / 2 : dz;
+                double Gap(XYZ dir, double inside)   // mm from the weld face to the nearest part, middle of three places
                 {
-                    double v = 0;
-                    var moved = S(w).Select(x => SolidUtils.CreateTransformed(x, Transform.CreateTranslation(dir * U.Ft(2.5)))).ToList();
-                    foreach (var q in all.Where(q => q.Id != w.Id && !IsBolt(q) && !Probe.IsWeld(q) && !Families.WeldRingFamily.IsRing((q as FamilyInstance)?.Symbol.FamilyName)))
+                    var found = new[] { 0.25, 0.5, 0.75 }.Select(k =>
                     {
-                        foreach (var x in moved) foreach (var y in S(q))
-                            try { var r = BooleanOperationsUtils.ExecuteBooleanOperation(x, y, BooleanOperationsType.Intersect); if (r != null) v += r.Volume * Math.Pow(U.MmPerFt, 3); } catch { }
-                        if (v > 1) break;
-                    }
-                    if (v <= 1) { errs.Add($"{stage}: {N(w)} does not touch a part on its side {dir}"); break; }
+                        var a = tr.Origin + x * (len * k) + y * dy + z * dz; var ln = Line.CreateBound(a, a + dir * (inside + U.Ft(40)));
+                        double best = 999;
+                        foreach (var q in solidParts) foreach (var so in S(q))
+                            try
+                            {
+                                var r = so.IntersectWithCurve(ln, new SolidCurveIntersectionOptions());
+                                for (int i = 0; r != null && i < r.SegmentCount; i++)
+                                {
+                                    var cs = r.GetCurveSegment(i);
+                                    best = Math.Min(best, U.Mm(Math.Min(cs.GetEndPoint(0).DistanceTo(a), cs.GetEndPoint(1).DistanceTo(a)) - inside));
+                                }
+                            }
+                            catch { }
+                        return best;
+                    }).OrderBy(v => v).ToList();
+                    return found[1];
                 }
+                double g1 = Gap(-z, dz), g2 = butt ? Gap(z, dz) : Gap(-y, dy), g = Math.Max(g1, g2);
+                if (g <= 2.5) continue;
+                string msg = $"{stage}: {N(w)} (L {U.F(U.Mm(len))}) stands {(g > 900 ? "over 40" : U.F(g))} mm off the part it welds";
+                // Ж3: flange and web butt welds of the I-column shown as fillets on the column over the root gap (Pavel 2026-12-20)
+                if (rec.Kind == "BeamColumn.Welded" && g1 <= 2.5 && g <= rec.Params.D("gap") + 0.5) Log.Write("TEST   note root gap " + msg); else errs.Add(msg);
             }
             // every bolt must pass through at least two elements (plate + member, or two plates)
             foreach (var b in parts.Where(IsBolt))
