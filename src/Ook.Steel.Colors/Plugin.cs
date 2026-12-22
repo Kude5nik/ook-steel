@@ -37,7 +37,8 @@ namespace Ook.Steel.Colors
                     if (m == (now ?? m)) { var keys = new HashSet<string>(targets.Select(t => t.Key)); orphans = map.Values.Where(v => !keys.Contains(v.Key)).ToList(); }
                     // another mode: the model is coloured anew, every placed part gets the colour of that mode
                     if (now != null && m != now) return targets.Select(t => new ColorRow { Target = t, Action = t.Count > 0 ? RowAction.Palette : RowAction.None }).ToList();
-                    return targets.Select(t => new ColorRow { Target = t, Current = map.TryGetValue(t.Key, out var e) ? e.Color : (Rgb?)null }).ToList();
+                    return targets.Select(t => new ColorRow { Target = t, Current = map.TryGetValue(t.Key, out var e) ? e.Color : (Rgb?)null,
+                        Action = m == ColorMode.Role && t.Group == ColorGroup.Bolt && e != null && e.Color.Packed == Palette.OldRoleBolt.Packed ? RowAction.Palette : RowAction.None }).ToList();
                 }
                 var win = new ColorsWindow(RowsOf, now, map.Count > 0);
                 win.PickColor = start =>

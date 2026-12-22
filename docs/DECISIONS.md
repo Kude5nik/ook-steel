@@ -253,3 +253,7 @@ Beam tops must be at one level everywhere (2 mm). ЖТ3м/ЖК3м with 450 + 200
 
 ## Default sizes that pass every check (Pavel 2026-12-22 22:15 Kyiv: "пока не исправляй, просто запомни"; DONE in v99, see above)
 - With Auto on, the numbers should be picked so that no check fails. Example: П2, I300 on 30К1, M20: p2 90 gives a plate 160 wide > flange 150; p2 80 passes.
+
+## v100 (2026-12-23)
+- Default bolt colour of the role mode 48/50/54 instead of 140 (Pavel: darker). A model that has the old one gets it marked for change when Section Colors opens; Apply repaints it.
+- UI/Iso.cs draws in the role colours, with parts turned in plan or sloped (`At`). Second trial: О1 under a sloped beam, ЖТ2м with three beams, Ж5 (tools/SketchSvg, `iso`). Not used by the plugin until Pavel approves.

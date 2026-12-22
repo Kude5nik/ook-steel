@@ -37,7 +37,25 @@ namespace Ook.Steel.Core.UI
         }
 
         static Ink3 Mix(Ink3 a, Ink3 b, double k) => new Ink3((byte)(a.R + (b.R - a.R) * k), (byte)(a.G + (b.G - a.G) * k), (byte)(a.B + (b.B - a.B) * k));
-        static readonly Ink3 White = Ink3.Hex(0xffffff);
+        static readonly Ink3 White = Ink3.Hex(0xffffff), Black = Ink3.Hex(0x000000);
+
+        // colours of the cards = the default colours of Section Colors (Ook.Steel.Colors.Palette), one picture language in the window and in the model
+        public static readonly Ink3 Column = Ink3.Hex(0xb4b4b4), Beam = Ink3.Hex(0x7e7e7e), Rib = Ink3.Hex(0x515352), Cover = Ink3.Hex(0xef7f75),
+            End = Ink3.Hex(0xa6c1b0), Extension = Ink3.Hex(0x989898), WeldInk = Ink3.Hex(0x4a78a8), BoltInk = Ink3.Hex(0x303236);
+        static Ink3 LineOf(Ink3 c) => Mix(c, Black, 0.62);
+
+        // ---- frame of the next parts ----
+        P3 _o = new P3(0, 0, 0), _x = Ux, _y = Uy, _z = Uz;
+        /// <summary>The next parts are given in a frame of their own: origin in the picture axes, turned by yaw (degrees, counter-clockwise
+        /// from above) and rising by slope degrees along its x.</summary>
+        public Iso At(double ox = 0, double oy = 0, double oz = 0, double yaw = 0, double slope = 0)
+        {
+            double a = yaw * Math.PI / 180, b = slope * Math.PI / 180;
+            _o = new P3(ox, oy, oz); _x = new P3(Math.Cos(a) * Math.Cos(b), Math.Sin(a) * Math.Cos(b), Math.Sin(b));
+            _y = new P3(-Math.Sin(a), Math.Cos(a), 0); _z = _x.Cross(_y);
+            return this;
+        }
+        P3 Dir(P3 p) => _x * p.X + _y * p.Y + _z * p.Z;
 
         void Add(List<P3> p, List<bool> edge, P3 n, Ink3 fill, Ink3 line, double sw)
         {
@@ -48,9 +66,11 @@ namespace Ook.Steel.Core.UI
         }
 
         /// <summary>Extruded section. cells: convex pieces of the section in (u, v), counter-clockwise seen against w; a side shared by two
-        /// pieces is marked by the same points in both and is not drawn.</summary>
-        Iso Extrude(P3 o, P3 u, P3 v, double len, IList<double[]> cells, Ink3 fill, Ink3 line, double sw, bool smooth = false)
+        /// pieces is marked by the same points in both and is not drawn. rise: slope of the far end along the picture x (a column cut under a
+        /// sloped plate).</summary>
+        Iso Extrude(P3 o, P3 u, P3 v, double len, IList<double[]> cells, Ink3 fill, Ink3 line, double sw, bool smooth = false, double rise = 0)
         {
+            o = _o + Dir(o); u = Dir(u); v = Dir(v);
             var w = u.Cross(v).Unit();
             string Key(double x1, double y1, double x2, double y2) => $"{x1:0.##},{y1:0.##},{x2:0.##},{y2:0.##}";
             var sides = new HashSet<string>();
@@ -60,7 +80,8 @@ namespace Ook.Steel.Core.UI
                 int n = c.Length / 2;
                 var a = Enumerable.Range(0, n).Select(i => o + u * c[2 * i] + v * c[2 * i + 1]).ToList();
                 var real = Enumerable.Range(0, n).Select(i => { int j = (i + 1) % n; return !sides.Contains(Key(c[2 * j], c[2 * j + 1], c[2 * i], c[2 * i + 1])); }).ToList();
-                Add(a.Select(q => q + w * len).ToList(), real.ToList(), w, fill, line, sw);
+                P3 Far(P3 q) => q + w * (len + rise * (q.X - _o.X));
+                Add(a.Select(Far).ToList(), real.ToList(), (w - Ux * rise).Unit(), fill, line, sw);
                 var back = a.AsEnumerable().Reverse().ToList();
                 Add(back, Enumerable.Range(0, n).Select(i => real[((n - 2 - i) % n + n) % n]).ToList(), w * -1, fill, line, sw);
                 P3 Out(int i) => (a[(i + 1) % n] - a[i]).Cross(w).Unit();
@@ -70,7 +91,7 @@ namespace Ook.Steel.Core.UI
                     int j = (i + 1) % n;
                     // round section: lengthwise lines only at the outline
                     bool e0 = !smooth || Out((i + n - 1) % n).Dot(_view) < 1e-6, e1 = !smooth || Out(j).Dot(_view) < 1e-6;
-                    Add(new List<P3> { a[i], a[j], a[j] + w * len, a[i] + w * len }, new List<bool> { true, e1, true, e0 }, Out(i), fill, line, sw);
+                    Add(new List<P3> { a[i], a[j], Far(a[j]), Far(a[i]) }, new List<bool> { true, e1, true, e0 }, Out(i), fill, line, sw);
                 }
             }
             return this;
@@ -91,54 +112,46 @@ namespace Ook.Steel.Core.UI
         }
 
         /// <summary>I-column, flange toward the beam at x = 0, from z0 to z1.</summary>
-        public Iso ColumnI(double h, double b, double tf, double tw, double z0, double z1)
-        {
-            var (f, l) = Sketch.MemberColors(MemberKind.ColumnI);
-            return Extrude(new P3(-h / 2, 0, z0), Uy * -1, Ux, z1 - z0, ISection(h, b, tf, tw), f, l, 1.2);
-        }
+        public Iso ColumnI(double h, double b, double tf, double tw, double z0, double z1, double rise = 0) =>
+            Extrude(new P3(-h / 2, 0, z0), Uy * -1, Ux, z1 - z0, ISection(h, b, tf, tw), Column, LineOf(Column), 1.2, false, rise);
         /// <summary>Square tube column, wall toward the beam at x = 0.</summary>
         public Iso ColumnTube(double b, double t, double z0, double z1)
         {
-            var (f, l) = Sketch.MemberColors(MemberKind.ColumnSquareTube);
             double o = b / 2, i = b / 2 - t;
             return Extrude(new P3(-o, 0, z0), Ux, Uy, z1 - z0, new[]
             {
                 new[] { -o, -o, o, -o, i, -i, -i, -i }, new[] { o, -o, o, o, i, i, i, -i },
                 new[] { o, o, -o, o, -i, i, i, i }, new[] { -o, o, -o, -o, -i, -i, -i, i },
-            }, f, l, 1.2);
+            }, Column, LineOf(Column), 1.2);
         }
         /// <summary>I-beam from x0 to x1, its top at z = top.</summary>
         public Iso BeamI(double x0, double x1, double top, double h, double b, double tf, double tw)
         {
-            var (f, l) = Sketch.MemberColors(MemberKind.BeamI);
-            return Extrude(new P3(x0, 0, top - h / 2), Uy, Uz, x1 - x0, ISection(h, b, tf, tw), f, l, 1.2);
+            return Extrude(new P3(x0, 0, top - h / 2), Uy, Uz, x1 - x0, ISection(h, b, tf, tw), Beam, LineOf(Beam), 1.2);
         }
-        static readonly Ink3 PlateFill = Mix(Sketch.Plate, White, 0.55);
-        /// <summary>Plate: a box between two corners.</summary>
-        public Iso Plate(double x0, double x1, double y0, double y1, double z0, double z1) => Box(x0, x1, y0, y1, z0, z1, PlateFill, Sketch.Plate, 1.2);
+        /// <summary>Plate: a box between two corners; c: colour of its role.</summary>
+        public Iso Plate(double x0, double x1, double y0, double y1, double z0, double z1, Ink3 c) => Box(x0, x1, y0, y1, z0, z1, c, LineOf(c), 1.2);
         /// <summary>Plate with any convex outline in the x–z plane, between y0 and y1; points counter-clockwise seen from the viewer.</summary>
-        public Iso PlateXZ(double y0, double y1, params double[] pts) =>
-            Extrude(new P3(0, y1, 0), Ux, Uz, y1 - y0, new[] { pts }, PlateFill, Sketch.Plate, 1.2);
+        public Iso PlateXZ(double y0, double y1, Ink3 c, params double[] pts) =>
+            Extrude(new P3(0, y1, 0), Ux, Uz, y1 - y0, new[] { pts }, c, LineOf(c), 1.2);
         Iso Box(double x0, double x1, double y0, double y1, double z0, double z1, Ink3 f, Ink3 l, double sw) =>
             Extrude(new P3(x0, y0, z0), Ux, Uy, z1 - z0, new[] { new[] { 0, 0, x1 - x0, 0, x1 - x0, y1 - y0, 0, y1 - y0 } }, f, l, sw);
 
-        static readonly Ink3 WeldFill = Ink3.Hex(0x3a3f4a);
         /// <summary>Flat butt weld (a box).</summary>
-        public Iso Butt(double x0, double x1, double y0, double y1, double z0, double z1) => Sketch.ShowWelds ? Box(x0, x1, y0, y1, z0, z1, WeldFill, Sketch.Ink, 0.6) : this;
+        public Iso Butt(double x0, double x1, double y0, double y1, double z0, double z1) => Sketch.ShowWelds ? Box(x0, x1, y0, y1, z0, z1, WeldInk, LineOf(WeldInk), 0.6) : this;
         /// <summary>Fillet weld in the corner (x, z), legs dx and dz (signed), along y.</summary>
         public Iso WeldY(double x, double z, double dx, double dz, double y0, double y1)
         {
             var p = dx * dz > 0 ? new[] { x, z, x + dx, z, x, z + dz } : new[] { x, z, x, z + dz, x + dx, z };
-            return Sketch.ShowWelds ? Extrude(new P3(0, y1, 0), Ux, Uz, y1 - y0, new[] { p }, WeldFill, Sketch.Ink, 0.6) : this;
+            return Sketch.ShowWelds ? Extrude(new P3(0, y1, 0), Ux, Uz, y1 - y0, new[] { p }, WeldInk, LineOf(WeldInk), 0.6) : this;
         }
         /// <summary>Upright fillet weld in the corner (x, y), legs dx and dy (signed), from z0 to z1.</summary>
         public Iso WeldZ(double x, double y, double dx, double dy, double z0, double z1)
         {
             var p = dx * dy > 0 ? new[] { x, y, x + dx, y, x, y + dy } : new[] { x, y, x, y + dy, x + dx, y };
-            return Sketch.ShowWelds ? Extrude(new P3(0, 0, z0), Ux, Uy, z1 - z0, new[] { p }, WeldFill, Sketch.Ink, 0.6) : this;
+            return Sketch.ShowWelds ? Extrude(new P3(0, 0, z0), Ux, Uy, z1 - z0, new[] { p }, WeldInk, LineOf(WeldInk), 0.6) : this;
         }
 
-        static readonly Ink3 BoltFill = Mix(Sketch.Bolt, White, 0.25);
         /// <summary>Bolt along an axis ('x', 'y', 'z') through (x, y, z); a, b: the two faces it clamps (coordinates on the axis).
         /// Hexagon head beyond a, nut and shank end beyond b. d: bolt diameter.</summary>
         public Iso Bolt(char axis, double x, double y, double z, double a, double b, double d = 24)
@@ -147,7 +160,7 @@ namespace Ook.Steel.Core.UI
             var o = new P3(axis == 'x' ? 0 : x, axis == 'y' ? 0 : y, axis == 'z' ? 0 : z);
             int s = b > a ? 1 : -1;
             void Cyl(double p, double q, double r, int n, bool round) =>
-                Extrude(o + w * Math.Min(p, q), u, v, Math.Abs(q - p), new[] { Sketch.Ngon(0, 0, r, n, round ? 0 : Math.PI / 6) }, BoltFill, Sketch.Bolt, 0.9, round);
+                Extrude(o + w * Math.Min(p, q), u, v, Math.Abs(q - p), new[] { Sketch.Ngon(0, 0, r, n, round ? 0 : Math.PI / 6) }, BoltInk, LineOf(BoltInk), 0.9, round);
             Cyl(a - s * 0.65 * d, a, d, 6, false);
             Cyl(b, b + s * 0.8 * d, d, 6, false);
             Cyl(b + s * 0.8 * d, b + s * 1.15 * d, d / 2, 14, true);
