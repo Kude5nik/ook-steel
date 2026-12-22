@@ -12,6 +12,7 @@ if (args.Length > 1 && args[1] == "dims")
 }
 else if (args.Length > 1 && args[1] == "angledims") { foreach (var (n, set) in new[] { ("П4", Ook.Steel.BeamColumn.DimSketches.AngleCleats(false, false)), ("П4с", Ook.Steel.BeamColumn.DimSketches.AngleCleats(true, false)), ("ПТ4", Ook.Steel.BeamColumn.DimSketches.AngleCleats(false, true)), ("П5", Ook.Steel.BeamColumn.DimSketches.SeatAngles(false, false)), ("П5с", Ook.Steel.BeamColumn.DimSketches.SeatAngles(true, false)), ("ПТ5", Ook.Steel.BeamColumn.DimSketches.SeatAngles(false, true)) }) foreach (var (v, sk) in set) sb.Append($"<figure>{sk.ToSvg(520)}<figcaption>{n} {v}</figcaption></figure>\n"); }
 else if (args.Length > 1 && args[1] == "angles") { Add(AngleProposals.All); Add(AngleProposals.Plans); }
+else if (args.Length > 1 && args[1] == "channels") Add(ChannelProposals.All);
 else if (args.Length > 1 && args[1] == "extra2") Add(TubeProposals.Extra2);
 else if (args.Length > 1 && args[1] == "extra") Add(TubeProposals.Extra);
 else if (args.Length > 1 && args[1] == "round") Add(TubeProposals.Round);
