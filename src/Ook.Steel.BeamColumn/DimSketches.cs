@@ -260,7 +260,7 @@ namespace Ook.Steel.BeamColumn
                 .Mem(65, 50, 265, 120, bm).MemLine(65, 58, 330, 58, bm).MemLine(65, 162, 330, 162, bm)
                 .Rect(10, 50, 30, 8, Sketch.Plate, true).Rect(10, 162, 30, 8, Sketch.Plate, true)
                 .Solid(50, 50, 15, 8, Sketch.Ink).Solid(50, 162, 15, 8, Sketch.Ink).Solid(50, 66, 15, 88, Sketch.Ink).Weld(40, 58, -5, 5).Rect(50, 80, 60, 60, Sketch.Plate, false, 1);
-            t.DimH(50, 65, 30, "gap", "g", 50).Tag(25, 170, 80, 200, "tst", "ts").Tag(37, 61, 15, 110, "kfw", "kf2");
+            t.DimH(50, 65, 30, "gap", "g", 50).Tag(25, 170, 80, 200, "tst", "ts").Tag(37, 61, 30, 112, "kfw", "kf2");
             var list = new List<(string, Sketch)> { ("Side", t) };
             foreach (var (n, sk) in FinPlate(false, buttWeb: true)) list.Add(("Erection plate: " + n, sk));
             return list;
