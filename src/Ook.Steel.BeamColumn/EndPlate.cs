@@ -60,6 +60,8 @@ namespace Ook.Steel.BeamColumn
             return c.Channel ? Math.Max(c.TfAt(true, r), c.TfAt(false, r)) : Math.Max(c.tfTop, c.tfBot);
         }
 
+        double Overhang(ParamSet p) => Full ? Math.Max(0, p.D("ov")) : 0;
+
         /// <summary>Distance from the bolt line to the column web face (flange connection) that must stay free: web half + root radius.</summary>
         static double ColWebZone(BeamColumnCtx c) => U.Mm(c.Col.Tw) / 2 + c.ColR;
         /// <summary>Column web centre along ColA (mm), flange connections only.</summary>
@@ -107,7 +109,7 @@ namespace Ook.Steel.BeamColumn
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e1); p.Set("g", g); p.Set("e2", e2);
             p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p.Set("welds", true); p.Set("kf", kf); p["weldType"] = "Shop";
-            if (Full) p.Set("top", 0);
+            if (Full) p.Set("ov", Math.Max(10, U.Ceil5(kf + 5))); // room for the outer flange welds
             Evaluate(ctx, p);
             return p;
         }
@@ -126,7 +128,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Bolts", "e2", "Bolt to plate edge (horizontal)") { Sym = "e2" },
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
                 new FieldDef("Plate", "tp", "Thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList(), Sym = "tp" },
-                Full ? null : new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
+                Full ? new FieldDef("Plate", "ov", "Plate beyond the beam (top and bottom)") { Sym = "u" } : new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
                 new FieldDef("Plate", "info_H", "Plate height", FieldKind.Info),
                 new FieldDef("Plate", "info_W", "Plate width", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
@@ -143,8 +145,9 @@ namespace Ook.Steel.BeamColumn
             if (c.PlumbCut) L.Add(new Check(Severity.Info, $"Sloped beam {U.F(((BeamColumnCtx)ctx).SlopeDeg)}°: beam end cut parallel to the column face; depths measured vertically in that cut"));
             int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), kf = p.D("kf");
-            if (Full) { top = 0; p.Set("top", 0); e1 = Math.Round((c.hb - (n - 1) * p1) / 2, 1); p.Set("e1", e1); }
-            double H = Full ? Math.Ceiling(c.hb - 0.01) : 2 * e1 + (n - 1) * p1, B = g + 2 * e2; // whole mm (full depth: under 1 mm below the beam)
+            double ov = Overhang(p); // П7: plate edge beyond the beam; connections made before v86 have none and stay as they are
+            if (Full) { top = -ov; p.Set("top", top); p.Set("ov", ov); e1 = Math.Round((c.hb - (n - 1) * p1) / 2, 1); p.Set("e1", e1); }
+            double H = Full ? Math.Ceiling(c.hb + 2 * ov - 0.01) : 2 * e1 + (n - 1) * p1, B = g + 2 * e2; // whole mm (full depth: under 1 mm below the beam)
             var dims = BeamColumnAnalysis.Dims(c, d);
             double nut = dims.e / 2, ctr = Centre(c, g, p.B("welds") ? kf : 0, nut);
             double grip = tp + c.ColFaceTf + p.D("gripAdd"); // Д2: the bolts also clamp the end plate of the opposite beam
@@ -205,6 +208,7 @@ namespace Ook.Steel.BeamColumn
             if (p.B("welds"))
             {
                 Detailing.FilletWeld(L, "Plate-to-beam web weld", kf, tp, c.tw, Full ? c.hb - c.tfTop - c.tfBot - 2 * c.r : H);
+                if (Full) L.Add(Check.Rule(ov >= kf + 3 - 1e-6, Severity.Warning, $"Plate beyond the beam {U.F(ov)} ≥ kf + 3 = {U.F(kf + 3)} (room for the outer flange welds)"));
                 if (Full) Detailing.FilletWeld(L, "Plate-to-beam flange weld", kf, tp, Math.Min(c.tfTop, c.tfBot), c.Channel ? U.Mm(c.Bm.B) - c.tw - c.r : bfMin);
                 L.Add(new Check(Severity.Info, Full ? "Full depth plate welded to the web and flanges (SCI P358); still a nominally pinned joint: keep the plate thin (tp ≤ 0.5·d)"
                     : "Plate is welded to the beam web only (SCI P358)"));
@@ -220,6 +224,7 @@ namespace Ook.Steel.BeamColumn
             var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp"));
             int d = BeamColumnAnalysis.BoltD(p); int n = p.I("rows");
             double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), H = p.D("H"), B = p.D("B");
+            double hT = H - Overhang(p); // beam top on the plate (П2: the plate top)
 
             // beam end bears on the plate
             if (c.PlumbCut) BeamColumnAnalysis.TrimBeamPlumb(doc, (BeamColumnCtx)ctx, tp, rec);
@@ -240,7 +245,7 @@ namespace Ook.Steel.BeamColumn
             for (int i = 0; i < n && !p.B("noBolts"); i++) // Д2: the opposite plate shares the bolts of the first one
                 foreach (var s in new[] { -1, 1 })
                 {
-                    var pt = f.P(B / 2 + s * g / 2, H - e1 - i * p1, tp);
+                    var pt = f.P(B / 2 + s * g / 2, hT - e1 - i * p1, tp);
                     rec.Parts.Add(Place.Bolt(doc, plate, pt, N, c.V, d, p.D("grip"), p.D("boltL")).Id);
                 }
 
@@ -249,7 +254,7 @@ namespace Ook.Steel.BeamColumn
                 int kf = p.I("kf"); bool site = p.S("weldType") == "Site";
                 try
                 {
-                    double vB = H - c.hb; // beam bottom on the plate (full depth: the plate is rounded up below it)
+                    double vB = hT - c.hb; // beam bottom on the plate
                     double rr = c.Channel ? Math.Max(c.r, kf + 1) : c.r; // section without root radii: the welds stop short of each other in the corner
                     double w0 = Full ? vB + c.tfBot + rr : 0, wl = Full ? c.hb - c.tfTop - c.tfBot - 2 * rr : H;
                     // the flat back of a channel runs to the outer edges, its weld stays between the flange levels like the inner one
@@ -267,8 +272,8 @@ namespace Ook.Steel.BeamColumn
                             return Place.Weld(doc, plate, start, dir ?? Uv, N, side, len, kf, site);
                         }
                         double uL = B / 2 - (U.Mm(c.Bm.Outer(-c.Right)) + ctr), uR = B / 2 + (U.Mm(c.Bm.Outer(c.Right)) - ctr);
-                        // flanges: outer faces (on the plate edge) full width, inner faces from the tips to the root radius
-                        rec.Parts.Add(FW(f.P(uL, H, tp), c.V, uR - uL).Id);
+                        // flanges: outer faces full width, inner faces from the tips to the root radius
+                        rec.Parts.Add(FW(f.P(uL, hT, tp), c.V, uR - uL).Id);
                         rec.Parts.Add(FW(f.P(uL, vB, tp), -c.V, uR - uL).Id);
                         if (c.Channel)
                         {
@@ -277,7 +282,7 @@ namespace Ook.Steel.BeamColumn
                             if (c.Taper > 0.01) tipU -= c.Open * 0.5 * c.RootR; // rounded toe
                             foreach (var tTop in new[] { true, false })
                             {
-                                double At(double u) { double t = c.TfAt(tTop, u - B / 2 + ctr); return tTop ? H - t : vB + t; }
+                                double At(double u) { double t = c.TfAt(tTop, u - B / 2 + ctr); return tTop ? hT - t : vB + t; }
                                 XYZ a = f.P(tipU, At(tipU), tp), dv = f.P(inU, At(inU), tp) - a, dir = dv.Normalize();
                                 var sd = N.CrossProduct(dir); if (sd.DotProduct(c.V) * (tTop ? -1 : 1) < 0) sd = -sd; // leg on the plate, toward the other flange
                                 rec.Parts.Add(FW(a, sd, U.Mm(dv.GetLength()), dir).Id);
@@ -285,7 +290,7 @@ namespace Ook.Steel.BeamColumn
                             return plate;
                         }
                         double wL = B / 2 - c.tw / 2 - c.r, wR = B / 2 + c.tw / 2 + c.r;
-                        foreach (var (v, sd) in new[] { (H - c.tfTop, -1.0), (vB + c.tfBot, 1.0) })
+                        foreach (var (v, sd) in new[] { (hT - c.tfTop, -1.0), (vB + c.tfBot, 1.0) })
                         {
                             rec.Parts.Add(FW(f.P(uL, v, tp), c.V * sd, wL - uL).Id);
                             rec.Parts.Add(FW(f.P(wR, v, tp), c.V * sd, uR - wR).Id);
@@ -327,9 +332,9 @@ namespace Ook.Steel.BeamColumn
         public EndPlateFullDepthToWeb() : base(true, true) { }
         public override string Kind => "BeamColumn.EndPlateFullWeb";
         public override string Title => "Full depth end plate to column web";
-        public override string Description => "Pinned. Plate as deep as the beam, welded to the web and flanges, bolted to the column web between the flanges.";
+        public override string Description => "Pinned. Plate over the full beam depth, welded to the web and flanges, bolted to the column web between the flanges.";
         public override Sketch Preview => Sketch.ColumnWebBeam(85)
-            .Solid(77, 70, 8, 80, Sketch.Plate).Rect(77, 70, 8, 80, Sketch.Plate).Solid(85, 77, 3, 66, Sketch.Ink)
+            .Solid(77, 63, 8, 94, Sketch.Plate).Rect(77, 63, 8, 94, Sketch.Plate).Solid(85, 77, 3, 66, Sketch.Ink)
             .Weld(85, 70, 5, -5).Weld(85, 150, 5, 5)
             .BoltH(85, 73, 92, 3.5).BoltH(85, 73, 110, 3.5).BoltH(85, 73, 128, 3.5);
     }
@@ -340,9 +345,9 @@ namespace Ook.Steel.BeamColumn
         public EndPlateFullDepth() : base(false, true) { }
         public override string Kind => "BeamColumn.EndPlateFull";
         public override string Title => "Full depth end plate to column flange";
-        public override string Description => "Pinned. Plate as deep as the beam, welded to the web and flanges, bolted between the flanges to the column flange.";
+        public override string Description => "Pinned. Plate over the full beam depth, welded to the web and flanges, bolted between the flanges to the column flange.";
         public override Sketch Preview => Sketch.ColumnBeam(118)
-            .Solid(110, 70, 8, 80, Sketch.Plate).Rect(110, 70, 8, 80, Sketch.Plate).Solid(118, 77, 3, 66, Sketch.Ink)
+            .Solid(110, 63, 8, 94, Sketch.Plate).Rect(110, 63, 8, 94, Sketch.Plate).Solid(118, 77, 3, 66, Sketch.Ink)
             .Weld(118, 70, 5, -5).Weld(118, 150, 5, 5)
             .BoltH(118, 101, 92, 3.5).BoltH(118, 101, 110, 3.5).BoltH(118, 101, 128, 3.5);
     }

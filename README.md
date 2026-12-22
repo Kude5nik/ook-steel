@@ -13,7 +13,7 @@ Press **F1** on any Ook button to open its section of this page.
 ## Beam to Column
 
 1. Press **Beam to Column**.
-2. Click the column and the beam, in any order.
+2. Click the column and the beam, in any order. A beam that stands vertically (within 0.5°) counts as a column.
 3. Choose the connection type. Types that do not fit these members are grey, and the reason is written on them.
 4. Check the sizes. They are set from the member sizes. Errors are red, warnings yellow. **Show all checks** lists the passed ones too.
 5. Press **Create**. The whole connection is one undo step: **Ctrl+Z**.

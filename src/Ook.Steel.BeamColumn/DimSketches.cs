@@ -58,18 +58,22 @@ namespace Ook.Steel.BeamColumn
         public static IList<(string name, Sketch sketch)> EndPlate(bool web, bool full, bool channel = false)
         {
             var col = MemberKind.ColumnI; var bm = channel ? MemberKind.BeamChannel : MemberKind.BeamI;
-            double yt = full ? 20 : 50, yb = full ? 200 : 170;          // plate top / bottom
+            double bt = full ? 30 : 20, bb = full ? 190 : 200; // beam top / bottom
+            double yt = full ? 22 : 50, yb = full ? 198 : 170;          // plate top / bottom
             var rows = full ? new[] { 60.0, 110, 160 } : new[] { 70.0, 110, 150 };
-            var f = (channel ? ChannelSection(Sketch.Plain(), 152, 20, 200, 63) : BeamSection(Sketch.Plain(), 165, 20, 200, 130)).Rect(115, yt, 100, yb - yt, Sketch.Plate, true);
+            var f = (channel ? ChannelSection(Sketch.Plain(), 152, bt, bb, 63) : BeamSection(Sketch.Plain(), 165, bt, bb, 130)).Rect(115, yt, 100, yb - yt, Sketch.Plate, true);
             Bolts(f, new[] { 135.0, 195 }, rows);
-            f.DimH(115, 135, 10, "e2", "e2", yt).DimH(135, 195, 10, "g", "p2", rows[0]).DimH(195, 215, 10, "e2", "e2", yt)
+            double yd = 13;
+            f.DimH(115, 135, yd, "e2", "e2", yt).DimH(135, 195, yd, "g", "p2", rows[0]).DimH(195, 215, yd, "e2", "e2", yt)
              .DimV(262, rows[0], rows[1], "p1", "p1", 200).DimV(262, rows[1], rows[2], "p1", "p1", 200);
-            if (!full) f.DimV(262, 20, yt, "top", "c", 230).DimV(262, yt, rows[0], "e1", "e1", 215).DimV(262, rows[2], yb, "e1", "e1", 215);
+            if (full) f.DimV(262, yt, bt, "ov", "u", 230).DimV(262, bb, yb, "ov", "u", 230);
+            else f.DimV(262, bt, yt, "top", "c", 230).DimV(262, yt, rows[0], "e1", "e1", 215).DimV(262, rows[2], yb, "e1", "e1", 215);
             var t = Sketch.Plain().Mem(20, 0, 30, 220, col).MemLine(30, 0, 30, 220, col, web)
-                .Mem(60, 20, 270, 180, bm).MemLine(60, 28, 330, 28, bm, channel).MemLine(60, 192, 330, 192, bm, channel)
-                .Rect(50, yt, 10, yb - yt, Sketch.Plate, true).Solid(60, yt + (full ? 8 : 0), 3, yb - yt - (full ? 16 : 0), Sketch.Ink);
+                .Mem(60, bt, 270, bb - bt, bm).MemLine(60, bt + 8, 330, bt + 8, bm, channel).MemLine(60, bb - 8, 330, bb - 8, bm, channel)
+                .Rect(50, yt, 10, yb - yt, Sketch.Plate, true).Solid(60, full ? bt + 8 : yt, 3, full ? bb - bt - 16 : yb - yt, Sketch.Ink);
+            if (full) t.Weld(60, bt, 6, -6).Weld(60, bb, 6, 6);
             foreach (var y in rows) t.BoltH(30, 60, y, 3.5);
-            t.DimH(50, 60, 212, "tp", "tp", yb).Tag(62, yb - 12, 100, yb - 30, "kf", "kf");
+            t.DimH(50, 60, 212, "tp", "tp", yb).Tag(62, full ? 178 : yb - 12, 100, full ? 160 : yb - 30, "kf", "kf");
             return new List<(string, Sketch)> { ("On the plate", f), ("Side", t) };
         }
 

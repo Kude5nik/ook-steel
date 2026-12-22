@@ -11,11 +11,12 @@ using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.Core
 {
-    class CategoryFilter : ISelectionFilter
+    /// <summary>Members of the wanted roles (column, beam: see Pairs.Fits), not the parts of connections.</summary>
+    class MemberFilter : ISelectionFilter
     {
-        readonly BuiltInCategory[] _cats;
-        public CategoryFilter(params BuiltInCategory[] c) { _cats = c; }
-        public bool AllowElement(Element e) => e.Category != null && _cats.Any(c => Ids.Value(e.Category.Id) == (long)c);
+        readonly BuiltInCategory[] _roles; readonly HashSet<long> _parts;
+        public MemberFilter(HashSet<long> parts, params BuiltInCategory[] roles) { _parts = parts; _roles = roles; }
+        public bool AllowElement(Element e) => _roles.Any(r => Pairs.Fits(e, r)) && !_parts.Contains(Ids.Value(e.Id));
         public bool AllowReference(Reference r, XYZ p) => false;
     }
 
@@ -91,16 +92,16 @@ namespace Ook.Steel.Core
                     var sets = finder(doc, pre);
                     var connected = Pairs.Connected(doc);
                     var fresh = sets.Where(m => !connected.Contains(Pairs.Key(m[0].Id, m[1].Id))).ToList();
-                    if (sets.Count == 0) throw new OokException("No column and beam that meet were found in the selection. Select a column and a beam that ends at it (a gap of up to 250 mm is fine).");
+                    if (sets.Count == 0) throw new OokException("No column and beam that meet were found in the selection. Select a column and a beam that ends at it (a gap of up to 250 mm is fine). A vertical beam counts as a column.");
                     if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection. To change one, use Edit Connection.");
                     if (fresh.Count > 1 || sets.Count > 1) return CreateMany(doc, title, list, fresh, sets.Count - fresh.Count, mark);
                     pre = fresh[0].ToList();
                 }
                 // members in any order (Pavel 2026-12-22): the first click may be any of them, then the ones still missing are asked for
-                var got = new Element[prompts.Count];
+                var got = new Element[prompts.Count]; var parts = Pairs.Parts(doc);
                 if (pre.Count == prompts.Count)
                     for (int i = 0; i < prompts.Count; i++)
-                        got[i] = pre.FirstOrDefault(e => e.Category != null && Ids.Value(e.Category.Id) == (long)prompts[i].Item2 && !got.Contains(e));
+                        got[i] = pre.FirstOrDefault(e => Pairs.Fits(e, prompts[i].Item2) && !parts.Contains(Ids.Value(e.Id)) && !got.Contains(e));
                 bool first = got.All(g => g == null);
                 while (got.Any(g => g == null))
                 {
@@ -108,9 +109,9 @@ namespace Ook.Steel.Core
                     var cats = open.Select(i => prompts[i].Item2).Distinct().ToList();
                     string text = cats.Count > 1 ? Lang.T(first ? "Click the column or the beam, in any order. To place many connections at once, box-select the members before pressing the button."
                         : "Click the next member.") : Lang.T(prompts[open[0]].Item1);
-                    var e = doc.GetElement(uidoc.Selection.PickObject(ObjectType.Element, new CategoryFilter(cats.ToArray()), text));
+                    var e = doc.GetElement(uidoc.Selection.PickObject(ObjectType.Element, new MemberFilter(parts, cats.ToArray()), text));
                     first = false;
-                    int slot = open.First(i => e.Category != null && Ids.Value(e.Category.Id) == (long)prompts[i].Item2);
+                    int slot = open.First(i => Pairs.Fits(e, prompts[i].Item2));
                     if (got.Contains(e)) continue;
                     got[slot] = e;
                     mark.Show(got.Where(g => g != null));

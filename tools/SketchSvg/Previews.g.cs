@@ -19,11 +19,11 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
   ("EndPlateToWeb","Short end plate to column web",Sketch.ColumnWebBeam(85).Solid(77, 86, 8, 48, Sketch.Plate).Rect(77, 86, 8, 48, Sketch.Plate)
             .BoltH(85, 73, 96, 3.5).BoltH(85, 73, 110, 3.5).BoltH(85, 73, 124, 3.5)),
   ("EndPlateFullDepthToWeb","Full depth end plate to column web",Sketch.ColumnWebBeam(85)
-            .Solid(77, 70, 8, 80, Sketch.Plate).Rect(77, 70, 8, 80, Sketch.Plate).Solid(85, 77, 3, 66, Sketch.Ink)
+            .Solid(77, 63, 8, 94, Sketch.Plate).Rect(77, 63, 8, 94, Sketch.Plate).Solid(85, 77, 3, 66, Sketch.Ink)
             .Weld(85, 70, 5, -5).Weld(85, 150, 5, 5)
             .BoltH(85, 73, 92, 3.5).BoltH(85, 73, 110, 3.5).BoltH(85, 73, 128, 3.5)),
   ("EndPlateFullDepth","Full depth end plate to column flange",Sketch.ColumnBeam(118)
-            .Solid(110, 70, 8, 80, Sketch.Plate).Rect(110, 70, 8, 80, Sketch.Plate).Solid(118, 77, 3, 66, Sketch.Ink)
+            .Solid(110, 63, 8, 94, Sketch.Plate).Rect(110, 63, 8, 94, Sketch.Plate).Solid(118, 77, 3, 66, Sketch.Ink)
             .Weld(118, 70, 5, -5).Weld(118, 150, 5, 5)
             .BoltH(118, 101, 92, 3.5).BoltH(118, 101, 110, 3.5).BoltH(118, 101, 128, 3.5)),
   ("ExtendedEndPlate","Extended end plate to column flange",Sketch.ColumnBeam(122).Solid(110, 40, 10, 140, Sketch.Plate).Rect(110, 40, 10, 140, Sketch.Plate)

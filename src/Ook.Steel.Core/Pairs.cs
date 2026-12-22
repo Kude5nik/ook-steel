@@ -11,6 +11,21 @@ namespace Ook.Steel.Core
     {
         static bool IsCat(Element e, BuiltInCategory c) => e?.Category != null && Ids.Value(e.Category.Id) == (long)c;
 
+        /// <summary>Largest slope of a structural framing member from the vertical at which it still counts as a column.</summary>
+        public const double VerticalDeg = 0.5;
+
+        /// <summary>A structural column, or a structural framing member standing vertically (Pavel 2026-12-22: columns drawn with the beam
+        /// tool). Sloped framing stays a beam. Parts of connections (vertical angle cleats) are told apart by the callers, see Parts.</summary>
+        public static bool IsColumn(Element e) => IsCat(e, BuiltInCategory.OST_StructuralColumns) || IsVerticalFraming(e);
+        public static bool IsBeam(Element e) => IsCat(e, BuiltInCategory.OST_StructuralFraming) && !IsVerticalFraming(e);
+        public static bool IsVerticalFraming(Element e) => IsCat(e, BuiltInCategory.OST_StructuralFraming) && e.Location is LocationCurve lc && lc.Curve is Line l
+            && Math.Abs((l.GetEndPoint(1) - l.GetEndPoint(0)).Normalize().Z) >= Math.Cos(VerticalDeg * Math.PI / 180) - 1e-12;
+        /// <summary>Does the element fit a member prompt? The category of the prompt stands for the role: column or beam.</summary>
+        public static bool Fits(Element e, BuiltInCategory role) =>
+            role == BuiltInCategory.OST_StructuralColumns ? IsColumn(e) : role == BuiltInCategory.OST_StructuralFraming ? IsBeam(e) : IsCat(e, role);
+        /// <summary>Parts of all connections. Some are framing families themselves (plates, angles): they are neither beams nor columns.</summary>
+        public static HashSet<long> Parts(Document doc) => new HashSet<long>(ConnectionStore.All(doc).SelectMany(r => r.Parts).Select(Ids.Value));
+
         /// <summary>Column + beam pairs: a beam end that lies inside a column's extent (in plan within ReachMm of its box and pointing at it,
         /// in height between its bottom and top). Each beam end goes to the nearest such column only. Order: column, beam.</summary>
         /// <summary>How far a beam end may stop short of a column and still be connected (the beam is then lengthened along
@@ -19,14 +34,13 @@ namespace Ook.Steel.Core
 
         public static List<IList<Element>> ColumnBeam(Document doc, IList<Element> sel)
         {
-            var cols = sel.Where(e => IsCat(e, BuiltInCategory.OST_StructuralColumns))
-                          .Select(c => (c, bb: c.get_BoundingBox(null))).Where(x => x.bb != null).ToList();
+            var parts = Parts(doc);
+            var cols = sel.Where(e => IsColumn(e) && !parts.Contains(Ids.Value(e.Id)))
+                          .Select(c => (c, bb: ColumnBox(c))).Where(x => x.bb != null).ToList();
             var res = new List<IList<Element>>();
             var seen = new HashSet<string>();
             double tol = U.Ft(ReachMm), ztol = U.Ft(5);
-            // parts of connections that are framing families themselves (angles) are not beams
-            var parts = new HashSet<long>(ConnectionStore.All(doc).SelectMany(r => r.Parts).Select(Ids.Value));
-            foreach (var b in sel.Where(e => IsCat(e, BuiltInCategory.OST_StructuralFraming) && !parts.Contains(Ids.Value(e.Id))))
+            foreach (var b in sel.Where(e => IsBeam(e) && !parts.Contains(Ids.Value(e.Id))))
             {
                 if (!(b.Location is LocationCurve lc) || !(lc.Curve is Line)) continue;
                 var p0 = lc.Curve.GetEndPoint(0); var p1 = lc.Curve.GetEndPoint(1);
@@ -62,6 +76,15 @@ namespace Ook.Steel.Core
             return res;
         }
 
+        /// <summary>Extents of a column. A vertical framing member may be cut back by a join at its end: its location line counts too.</summary>
+        static BoundingBoxXYZ ColumnBox(Element c)
+        {
+            var bb = c.get_BoundingBox(null);
+            if (bb == null || !IsVerticalFraming(c)) return bb;
+            var l = ((LocationCurve)c.Location).Curve; double z0 = l.GetEndPoint(0).Z, z1 = l.GetEndPoint(1).Z;
+            return new BoundingBoxXYZ { Min = new XYZ(bb.Min.X, bb.Min.Y, Math.Min(bb.Min.Z, Math.Min(z0, z1))), Max = new XYZ(bb.Max.X, bb.Max.Y, Math.Max(bb.Max.Z, Math.Max(z0, z1))) };
+        }
+
         public static string Key(ElementId a, ElementId b) => Ids.Value(a) + "|" + Ids.Value(b);
 
         /// <summary>Member sets that already carry an Ook connection (same members, any subtype).</summary>
@@ -75,6 +98,6 @@ namespace Ook.Steel.Core
 
         /// <summary>Short place name for reports: "Column 123456 · Beam 234567".</summary>
         public static string Where(IList<Element> m) =>
-            string.Join(" · ", m.Select(e => Lang.T(IsCat(e, BuiltInCategory.OST_StructuralColumns) ? "Column" : "Beam") + " " + Ids.Value(e.Id)));
+            string.Join(" · ", m.Select(e => Lang.T(IsColumn(e) ? "Column" : "Beam") + " " + Ids.Value(e.Id)));
     }
 }

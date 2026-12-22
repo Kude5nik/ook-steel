@@ -310,7 +310,10 @@ namespace Ook.Steel.Core
                     // the Stop button, or "ook-stop.txt" next to the log, stops the test between two connections (Revit takes no commands while it runs)
                     var stopFile = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.PathName), "ook-stop.txt");
                     if (System.IO.File.Exists(stopFile)) System.IO.File.Delete(stopFile); // left from an earlier run
-                    foreach (var (col, beam) in pairs)
+                    // columns drawn with the beam tool: vertical framing made for the test, far from the model
+                    var standing = StandingBeams(doc, pairs, Line, ref pass, ref fail); steps += standing.Count * Registry.Types.Count;
+                    var made0 = new HashSet<long>(standing.Select(x => Ids.Value(x.Item1.Id)));
+                    foreach (var (col, beam) in pairs.Concat(standing).ToList())
                         foreach (var type in Registry.Types.Values)
                         {
                             if (stopped) break;
@@ -349,6 +352,11 @@ namespace Ook.Steel.Core
                             {
                                 var p = type.Defaults(doc, ctx);
                                 var checks = type.Evaluate(ctx, p);
+                                if (made0.Contains(Ids.Value(col.Id)) && checks.Any(c => c.Level == Severity.Error))
+                                {   // the test column has whatever section the model offers: too small a one is not a fault
+                                    if (made != null) using (var t = new Transaction(doc, "test members")) { Quiet(t); t.Start(); doc.Delete(madeAll.Count > 0 ? madeAll : new List<ElementId> { made }); t.Commit(); }
+                                    skip++; Line($"SKIP {name}: test column: {checks.First(c => c.Level == Severity.Error).Text}"); continue;
+                                }
                                 foreach (var c in checks.Where(c => c.Level == Severity.Error)) errs.Add("default check: " + c.Text);
                                 foreach (var c in checks.Where(c => c.Level == Severity.Warning)) Line($"  note {name}: {c.Text}");
                                 var beamState = MemberState(beam);
@@ -414,15 +422,65 @@ namespace Ook.Steel.Core
         {
             var doc = ui.ActiveUIDocument.Document;
             var sel = IgnoreSelection ? new List<Element>() : ui.ActiveUIDocument.Selection.GetElementIds().Select(doc.GetElement).ToList();
-            bool IsCat(Element e, BuiltInCategory c) => e?.Category != null && Ids.Value(e.Category.Id) == (long)c;
-            var sc = sel.Where(e => IsCat(e, BuiltInCategory.OST_StructuralColumns)).ToList();
-            var sb = sel.Where(e => IsCat(e, BuiltInCategory.OST_StructuralFraming)).ToList();
+            var sc = sel.Where(e => Pairs.IsColumn(e)).ToList();
+            var sb = sel.Where(e => Pairs.IsBeam(e)).ToList();
             if (sc.Count == 1 && sb.Count == 1) return new List<(Element, Element)> { (sc[0], sb[0]) };
 
             var cols = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().ToList();
             var beams = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().ToList();
             // the same pair finder as mass placement, so the self test also checks it
             return Pairs.ColumnBeam(doc, cols.Concat(beams).ToList()).Select(m => (m[0], m[1])).ToList();
+        }
+
+        /// <summary>Vertical framing members as columns (Pairs.IsColumn): two copies of a horizontal I-beam of the model, each with a
+        /// vertical member of the widest I framing section at its end, flange and web toward the beam. Rolled back with the test.</summary>
+        static List<(Element col, Element beam)> StandingBeams(Document doc, List<(Element col, Element beam)> pairs, Action<string> Line, ref int pass, ref int fail)
+        {
+            var res = new List<(Element, Element)>(); var errs = new List<string>();
+            try
+            {
+                Section Sec(Element e) { try { var s = Section.Read(e); return s.Box || s.Channel ? null : s; } catch (Exception) { return null; } }
+                var parts = Pairs.Parts(doc);
+                var widest = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().OfType<FamilyInstance>()
+                    .Where(f => f.Location is LocationCurve lc && lc.Curve is Line && !parts.Contains(Ids.Value(f.Id))).GroupBy(f => Ids.Value(f.Symbol.Id)).Select(g => (g.First().Symbol, s: Sec(g.First())))
+                    .Where(x => x.s != null).OrderByDescending(x => x.s.B).FirstOrDefault();
+                var src = pairs.FirstOrDefault(x => x.beam.Location is LocationCurve lc && lc.Curve is Line l && Math.Abs(l.Direction.Z) < 1e-4 && Sec(x.beam) != null);
+                if (widest.Symbol == null || src.beam == null) { Line("SKIP vertical beams as columns: no horizontal I-beam in the model"); return res; }
+                using (var t = new Transaction(doc, "vertical beams"))
+                {
+                    Quiet(t); t.Start();
+                    for (int k = 0; k < 2; k++)
+                    {
+                        var shift = new XYZ(0, 0, U.Ft(100000)) + XYZ.BasisX * U.Ft(30000 * k); // above the model: nothing is there to join with
+                        var beam = doc.GetElement(ElementTransformUtils.CopyElement(doc, src.beam.Id, shift).First());
+                        var line = (Line)((LocationCurve)beam.Location).Curve; var end = line.GetEndPoint(0);
+                        var up = XYZ.BasisZ * U.Ft(1500);
+                        var col = doc.Create.NewFamilyInstance(Autodesk.Revit.DB.Line.CreateBound(end - up, end + up), widest.Symbol, Place.LevelFor(doc, src.beam, end), Autodesk.Revit.DB.Structure.StructuralType.Beam);
+                        doc.Regenerate();
+                        // turn the section: a flange (k = 0) or the web (k = 1) toward the beam
+                        var rot = col.get_Parameter(BuiltInParameter.STRUCTURAL_BEND_DIR_ANGLE); var sec = Sec(col);
+                        if (sec == null) { errs.Add("the section of the vertical member was not recognised"); continue; }
+                        double want = Math.Atan2(line.Direction.Y, line.Direction.X) + k * Math.PI / 2, now = Math.Atan2(sec.D.Y, sec.D.X);
+                        foreach (var turn in new[] { want - now, now - want })
+                        {
+                            if (Math.Abs(sec.D.CrossProduct(new XYZ(Math.Cos(want), Math.Sin(want), 0)).Z) < 1e-3) break;
+                            if (rot == null || rot.IsReadOnly) break;
+                            rot.Set(turn); doc.Regenerate(); sec = Sec(col) ?? sec;
+                        }
+                        Line($"  vertical beam {Ids.Value(col.Id)} ({widest.Symbol.Name}) as a column for a copy of beam {Ids.Value(src.beam.Id)}, {(k == 0 ? "flange" : "web")} side");
+                        if (!Pairs.IsColumn(col) || Pairs.IsBeam(col)) errs.Add("a vertical framing member is not taken as a column");
+                        if (Pairs.IsColumn(beam) || !Pairs.IsBeam(beam)) errs.Add("a horizontal beam is taken as a column");
+                        var found = Pairs.ColumnBeam(doc, new List<Element> { beam, col });
+                        if (found.Count != 1 || found[0][0].Id != col.Id || found[0][1].Id != beam.Id) errs.Add($"box selection found {found.Count} pair(s) instead of 1");
+                        res.Add((col, beam));
+                    }
+                    if (t.Commit() != TransactionStatus.Committed) { errs.Add("Revit refused the vertical members"); res.Clear(); }
+                }
+            }
+            catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); res.Clear(); }
+            if (errs.Count == 0) { pass++; Line("PASS vertical beams are found as columns"); }
+            else { fail++; Line("FAIL vertical beams as columns"); foreach (var e in errs) Line("   - " + e); }
+            return res;
         }
 
         /// <summary>Generic geometry checks for any connection: parts exist, bolts pass through plates and members,

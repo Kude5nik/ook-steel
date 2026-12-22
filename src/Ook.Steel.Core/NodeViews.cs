@@ -47,7 +47,7 @@ namespace Ook.Steel.Core
         }
 
         static bool IsCat(Element e, BuiltInCategory c) => e?.Category != null && Ids.Value(e.Category.Id) == (long)c;
-        static bool IsColumn(Element e) => IsCat(e, BuiltInCategory.OST_StructuralColumns) || IsCat(e, BuiltInCategory.OST_Columns);
+        static bool IsColumn(Element e) => Pairs.IsColumn(e) || IsCat(e, BuiltInCategory.OST_Columns);
 
         /// <summary>Groups and assemblies are replaced by their elements; annotations and elements without a size are left out.</summary>
         static List<Element> Physical(Document doc, IEnumerable<Element> els)

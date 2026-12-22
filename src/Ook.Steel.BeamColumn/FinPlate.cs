@@ -118,6 +118,7 @@ namespace Ook.Steel.BeamColumn
             c.Bm = Section.Read(beam);
             if (c.Bm.Box) throw new OokException("Tube beams are not supported (I or H beams only).");
             if (c.Bm.Channel && !channel) throw new OokException("Channel beam: only П1, П2, П3 and П7 (fin plate, end plates, seat) are available.");
+            if (!Pairs.IsColumn(col)) throw new OokException($"Beam as a column: it must be vertical (within {U.F(Pairs.VerticalDeg)}°).");
             var axis = Section.AxisOf(col, out var colOrigin, out _);
             c.Up = axis.Z < 0 ? -axis : axis;
             try { c.Col = Section.Read(col); c.ColAxisPt = c.Col.Origin; }

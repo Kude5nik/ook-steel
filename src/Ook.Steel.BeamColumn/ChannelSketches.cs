@@ -45,14 +45,15 @@ namespace Ook.Steel.BeamColumn
         }
         public static Sketch End(Col c, bool full)
         {
-            double f = Face(c), y0 = full ? Top : 73, h = full ? Bot - Top : 74, tf = c == Col.Web ? 4 : 8;
+            double f = Face(c), y0 = full ? Top - 7 : 73, h = full ? Bot - Top + 14 : 74, tf = c == Col.Web ? 4 : 8;
             var rows = full ? new[] { 82.0, 110, 138 } : new[] { 87.0, 110, 133 };
-            var s = Base(c, f + 7).Solid(f, y0, 7, h, P).Solid(f + 7, full ? Top + 7 : y0, 3, full ? h - 14 : h, I);
-            if (full) s.Weld(f + 7, y0, 5, -5).Weld(f + 7, y0 + h, 5, 5);
+            var s = Base(c, f + 7).Solid(f, y0, 7, h, P).Solid(f + 7, full ? Top + 7 : y0, 3, full ? h - 28 : h, I);
+            if (full) s.Weld(f + 7, Top, 5, -5).Weld(f + 7, Bot, 5, 5);
             foreach (var y in rows) s.BoltH(f + 7, f - tf, y, 3.5);
             s.Rect(Mid - 39, y0, 78, h, P, true);
-            Section(s).Solid(Back - 2.5, full ? Top : y0, 2.5, h, I).Solid(Back + Tw, full ? Top + 11 : y0, 2.5, full ? h - 22 : h, I);
-            if (full) s.Poly(new double[] { Back + Tw + 3, Top + 7.5, Tip, Top + 4.5, Tip, Top + 7, Back + Tw + 3, Top + 10 }, I, 1, 0)
+            Section(s).Solid(Back - 2.5, full ? Top : y0, 2.5, full ? Bot - Top : h, I).Solid(Back + Tw, full ? Top + 11 : y0, 2.5, full ? h - 36 : h, I);
+            if (full) s.Solid(Back, Top - 2.5, Tip - Back, 2.5, I).Solid(Back, Bot, Tip - Back, 2.5, I)
+                       .Poly(new double[] { Back + Tw + 3, Top + 7.5, Tip, Top + 4.5, Tip, Top + 7, Back + Tw + 3, Top + 10 }, I, 1, 0)
                        .Poly(new double[] { Back + Tw + 3, Bot - 7.5, Tip, Bot - 4.5, Tip, Bot - 7, Back + Tw + 3, Bot - 10 }, I, 1, 0);
             foreach (var y in rows) foreach (var x in new[] { Mid - 24, Mid + 24 }) s.Dot(x, y, 4.5, B);
             return s;
