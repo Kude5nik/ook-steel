@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-"""pyRevit runs this when it loads the extension (Revit start, pyRevit Reload): starts the Ook command file
-watcher (dlls/<version>/ook-command.txt), so tests can run without clicking an Ook button first."""
+"""Developer extension, not shipped: Self Test button and the command file watcher.
+pyRevit runs this when it loads the extension (Revit start, pyRevit Reload): starts the watcher
+(OokSteel.extension/dlls/<version>/ook-command.txt), so tests can run without clicking an Ook button first."""
 import os
 import sys
 import datetime
@@ -19,7 +20,7 @@ def _w(text):
 
 try:
     _w('startup.py running')
-    lib = os.path.join(EXT_DIR, 'lib')
+    lib = os.path.join(os.path.dirname(EXT_DIR), 'OokSteel.extension', 'lib')
     if lib not in sys.path:
         sys.path.append(lib)
     try:

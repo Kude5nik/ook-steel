@@ -41,6 +41,31 @@ namespace Ook.Steel.Core.UI
         public static string Mark(Severity l) => l == Severity.Error ? "✖" : l == Severity.Warning ? "▲" : l == Severity.Info ? "•" : "✔";
     }
 
+    /// <summary>The subtype used last in each category, kept between Revit sessions (per Windows user).</summary>
+    static class LastSubtype
+    {
+        static string PathName => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "last-subtypes.txt");
+        static string Category(string kind) => kind.Split('.')[0];
+        static List<string> Read()
+        {
+            try { return System.IO.File.Exists(PathName) ? System.IO.File.ReadAllLines(PathName).Where(l => l.Trim().Length > 0).ToList() : new List<string>(); }
+            catch (Exception ex) { Log.Write("Last subtype: " + ex.Message); return new List<string>(); }
+        }
+        /// <summary>Window pictures (UiShots): this subtype is shown as the last one instead of the stored choice.</summary>
+        public static string Preview;
+        public static bool Is(string kind) => Preview != null ? kind == Preview : Read().Contains(kind);
+        public static void Set(string kind)
+        {
+            try
+            {
+                var l = Read().Where(k => Category(k) != Category(kind)).ToList(); l.Add(kind);
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PathName));
+                System.IO.File.WriteAllLines(PathName, l);
+            }
+            catch (Exception ex) { Log.Write("Last subtype: " + ex.Message); }
+        }
+    }
+
     /// <summary>Step 1: pick a connection subtype from preview pictures.</summary>
     public class SubtypeWindow : Window
     {
@@ -48,6 +73,7 @@ namespace Ook.Steel.Core.UI
         /// <summary>Card width with its margin and padding (picture 240 + 2·8 + 2·6).</summary>
         const double CardW = 268;
         static double _lastW, _lastH;
+        static readonly Brush LastBrush = new SolidColorBrush(Color.FromRgb(0x0b, 0x4a, 0x85));
 
         /// <param name="reasons">Subtypes that do not fit the selected members, with the reason; shown greyed out.</param>
         /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
@@ -63,23 +89,30 @@ namespace Ook.Steel.Core.UI
             Height = Math.Max(MinHeight, Math.Min(_lastH > 0 ? _lastH : 800, wa.Height - 16));
             Closing += (s, e) => { _lastW = ActualWidth; _lastH = ActualHeight; };
             var wrap = new WrapPanel { Margin = new Thickness(12) };
+            Button last = null;
             foreach (var t in types)
             {
+                bool isLast = LastSubtype.Is(t.Kind);
                 string why = null; reasons?.TryGetValue(t, out why);
                 var sp = new StackPanel();
                 sp.Children.Add(t.Preview.ToElement(240));
                 sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(new TextBlock { Text = Lang.T(t.Description), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11 });
+                if (isLast)
+                    sp.Children.Add(new TextBlock { Text = Lang.T("Last used"), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (why == null && counts != null && counts.TryGetValue(t, out var cnt))
                     sp.Children.Add(new TextBlock { Text = cnt, Foreground = new SolidColorBrush(Color.FromRgb(0x2a, 0x7a, 0x3a)), FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
                 if (why != null)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Not for these members") + ": " + Lang.T(why), Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 var b = new Button { Content = sp, Margin = new Thickness(6), Padding = new Thickness(8), Background = Brushes.White, Tag = t, IsEnabled = why == null };
                 if (why != null) { b.Opacity = 0.55; ToolTipService.SetShowOnDisabled(b, true); b.ToolTip = Lang.T(why); }
-                b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; DialogResult = true; };
+                if (isLast) { b.BorderBrush = LastBrush; b.BorderThickness = new Thickness(2); b.Padding = new Thickness(7); last = b; }
+                b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; LastSubtype.Set(Selected.Kind); DialogResult = true; };
                 wrap.Children.Add(b);
             }
             Content = new ScrollViewer { Content = wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            // the last subtype is scrolled into view; if it fits these members, Enter takes it
+            if (last != null) Loaded += (s, e) => { last.BringIntoView(); if (last.IsEnabled) last.Focus(); };
             PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { DialogResult = false; e.Handled = true; } };
         }
     }
@@ -105,6 +138,9 @@ namespace Ook.Steel.Core.UI
         readonly Dictionary<string, CheckBox> _auto = new Dictionary<string, CheckBox>();
         readonly StackPanel _checks = new StackPanel();
         readonly TextBlock _sum = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        ScrollViewer _checksScroll;
+        TextBlock _more;
+        bool _allChecks; // false: only errors and warnings are listed
         Border _checksBox;
         // dimension sketches
         IList<(string name, Sketch sketch)> _views;
@@ -149,18 +185,13 @@ namespace Ook.Steel.Core.UI
             buttons.Children.Add(_ok); buttons.Children.Add(cancel);
             root.Children.Add(buttons);
 
-            // detailing checks: one summary line, the full list on demand
+            // detailing checks: a summary line and the list of errors and warnings; passed checks and notes on demand
             var sumBar = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-            var more = new TextBlock { Text = Lang.T("Show all checks"), Foreground = new SolidColorBrush(Color.FromRgb(0x0b, 0x4a, 0x85)), TextDecorations = TextDecorations.Underline, Cursor = System.Windows.Input.Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-            DockPanel.SetDock(more, Dock.Right); sumBar.Children.Add(more); sumBar.Children.Add(_sum);
+            _more = new TextBlock { Text = Lang.T("Show all checks"), Foreground = new SolidColorBrush(Color.FromRgb(0x0b, 0x4a, 0x85)), TextDecorations = TextDecorations.Underline, Cursor = System.Windows.Input.Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            DockPanel.SetDock(_more, Dock.Right); sumBar.Children.Add(_more); sumBar.Children.Add(_sum);
             _checksBox = new Border { Visibility = Visibility.Collapsed, BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(0, 4, 0, 0),
-                Child = new ScrollViewer { Content = _checks, MaxHeight = Math.Max(90, Math.Min(220, SystemParameters.WorkArea.Height * 0.25)), VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
-            more.MouseLeftButtonUp += (s, e) =>
-            {
-                bool show = _checksBox.Visibility != Visibility.Visible;
-                _checksBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-                more.Text = Lang.T(show ? "Hide checks" : "Show all checks");
-            };
+                Child = _checksScroll = new ScrollViewer { Content = _checks, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+            _more.MouseLeftButtonUp += (s, e) => ToggleChecks();
             DockPanel.SetDock(_checksBox, Dock.Bottom); root.Children.Add(_checksBox);
             DockPanel.SetDock(sumBar, Dock.Bottom); root.Children.Add(sumBar);
             if (places > 0)
@@ -438,6 +469,9 @@ namespace Ook.Steel.Core.UI
             }
         }
 
+        /// <summary>Errors and warnings only ↔ every check.</summary>
+        internal void ToggleChecks() { _allChecks = !_allChecks; Refresh(); }
+
         bool _busy;
         void Refresh()
         {
@@ -451,17 +485,17 @@ namespace Ook.Steel.Core.UI
                 foreach (var f in _fields.Where(x => x.Kind == FieldKind.Info))
                     ((TextBlock)_inputs[f.Key]).Text = Lang.T(Values.S(f.Key));
                 _checks.Children.Clear();
-                foreach (var c in checks.OrderByDescending(x => x.Level))
+                foreach (var c in checks.Where(x => _allChecks || x.Level >= Severity.Warning).OrderByDescending(x => x.Level))
                     _checks.Children.Add(new TextBlock { Text = Look.Mark(c.Level) + "  " + Lang.T(c.Text), Foreground = Look.For(c.Level), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) });
+                _checksBox.Visibility = _checks.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                _checksScroll.MaxHeight = Math.Max(90, Math.Min(_allChecks ? 220 : 110, SystemParameters.WorkArea.Height * 0.25));
+                _more.Text = Lang.T(_allChecks ? "Hide passed checks" : "Show all checks");
                 _ok.IsEnabled = !checks.Any(c => c.Level == Severity.Error);
                 int nOk = checks.Count(c => c.Level == Severity.Ok), nW = checks.Count(c => c.Level == Severity.Warning), nE = checks.Count(c => c.Level == Severity.Error);
                 _sum.Inlines.Clear();
                 _sum.Inlines.Add(new System.Windows.Documents.Run(Look.Mark(Severity.Ok) + " " + Lang.T("Checks OK") + ": " + nOk) { Foreground = Look.For(Severity.Ok) });
-                var worst = checks.Where(c => c.Level == Severity.Error).Concat(checks.Where(c => c.Level == Severity.Warning)).FirstOrDefault();
                 if (nE > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Error) + " " + Lang.T("Errors") + ": " + nE) { Foreground = Look.For(Severity.Error) });
                 if (nW > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Warning) + " " + Lang.T("Warnings") + ": " + nW) { Foreground = Look.For(Severity.Warning) });
-                if (worst != null) _sum.Inlines.Add(new System.Windows.Documents.Run("  ·  " + Lang.T(worst.Text)) { Foreground = Look.For(worst.Level) });
-                _sum.ToolTip = worst != null ? Lang.T(worst.Text) : null;
                 if (_tplNote != null)
                 {
                     var t = CurrentTemplate;

@@ -46,7 +46,7 @@ namespace Ook.Steel.BeamColumn
     /// central ring plate with the hole and one tapered arm per beam, butt welded to it in the shop). The welds to the tube go
     /// once round each face of each diaphragm. Beams must frame at 90° to each other (sides of the tube), one per side, at the
     /// same level and depth; the user picks one, the others are found (or come as members 3… when the connection is edited).</summary>
-    public abstract class TubeMulti : IConnectionType, IDimViews, ISelfTestSetup
+    public abstract class TubeMulti : IConnectionType, IDimViews, ISelfTestSetup, IAllMembers
     {
         protected abstract IConnectionType Inner { get; }
         public abstract string Kind { get; }
@@ -63,6 +63,8 @@ namespace Ook.Steel.BeamColumn
         const double LevelTol = 2;      // mm: beam tops / bottoms at one level
 
         // ---------------- members ----------------
+        public IEnumerable<Element> AllMembers(object ctx) { var t = (TubeMultiCtx)ctx; return new[] { t.C1.Column }.Concat(t.Beams); }
+
         public object Analyze(Document doc, IList<Element> members)
         {
             if (members.Count < 2) throw new OokException("Select the column and a beam.");

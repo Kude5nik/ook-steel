@@ -24,7 +24,7 @@ namespace Ook.Steel.Core
             {
                 Init(folder);
                 try { UI.Look.RevitHwnd = ui.MainWindowHandle; } catch { }
-                try { CommandFile.Ensure(folder); } catch (Exception ex) { Log.Write("Command watcher not started: " + ex.Message); }
+                try { if (CommandFile.DevMode(folder)) CommandFile.Ensure(folder); } catch (Exception ex) { Log.Write("Command watcher not started: " + ex.Message); }
                 Lang.Init(ui.Application, folder, AppDomain.CurrentDomain.GetData("OokSteel.Locale") as string);
                 if (!Commands.TryGetValue(command, out var f)) { TaskDialog.Show("Ook", Lang.T("Unknown command") + ": " + command); return; }
                 f(ui);
@@ -43,6 +43,7 @@ namespace Ook.Steel.Core
             Commands["Watch"] = ui => Result.Succeeded; // the watcher starts in Run for every command
             Commands["SelfTestFile"] = ui => { SelfTest.IgnoreSelection = true; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; } };
             Commands["SelfTestSelected"] = ui => SelfTest.Run(ui, false);
+            Commands["UiShots"] = UI.UiShots.Run;
             Commands["UpdateWelds"] = WeldSymbols.Command;
             Commands["Manager"] = Manager.Run;
             Commands["Status"] = Status.Command;

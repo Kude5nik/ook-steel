@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using Ook.Steel.Core.Storage;
+
+namespace Ook.Steel.Core.UI
+{
+    /// <summary>Developer command "UiShots" (command file): opens the plugin windows off the screen for the first pairs of the model
+    /// and saves them as PNG next to the DLL (ui-shots), so windows are checked without the mouse. The model is not changed.</summary>
+    public static class UiShots
+    {
+        public static Result Run(UIApplication ui)
+        {
+            var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document;
+            var folder = Path.Combine(Path.GetDirectoryName(Log.PathName), "ui-shots");
+            Directory.CreateDirectory(folder);
+            var types = Registry.Types.Values.ToList();
+            var all = new FilteredElementCollector(doc).WhereElementIsNotElementType()
+                .WherePasses(new LogicalOrFilter(new ElementCategoryFilter(BuiltInCategory.OST_StructuralColumns), new ElementCategoryFilter(BuiltInCategory.OST_StructuralFraming))).ToList();
+            var done = new HashSet<string>();
+            int n = 0;
+            try
+            {
+                foreach (var m in Pairs.ColumnBeam(doc, all))
+                {
+                    var ctxs = new Dictionary<IConnectionType, object>(); var reasons = new Dictionary<IConnectionType, string>();
+                    foreach (var t in types)
+                        try { ctxs[t] = t.Analyze(doc, m); } catch (OokException ex) { reasons[t] = ex.Message; }
+                    // one pair per set of fitting subtypes is enough
+                    if (ctxs.Count == 0 || !done.Add(string.Join(",", ctxs.Keys.Select(k => k.Kind)))) continue;
+                    if (++n > 4) break;
+                    var type = ctxs.Keys.Last(); var ctx = ctxs[type];
+                    LastSubtype.Preview = type.Kind;
+                    Shot(new SubtypeWindow("Beam to Column", types, reasons), folder, n + "-subtypes");
+
+                    using (var mark = new Highlight(uidoc))
+                    {
+                        mark.Show(type, ctx, m);
+                        Log.Write($"UI shots {n}: {Pairs.Where(m)}, {Registry.Code(type.Kind)}, highlighted {uidoc.Selection.GetElementIds().Count}");
+                    }
+                    var p = type.Defaults(doc, ctx); var fields = type.Fields(doc, ctx);
+                    Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false), folder, n + "-params");
+                    Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false), folder, n + "-params-all", w => ((ParamWindow)w).ToggleChecks());
+                    var bad = new ParamSet(p); // sizes far too small: errors and warnings listed
+                    foreach (var f in fields.Where(f => f.Kind == FieldKind.Number).Take(4)) bad.Set(f.Key, 5);
+                    Shot(new ParamWindow(type, fields, bad, v => type.Evaluate(ctx, v), false), folder, n + "-params-errors");
+                }
+            }
+            finally { LastSubtype.Preview = null; }
+            Log.Write($"UI shots: done, {Math.Min(n, 4)} pair(s), selection left {uidoc.Selection.GetElementIds().Count}, {folder}");
+            return Result.Succeeded;
+        }
+
+        static void Shot(Window w, string folder, string name, Action<Window> act = null)
+        {
+            try
+            {
+                w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -20000; w.Top = 0; w.ShowInTaskbar = false; w.ShowActivated = false;
+                w.Show();
+                w.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle); // Loaded handlers and layout
+                act?.Invoke(w);
+                w.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+                var c = (FrameworkElement)w.Content;
+                var size = new Size(c.ActualWidth + c.Margin.Left + c.Margin.Right, c.ActualHeight + c.Margin.Top + c.Margin.Bottom);
+                var dv = new DrawingVisual();
+                using (var dc = dv.RenderOpen())
+                {
+                    dc.DrawRectangle(Brushes.White, null, new Rect(size));
+                    dc.DrawRectangle(new VisualBrush(c) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(c.Margin.Left, c.Margin.Top, c.ActualWidth, c.ActualHeight));
+                }
+                var bmp = new RenderTargetBitmap((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height), 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(dv);
+                var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(bmp));
+                using (var fs = File.Create(Path.Combine(folder, name + ".png"))) enc.Save(fs);
+            }
+            catch (Exception ex) { Log.Write("UI shot " + name + ": " + ex); }
+            finally { try { w.Close(); } catch { } }
+        }
+    }
+}

@@ -51,6 +51,13 @@ namespace Ook.Steel.Core
         IList<Element> TestMembers(Document doc, IList<Element> members);
     }
 
+    /// <summary>A subtype that finds more members than the ones picked (opposite beam, other beams of the level):
+    /// all of them are highlighted in the view while its dimensions window is open.</summary>
+    public interface IAllMembers
+    {
+        IEnumerable<Element> AllMembers(object ctx);
+    }
+
     public interface IConnectionType
     {
         string Kind { get; }

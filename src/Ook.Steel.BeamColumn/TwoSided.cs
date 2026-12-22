@@ -19,7 +19,7 @@ namespace Ook.Steel.BeamColumn
         public Element Beam2;
     }
 
-    public abstract class TwoSided : IConnectionType, IDimViews, ISelfTestSetup
+    public abstract class TwoSided : IConnectionType, IDimViews, ISelfTestSetup, IAllMembers
     {
         protected abstract IConnectionType Inner { get; }
         public abstract string Kind { get; }
@@ -30,6 +30,8 @@ namespace Ook.Steel.BeamColumn
         public IList<(string name, Sketch sketch)> DimViews => (Inner as IDimViews)?.DimViews ?? new List<(string, Sketch)>();
         /// <summary>Д2: the bolts of side 1 pass through the column web and both end plates.</summary>
         protected virtual bool CommonBolts => false;
+
+        public IEnumerable<Element> AllMembers(object ctx) { var t = (TwoSidedCtx)ctx; return new[] { t.C1.Column, t.C1.Beam, t.Beam2 }; }
 
         public object Analyze(Document doc, IList<Element> members)
         {

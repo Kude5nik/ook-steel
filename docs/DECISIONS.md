@@ -5,7 +5,7 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Product rules (Pavel)
 - One plugin per category (beam-column, beam-beam, column base, ...), one shared core, one codebase, one shipping DLL `Ook.Steel.dll`.
-- Ribbon tab "Ook", panel "Steel Connections". Logos in one style, to be agreed with Pavel.
+- Ribbon tab "Ook" (Pavel 2026-12-22 "ок"): panel "Steel Connections" = one button per category; panel "Steel Tools" = Edit Connection, Connection Manager, Connection Status, Update Welds, Section Colors (shared by all categories). Self Test and the command file watcher are a separate extension OokSteelDev.extension (panel "Steel Test"), only on Pavel's PC, never shipped; the DLL starts the watcher only where that extension exists. pyRevit takes panel names from the folder name (not translated) and shows only buttons listed in the panel's bundle.yaml layout. Logos in one style, to be agreed with Pavel.
 - UI language follows Revit: EN, RU, DE, FR, PL. Every UI string goes through `Lang.T` (files `src/Ook.Steel.Core/Lang/{ru,de,fr,pl}.txt`, `English => Translation`; exact match first, then word-bounded fragments, longest first). Avoid single common words as keys (they get translated inside other sentences).
 - No strength calculation. Rigid and pinned options. Detailing checks only (edge/end distances, pitch, weld legs, fits). Erection checks (spanner room, bolt vs root radius/stiffener) are WARNINGS, never block the build.
 - Members already exist; the plugin never moves them, never changes slope or axis. It may shorten/cope beams; a beam drawn short of the column may be lengthened along its own axis up to 250 mm (`Pairs.ReachMm`), report line "lengthened ... N mm".
@@ -114,3 +114,10 @@ One thread per batch of 2–3 related subtypes, started from this file. One Self
 - Plate family: the embedded family now loads as "Лист прокатный (EN 10029)" with Мрк.Обозначение = EN 10029 on its types. A plate family already in a project (old ДСТУ name) is used as it is. Angles still ДСТУ 2251/2255 sizes: EN 10056-1 needs its own size table (question to Pavel).
 - Seat stiffener check text fixed (≥ min(0.8·ts; 10)); FinPlate "Number of bolt rows".
 - Angles (coordinator 2026-12-22 on Pavel's request "European standards by default"): plugin offers EN 10056-1 sizes (AngleFamily.Equal/Unequal, table with r1/r2 from stockist EN tables). EN types go to a separate family "Уголок равнополочный / неравнополочный (EN 10056-1)" = the embedded rfa loaded under that name; the plugin creates each EN type on first use (name "90x9 EN", b/bh/bw, t, ra=r1, ri=r2, xa/ya, A in cm² on the mm² param and W in cm³ like Pavel's catalog, mass, Мрк.Обозначение = EN 10056-1) and then deletes the unused ДСТУ types that came with it. Pavel's ДСТУ families stay untouched; ДСТУ labels still parse for old connections. Defaults now: cleats M12 L60x6 … M27 L120x10, M30 L120x12; seat L150x90x10 (h ≤ 400) else L150x100x12; top angle M12 L60x6 … larger L120x8. Untested in Revit: type creation, parameter units.
+
+## Window conveniences (Pavel 2026-12-22 "ок", v77)
+- Dimensions window lists errors and warnings only; passed checks and notes are behind "Show all checks" (the summary line still counts them).
+- While the windows are open the members are selected in the view (Flow.Highlight; subtypes that find more beams implement IAllMembers); cancel gives the user's selection back.
+- The last chosen subtype per category is marked "Last used" and focused (Enter takes it); stored in %AppData%\Ook\SteelConnections\last-subtypes.txt.
+- Developer command `UiShots` (ook-command.txt): saves pictures of the windows to dlls/<version>/ui-shots, for checking the UI without the mouse.
+- `build.sh` builds two versions in parallel and also makes dist/OokSteelDev.extension.

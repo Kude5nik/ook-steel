@@ -14,6 +14,14 @@ namespace Ook.Steel.Core
     {
         const string Key = "OokSteel.CommandFile";
 
+        /// <summary>The watcher runs only where the developer extension is installed (OokSteelDev.extension next to
+        /// OokSteel.extension; folder = OokSteel.extension/dlls/&lt;version&gt;). It is not shipped to users.</summary>
+        public static bool DevMode(string folder)
+        {
+            var extensions = Directory.GetParent(folder)?.Parent?.Parent?.FullName;
+            return extensions != null && Directory.Exists(Path.Combine(extensions, "OokSteelDev.extension"));
+        }
+
         public static void Ensure(string folder)
         {
             var dom = AppDomain.CurrentDomain;

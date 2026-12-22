@@ -1,0 +1,7 @@
+# Tools shared by all connection categories.
+layout:
+  - Edit Connection
+  - Connection Manager
+  - Connection Status
+  - Update Welds
+  - Section Colors

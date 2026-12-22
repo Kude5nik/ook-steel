@@ -19,6 +19,35 @@ namespace Ook.Steel.Core
         public bool AllowReference(Reference r, XYZ p) => false;
     }
 
+    /// <summary>Shows the members of the connection as selected in the view while the plugin windows are open.
+    /// Cancelled or failed: the user's own selection comes back; after a build (Clear) nothing stays selected.</summary>
+    public sealed class Highlight : IDisposable
+    {
+        readonly UIDocument _ui;
+        readonly List<ElementId> _before;
+        bool _set, _clear;
+        public Highlight(UIDocument ui) { _ui = ui; _before = ui.Selection.GetElementIds().ToList(); }
+        public void Show(IEnumerable<Element> members)
+        {
+            _set = true;
+            Apply(members.Where(e => e != null).Select(e => e.Id).Distinct().ToList());
+        }
+        public void Show(IConnectionType type, object ctx, IEnumerable<Element> members) =>
+            Show(type is IAllMembers a ? a.AllMembers(ctx) : members);
+        /// <summary>The windows are closed and the connection is going to be built: drop the highlight.</summary>
+        public void Clear() { _clear = true; Apply(new List<ElementId>()); }
+        void Apply(List<ElementId> ids)
+        {
+            // only a visual aid: it must never stop the command
+            try { _ui.Selection.SetElementIds(ids); _ui.RefreshActiveView(); }
+            catch (Exception ex) { Log.Write("Highlight: " + ex.Message); }
+        }
+        public void Dispose()
+        {
+            if (_set && !_clear) Apply(_before.Where(id => _ui.Document.GetElement(id) != null).ToList());
+        }
+    }
+
     /// <summary>Shared create / edit workflow used by every connection plugin.</summary>
     public static class Flow
     {
@@ -42,6 +71,7 @@ namespace Ook.Steel.Core
             Func<Document, IList<Element>, List<IList<Element>>> finder = null)
         {
             var uidoc = uiapp.ActiveUIDocument; var doc = uidoc.Document;
+            var mark = new Highlight(uidoc);
             try
             {
                 var list = types.ToList();
@@ -55,7 +85,7 @@ namespace Ook.Steel.Core
                     var fresh = sets.Where(m => !connected.Contains(Pairs.Key(m[0].Id, m[1].Id))).ToList();
                     if (sets.Count == 0) throw new OokException("No members that meet for a connection were found in the selection.");
                     if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection.");
-                    if (fresh.Count > 1 || sets.Count > 1) return CreateMany(doc, title, list, fresh, sets.Count - fresh.Count);
+                    if (fresh.Count > 1 || sets.Count > 1) return CreateMany(doc, title, list, fresh, sets.Count - fresh.Count, mark);
                     pre = fresh[0].ToList();
                 }
                 foreach (var (prompt, cat) in prompts)
@@ -74,19 +104,23 @@ namespace Ook.Steel.Core
                 }
                 if (ctxs.Count == 0)
                     throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
+                mark.Show(members);
                 var win = new SubtypeWindow(title, list, reasons);
                 if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
                 var type = win.Selected;
                 var ctx = ctxs[type];
                 var p = type.Defaults(doc, ctx);
                 var host = MakeHost(doc, type, ctx);
+                mark.Show(type, ctx, members);
                 var pw = new ParamWindow(type, type.Fields(doc, ctx), p, v => type.Evaluate(ctx, v), false, host);
                 if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return Result.Cancelled;
+                mark.Clear();
                 return Commit(doc, type, members, pw, host, null);
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
             catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
+            finally { mark.Dispose(); }
         }
 
         /// <summary>Mass placement: one subtype and one set of values (or a template) for many places. Values marked Auto are
@@ -95,14 +129,14 @@ namespace Ook.Steel.Core
         /// (beams on several sides of a tube) accept only one place per group.</summary>
         public static bool Mass;
 
-        static Result CreateMany(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already)
+        static Result CreateMany(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already, Highlight mark)
         {
             Mass = true;
-            try { return CreateManyInner(doc, title, list, sets, already); }
+            try { return CreateManyInner(doc, title, list, sets, already, mark); }
             finally { Mass = false; }
         }
 
-        static Result CreateManyInner(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already)
+        static Result CreateManyInner(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already, Highlight mark)
         {
             // which subtype fits which place
             var ctxs = new Dictionary<IConnectionType, Dictionary<int, object>>();
@@ -123,6 +157,7 @@ namespace Ook.Steel.Core
             }
             if (reasons.Count == list.Count)
                 throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
+            mark.Show(sets.SelectMany(m => m));
             var win = new SubtypeWindow(title, list, reasons, counts);
             if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
             var type = win.Selected;
@@ -130,6 +165,7 @@ namespace Ook.Steel.Core
             int first = fits.Keys.Min();
             var ctx0 = fits[first];
             var host = MakeHost(doc, type, ctx0);
+            mark.Show(fits.SelectMany(kv => type is IAllMembers a ? a.AllMembers(kv.Value) : sets[kv.Key])); // the places this subtype fits
             var pw = new ParamWindow(type, type.Fields(doc, ctx0), type.Defaults(doc, ctx0), v => type.Evaluate(ctx0, v), false, host, fits.Count);
             if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return Result.Cancelled;
 
@@ -178,6 +214,7 @@ namespace Ook.Steel.Core
                 if (td.Show() != TaskDialogResult.CommandLink1) return Result.Cancelled;
             }
 
+            mark.Clear();
             int done = 0; var failed = new List<string>(); string rebuilt = null;
             using (var tg = new TransactionGroup(doc, "Ook: " + type.Title + " ×" + ready.Count))
             {
@@ -369,6 +406,7 @@ namespace Ook.Steel.Core
         public static Result Edit(UIApplication uiapp)
         {
             var uidoc = uiapp.ActiveUIDocument; var doc = uidoc.Document;
+            var mark = new Highlight(uidoc);
             try
             {
                 string id = uidoc.Selection.GetElementIds().Select(x => ConnectionStore.IdOf(doc.GetElement(x))).FirstOrDefault(x => x != null);
@@ -393,8 +431,10 @@ namespace Ook.Steel.Core
                 var host = MakeHost(doc, type, ctx);
                 if (!string.IsNullOrEmpty(rec.Params.S(Templates.Key)) && !host.List.Any(t => t.Name == rec.Params.S(Templates.Key)))
                     rec.Params.Remove(Templates.Key); // its template was deleted
+                mark.Show(type, ctx, members);
                 var pw = new ParamWindow(type, type.Fields(doc, ctx), rec.Params, v => type.Evaluate(ctx, v), true, host);
                 if (pw.ShowDialog() != true) return Result.Cancelled;
+                mark.Clear();
                 if (pw.Result == ParamResult.Delete)
                 {
                     using (var t = new Transaction(doc, "Ook: delete connection"))
@@ -407,6 +447,7 @@ namespace Ook.Steel.Core
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
             catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
+            finally { mark.Dispose(); }
         }
     }
 
