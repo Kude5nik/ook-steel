@@ -120,9 +120,9 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
             .Solid(155, 86, 8, 48, Sketch.Plate).Solid(167, 86, 8, 48, Sketch.Plate)
             .Solid(152, 86, 3, 48, Sketch.Ink).Solid(175, 86, 3, 48, Sketch.Ink)
             .BoltH(152, 178, 96).BoltH(152, 178, 110).BoltH(152, 178, 124)),
-  ("WeldedBeam","Welded beam to column flange",Sketch.ColumnBeam(114)
+  ("WeldedBeam","Welded beam to column flange",Sketch.ColumnBeam(112.5)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
-            .Solid(110, 70, 4, 7, Sketch.Ink).Solid(110, 143, 4, 7, Sketch.Ink).Solid(110, 82, 4, 56, Sketch.Ink)   // flat butt seams: flanges, web
+            .Solid(110, 70, 2.5, 7, Sketch.Ink).Solid(110, 143, 2.5, 7, Sketch.Ink).Solid(110, 82, 2.5, 56, Sketch.Ink)   // flat butt seams: flanges, web
             .Rect(110, 95, 40, 30, Sketch.Plate, true).Dot(136, 104, 4, Sketch.Bolt).Dot(136, 116, 4, Sketch.Bolt)),
   ("WeldedBeamTube","Welded beam, through diaphragms (square tube)",Sketch.SquareTubeBeam(118)
             .Rect(34, 68, 81, 11, Sketch.Plate, true).Rect(34, 141, 81, 11, Sketch.Plate, true)

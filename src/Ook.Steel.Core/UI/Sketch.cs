@@ -156,7 +156,7 @@ namespace Ook.Steel.Core.UI
 
         // ---- dimensions for the dimensions window (key = parameter key; highlighted when its field has the focus) ----
         public static readonly Ink3 DimInk = Ink3.Hex(0x1f4e79), DimActive = Ink3.Hex(0xe8590c);
-        class Dim { public double X1, Y1, X2, Y2, Ex1, Ey1, Ex2, Ey2, Lx, Ly; public string Key, Label; public bool Ext, Leader; }
+        class Dim { public double X1, Y1, X2, Y2, Ex1, Ey1, Ex2, Ey2, Lx, Ly, Out; public string Key, Label; public bool Ext, Leader; }
         readonly List<Dim> _dims = new List<Dim>();
         bool _fixed;
         /// <summary>A sketch drawn to fit the 330 x 220 space as is (no zoom), for dimension views.</summary>
@@ -167,6 +167,12 @@ namespace Ook.Steel.Core.UI
         public Sketch DimH(double x1, double x2, double y, string key, string label, double yFrom = double.NaN)
         {
             _dims.Add(new Dim { X1 = x1, Y1 = y, X2 = x2, Y2 = y, Ext = !double.IsNaN(yFrom), Ex1 = x1, Ey1 = yFrom, Ex2 = x2, Ey2 = yFrom, Lx = (x1 + x2) / 2, Ly = y - 4, Key = key, Label = label });
+            return this;
+        }
+        /// <summary>Horizontal dimension of a narrow gap: the line runs on to the right and carries the label beside the gap.</summary>
+        public Sketch DimHSide(double x1, double x2, double y, string key, string label, double yFrom)
+        {
+            DimH(x1, x2, y, key, label, yFrom); var d = _dims[_dims.Count - 1]; d.Out = 20; d.Lx = x2 + 13;
             return this;
         }
         /// <summary>Vertical dimension from y1 to y2 at x; extension lines from xFrom (NaN: none). Label right of the line.</summary>
@@ -322,7 +328,7 @@ namespace Ook.Steel.Core.UI
                 string c = (on ? DimActive : DimInk).Css, w = F(on ? 1.6 : 0.7);
                 if (d.Key == "" ) { sb.Append($"<text x=\"{F(d.Lx)}\" y=\"{F(d.Ly)}\" font-size=\"8\" fill=\"#6b5b7b\" font-family=\"Segoe UI,Arial\">{d.Label}</text>"); continue; }
                 if (d.Ext) sb.Append($"<line x1=\"{F(d.Ex1)}\" y1=\"{F(d.Ey1)}\" x2=\"{F(d.X1)}\" y2=\"{F(d.Y1)}\" stroke=\"{c}\" stroke-width=\"0.4\" stroke-dasharray=\"2 1.5\"/><line x1=\"{F(d.Ex2)}\" y1=\"{F(d.Ey2)}\" x2=\"{F(d.X2)}\" y2=\"{F(d.Y2)}\" stroke=\"{c}\" stroke-width=\"0.4\" stroke-dasharray=\"2 1.5\"/>");
-                sb.Append($"<line x1=\"{F(d.X1)}\" y1=\"{F(d.Y1)}\" x2=\"{F(d.X2)}\" y2=\"{F(d.Y2)}\" stroke=\"{c}\" stroke-width=\"{w}\"/>");
+                sb.Append($"<line x1=\"{F(d.X1 - d.Out / 4)}\" y1=\"{F(d.Y1)}\" x2=\"{F(d.X2 + d.Out)}\" y2=\"{F(d.Y2)}\" stroke=\"{c}\" stroke-width=\"{w}\"/>");
                 if (!d.Leader) foreach (var (x, y) in new[] { (d.X1, d.Y1), (d.X2, d.Y2) }) sb.Append($"<line x1=\"{F(x - 2.5)}\" y1=\"{F(y + 2.5)}\" x2=\"{F(x + 2.5)}\" y2=\"{F(y - 2.5)}\" stroke=\"{c}\" stroke-width=\"{w}\"/>");
                 double tw = 5.4 * d.Label.Length + 4;
                 string anchor = !d.Leader && d.X1 == d.X2 ? "start" : d.Leader && d.Lx < d.X1 ? "end" : d.Leader ? "start" : "middle";
@@ -381,7 +387,7 @@ namespace Ook.Steel.Core.UI
                     c.Children.Add(new Line { X1 = d.Ex1, Y1 = d.Ey1, X2 = d.X1, Y2 = d.Y1, Stroke = br, StrokeThickness = 0.4, StrokeDashArray = new DoubleCollection { 4, 3 } });
                     c.Children.Add(new Line { X1 = d.Ex2, Y1 = d.Ey2, X2 = d.X2, Y2 = d.Y2, Stroke = br, StrokeThickness = 0.4, StrokeDashArray = new DoubleCollection { 4, 3 } });
                 }
-                c.Children.Add(new Line { X1 = d.X1, Y1 = d.Y1, X2 = d.X2, Y2 = d.Y2, Stroke = br, StrokeThickness = w });
+                c.Children.Add(new Line { X1 = d.X1 - d.Out / 4, Y1 = d.Y1, X2 = d.X2 + d.Out, Y2 = d.Y2, Stroke = br, StrokeThickness = w });
                 if (!d.Leader) foreach (var (x, y) in new[] { (d.X1, d.Y1), (d.X2, d.Y2) }) c.Children.Add(new Line { X1 = x - 2.5, Y1 = y + 2.5, X2 = x + 2.5, Y2 = y - 2.5, Stroke = br, StrokeThickness = w });
                 var tb = new TextBlock { Text = d.Label, FontSize = 9, FontStyle = FontStyles.Italic, FontWeight = FontWeights.Bold, Foreground = on ? Brushes.White : br, Padding = new Thickness(2, 0, 2, 0) };
                 if (on) tb.Background = br;

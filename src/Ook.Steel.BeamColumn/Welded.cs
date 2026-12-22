@@ -37,9 +37,9 @@ namespace Ook.Steel.BeamColumn
         public virtual string Kind => "BeamColumn.Welded";
         public virtual string Title => "Welded beam to column flange";
         public virtual string Description => "Rigid. Beam flanges and web welded to the column flange, erection fin plate with bolts; column stiffeners.";
-        public virtual Sketch Preview => Sketch.ColumnBeam(114)
+        public virtual Sketch Preview => Sketch.ColumnBeam(112.5)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
-            .Solid(110, 70, 4, 7, Sketch.Ink).Solid(110, 143, 4, 7, Sketch.Ink).Solid(110, 82, 4, 56, Sketch.Ink)   // flat butt seams: flanges, web
+            .Solid(110, 70, 2.5, 7, Sketch.Ink).Solid(110, 143, 2.5, 7, Sketch.Ink).Solid(110, 82, 2.5, 56, Sketch.Ink)   // flat butt seams: flanges, web
             .Rect(110, 95, 40, 30, Sketch.Plate, true).Dot(136, 104, 4, Sketch.Bolt).Dot(136, 116, 4, Sketch.Bolt);
         public IList<(string, BuiltInCategory)> MemberPrompts => _fin.MemberPrompts;
 
