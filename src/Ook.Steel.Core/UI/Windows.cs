@@ -117,7 +117,7 @@ namespace Ook.Steel.Core.UI
         }
     }
 
-    public enum ParamResult { Cancel, Ok, Delete }
+    public enum ParamResult { Cancel, Ok, Delete, Replace }
 
     /// <summary>What the dimensions window needs to offer templates: the subtype's list, member-based defaults, and saving.</summary>
     public class TemplateHost
@@ -154,19 +154,22 @@ namespace Ook.Steel.Core.UI
         ComboBox _tplBox;
         TextBlock _tplNote;
         bool _loading;
+        CheckBox _same;
+        /// <summary>"Apply to all the same connections" is ticked.</summary>
+        public bool ApplyToSame => _same?.IsChecked == true;
         bool _mass; // many places: without a template every value starts as Auto (each place gets its own defaults)
         public ParamSet Values { get; private set; }
         public HashSet<string> AutoKeys => new HashSet<string>(_auto.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key));
         public ParamResult Result { get; private set; } = ParamResult.Cancel;
         const string NoTemplate = "(no template)";
 
-        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null)
+        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null, int same = 0, bool replacing = false)
         {
             _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0;
             Look.OwnByRevit(this);
             bool tplEdit = templateNote != null; // editing a template itself (Connection Manager)
             Title = tplEdit ? Lang.T("Template") + " " + Values.S(Templates.Key) + " · " + Lang.T(type.Title) :
-                Lang.T(edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
+                Lang.T(replacing ? "Replace with:" : edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
             FontFamily = Look.Font; WindowStartupLocation = WindowStartupLocation.CenterScreen;
             var wa = SystemParameters.WorkArea; Width = Math.Min(1020, wa.Width - 16); Height = Math.Min(640, wa.Height - 16); MinWidth = 640; MinHeight = 420;
 
@@ -178,12 +181,23 @@ namespace Ook.Steel.Core.UI
                 var del = new Button { Content = Lang.T("Delete connection"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 24, 0) };
                 del.Click += (s, e) => { Result = ParamResult.Delete; DialogResult = true; };
                 buttons.Children.Add(del);
+                var rep = new Button { Content = Lang.T("Replace with another…"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 24, 0) };
+                rep.Click += (s, e) => { Result = ParamResult.Replace; DialogResult = true; };
+                buttons.Children.Add(rep);
             }
-            _ok = new Button { Content = tplEdit ? Lang.T("Save and rebuild") : Lang.T(edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : ""), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            _ok = new Button { Content = tplEdit ? Lang.T("Save and rebuild") : Lang.T(replacing ? "Replace connection" : edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : ""), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
             _ok.Click += (s, e) => { Read(); Result = ParamResult.Ok; DialogResult = true; };
             var cancel = new Button { Content = Lang.T("Cancel"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
             buttons.Children.Add(_ok); buttons.Children.Add(cancel);
             root.Children.Add(buttons);
+            if (same > 0)
+            {
+                // about 2 s per connection (self test log, Revit 2022)
+                string time = same * 2 < 60 ? same * 2 + " " + Lang.T("seconds") : Math.Ceiling(same * 2 / 60.0) + " " + Lang.T("minutes");
+                _same = new CheckBox { Margin = new Thickness(0, 10, 0, 0), Content = Lang.T("Apply to all the same connections in the model") + ": +" + same + " (≈ " + time + ")",
+                    ToolTip = Lang.T("The same = same subtype, same column and beam types, same sizes of the connection. Where the checks fail, the old connection stays.") };
+                DockPanel.SetDock(_same, Dock.Bottom); root.Children.Add(_same);
+            }
 
             // detailing checks: a summary line and the list of errors and warnings; passed checks and notes on demand
             var sumBar = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -450,7 +464,7 @@ namespace Ook.Steel.Core.UI
             return false;
         }
 
-        static bool Same(string a, string b) =>
+        internal static bool Same(string a, string b) =>
             U.TryParse(a, out var x) && U.TryParse(b, out var y) ? Math.Abs(x - y) < 1e-6 : (a ?? "") == (b ?? "");
 
         void Read()

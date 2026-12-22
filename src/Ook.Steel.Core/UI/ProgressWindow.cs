@@ -6,19 +6,19 @@ using System.Windows.Threading;
 
 namespace Ook.Steel.Core.UI
 {
-    /// <summary>Small window over Revit during the self test: progress and a Stop button. Revit's own thread is busy with the test
+    /// <summary>Small window over Revit during long work (self test, many connections): progress and a Stop button. Revit's own thread is busy
     /// (ribbon buttons do not react), so the window runs on a thread of its own and never touches the Revit API.</summary>
-    sealed class TestProgress : IDisposable
+    sealed class ProgressWindow : IDisposable
     {
         volatile bool _stop;
         volatile bool _closing;
         Dispatcher _ui; Window _win; ProgressBar _bar; TextBlock _text;
         public bool StopRequested => _stop;
 
-        public TestProgress(int total)
+        public ProgressWindow(int total, string caption)
         {
             // texts are read on Revit's thread: the language table belongs to it
-            string title = Lang.T("Ook self test"), stop = Lang.T("Stop the test"), stopping = Lang.T("Stopping after the current connection…");
+            string title = Lang.T(caption), stop = Lang.T("Stop now"), stopping = Lang.T("Stopping after the current connection…");
             using (var ready = new ManualResetEventSlim())
             {
                 var th = new Thread(() =>
@@ -35,7 +35,7 @@ namespace Ook.Steel.Core.UI
                         _win = new Window { Title = title, Content = sp, Width = 380, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Topmost = true,
                             ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, FontFamily = new System.Windows.Media.FontFamily("Segoe UI") };
                         _win.Left = SystemParameters.WorkArea.Right - 400; _win.Top = SystemParameters.WorkArea.Top + 20;
-                        // closing the window by its cross also means Stop; it stays until the test has really ended
+                        // closing the window by its cross also means Stop; it stays until the work has really ended
                         _win.Closing += (s, e) => { if (!_closing) { e.Cancel = true; Ask(); } };
                         _win.Show();
                         _ui = Dispatcher.CurrentDispatcher;
@@ -43,7 +43,7 @@ namespace Ook.Steel.Core.UI
                     catch (Exception ex) { Log.Write("Test progress window: " + ex.Message); }
                     finally { ready.Set(); }
                     if (_ui != null) Dispatcher.Run();
-                }) { IsBackground = true, Name = "Ook self test progress" };
+                }) { IsBackground = true, Name = "Ook progress" };
                 th.SetApartmentState(ApartmentState.STA);
                 th.Start();
                 ready.Wait(TimeSpan.FromSeconds(10));

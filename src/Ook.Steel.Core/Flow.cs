@@ -289,6 +289,8 @@ namespace Ook.Steel.Core
                     }
                 if (!Quiet)
                     try { Status.Recolor(doc, result); } catch (Exception ex) { Log.Write("Status colours: " + ex); }
+                if (!Quiet && NodeViews.HasViews(result))
+                    try { NodeViews.RefreshWelds(doc, result); } catch (Exception ex) { Log.Write("Node views: " + ex); }
                 if (!Quiet && !Batch && WeldSymbols.Supports(doc.ActiveView))
                 {
                     try
@@ -403,27 +405,34 @@ namespace Ook.Steel.Core
             if (ids.Count > 0) doc.Delete(ids);
         }
 
+        /// <summary>The connection of the selected element, or of one the user picks (any part, or a member with a single connection).</summary>
+        public static ConnectionRecord PickConnection(UIDocument uidoc)
+        {
+            var doc = uidoc.Document;
+            string id = uidoc.Selection.GetElementIds().Select(x => ConnectionStore.IdOf(doc.GetElement(x))).FirstOrDefault(x => x != null);
+            if (id == null)
+            {
+                var r = uidoc.Selection.PickObject(ObjectType.Element, Lang.T("Select a plate, bolt or weld of the connection (or a member)"));
+                var e = doc.GetElement(r);
+                id = ConnectionStore.IdOf(e);
+                if (id == null)
+                {
+                    var list = ConnectionStore.ConnectionsOfMember(doc, e.Id);
+                    if (list.Count == 1) id = list[0];
+                    else if (list.Count > 1) throw new OokException("This member has several connections. Select a plate, bolt or weld of the one to edit.");
+                }
+            }
+            if (id == null) throw new OokException("The selected element is not part of an Ook connection.");
+            return ConnectionStore.Load(doc, id) ?? throw new OokException("Connection data not found (the main plate may have been deleted).");
+        }
+
         public static Result Edit(UIApplication uiapp)
         {
             var uidoc = uiapp.ActiveUIDocument; var doc = uidoc.Document;
             var mark = new Highlight(uidoc);
             try
             {
-                string id = uidoc.Selection.GetElementIds().Select(x => ConnectionStore.IdOf(doc.GetElement(x))).FirstOrDefault(x => x != null);
-                if (id == null)
-                {
-                    var r = uidoc.Selection.PickObject(ObjectType.Element, Lang.T("Select a plate, bolt or weld of the connection (or a member)"));
-                    var e = doc.GetElement(r);
-                    id = ConnectionStore.IdOf(e);
-                    if (id == null)
-                    {
-                        var list = ConnectionStore.ConnectionsOfMember(doc, e.Id);
-                        if (list.Count == 1) id = list[0];
-                        else if (list.Count > 1) throw new OokException("This member has several connections. Select a plate, bolt or weld of the one to edit.");
-                    }
-                }
-                if (id == null) throw new OokException("The selected element is not part of an Ook connection.");
-                var rec = ConnectionStore.Load(doc, id) ?? throw new OokException("Connection data not found (the main plate may have been deleted).");
+                var rec = PickConnection(uidoc);
                 if (!Registry.Types.TryGetValue(rec.Kind, out var type)) throw new OokException($"The plugin for '{rec.Kind}' is not installed.");
                 var members = rec.Members.Select(doc.GetElement).ToList();
                 if (members.Any(m => m == null)) throw new OokException("A member of this connection was deleted.");
@@ -432,13 +441,25 @@ namespace Ook.Steel.Core
                 if (!string.IsNullOrEmpty(rec.Params.S(Templates.Key)) && !host.List.Any(t => t.Name == rec.Params.S(Templates.Key)))
                     rec.Params.Remove(Templates.Key); // its template was deleted
                 mark.Show(type, ctx, members);
-                var pw = new ParamWindow(type, type.Fields(doc, ctx), rec.Params, v => type.Evaluate(ctx, v), true, host);
+                var fields = type.Fields(doc, ctx);
+                var same = SameAs(doc, rec, fields);
+                var pw = new ParamWindow(type, fields, rec.Params, v => type.Evaluate(ctx, v), true, host, same: same.Count);
                 if (pw.ShowDialog() != true) return Result.Cancelled;
+                if (pw.Result == ParamResult.Replace) return Replace(doc, rec, members, same, mark);
                 mark.Clear();
                 if (pw.Result == ParamResult.Delete)
                 {
                     using (var t = new Transaction(doc, "Ook: delete connection"))
                     { t.Start(); type.Restore(doc, rec); DeleteParts(doc, rec); t.Commit(); }
+                    return Result.Succeeded;
+                }
+                if (pw.Result == ParamResult.Ok && pw.ApplyToSame)
+                {
+                    var p = pw.Values;
+                    var tpl = host.List.FirstOrDefault(x => x.Name == p.S(Templates.Key));
+                    if (tpl == null || pw.DiffersFromTemplate(tpl)) p.Remove(Templates.Key); // changed values: these connections leave the template
+                    same.Insert(0, rec);
+                    RebuildMany(doc, type, same, p);
                     return Result.Succeeded;
                 }
                 if (pw.Result == ParamResult.Ok) return Commit(doc, type, members, pw, host, rec);
@@ -448,6 +469,130 @@ namespace Ook.Steel.Core
             catch (OokException ex) { TaskDialog.Show("Ook", Lang.T(ex.Message)); return Result.Cancelled; }
             catch (Exception ex) { Log.Write(ex.ToString()); TaskDialog.Show("Ook", Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
             finally { mark.Dispose(); }
+        }
+
+        /// <summary>The other connections equal to this one: same subtype, same member types in the same order, same values.</summary>
+        public static List<ConnectionRecord> SameAs(Document doc, ConnectionRecord rec, List<FieldDef> fields)
+        {
+            string Types(ConnectionRecord r) => string.Join("|", r.Members.Select(m => doc.GetElement(m) is Element e ? Ids.Value(e.GetTypeId()).ToString() : "deleted"));
+            string types = Types(rec);
+            var keys = fields.Where(f => f.Kind != FieldKind.Info).Select(f => f.Key).ToList();
+            return ConnectionStore.All(doc).Where(r => r.Id != rec.Id && r.Kind == rec.Kind && Types(r) == types && !Types(r).Contains("deleted")
+                && keys.All(k => ParamWindow.Same(r.Params.S(k), rec.Params.S(k)))).ToList();
+        }
+
+        /// <summary>Rebuilds connections of one subtype with the given values as one undo step. A connection whose checks fail
+        /// stays as it is and is listed in the report. Stop keeps what is already rebuilt.</summary>
+        public static string RebuildMany(Document doc, IConnectionType type, List<ConnectionRecord> recs, ParamSet p)
+        {
+            int done = 0; bool stopped = false; var skipped = new List<string>();
+            using (var progress = Quiet ? null : new ProgressWindow(recs.Count, "Rebuilding connections"))
+            using (var tg = new TransactionGroup(doc, "Ook: " + type.Title + " ×" + recs.Count))
+            {
+                tg.Start();
+                Batch = true; BatchNotes.Clear();
+                try
+                {
+                    for (int i = 0; i < recs.Count; i++)
+                    {
+                        if (progress?.StopRequested == true) { stopped = true; break; }
+                        progress?.Report(i, i + " / " + recs.Count);
+                        var members = recs[i].Members.Select(doc.GetElement).ToList();
+                        if (members.Any(m => m == null)) { skipped.Add(string.Join(" / ", recs[i].Members.Select(Ids.Value)) + ": " + Lang.T("A member of this connection was deleted.")); continue; }
+                        try
+                        {
+                            var q = new ParamSet(p);
+                            var err = type.Evaluate(type.Analyze(doc, members), q).FirstOrDefault(c => c.Level == Severity.Error);
+                            if (err != null) throw new OokException(err.Text);
+                            Run(doc, type, members, q, recs[i], type.Title);
+                            done++;
+                        }
+                        catch (OokException ex) { skipped.Add(Pairs.Where(members) + ": " + Lang.T(ex.Message)); }
+                        catch (Exception ex) { Log.Write(ex.ToString()); skipped.Add(Pairs.Where(members) + ": " + ex.Message); }
+                    }
+                }
+                finally { Batch = false; }
+                RefreshWelds(doc);
+                tg.Assimilate();
+            }
+            return Report(Lang.T("Connections rebuilt") + ": " + done + " / " + recs.Count, stopped, skipped);
+        }
+
+        /// <summary>Weld symbols of the active view after many connections were built (inside the caller's undo group).</summary>
+        public static void RefreshWelds(Document doc)
+        {
+            if (Quiet || !WeldSymbols.Supports(doc.ActiveView)) return;
+            try { using (var tr = new Transaction(doc, "Ook: weld symbols")) { tr.Start(); WeldSymbols.Update(doc, doc.ActiveView); tr.Commit(); } }
+            catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
+        }
+
+        /// <summary>Report after work on many connections: result, places left as they were, notes.</summary>
+        static string Report(string head, bool stopped, List<string> skipped)
+        {
+            var msg = head + (stopped ? "\n" + Lang.T("Stopped by the user, the rest is unchanged.") : "");
+            if (skipped.Count > 0) msg += "\n\n" + Lang.T("Left unchanged") + ":\n" + string.Join("\n", skipped.Take(30)) + (skipped.Count > 30 ? "\n…" : "");
+            var notes = BatchNotes.Distinct().Take(15).ToList(); BatchNotes.Clear();
+            if (notes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", notes));
+            Log.Write(msg);
+            if (!Quiet) TaskDialog.Show("Ook", msg);
+            return msg;
+        }
+
+        /// <summary>Which subtypes can take the place of this connection. The members are read as they were before it was built
+        /// (it is removed, analysed and put back by a rollback), so its cuts do not disturb the check.</summary>
+        public static void FitsInstead(Document doc, ConnectionRecord rec, List<Element> members, List<IConnectionType> list,
+            Dictionary<IConnectionType, object> ctxs, Dictionary<IConnectionType, string> reasons)
+        {
+            using (var tg = new TransactionGroup(doc, "Ook: check subtypes"))
+            {
+                tg.Start();
+                try
+                {
+                    using (var t = new Transaction(doc, "Ook: check subtypes"))
+                    {
+                        var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new WarningCollector()); t.SetFailureHandlingOptions(fo);
+                        t.Start(); Registry.Types[rec.Kind].Restore(doc, rec); DeleteParts(doc, rec); t.Commit();
+                    }
+                    foreach (var ty in list)
+                        try
+                        {
+                            if (members.Count > 2 && !(ty is IAllMembers)) throw new OokException("The connection joins several beams, this subtype joins only one.");
+                            var c = ty.Analyze(doc, members);
+                            if (members.Count > 2 && ((IAllMembers)ty).AllMembers(c).Count() != members.Count) throw new OokException("The connection joins several beams, this subtype joins only one.");
+                            ctxs[ty] = c;
+                        }
+                        catch (OokException ex) { reasons[ty] = ex.Message; }
+                }
+                finally { tg.RollBack(); Warnings.Clear(); }
+            }
+        }
+
+        /// <summary>Edit → "Replace with another…": subtype window, dimensions window, then the old connection is removed, the members
+        /// go back to their original state and the new one is built. Nothing changes until the last window is confirmed.</summary>
+        static Result Replace(Document doc, ConnectionRecord rec, List<Element> members, List<ConnectionRecord> same, Highlight mark)
+        {
+            string cat = rec.Kind.Split('.')[0] + ".";
+            var list = Registry.Types.Values.Where(x => x.Kind.StartsWith(cat) && x.Kind != rec.Kind).ToList();
+            var ctxs = new Dictionary<IConnectionType, object>(); var reasons = new Dictionary<IConnectionType, string>();
+            FitsInstead(doc, rec, members, list, ctxs, reasons);
+            if (ctxs.Count == 0) throw new OokException("No other connection type fits these members.");
+            var win = new SubtypeWindow(Lang.T("Replace connection") + " " + (Registry.Code(rec.Kind) ?? Lang.T(Registry.Types[rec.Kind].Title)), list, reasons);
+            if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
+            var type = win.Selected; var ctx = ctxs[type];
+            var host = MakeHost(doc, type, ctx);
+            mark.Show(type, ctx, members);
+            var pw = new ParamWindow(type, type.Fields(doc, ctx), type.Defaults(doc, ctx), v => type.Evaluate(ctx, v), false, host, same: same.Count, replacing: true);
+            if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return Result.Cancelled;
+            mark.Clear();
+            // Auto values are taken from the members of each connection, the others are the same everywhere
+            var tpl = host.List.FirstOrDefault(x => x.Name == pw.Values.S(Templates.Key));
+            var rule = new ConnTemplate { Kind = type.Kind, Name = tpl != null && !pw.DiffersFromTemplate(tpl) ? tpl.Name : "", Values = pw.TemplateValues(), Auto = pw.AutoKeys };
+            var recs = new List<ConnectionRecord> { rec };
+            if (pw.ApplyToSame) recs.AddRange(same);
+            var (done, skipped, stopped) = Manager.ReplaceRecords(doc, recs, type, rule);
+            if (recs.Count == 1 && done == 1 && BatchNotes.Count == 0) return Result.Succeeded; // one connection without notes: like a normal build, no message
+            Report(Lang.T("Replaced") + ": " + done + " / " + recs.Count + "  →  " + (Registry.Code(type.Kind) is string code ? code + " · " : "") + Lang.T(type.Title), stopped, skipped);
+            return done > 0 ? Result.Succeeded : Result.Cancelled;
         }
     }
 

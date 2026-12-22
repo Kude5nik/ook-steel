@@ -90,7 +90,7 @@ namespace Ook.Steel.Core
                 if (Registry.Types.TryGetValue("BeamColumn.EndPlate", out var ep))
                 {
                     var rest = ids.Skip(1).Select(id => ConnectionStore.Load(doc, id)).Where(r => r != null).ToList();
-                    var (done, skipped) = Manager.ReplaceRecords(doc, rest, ep, null);
+                    var (done, skipped, _) = Manager.ReplaceRecords(doc, rest, ep, null);
                     foreach (var sk in skipped) Line("   replace skipped: " + sk);
                     if (done + skipped.Count != rest.Count) errs.Add("replace lost connections");
                     foreach (var r in rest)
@@ -109,6 +109,115 @@ namespace Ook.Steel.Core
             else { fail++; Line("FAIL templates"); foreach (var e in errs) Line("   - " + e); }
         }
 
+        /// <summary>Node views (all sides + 3D, then an update), "apply to all the same" and "replace with another" on real connections.</summary>
+        static void NodeToolsTest(Document doc, List<(Element, Element)> pairs, Action<string> Line, ref int pass, ref int fail)
+        {
+            if (!Registry.Types.TryGetValue("BeamColumn.FinPlate", out var type) || !Registry.Types.TryGetValue("BeamColumn.EndPlate", out var other)) return;
+            // ---- views: the first pair and, if there is one, a pair on a column turned in plan
+            var fit = new List<(List<Element> m, ConnectionRecord r)>();
+            var errs = new List<string>();
+            try
+            {
+                foreach (var (col, beam) in pairs)
+                {
+                    var m = new List<Element> { col, beam };
+                    if (!col.IsValidObject || !beam.IsValidObject || Pairs.Connected(doc).Contains(Pairs.Key(col.Id, beam.Id))) continue;
+                    try
+                    {
+                        var ctx = type.Analyze(doc, m); var p = type.Defaults(doc, ctx);
+                        if (type.Evaluate(ctx, p).Any(c => c.Level == Severity.Error)) continue;
+                        fit.Add((m, Flow.Run(doc, type, m, p, null, type.Title)));
+                    }
+                    catch (OokException) { }
+                    if (fit.Count == 6) break;
+                }
+                if (fit.Count == 0) { Line("SKIP node tools: no pair fits a fin plate"); return; }
+                var picks = new List<ConnectionRecord> { fit[0].r };
+                var turned = fit.Select(f => f.r).FirstOrDefault(r => Math.Abs(NodeViews.ColumnAngle(doc, r)) > 1); if (turned != null && turned.Id != picks[0].Id) picks.Add(turned);
+                int k = 0;
+                foreach (var pick in picks)
+                {
+                    k++;
+                    var node = NodeViews.Node(doc, ConnectionStore.Load(doc, pick.Id));
+                    var o = new NodeViewOptions { Name = "OOK TEST " + k, Scale = 10, Sides = NodeViews.AllSides.ToList(), View3D = true, Rotate = true };
+                    double angle = NodeViews.ColumnAngle(doc, pick);
+                    NodeViews.Outcome a, b;
+                    using (var t = new Transaction(doc, "node views")) { Quiet(t); t.Start(); a = NodeViews.Build(doc, node, o); if (t.Commit() != TransactionStatus.Committed) { errs.Add("views were rolled back by Revit"); continue; } }
+                    var box = NodeViews.BoxOf(doc, node, angle);
+                    int letter = 0;
+                    foreach (var side in NodeViews.AllSides)
+                    {
+                        var v = (View)doc.GetElement(a.BySide[side]); string want = o.Name + " " + (char)('A' + letter++);
+                        if (v.Name != want) errs.Add($"{side}: name '{v.Name}' instead of '{want}'");
+                        if (v.Scale != 10) errs.Add($"{side}: scale 1:{v.Scale}");
+                        if (!NodeViews.LooksFrom(v, box, side)) errs.Add($"{side}: looks along {-v.ViewDirection}, up {v.UpDirection}");
+                        var seen = new HashSet<ElementId>(new FilteredElementCollector(doc, v.Id).ToElementIds());
+                        int miss = node.SelectMany(r => r.Parts).Count(id => !seen.Contains(id));
+                        if (miss > 0) errs.Add($"{side}: {miss} part(s) not in the view");
+                        if (node.SelectMany(r => r.Members).Any(id => !seen.Contains(id))) errs.Add($"{side}: a member is not in the view");
+                    }
+                    var v3 = (View3D)doc.GetElement(a.BySide["3D"]);
+                    if (v3.Name != o.Name + " 3D" || !v3.IsSectionBoxActive) errs.Add("3D view: wrong name or no section box");
+                    // second run: the same views are updated, at another scale
+                    o.Scale = 20; node = NodeViews.Node(doc, ConnectionStore.Load(doc, pick.Id));
+                    using (var t = new Transaction(doc, "node views")) { Quiet(t); t.Start(); b = NodeViews.Build(doc, node, o); t.Commit(); }
+                    if (b.Created.Count > 0 || b.Updated.Count != 7) errs.Add($"second run: {b.Created.Count} made, {b.Updated.Count} updated instead of 7");
+                    if (((View)doc.GetElement(a.BySide["Front"]))?.Scale != 20) errs.Add("second run: the scale did not change");
+                    Line($"  node views {k}: column at {U.F(angle)}°, {node.Count} connection(s) in the node, created {a.Created.Count}, updated {b.Updated.Count}");
+                }
+            }
+            catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
+            if (errs.Count == 0) { pass++; Line("PASS node views: 6 sides and 3D, names, directions, parts seen, update"); }
+            else { fail++; Line("FAIL node views"); foreach (var e in errs) Line("   - " + e); }
+
+            // ---- the same connections: found, rebuilt with another value; then replaced by another subtype, the views follow
+            errs.Clear();
+            try
+            {
+                var recs = fit.Select(f => ConnectionStore.Load(doc, f.r.Id)).Where(r => r != null).ToList();
+                var r0 = recs[0]; var m0 = r0.Members.Select(doc.GetElement).ToList();
+                var ctx0 = type.Analyze(doc, m0); var same = Flow.SameAs(doc, r0, type.Fields(doc, ctx0));
+                if (same.Any(r => r.Id == r0.Id || r.Kind != r0.Kind)) errs.Add("wrong connections found as the same");
+                var p = new ParamSet(r0.Params) { ["weldType"] = r0.Params.S("weldType") == "Site" ? "Shop" : "Site" };
+                var all = new List<ConnectionRecord> { r0 }; all.AddRange(same);
+                var rep = Flow.RebuildMany(doc, type, all, p);
+                Line($"  the same connections: {same.Count} found; " + rep.Replace("\n", " "));
+                foreach (var r in all)
+                {
+                    var now = ConnectionStore.Load(doc, r.Id);
+                    if (now == null) errs.Add("a connection was lost"); 
+                    else { if (now.Params.S("weldType") != p.S("weldType")) errs.Add("the new value was not applied"); errs.AddRange(Verify(doc, now, "apply to the same")); }
+                }
+                var ctxs = new Dictionary<IConnectionType, object>(); var reasons = new Dictionary<IConnectionType, string>();
+                r0 = ConnectionStore.Load(doc, r0.Id);
+                Flow.FitsInstead(doc, r0, m0, Registry.Types.Values.Where(x => x.Kind != r0.Kind).ToList(), ctxs, reasons);
+                if (ConnectionStore.Load(doc, r0.Id)?.Parts.Count != r0.Parts.Count) errs.Add("checking the subtypes changed the connection");
+                Line($"  replace: {ctxs.Count} subtype(s) fit instead of the fin plate");
+                if (ctxs.TryGetValue(other, out var octx))
+                {
+                    var rule = new ConnTemplate { Kind = other.Kind, Name = "" };
+                    var (done, skipped, _) = Manager.ReplaceRecords(doc, new List<ConnectionRecord> { r0 }, other, rule);
+                    foreach (var sk in skipped) Line("   replace skipped: " + sk);
+                    if (done == 1)
+                    {
+                        var now = ConnectionStore.All(doc).Where(r => r.Members.SequenceEqual(r0.Members)).ToList();
+                        if (now.Count != 1 || now[0].Kind != other.Kind) errs.Add("replace: wrong connection on the members");
+                        else
+                        {
+                            errs.AddRange(Verify(doc, now[0], "replace"));
+                            if (NodeViews.HasViews(r0) && !NodeViews.HasViews(now[0])) errs.Add("replace: the views of the node were forgotten");
+                            if (now[0].Params.ContainsKey(Templates.Key)) errs.Add("replace: empty template name stored");
+                        }
+                    }
+                    else if (ConnectionStore.Load(doc, r0.Id) == null) errs.Add("replace failed and the old connection is gone");
+                }
+            }
+            catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
+            Flow.BatchNotes.Clear();
+            if (errs.Count == 0) { pass++; Line("PASS edit tools: the same connections, replace with another subtype"); }
+            else { fail++; Line("FAIL edit tools"); foreach (var e in errs) Line("   - " + e); }
+        }
+
         /// <summary>true for a run from the command file: always the whole model, whatever is selected.</summary>
         public static bool IgnoreSelection;
         public static Result Run(UIApplication ui) => Run(ui, true);
@@ -124,7 +233,7 @@ namespace Ook.Steel.Core
             Line($"Self test: {pairs.Count} column-beam pair(s), {Registry.Types.Count} connection type(s)");
             int step = 0, steps = pairs.Count * Registry.Types.Count;
             Flow.Quiet = true;
-            using (var progress = new UI.TestProgress(steps))
+            using (var progress = new UI.ProgressWindow(steps, "Ook self test"))
             using (var tg = new TransactionGroup(doc, "Ook self test"))
             {
                 tg.Start();
@@ -239,6 +348,7 @@ namespace Ook.Steel.Core
                             else { fail++; Line($"FAIL {name}"); foreach (var e in errs) Line("   - " + e); }
                         }
                     if (!stopped) TemplateTest(doc, pairs, Line, ref pass, ref fail);
+                    if (!stopped) NodeToolsTest(doc, pairs, Line, ref pass, ref fail);
                 }
                 finally { Flow.Quiet = false; tg.RollBack(); }
             }

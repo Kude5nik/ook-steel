@@ -192,8 +192,8 @@ namespace Ook.Steel.Core
             if (i < 0) return false;
             var (type, tpl) = targets[i];
 
-            var (done, skipped) = ReplaceRecords(doc, recs, type, tpl);
-            var msg = Lang.T("Replaced") + ": " + done + " / " + recs.Count + "  →  " + labels[i];
+            var (done, skipped, stopped) = ReplaceRecords(doc, recs, type, tpl);
+            var msg = Lang.T("Replaced") + ": " + done + " / " + recs.Count + "  →  " + labels[i] + (stopped ? "\n" + Lang.T("Stopped by the user, the rest is unchanged.") : "");
             if (skipped.Count > 0) msg += "\n\n" + Lang.T("Left unchanged") + ":\n" + string.Join("\n", skipped.Take(30));
             var notes = Flow.BatchNotes.Distinct().Take(15).ToList(); Flow.BatchNotes.Clear();
             if (notes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", notes));
@@ -202,10 +202,12 @@ namespace Ook.Steel.Core
             return false;
         }
 
-        /// <summary>Replaces each connection in its own undo step inside one group; the old one stays where the new one fails.</summary>
-        public static (int done, List<string> skipped) ReplaceRecords(Document doc, List<ConnectionRecord> recs, IConnectionType type, ConnTemplate tpl)
+        /// <summary>Replaces each connection in its own undo step inside one group; the old one stays where the new one fails.
+        /// tpl without a name = plain values (fixed + Auto) that do not belong to a template.</summary>
+        public static (int done, List<string> skipped, bool stopped) ReplaceRecords(Document doc, List<ConnectionRecord> recs, IConnectionType type, ConnTemplate tpl)
         {
-            int done = 0; var skipped = new List<string>();
+            int done = 0, step = 0; bool stopped = false; var skipped = new List<string>();
+            using (var progress = recs.Count > 1 && !Flow.Quiet ? new ProgressWindow(recs.Count, "Replacing connections") : null)
             using (var tg = new TransactionGroup(doc, "Ook: replace connections"))
             {
                 tg.Start();
@@ -214,7 +216,10 @@ namespace Ook.Steel.Core
                 {
                     foreach (var r in recs)
                     {
+                        if (progress?.StopRequested == true) { stopped = true; break; }
+                        progress?.Report(step, step + " / " + recs.Count); step++;
                         var members = r.Members.Select(doc.GetElement).ToList();
+                        if (members.Any(m => m == null)) { skipped.Add(string.Join(" / ", r.Members.Select(Ids.Value)) + ": " + Lang.T("A member of this connection was deleted.")); continue; }
                         string where = Pairs.Where(members);
                         if (!Registry.Types.TryGetValue(r.Kind, out var oldType)) { skipped.Add(where + ": " + r.Kind); continue; }
                         using (var one = new TransactionGroup(doc, "Ook: replace"))
@@ -224,11 +229,20 @@ namespace Ook.Steel.Core
                             {
                                 using (var t = new Transaction(doc, "Ook: remove old connection"))
                                 { t.Start(); oldType.Restore(doc, r); Flow.DeleteParts(doc, r); t.Commit(); }
+                                if (members.Count > 2 && !(type is IAllMembers)) throw new OokException("The connection joins several beams, this subtype joins only one.");
                                 var ctx = type.Analyze(doc, members);
                                 var p = tpl != null ? tpl.Resolve(type.Defaults(doc, ctx)) : type.Defaults(doc, ctx);
                                 var err = type.Evaluate(ctx, p).FirstOrDefault(c => c.Level == Severity.Error);
                                 if (err != null) throw new OokException(err.Text);
-                                Flow.Run(doc, type, members, p, null, type.Title);
+                                if (string.IsNullOrEmpty(p.S(Templates.Key))) p.Remove(Templates.Key);
+                                var now = Flow.Run(doc, type, members, p, null, type.Title);
+                                if (NodeViews.HasViews(r))
+                                {
+                                    // the views made for the old connection now belong to the new one
+                                    NodeViews.CopyState(r, now);
+                                    using (var t = new Transaction(doc, "Ook: node views")) { t.Start(); ConnectionStore.UpdateState(doc, now); t.Commit(); }
+                                    if (!Flow.Quiet) NodeViews.RefreshWelds(doc, now);
+                                }
                                 one.Assimilate(); done++;
                             }
                             catch (OokException ex) { one.RollBack(); skipped.Add(where + ": " + Lang.T(ex.Message)); }
@@ -242,7 +256,7 @@ namespace Ook.Steel.Core
                     catch (Exception ex) { Log.Write("Weld symbols: " + ex); }
                 tg.Assimilate();
             }
-            return (done, skipped);
+            return (done, skipped, stopped);
         }
 
         // ---- export / import: a plain text file, one block per template ----

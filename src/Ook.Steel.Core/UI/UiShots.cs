@@ -48,12 +48,18 @@ namespace Ook.Steel.Core.UI
                     var p = type.Defaults(doc, ctx); var fields = type.Fields(doc, ctx);
                     Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false), folder, n + "-params");
                     Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false), folder, n + "-params-all", w => ((ParamWindow)w).ToggleChecks());
+                    Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), true, same: 12), folder, n + "-edit");
                     var bad = new ParamSet(p); // sizes far too small: errors and warnings listed
                     foreach (var f in fields.Where(f => f.Kind == FieldKind.Number).Take(4)) bad.Set(f.Key, 5);
                     Shot(new ParamWindow(type, fields, bad, v => type.Evaluate(ctx, v), false), folder, n + "-params-errors");
                 }
             }
             finally { LastSubtype.Preview = null; }
+            foreach (var (o, a, has, file) in new[]
+            {
+                (new NodeViewOptions { Name = Lang.T("Node") + " 1", Sides = new List<string> { "Front", "Right", "Top" } }, 0.0, false, "node-views"),
+                (new NodeViewOptions { Name = Lang.T("Node") + " 1", Scale = 25, Rotate = true, Sides = new List<string> { "Front", "Bottom" } }, 30.0, true, "node-views-turned")
+            }) Shot(new NodeViewsWindow(o, a, s => null, has), folder, file);
             Log.Write($"UI shots: done, {Math.Min(n, 4)} pair(s), selection left {uidoc.Selection.GetElementIds().Count}, {folder}");
             return Result.Succeeded;
         }

@@ -45,6 +45,7 @@ namespace Ook.Steel.Core
             Commands["SelfTestSelected"] = ui => SelfTest.Run(ui, false);
             Commands["UiShots"] = UI.UiShots.Run;
             Commands["UpdateWelds"] = WeldSymbols.Command;
+            Commands["NodeViews"] = NodeViews.Command;
             Commands["Manager"] = Manager.Run;
             Commands["Status"] = Status.Command;
             var asm = typeof(Loader).Assembly;

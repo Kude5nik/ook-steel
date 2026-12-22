@@ -1,0 +1,13 @@
+title:
+  en_us: "Node\nViews"
+  ru: "Виды\nузла"
+  de_de: "Knoten-\nansichten"
+  fr_fr: "Vues du\nnœud"
+  pl: "Widoki\nwęzła"
+tooltip:
+  en_us: "Makes the drawing views of one node: sections from the chosen sides of the ViewCube and a 3D view cropped to the node, named with your node name, at the chosen scale and with weld symbols. Run it again to update them."
+  ru: "Создаёт виды одного узла для чертежа: разрезы с выбранных сторон видового куба и отдельный 3D-вид с обрезкой по узлу, с вашим именем узла, в выбранном масштабе и со знаками швов. Повторный запуск обновляет их."
+  de_de: "Erstellt die Zeichnungsansichten eines Knotens: Schnitte von den gewählten Seiten des ViewCube und eine auf den Knoten begrenzte 3D-Ansicht, mit Ihrem Knotennamen, im gewählten Maßstab und mit Nahtsymbolen. Erneut ausführen zum Aktualisieren."
+  fr_fr: "Crée les vues de dessin d'un nœud : coupes depuis les faces choisies du ViewCube et une vue 3D cadrée sur le nœud, avec votre nom de nœud, à l'échelle choisie et avec les symboles de soudure. Relancez pour les mettre à jour."
+  pl: "Tworzy widoki rysunkowe jednego węzła: przekroje z wybranych ścian kostki ViewCube i widok 3D przycięty do węzła, z Twoją nazwą węzła, w wybranej skali i z symbolami spoin. Uruchom ponownie, aby je zaktualizować."
+author: Ook
