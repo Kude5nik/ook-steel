@@ -768,7 +768,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Default plate position for any slope: centre the plate between the flange roots, drop bolt rows until it fits.</summary>
         void Fit(BeamColumnCtx c, ParamSet p)
         {
-            for (int it = 0; it < 12; it++)
+            for (int it = 0; it < 40; it++)
             {
                 var (ft, fb) = Margins(c, Geom(c, p));
                 if (ft == double.MaxValue) return;
@@ -783,8 +783,13 @@ namespace Ook.Steel.BeamColumn
                 p.Set("top", best);
                 if (bestM >= 0) return;
                 if (Math.Abs(best - top0) > 1e-9) continue;
-                if (p.I("rows") <= 2) return;
-                p.Set("rows", p.I("rows") - 1);
+                if (p.I("rows") > 2) { p.Set("rows", p.I("rows") - 1); continue; }
+                // 2 rows and still too tall (shallow sloped beam, the plate leans with the slope): smaller edge distances,
+                // down to the minimum 1.2·d0 (EN 1993-1-8 Table 3.3)
+                double eMin = Math.Ceiling(1.2 * Detailing.D0(BoltD(p)));
+                if (p.D("e1") - 5 >= eMin) { p.Set("e1", p.D("e1") - 5); continue; }
+                if (p.D("e2") - 5 >= Math.Max(eMin, p.D("e1"))) { p.Set("e2", p.D("e2") - 5); continue; }
+                return;
             }
         }
 
