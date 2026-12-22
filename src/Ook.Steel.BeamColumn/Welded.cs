@@ -205,7 +205,8 @@ namespace Ook.Steel.BeamColumn
                 foreach (var s in new[] { -1, 1 })
                 {
                     double z = s < 0 ? wL : wR;
-                    if (erection && s == finSide)
+                    // the other side too when the erection plate weld on the web side is wider than the web (it reaches the weld there)
+                    if (erection && (s == finSide || p.D("kf") > c.tw))
                     {
                         double pTop = c.yTop - p.D("top"), pBot = pTop - p.D("H");
                         W(P(w0, z), Up, R * s, pBot - w0, kfw);

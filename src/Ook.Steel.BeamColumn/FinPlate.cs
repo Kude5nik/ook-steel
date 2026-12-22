@@ -662,7 +662,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = "Right"; p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColFaceTf)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
-            if (!c.Square) Fit(c, p);
+            Fit(c, p);
             Evaluate(ctx, p);
             return p;
         }
@@ -772,9 +772,17 @@ namespace Ook.Steel.BeamColumn
             {
                 var (ft, fb) = Margins(c, Geom(c, p));
                 if (ft == double.MaxValue) return;
-                double shift = (fb - ft) / 2;
-                if (Math.Abs(shift) > 0.25) { p.Set("top", Math.Round((p.D("top") + shift) * 2) / 2); continue; }
-                if (ft >= 0 && fb >= 0) return;
+                // centre between the flange roots on the 0.5 mm grid of "top": of the two grid values next to the centre,
+                // take the one with the larger free margin (rounding to the nearest one could leave -0.1 mm on one side)
+                double top0 = p.D("top"), want = top0 + (fb - ft) / 2, best = top0, bestM = Math.Min(ft, fb);
+                foreach (var tt in new[] { Math.Floor(want * 2) / 2, Math.Ceiling(want * 2) / 2 })
+                {
+                    p.Set("top", tt); var (a, b) = Margins(c, Geom(c, p));
+                    if (Math.Min(a, b) > bestM + 1e-9) { bestM = Math.Min(a, b); best = tt; }
+                }
+                p.Set("top", best);
+                if (bestM >= 0) return;
+                if (Math.Abs(best - top0) > 1e-9) continue;
                 if (p.I("rows") <= 2) return;
                 p.Set("rows", p.I("rows") - 1);
             }
