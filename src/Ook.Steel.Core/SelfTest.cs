@@ -570,8 +570,7 @@ namespace Ook.Steel.Core
                 // a sloped haunch flange has a square end: the groove opens by up to t/2·sinα at half its thickness (α ≤ 35°)
                 if (g1 <= 2.5 && g <= (butt ? Math.Max(2.5, 0.3 * U.Mm(2 * dy)) : 2.5)) continue;
                 string msg = $"{stage}: {N(w)} (L {U.F(U.Mm(len))}) stands {(g > 900 ? "over 40" : U.F(g))} mm off the part it welds";
-                // Ж3: flange and web butt welds of the I-column shown as fillets on the column over the root gap (Pavel 2026-12-20)
-                if (rec.Kind == "BeamColumn.Welded" && g1 <= 2.5) Log.Write("TEST   note root gap " + msg); else errs.Add(msg);
+                errs.Add(msg);
             }
             // every bolt must pass through at least two elements (plate + member, or two plates)
             foreach (var b in parts.Where(IsBolt))

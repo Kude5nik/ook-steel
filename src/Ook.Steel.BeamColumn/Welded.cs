@@ -13,7 +13,7 @@ namespace Ook.Steel.BeamColumn
 {
     /// <summary>Ж3: beam welded to the column flange (rigid). Beam flanges and web welded to the column face, optional erection
     /// fin plate with bolts (the P1 fin plate, same code and checks), column stiffeners opposite the beam flanges (Ж1 code).
-    /// On an I-column the flange butt welds are modelled as fillet welds (Pavel 2026-12-20: keep so); on tubes as flat butt seams.</summary>
+    /// Beam to column: full penetration butt welds, flat seams in the root gap (Pavel 2026-12-22, before that fillet welds).</summary>
     public class WeldedBeam : IConnectionType, IDimViews
     {
         /// <summary>ЖТ2: square/rectangular tube column with through diaphragms at the beam flanges; the beam flanges are welded
@@ -31,6 +31,7 @@ namespace Ook.Steel.BeamColumn
         {
             CapTop = cap; TubeCol = tube || round; RoundCol = round;
             _fin = tube && !round ? new FinPlateToTube() : (FinPlate)new FinPlateToFlange();
+            _fin.ButtWeb = !tube && !round;
             _fin.InRigidJoint = true; _fin.PlumbEnd = !TubeCol;
         }
         public virtual string Kind => "BeamColumn.Welded";
@@ -38,7 +39,7 @@ namespace Ook.Steel.BeamColumn
         public virtual string Description => "Rigid. Beam flanges and web welded to the column flange, erection fin plate with bolts; column stiffeners.";
         public virtual Sketch Preview => Sketch.ColumnBeam(114)
             .Line(49, 73, 101, 73, Sketch.Plate, 4).Line(49, 147, 101, 147, Sketch.Plate, 4)
-            .Weld(110, 70, 6, -6).Weld(110, 150, 6, 6).Solid(110, 95, 3, 30, Sketch.Ink)
+            .Solid(110, 70, 4, 7, Sketch.Ink).Solid(110, 143, 4, 7, Sketch.Ink).Solid(110, 82, 4, 56, Sketch.Ink)   // flat butt seams: flanges, web
             .Rect(110, 95, 40, 30, Sketch.Plate, true).Dot(136, 104, 4, Sketch.Bolt).Dot(136, 116, 4, Sketch.Bolt);
         public IList<(string, BuiltInCategory)> MemberPrompts => _fin.MemberPrompts;
 
@@ -72,12 +73,11 @@ namespace Ook.Steel.BeamColumn
                 return p;
             }
             p.Set("rows", 2);
-            p.Set("gap", Math.Max(6, p.D("kf") + 1));   // root gap of the flange welds; the erection plate weld must not reach the beam end
+            p.Set("gap", TubeDiaphragm.Root);   // root gap of the butt welds
             p.Set("top", Math.Round((c.hb - (2 * p.D("e1") + p.D("p1"))) / 2 * 2) / 2);
             p.Set("erection", true);
-            p.Set("kff", Detailing.DefaultLeg(Math.Min(c.tfTop, c.tfBot), c.ColFaceTf));
-            p.Set("kfw", Detailing.DefaultLeg(c.tw, c.ColFaceTf));
             p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
+            p.Set("kfw", Detailing.DefaultLeg(p.D("tst"), Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf)));
             p["weldTypeB"] = "Site";   // beam welded to the column on site; erection plate and stiffeners in the shop
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col.Tw)));
             Evaluate(ctx, p);
@@ -114,8 +114,7 @@ namespace Ook.Steel.BeamColumn
             L.Add(new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options });
             L.Add(new FieldDef("Column", "trf", "Reinforcement thickness", FieldKind.Choice) { Options = th });
             L.Add(new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool));
-            L.Add(new FieldDef("Welds", "kff", "Weld leg, beam flanges") { Sym = "kf1" });
-            L.Add(new FieldDef("Welds", "kfw", "Weld leg, beam web and stiffeners") { Sym = "kf2" });
+            L.Add(new FieldDef("Welds", "kfw", "Weld leg, column stiffeners") { Sym = "kf2" });
             L.Add(new FieldDef("Welds", "weldType", "Weld type, fin plate and stiffeners", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
             L.Add(new FieldDef("Welds", "weldTypeB", "Weld type, beam to column", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
             return L;
@@ -130,19 +129,19 @@ namespace Ook.Steel.BeamColumn
                 p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             Sloped.Note(L, c); p.Set("sloped", Sloped.Is(c));
             if (Sloped.Is(c)) L.Add(new Check(Severity.Info, $"Sloped beam {U.F(c.SlopeDeg)}°: beam end cut parallel to the column face"));
-            double gap = p.D("gap"), kff = p.D("kff"), kfw = p.D("kfw"), tst = p.D("tst");
-            L.Add(Check.Rule(gap >= 0 && gap <= 10, Severity.Warning, $"Weld root gap {U.F(gap)} within 0…10"));
+            double gap = p.D("gap"), kfw = p.D("kfw"), tst = p.D("tst"); bool welds = p.B("welds");
+            L.Add(Check.Rule(gap <= 10 + 1e-6, Severity.Warning, $"Weld root gap {U.F(gap)} ≤ 10"));
+            L.Add(Check.Rule(gap >= 2 - 1e-6, welds ? Severity.Error : Severity.Warning, $"Weld root gap {U.F(gap)} ≥ 2"));
+            var v = c.Plumb(0);   // sloped beam: thicknesses in the plane of the column face
+            p[WeldButtFamily.SizesKey] = string.Join(";", new[] { v.tfTop, v.tfBot, c.tw }.Select(t => WeldButtFamily.Size(gap, t)).Distinct());
             double bf = 2 * Math.Min(U.Mm(c.Bm.Outer(c.Right)), U.Mm(c.Bm.Outer(-c.Right)));
             double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA), pc = c.BeamLineOnColA + sgn * webC;
-            BeamColumnAnalysis.OnColumnFace(L, c, false, "Beam flanges + welds", pc - bf / 2 - kff, pc + bf / 2 + kff);
-            if (p.B("welds"))
+            BeamColumnAnalysis.OnColumnFace(L, c, false, "Beam flanges", pc - bf / 2, pc + bf / 2);
+            if (welds)
             {
-                Detailing.FilletWeld(L, "Beam flange weld", kff, Math.Min(c.tfTop, c.tfBot), c.ColFaceTf, (bf - c.tw) / 2 - c.r);
-                // longest run on the erection plate side: above or below the plate (runs too short for a weld are left out, see Build)
-                double run0 = c.tfTop + c.r, clear = c.hb - run0 - c.tfBot - c.r;
-                if (p.B("erection")) clear = Math.Max(p.D("top") - run0, c.hb - p.D("top") - p.D("H") - c.tfBot - c.r);
-                Detailing.FilletWeld(L, "Beam web weld", kfw, c.tw, c.ColFaceTf, clear);
-                L.Add(new Check(Severity.Info, "Beam flanges: full penetration butt welds with backing and web access holes (scallops) in practice; modelled as fillet welds, confirm by calculation"));
+                if (p.B("stiff")) Detailing.FilletWeld(L, "Stiffener weld", kfw, tst, Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf), 100);
+                L.Add(new Check(Severity.Info, "Beam flanges and web to the column: full penetration butt welds, modelled as a flat seam in the root gap (backing bars and web access holes on the drawing)"));
+                if (p.B("erection")) L.Add(new Check(Severity.Info, "The erection plate is the backing of the web butt weld: fillet weld to the column on its outer side only"));
             }
             if (p.B("stiff"))
                 L.Add(Check.Rule(tst >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tst)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
@@ -186,47 +185,29 @@ namespace Ook.Steel.BeamColumn
             else if (Sloped.Is(c)) BeamColumnAnalysis.TrimBeamPlumb(doc, c, p.D("gap"), rec);
             else BeamColumnAnalysis.TrimBeam(doc, c, p.D("gap"), rec);
             // sloped beam: heights in the plane of the column face
-            double tan = Sloped.Tan(c), k = 1 / Sloped.Cos(c), top0 = c.yTop, gap = p.D("gap");
+            double gap = p.D("gap"); var cw = c.Plumb(gap / 2);   // welds: heights in the middle of the root gap
             c = c.Plumb(0);
 
             var notes = new List<string>();
             if (welds)
             {
-                int kff = p.I("kff"), kfw = p.I("kfw");
-                var N = c.N; var R = c.Right; var Up = c.V;
-                double zL = -U.Mm(c.Bm.Outer(-c.Right)), zR = U.Mm(c.Bm.Outer(c.Right));
-                double webC = BeamColumnAnalysis.WebCenterRight(c), wL = webC - c.tw / 2, wR = webC + c.tw / 2;
-                XYZ P(double y, double z) => c.Pc + Up * U.Ft(y) + R * U.Ft(z);
-                void W(XYZ s, XYZ dir, XYZ side, double len, int leg)
+                var R = cw.Right; var Up = cw.V;
+                double zL = -U.Mm(cw.Bm.Outer(-R)), zR = U.Mm(cw.Bm.Outer(R)), wL = BeamColumnAnalysis.WebCenterRight(cw) - cw.tw / 2;
+                void W(double y, double z, XYZ dir, XYZ side, double len, double t)
                 {
                     if (len < 10) return;
-                    // flange weld: lifted off a flange that turns toward it, moved after one that turns away (it starts at the root gap)
-                    double sUp = side.DotProduct(Up);
-                    if (Math.Abs(sUp) > 0.9) s += side * U.Ft(sUp * tan > 0 ? leg * Math.Abs(tan) : -gap * Math.Abs(tan));
-                    try { rec.Parts.Add(Place.Weld(doc, c.Column, s, dir, N, side, len, leg, siteB).Id); }
+                    try
+                    {
+                        var w = Place.WeldButt(doc, cw.Column, cw.Pc + Up * U.Ft(y) + R * U.Ft(z), dir, cw.N, side, len, gap, t, siteB);
+                        if (w == null) notes.Add("butt weld: the weld family " + WeldButtFamily.Name(WeldButtFamily.Size(gap, t)) + " is not loaded"); else rec.Parts.Add(w.Id);
+                    }
                     catch (Exception ex) { Log.Write("Weld: " + ex.Message); notes.Add(ex.Message); }
                 }
-                double yt = c.yTop, yti = c.yTop - c.tfTop, yb = c.yBot, ybi = c.yBot + c.tfBot;
-                W(P(yt, zL), R, Up, zR - zL, kff);
-                W(P(yb, zL), R, -Up, zR - zL, kff);
-                W(P(yti, zL), R, -Up, wL - c.r - zL, kff); W(P(yti, wR + c.r), R, -Up, zR - wR - c.r, kff);
-                W(P(ybi, zL), R, Up, wL - c.r - zL, kff); W(P(ybi, wR + c.r), R, Up, zR - wR - c.r, kff);
-                // web, both sides; on the erection plate side split above and below the plate
-                double lean = kfw * Math.Abs(tan), w0 = ybi + c.r + lean, w1 = yti - c.r - lean;
-                int finSide = p.S("side") == "Left" ? -1 : 1;
-                foreach (var s in new[] { -1, 1 })
-                {
-                    double z = s < 0 ? wL : wR;
-                    // the other side too when the erection plate weld on the web side is wider than the web (it reaches the weld there)
-                    if (erection && (s == finSide || p.D("kf") > c.tw))
-                    {
-                        double pTop = (top0 - p.D("top")) * k + lean, pBot = (top0 - p.D("top") - p.D("H")) * k - lean;
-                        double min = Math.Max(30, 6 * 0.7 * kfw) - 0.01;   // no shorter fillet welds (EN 1993-1-8 4.5.1)
-                        if (pBot - w0 >= min) W(P(w0, z), Up, R * s, pBot - w0, kfw);
-                        if (w1 - pTop >= min) W(P(pTop, z), Up, R * s, w1 - pTop, kfw);
-                    }
-                    else W(P(w0, z), Up, R * s, w1 - w0, kfw);
-                }
+                // flanges full width, web between the root radii (web access holes there)
+                W(cw.yTop, zL, R, -Up, zR - zL, cw.tfTop);
+                W(cw.yBot, zL, R, Up, zR - zL, cw.tfBot);
+                double w0 = cw.yBot + cw.tfBot + cw.r;
+                W(w0, wL, Up, R, cw.yTop - cw.tfTop - cw.r - w0, cw.tw);
             }
             if (p.B("stiff")) ExtendedEndPlate.Stiffeners(doc, c, p.D("tst"), welds, p.I("kfw"), site, rec, notes, hostless: c.PlumbCut);
             ColumnWeb.Build(doc, c, p, welds, p.I("kfw"), site, rec, notes);

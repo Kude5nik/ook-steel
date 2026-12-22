@@ -11,7 +11,7 @@ namespace Ook.Steel.BeamColumn
     {
         /// <summary>П1 / П1с, ПТ1 (tube = 1), ПТ2 (tube = 2, plate through the tube): front view on the plate, top view;
         /// round: P1 on a round tube (drawn as a tube wall, round tube colour).</summary>
-        public static IList<(string name, Sketch sketch)> FinPlate(bool Web, int tube = 0, bool round = false, bool channel = false)
+        public static IList<(string name, Sketch sketch)> FinPlate(bool Web, int tube = 0, bool round = false, bool channel = false, bool buttWeb = false)
         {
             var col = round ? MemberKind.ColumnRoundTube : tube > 0 ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = channel ? MemberKind.BeamChannel : MemberKind.BeamI;
             bool tw = tube > 0 || round;
@@ -28,9 +28,10 @@ namespace Ook.Steel.BeamColumn
             if (tw) t.Mem(38, 10, 7, 200, col).Mem(12, 10, 7, 200, col);   // tube: near and far wall (cut in plan)
             else t.Mem(25, 10, 20, 200, col).Mem(0, 105, 25, 10, col);
             t.Mem(70, channel ? 38 : 50, 260, channel ? 74 : 116, bm).Mem(70, 104, 260, 8, bm)
-                .Rect(tube == 2 ? 0 : 45, 112, tube == 2 ? 150 : 105, 12, Sketch.Plate, true).Weld(45, 112, 6, -6).Weld(45, 124, 6, 6)
+                .Rect(tube == 2 ? 0 : 45, 112, tube == 2 ? 150 : 105, 12, Sketch.Plate, true).Weld(45, 124, 6, 6)
                 .BoltV(125, 104, 124, 3)
                 .DimV(178, 112, 124, "tp", "tp", 152).DimH(45, 70, 36, "gap", "g", 105).Tag(50, 128, 78, 150, "kf", "kf");
+            if (buttWeb) t.Solid(45, 104, 25, 8, Sketch.Ink); else t.Weld(45, 112, 6, -6);   // Ж3: the web is butt welded to the column
             if (tube == 2) t.Weld(12, 112, -6, -6).Weld(12, 124, -6, 6).DimH(0, 12, 190, "pr", "a", 124);
             return new List<(string, Sketch)> { ("Front", f), ("Top", t) };
         }
@@ -258,10 +259,10 @@ namespace Ook.Steel.BeamColumn
             var t = Sketch.Plain().Mem(0, 0, 50, 220, col).MemLine(10, 0, 10, 220, col).MemLine(40, 0, 40, 220, col)
                 .Mem(65, 50, 265, 120, bm).MemLine(65, 58, 330, 58, bm).MemLine(65, 162, 330, 162, bm)
                 .Rect(10, 50, 30, 8, Sketch.Plate, true).Rect(10, 162, 30, 8, Sketch.Plate, true)
-                .Weld(50, 50, 8, -8).Weld(50, 170, 8, 8).Rect(50, 80, 60, 60, Sketch.Plate, false, 1);
-            t.DimH(50, 65, 30, "gap", "g", 50).Tag(25, 170, 80, 200, "tst", "ts").Tag(56, 46, 130, 30, "kff", "kf1").Tag(52, 150, 120, 190, "kfw", "kf2");
+                .Solid(50, 50, 15, 8, Sketch.Ink).Solid(50, 162, 15, 8, Sketch.Ink).Solid(50, 66, 15, 88, Sketch.Ink).Weld(40, 58, -5, 5).Rect(50, 80, 60, 60, Sketch.Plate, false, 1);
+            t.DimH(50, 65, 30, "gap", "g", 50).Tag(25, 170, 80, 200, "tst", "ts").Tag(37, 61, 15, 110, "kfw", "kf2");
             var list = new List<(string, Sketch)> { ("Side", t) };
-            foreach (var (n, sk) in FinPlate(false)) list.Add(("Erection plate: " + n, sk));
+            foreach (var (n, sk) in FinPlate(false, buttWeb: true)) list.Add(("Erection plate: " + n, sk));
             return list;
         }
 

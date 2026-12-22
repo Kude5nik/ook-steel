@@ -794,6 +794,8 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Ж3: the end of a sloped beam is cut parallel to the column face (its flanges and web are welded to it); else square.</summary>
         public bool PlumbEnd { get; set; }
+        /// <summary>Ж3: the beam web is butt welded to the column over this plate as backing, so the plate has no weld on the web side.</summary>
+        internal bool ButtWeb;
 
         /// <summary>Fin plate geometry for any beam direction. The plate lies in the beam web plane: top and bottom edges along the beam, far
         /// edge and bolt line square to it (Pavel 2026-12-22, before: an upright rectangle), its column edge on the column face; the bolt
@@ -1013,7 +1015,7 @@ namespace Ook.Steel.BeamColumn
             if (p.B("welds"))
             {
                 Detailing.FilletWeld(L, "Plate-to-column weld", kf, tp, c.ColFaceTf, H);
-                L.Add(Check.Rule(kf < gap, Severity.Warning, $"Weld leg {U.F(kf)} < gap {U.F(gap)} (weld next to the beam web must not hit the beam end)"));
+                if (!ButtWeb) L.Add(Check.Rule(kf < gap, Severity.Warning, $"Weld leg {U.F(kf)} < gap {U.F(gap)} (weld next to the beam web must not hit the beam end)"));
                 L.Add(Check.Rule(g.NearX - nut >= kf + 2, Severity.Warning, "Nut/head clears the weld at the column face"));
             }
             return L;
@@ -1064,6 +1066,7 @@ namespace Ook.Steel.BeamColumn
                     double lo = Math.Max(0, kf * g.Tan), hi = Math.Max(0, -kf * g.Tan), wl = g.He - lo - hi; var Up = c.Up;
                     foreach (var (z, n) in new[] { (0.0, -g.Nv), (tp, g.Nv) })
                     {
+                        if (ButtWeb && z == 0) continue;
                         // through plate: the same welds at the far wall, legs pointing away from the tube
                         if (Tube == 2) rec.Parts.Add(Place.Weld(doc, plate, g.Low(g.X0 - c.ColDepthN, z) + Up * U.Ft(hi), Up, n, -g.Ux, wl, kf, site).Id);
                         var root = g.Low(g.X0, z) + Up * U.Ft(lo);
