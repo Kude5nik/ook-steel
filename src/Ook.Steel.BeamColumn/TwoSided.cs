@@ -37,11 +37,13 @@ namespace Ook.Steel.BeamColumn
         {
             if (members.Count < 2) throw new OokException("Select the column and a beam.");
             var c1 = (BeamColumnCtx)Inner.Analyze(doc, new List<Element> { members[0], members[1] });
+            if (c1.Channel) throw new OokException("Channel beam: only П1, П2, П3 and П7 (fin plate, end plates, seat) are available.");
             Element b2 = members.Count > 2 ? members[2] : FindOpposite(doc, c1);
             if (b2 == null) throw new OokException("No beam on the opposite face of the column (within 250 mm): use a one-sided connection.");
             BeamColumnCtx c2;
             try { c2 = (BeamColumnCtx)Inner.Analyze(doc, new List<Element> { members[0], b2 }); }
             catch (OokException ex) { throw new OokException("Opposite beam " + Ids.Value(b2.Id) + ": " + Lang.T(ex.Message)); }
+            if (c2.Channel) throw new OokException("Opposite beam " + Ids.Value(b2.Id) + ": " + Lang.T("Channel beam: only П1, П2, П3 and П7 (fin plate, end plates, seat) are available."));
             if (c2.N.DotProduct(c1.N) > -0.99) throw new OokException("The second beam is not on the opposite face of the column.");
             if (members.Count == 2 && Pairs.Connected(doc).Contains(Pairs.Key(members[0].Id, b2.Id)))
                 throw new OokException("The opposite beam " + Ids.Value(b2.Id) + " already has a connection: delete it first.");

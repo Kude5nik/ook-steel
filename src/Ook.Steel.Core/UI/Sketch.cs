@@ -111,6 +111,8 @@ namespace Ook.Steel.Core.UI
             _items.Add(new Item { Kind = K.Tri, X1 = x0, Y1 = y0, X2 = x1, Y2 = y1, C = line, FillC = fill, FillA = fillA, Sw = sw, Member = member, Pts = pts });
             return this;
         }
+        /// <summary>Member outline (closed polygon) in member colours.</summary>
+        public Sketch MemPoly(double[] pts, Ink3 fill, Ink3 line) => Poly(pts, line, fill, 1, 1.5, true);
         /// <summary>Points of a regular polygon with n corners round (cx, cy) (circles in plan: n = 48; octagon: n = 8, rotated by half a step).</summary>
         public static double[] Ngon(double cx, double cy, double r, int n, double rot = 0)
         {

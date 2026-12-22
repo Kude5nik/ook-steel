@@ -42,6 +42,14 @@ namespace Ook.Steel.Core
         IList<(string name, UI.Sketch sketch)> DimViews { get; }
     }
 
+    /// <summary>A subtype that also takes a channel beam: its picture and dimension sketches follow the picked members.</summary>
+    public interface IMemberViews
+    {
+        bool ChannelBeams { get; }
+        UI.Sketch PreviewFor(object ctx);
+        IList<(string name, UI.Sketch sketch)> DimViewsFor(object ctx);
+    }
+
     /// <summary>One connection subtype (e.g. fin plate beam-to-column).</summary>
     /// <summary>A subtype that needs more members than a column-beam pair (two-sided nodes): the self test makes them
     /// (inside its rolled-back transaction group) when the test model has none.</summary>

@@ -38,6 +38,8 @@ namespace Ook.Steel.Core.UI
                     sp.Children.Add(t.Preview.ToElement(240));
                     sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap });
                     sp.Children.Add(new TextBlock { Text = Lang.T(t.Description), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, FontSize = 11 });
+                    if (t is IMemberViews mv && mv.ChannelBeams)
+                        sp.Children.Add(new TextBlock { Text = Lang.T("Also for channel beams"), Foreground = Brushes.DimGray, FontSize = 11, FontStyle = FontStyles.Italic, Margin = new Thickness(0, 2, 0, 0) });
                     var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
                     row.Children.Add(new TextBlock { Text = Lang.T("In the model") + ": " + n, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
                         Foreground = n > 0 ? new SolidColorBrush(Color.FromRgb(0x2a, 0x7a, 0x3a)) : Brushes.DimGray, FontWeight = n > 0 ? FontWeights.SemiBold : FontWeights.Normal });

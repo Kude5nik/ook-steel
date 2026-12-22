@@ -43,6 +43,15 @@ namespace Ook.Steel.BeamColumn
         public double ColR;         // column root radius (mm)
         // beam section in mm, relative to beam location line, along V
         public double hb, tw, tfTop, tfBot, r, yTop, yBot;
+        // ---- channel beam (single UPN / UPE / ДСТУ channel, pinned subtypes П1, П2, П7, П3 only) ----
+        public bool Channel;
+        public double Open;         // channel: side of the flanges along Right (+1 or -1); the flat back of the web is on the other side
+        public double RootR, Taper; // channel: root radius (mm), slope of the inner flange faces (0.08 = 8 %)
+        public double PlumbK = 1;   // vertical depths of a plumb cut are this much larger (1/cos θ)
+        /// <summary>Position along Right (mm from the beam line) w mm from the flat back of a channel toward its flange tips.</summary>
+        public double FromBack(double w) => Open * (w - U.Mm(Bm.Outer(-Right * Open)));
+        /// <summary>Flange thickness (mm) at position r along Right: tapered channel flanges are thicker at the web.</summary>
+        public double TfAt(bool top, double r) => PlumbK * U.Mm(Bm.FlangeTAt(top ? Bm.D : -Bm.D, U.Ft(r) * Math.Sign(Right.DotProduct(Bm.W))));
         public double WebPos(XYZ n) => U.Mm(n.DotProduct(Bm.W) > 0 ? Bm.Web2 : -Bm.Web1);
         public Dictionary<int, (double e, double m, double h)> BoltDims = new Dictionary<int, (double, double, double)>();
         public List<int> BoltSizes = new List<int>();
@@ -93,20 +102,22 @@ namespace Ook.Steel.BeamColumn
             c.Pc = Pc + Up * (pa - Pc).DotProduct(Up);
             c.O = -N; c.Oh = -N; c.V = Up;
             c.hb = hb * k; c.tfTop = tfTop * k; c.tfBot = tfBot * k; c.r = r * k; c.yTop = yTop * k; c.yBot = yBot * k;
-            c.PlumbCut = true;
+            c.PlumbCut = true; c.PlumbK = k;
             return c;
         }
     }
 
     public static class BeamColumnAnalysis
     {
-        public static BeamColumnCtx Analyze(Document doc, IList<Element> members)
+        /// <param name="channel">The subtype can take a channel beam; the others refuse it (reason on the greyed card).</param>
+        public static BeamColumnCtx Analyze(Document doc, IList<Element> members, bool channel = false)
         {
             var col = members[0]; var beam = members[1];
             if (!(beam.Location is LocationCurve lc) || !(lc.Curve is Line line)) throw new OokException("The beam must be straight.");
             var c = new BeamColumnCtx { Column = col, Beam = beam };
             c.Bm = Section.Read(beam);
             if (c.Bm.Box) throw new OokException("Tube beams are not supported (I or H beams only).");
+            if (c.Bm.Channel && !channel) throw new OokException("Channel beam: only П1, П2, П3 and П7 (fin plate, end plates, seat) are available.");
             var axis = Section.AxisOf(col, out var colOrigin, out _);
             c.Up = axis.Z < 0 ? -axis : axis;
             try { c.Col = Section.Read(col); c.ColAxisPt = c.Col.Origin; }
@@ -123,6 +134,7 @@ namespace Ook.Steel.BeamColumn
                 (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(col);
                 Log.Write($"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
             }
+            if (c.Col != null && c.Col.Channel) throw new OokException("Channel columns are not supported (I, H and tube columns only).");
             Log.Write($"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.Box ? $"tube {U.F(U.Mm(c.Col.H))}x{U.F(U.Mm(c.Col.B))}x{U.F(U.Mm(c.Col.WallT))} r={U.F(U.Mm(c.Col.CornerR))}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
 
             double Dist(XYZ p) { var d = p - c.ColAxisPt; return (d - c.Up * d.DotProduct(c.Up)).GetLength(); }
@@ -206,6 +218,11 @@ namespace Ook.Steel.BeamColumn
             c.hb = U.Mm(c.Bm.H); c.tw = U.Mm(c.Bm.Tw); c.r = U.Mm(c.Bm.R);
             c.yTop = U.Mm(c.Bm.Outer(c.V)); c.yBot = -U.Mm(c.Bm.Outer(-c.V));
             c.tfTop = U.Mm(c.Bm.FlangeT(c.V)); c.tfBot = U.Mm(c.Bm.FlangeT(-c.V));
+            if (c.Bm.Channel)
+            {
+                c.Channel = true; c.RootR = U.Mm(c.Bm.RootR); c.Taper = c.Bm.Taper;
+                c.Open = (c.Bm.BackAtMax ? -1 : 1) * Math.Sign(c.Right.DotProduct(c.Bm.W));
+            }
             if (!c.Square) Log.Write($"Slope {U.F(c.SlopeDeg)}°, skew {U.F(c.SkewDeg)}°{(c.Round ? ", round column" : "")}");
 
             var bf = FamilyService.Find(doc, FamilyService.BoltNames);
@@ -583,16 +600,26 @@ namespace Ook.Steel.BeamColumn
         public static string Members(BeamColumnCtx c) => TypeName(c.Column) + " / " + TypeName(c.Beam);
         public static string TypeName(Element e) => e?.Document.GetElement(e.GetTypeId())?.Name ?? (e == null ? "?" : Ids.Value(e.Id).ToString());
 
-        public static int DefaultBolt(double hb, List<int> avail, double clearMm = double.MaxValue)
+        public static int DefaultBolt(double hb, List<int> avail, double clearMm = double.MaxValue) => DefaultBolt(hb, avail, _ => clearMm);
+        /// <summary>room: plate depth available for a bolt size.</summary>
+        public static int DefaultBolt(double hb, List<int> avail, Func<int, double> room)
         {
             int d = hb <= 160 ? 12 : hb <= 500 ? 20 : 24;
             var steps = new[] { 24, 20, 16, 12 };
-            while (d > 12 && 2 * Detailing.DefaultEdge(d) + Detailing.DefaultPitch(d) > clearMm + 1e-6) d = steps[Array.IndexOf(steps, d) + 1];
+            while (d > 12 && 2 * Detailing.DefaultEdge(d) + Detailing.DefaultPitch(d) > room(d) + 1e-6) d = steps[Array.IndexOf(steps, d) + 1];
             if (avail.Count == 0 || avail.Contains(d)) return d;
             return avail.OrderBy(x => Math.Abs(x - d)).First();
         }
         /// <summary>Free web depth between the beam flange root radii (mm).</summary>
         public static double ClearWeb(BeamColumnCtx c) => c.hb - c.tfTop - c.tfBot - 2 * c.r;
+        /// <summary>Largest depth of a plate on the beam web with its edge e beyond the outer bolts. On the flat back of a channel only the
+        /// bolt heads inside must clear the flanges; the plate itself may be as deep as the beam.</summary>
+        public static double WebPlateRoom(BeamColumnCtx c, int d, double e) => c.Channel ? Math.Min(c.hb, ClearWeb(c) - Dims(c, d).e + 2 * e) : ClearWeb(c);
+        /// <summary>Note shared by all subtypes with a channel beam.</summary>
+        public static void ChannelNote(List<Check> L, BeamColumnCtx c)
+        {
+            if (c.Channel) L.Add(new Check(Severity.Info, "Channel beam: a load in the web plane also twists it (the shear centre lies outside the web); restrain it against twisting (floor, cross beams)"));
+        }
         /// <summary>Target depth of plates on the beam web (fin plates, short end plates), as a part of h.</summary>
         public const double WebPlateDepth = 0.75;
     }
@@ -621,7 +648,7 @@ namespace Ook.Steel.BeamColumn
     }
 
     /// <summary>Fin plate beam-to-column, to the column flange or web.</summary>
-    public abstract class FinPlate : IConnectionType, IDimViews
+    public abstract class FinPlate : IConnectionType, IDimViews, IMemberViews
     {
         protected readonly bool Web;
         protected FinPlate(bool web) { Web = web; }
@@ -637,9 +664,15 @@ namespace Ook.Steel.BeamColumn
         public IList<(string, BuiltInCategory)> MemberPrompts => new List<(string, BuiltInCategory)>
         { ("Select the column", BuiltInCategory.OST_StructuralColumns), ("Select the beam", BuiltInCategory.OST_StructuralFraming) };
 
+        /// <summary>Channel beams: not with the plate through the tube (ПТ2).</summary>
+        public bool ChannelBeams => Tube != 2;
+        public Sketch PreviewFor(object ctx) => ChannelBeams && ctx is BeamColumnCtx c && c.Channel ? ChannelSketches.Fin(ChannelSketches.ColOf(Web, c.Box, c.Round)) : Preview;
+        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) =>
+            ctx is BeamColumnCtx c && c.Channel ? DimSketches.FinPlate(Web, Tube, c.Round, true) : DimViews;
+
         public object Analyze(Document doc, IList<Element> members)
         {
-            var c = BeamColumnAnalysis.Analyze(doc, members);
+            var c = BeamColumnAnalysis.Analyze(doc, members, ChannelBeams);
             if (Tube == 0) BeamColumnAnalysis.Require(c, Web, 45, 45, true, "Fin plate to column flange", "Fin plate to column web");
             else BeamColumnAnalysis.Require(c, false, 45, Tube == 2 ? 0.5 : 45, false, Title, null, true);
             return c;
@@ -648,11 +681,11 @@ namespace Ook.Steel.BeamColumn
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx; var p = new ParamSet();
-            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, BeamColumnAnalysis.ClearWeb(c));
+            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => BeamColumnAnalysis.WebPlateRoom(c, x, Detailing.DefaultEdge(x)));
             double d0 = d + BeamColumnAnalysis.HoleClearance(d);
             double e = U.Ceil5(2 * d0), pitch = U.Ceil5(3 * d0);
             double tp = BeamColumnAnalysis.Thicknesses.Where(t => t <= 0.5 * d + 1e-9).DefaultIfEmpty(6).Max();
-            double clear = c.hb - c.tfTop - c.tfBot - 2 * c.r;
+            double clear = BeamColumnAnalysis.WebPlateRoom(c, d, e);
             int nmax = (int)Math.Floor((clear - 2 * e) / pitch) + 1;
             int ntarget = (int)Math.Ceiling((BeamColumnAnalysis.WebPlateDepth * c.hb - 2 * e) / pitch - 1e-9) + 1;
             int n = Math.Max(2, Math.Min(nmax, ntarget));
@@ -660,7 +693,7 @@ namespace Ook.Steel.BeamColumn
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", e);
             p.Set("e2", Math.Max(e, 100 - 10 - e));   // plate at least 100 wide (gap 10 + eb + e2)
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
-            p["side"] = "Right"; p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColFaceTf)); p["weldType"] = "Shop";
+            p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColFaceTf)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
             Fit(c, p);
             Evaluate(ctx, p);
@@ -683,7 +716,8 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
                 new FieldDef("Plate", "tp", "Thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList(), Sym = "tp" },
                 new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
-                new FieldDef("Plate", "side", "Side of the web", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },
+                c.Channel ? new FieldDef("Plate", "info_side", "Side of the web", FieldKind.Info) // always the flat back
+                    : new FieldDef("Plate", "side", "Side of the web", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },
                 new FieldDef("Plate", "gap", "Gap to column") { Sym = "g" },
                 Tube == 2 ? new FieldDef("Plate", "pr", "Projection beyond the far wall") { Sym = "a" } : null,
                 new FieldDef("Plate", "info_H", "Plate height", FieldKind.Info),
@@ -697,6 +731,8 @@ namespace Ook.Steel.BeamColumn
         public IList<(string name, Sketch sketch)> DimViews => DimSketches.FinPlate(Web, Tube);
 
         static int BoltD(ParamSet p) => BeamColumnAnalysis.BoltD(p);
+        /// <summary>Side of the web for the plate. Channel: always the flat back, where no flange is in the way of the nuts.</summary>
+        static string Side(BeamColumnCtx c, ParamSet p) => c.Channel ? (c.Open > 0 ? "Left" : "Right") : p == null ? "Right" : p.S("side");
 
         /// <summary>Fin plate geometry for any beam direction. The plate is a vertical rectangle in the beam web plane (edges vertical
         /// and along the beam in plan), its column edge on the column face; the bolt line is square to the beam axis at 'eb' from the
@@ -714,7 +750,7 @@ namespace Ook.Steel.BeamColumn
         {
             var g = new Geo();
             int n = Math.Max(1, p.I("rows")); double p1 = p.D("p1"), e1 = p.D("e1"), eb = p.D("eb"), e2 = p.D("e2"), gap = p.D("gap"), tp = p.D("tp"), top = p.D("top");
-            g.Nv = (c.Right * (p.S("side") == "Left" ? -1 : 1)).Normalize();
+            g.Nv = (c.Right * (Side(c, p) == "Left" ? -1 : 1)).Normalize();
             g.Ux = (-c.Oh).Normalize();
             var Up = c.Up;
             g.Zin = c.WebPos(g.Nv);
@@ -758,11 +794,22 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Free distance from the plate to the beam flange root radii (top, bottom), only where the plate lies over the beam.</summary>
         static (double top, double bot) Margins(BeamColumnCtx c, Geo g)
         {
-            double topIn = c.yTop - c.tfTop - c.r, botIn = c.yBot + c.tfBot + c.r;
+            // on the flat back of a channel nothing is in the way: the plate only stays within the beam depth
+            double topIn = c.Channel ? c.yTop : c.yTop - c.tfTop - c.r, botIn = c.Channel ? c.yBot : c.yBot + c.tfBot + c.r;
             double V(XYZ q) => U.Mm((q - c.Pc).DotProduct(c.V));
             var over = g.Outline.Where(q => (q - g.Pend).DotProduct(-c.O) >= -1e-6).ToList();
             if (over.Count == 0) return (double.MaxValue, double.MaxValue);
             return (over.Min(q => topIn - V(q)), over.Min(q => V(q) - botIn));
+        }
+
+        /// <summary>Margins for the default position: a channel also needs its bolt heads clear of the flange roots inside.</summary>
+        static (double top, double bot) FitMargins(BeamColumnCtx c, Geo g, ParamSet p)
+        {
+            var (t, b) = Margins(c, g);
+            if (!c.Channel || t == double.MaxValue) return (t, b);
+            double V(XYZ q) => U.Mm((q - c.Pc).DotProduct(c.V));
+            double head = BeamColumnAnalysis.Dims(c, BoltD(p)).e / 2;
+            return (Math.Min(t, g.Bolts.Min(q => c.yTop - c.tfTop - c.r - V(q)) - head), Math.Min(b, g.Bolts.Min(q => V(q) - c.yBot - c.tfBot - c.r) - head));
         }
 
         /// <summary>Default plate position for any slope: centre the plate between the flange roots, drop bolt rows until it fits.</summary>
@@ -770,14 +817,14 @@ namespace Ook.Steel.BeamColumn
         {
             for (int it = 0; it < 40; it++)
             {
-                var (ft, fb) = Margins(c, Geom(c, p));
+                var (ft, fb) = FitMargins(c, Geom(c, p), p);
                 if (ft == double.MaxValue) return;
                 // centre between the flange roots on the 0.5 mm grid of "top": of the two grid values next to the centre,
                 // take the one with the larger free margin (rounding to the nearest one could leave -0.1 mm on one side)
                 double top0 = p.D("top"), want = top0 + (fb - ft) / 2, best = top0, bestM = Math.Min(ft, fb);
                 foreach (var tt in new[] { Math.Floor(want * 2) / 2, Math.Ceiling(want * 2) / 2 })
                 {
-                    p.Set("top", tt); var (a, b) = Margins(c, Geom(c, p));
+                    p.Set("top", tt); var (a, b) = FitMargins(c, Geom(c, p), p);
                     if (Math.Min(a, b) > bestM + 1e-9) { bestM = Math.Min(a, b); best = tt; }
                 }
                 p.Set("top", best);
@@ -796,6 +843,8 @@ namespace Ook.Steel.BeamColumn
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = (BeamColumnCtx)ctx; var L = new List<Check>();
+            p["side"] = Side(c, p);
+            if (c.Channel) p["info_side"] = "Flat back of the channel";
             int d = BoltD(p);
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), eb = p.D("eb"), e2 = p.D("e2"), gap = p.D("gap"), tp = p.D("tp"), kf = p.D("kf");
             var g = Geom(c, p);
@@ -824,7 +873,9 @@ namespace Ook.Steel.BeamColumn
             double topIn = c.yTop - c.tfTop - c.r, botIn = c.yBot + c.tfBot + c.r;
             double V(XYZ q) => U.Mm((q - c.Pc).DotProduct(c.V));
             var (ft, fb) = Margins(c, g);
-            if (ft != double.MaxValue)
+            if (ft != double.MaxValue && c.Channel)
+                L.Add(Check.Rule(Math.Min(ft, fb) >= -1e-6, Severity.Error, $"Plate within the beam depth: free {U.F(Math.Min(ft, fb))} ≥ 0"));
+            else if (ft != double.MaxValue)
             {
                 L.Add(Check.Rule(ft >= -1e-6, Severity.Error, $"Plate clears the beam top flange and root radius: free {U.F(ft)} ≥ 0"));
                 L.Add(Check.Rule(fb >= -1e-6, Severity.Error, $"Plate clears the beam bottom flange and root radius: free {U.F(fb)} ≥ 0"));
@@ -834,6 +885,9 @@ namespace Ook.Steel.BeamColumn
             double nt = g.Bolts.Min(b => topIn - V(b)), nb = g.Bolts.Min(b => V(b) - botIn);
             L.Add(Check.Rule(nt >= nut, Severity.Warning, $"Nut/head clears top flange root: {U.F(nt)} ≥ {U.F(nut)}"));
             L.Add(Check.Rule(nb >= nut, Severity.Warning, $"Nut/head clears bottom flange root: {U.F(nb)} ≥ {U.F(nut)}"));
+
+            if (c.Channel) L.Add(Check.Rule(Math.Min(nt, nb) >= Detailing.D0(d) / 2 - 1e-6, Severity.Error, $"Bolt holes clear the channel flange roots: {U.F(Math.Min(nt, nb))} ≥ d0/2 = {U.F(Detailing.D0(d) / 2)}"));
+            BeamColumnAnalysis.ChannelNote(L, c);
 
             // plate on the column face
             double margin = p.B("welds") ? kf : 0;

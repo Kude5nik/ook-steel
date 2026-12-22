@@ -170,7 +170,7 @@ namespace Ook.Steel.Core
             int n = ConnectionStore.All(doc).Count(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name);
             var host = new TemplateHost { Kind = t.Kind, Code = Registry.Code(t.Kind), List = new List<ConnTemplate> { t }, Defaults = () => type.Defaults(doc, ctx) };
             var pw = new ParamWindow(type, type.Fields(doc, ctx), t.Resolve(type.Defaults(doc, ctx)), v => type.Evaluate(ctx, v), false, host, 0,
-                Lang.T("Checks are shown for one of its connections. After saving, all its connections are rebuilt") + ": " + n);
+                Lang.T("Checks are shown for one of its connections. After saving, all its connections are rebuilt") + ": " + n, ctx: ctx);
             if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return false;
             t.Values = pw.TemplateValues(); t.Auto = pw.AutoKeys;
             using (var tg = new TransactionGroup(doc, "Ook: template " + t.Name))

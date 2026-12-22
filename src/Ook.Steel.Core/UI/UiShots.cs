@@ -38,7 +38,7 @@ namespace Ook.Steel.Core.UI
                     if (++n > 4) break;
                     var type = ctxs.Keys.Last(); var ctx = ctxs[type];
                     LastSubtype.Preview = type.Kind;
-                    Shot(new SubtypeWindow("Beam to Column", types, reasons), folder, n + "-subtypes");
+                    Shot(new SubtypeWindow("Beam to Column", types, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null), folder, n + "-subtypes");
 
                     using (var mark = new Highlight(uidoc))
                     {
@@ -46,12 +46,12 @@ namespace Ook.Steel.Core.UI
                         Log.Write($"UI shots {n}: {Pairs.Where(m)}, {Registry.Code(type.Kind)}, highlighted {uidoc.Selection.GetElementIds().Count}");
                     }
                     var p = type.Defaults(doc, ctx); var fields = type.Fields(doc, ctx);
-                    Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false), folder, n + "-params");
-                    Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false), folder, n + "-params-all", w => ((ParamWindow)w).ToggleChecks());
-                    Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), true, same: 12), folder, n + "-edit");
+                    Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false, ctx: ctx), folder, n + "-params");
+                    Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false, ctx: ctx), folder, n + "-params-all", w => ((ParamWindow)w).ToggleChecks());
+                    Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), true, same: 12, ctx: ctx), folder, n + "-edit");
                     var bad = new ParamSet(p); // sizes far too small: errors and warnings listed
                     foreach (var f in fields.Where(f => f.Kind == FieldKind.Number).Take(4)) bad.Set(f.Key, 5);
-                    Shot(new ParamWindow(type, fields, bad, v => type.Evaluate(ctx, v), false), folder, n + "-params-errors");
+                    Shot(new ParamWindow(type, fields, bad, v => type.Evaluate(ctx, v), false, ctx: ctx), folder, n + "-params-errors");
                 }
             }
             finally { LastSubtype.Preview = null; }

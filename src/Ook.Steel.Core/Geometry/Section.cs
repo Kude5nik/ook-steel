@@ -20,6 +20,13 @@ namespace Ook.Steel.Core.Geometry
         public bool Box;
         public double WallT;                      // box: wall thickness
         public double CornerR;                    // box: outer corner radius (0 if sharp)
+        /// <summary>Channel (UPN, UPE, ДСТУ 3436): web at one side of the section, both flanges on the other side. TfMax/TfMin are the
+        /// thicknesses at half the flange width; R is measured so that tf + R is where the flat part of the web starts.</summary>
+        public bool Channel;
+        public bool BackAtMax;                    // channel: the flat back of the web lies at WMax (else at WMin)
+        public double RootR;                      // channel: root radius between web and flange (0 if none)
+        public double Taper;                      // channel: slope of the inner flange faces (0.08 = 8 %; 0: parallel flanges)
+        double _aMax, _bMax, _aMin, _bMin;        // channel: inner flange faces d = a + b·w at the DMax / DMin side
 
         public double H => DMax - DMin;
         public double B => WMax - WMin;
@@ -27,7 +34,69 @@ namespace Ook.Steel.Core.Geometry
         public double WebCenter => (Web1 + Web2) / 2;
 
         public override string ToString() =>
-            $"h={U.F(U.Mm(H))} b={U.F(U.Mm(B))} tw={U.F(U.Mm(Tw))} tf={U.F(U.Mm(TfMax))}/{U.F(U.Mm(TfMin))} r={U.F(U.Mm(R))}";
+            $"h={U.F(U.Mm(H))} b={U.F(U.Mm(B))} tw={U.F(U.Mm(Tw))} tf={U.F(U.Mm(TfMax))}/{U.F(U.Mm(TfMin))} r={U.F(U.Mm(R))}" + (Channel ? $" channel, taper {U.F(100 * Taper)} %, root {U.F(U.Mm(RootR))}" : "");
+
+        /// <summary>Channel section, recognised from its faces: the flat back is the only face looking its way, the web inner face lies
+        /// close behind it, and both flanges run over the full width. Null for any other section (I, tube, angle, T, lipped C).</summary>
+        static Section ReadChannel(Element e, List<FaceInfo> faces, XYZ origin, XYZ axis, XYZ c1, XYZ c2)
+        {
+            double tol = U.Ft(0.5);
+            var side = faces.Where(f => Math.Abs(f.Normal.DotProduct(axis)) < 0.02).ToList();
+            foreach (var (back, dd) in new[] { (c1, c2), (-c1, c2), (c2, c1), (-c2, c1) })
+            {
+                double P(FaceInfo f, XYZ dir) => (f.Origin - origin).DotProduct(dir);
+                List<FaceInfo> Facing(XYZ dir) => side.Where(f => f.Normal.DotProduct(dir) > 0.9995).ToList();
+                var bk = Facing(back); var opp = Facing(-back); var tops = Facing(dd); var bots = Facing(-dd);
+                if (bk.Count == 0 || opp.Count == 0 || tops.Count == 0 || bots.Count == 0) continue;
+                double pb = bk.Max(f => P(f, back));
+                if (bk.Any(f => P(f, back) < pb - tol)) continue;            // I, tube, lipped C: more faces look the same way
+                double tip = opp.Min(f => P(f, back)), b = pb - tip;
+                var inner = opp.Where(f => P(f, back) > tip + tol).OrderByDescending(f => f.Area).FirstOrDefault();
+                if (inner == null || pb - P(inner, back) > 0.4 * b) continue;
+                double hi = tops.Max(f => P(f, dd)), lo = -bots.Max(f => P(f, -dd)), h = hi - lo;
+                double aBack = bk.Sum(f => f.Area);
+                double aTop = tops.Where(f => P(f, dd) > hi - tol).Sum(f => f.Area), aBot = bots.Where(f => -P(f, -dd) < lo + tol).Sum(f => f.Area);
+                if (inner.Area < 0.4 * aBack || aTop < 0.6 * aBack * b / h || aBot < 0.6 * aBack * b / h) continue; // angle, T
+
+                var s = new Section { Element = e, Origin = origin, Axis = axis, Channel = true, D = dd.Z < -1e-6 ? -dd : dd };
+                s.W = axis.CrossProduct(s.D).Normalize();
+                bool up = s.D.DotProduct(dd) > 0; s.DMax = up ? hi : -lo; s.DMin = up ? lo : -hi;
+                s.BackAtMax = back.DotProduct(s.W) > 0;
+                double webIn = P(inner, back);
+                if (s.BackAtMax) { s.WMax = pb; s.WMin = tip; s.Web1 = webIn; s.Web2 = pb; }
+                else { s.WMin = -pb; s.WMax = -tip; s.Web1 = -pb; s.Web2 = -webIn; }
+                // inner flange faces, parallel or tapered: d = a + b·w
+                double mid = (s.WMin + s.WMax) / 2, dm = (s.DMin + s.DMax) / 2;
+                (double a, double b, double area) Inner(int sg)
+                {
+                    (double, double, double) best = (0, 0, 0);
+                    foreach (var f in side.Where(f => -sg * f.Normal.DotProduct(s.D) > 0.97))
+                    {
+                        double nd = f.Normal.DotProduct(s.D), a = (f.Origin - origin).DotProduct(f.Normal) / nd, k = -f.Normal.DotProduct(s.W) / nd;
+                        double d = a + k * mid;
+                        if (sg * (d - dm) <= 0 || f.Area <= best.Item3) continue;
+                        best = (a, k, f.Area);
+                    }
+                    return best;
+                }
+                var im = Inner(1); var il = Inner(-1);
+                if (im.area <= 0 || il.area <= 0) continue;
+                (s._aMax, s._bMax, _) = im; (s._aMin, s._bMin, _) = il;
+                s.TfMax = s.FlangeTAt(s.D, mid); s.TfMin = s.FlangeTAt(-s.D, mid);
+                if (s.TfMax < tol || s.TfMin < tol || s.TfMax > 0.3 * s.H || s.TfMin > 0.3 * s.H) continue;
+                s.Taper = Math.Max(Math.Abs(s._bMax), Math.Abs(s._bMin));
+                // flat part of the web between the root radii
+                var ds = new List<double>();
+                foreach (EdgeArray loop in inner.Face.EdgeLoops)
+                    foreach (Edge ed in loop)
+                        ds.AddRange(ed.Tessellate().Select(q => (inner.ToWorld.OfPoint(q) - origin).DotProduct(s.D)));
+                if (ds.Count > 0) s.R = Math.Max(0, Math.Max(s.DMax - s.TfMax - ds.Max(), ds.Min() - s.DMin - s.TfMin));
+                if (s.R > s.H / 4) s.R = 0;
+                s.RootR = GeoUtil.CylinderRadii(e, axis).Where(x => x < s.H / 4).DefaultIfEmpty(0).Max();
+                return s;
+            }
+            return null;
+        }
 
         /// <summary>Position of the outer face along direction dir (dir must be ±D or ±W).</summary>
         public double Outer(XYZ dir)
@@ -36,6 +105,13 @@ namespace Ook.Steel.Core.Geometry
             return dir.DotProduct(W) > 0 ? WMax : -WMin;
         }
         public double FlangeT(XYZ dirAlongD) => dirAlongD.DotProduct(D) > 0 ? TfMax : TfMin;
+        /// <summary>Flange thickness at position w along W (the same everywhere unless the flanges of a channel are tapered).</summary>
+        public double FlangeTAt(XYZ dirAlongD, double w)
+        {
+            if (!Channel) return FlangeT(dirAlongD);
+            w = Math.Max(WMin, Math.Min(WMax, w));
+            return dirAlongD.DotProduct(D) > 0 ? DMax - (_aMax + _bMax * w) : _aMin + _bMin * w - DMin;
+        }
 
         public static XYZ AxisOf(Element e, out XYZ origin, out Curve curve)
         {
@@ -77,6 +153,8 @@ namespace Ook.Steel.Core.Geometry
             var faces = GeoUtil.PlanarFaces(e);
             if (faces.Count == 0) throw new OokException($"Could not read geometry of element {Ids.Value(e.Id)}.");
             double tol = U.Ft(0.5);
+            var ch = ReadChannel(e, faces, origin, axis, c1, c2);
+            if (ch != null) return ch;
 
             List<double> Pos(XYZ dir) => faces.Where(f => GeoUtil.Parallel(f.Normal, dir))
                 .Select(f => (f.Origin - origin).DotProduct(dir)).OrderBy(x => x).ToList();
@@ -95,7 +173,7 @@ namespace Ook.Steel.Core.Geometry
             W = axis.CrossProduct(D).Normalize();
 
             var pd = Pos(D); var pw = Pos(W);
-            if (pd.Count < 2 || pw.Count < 2) throw new OokException("Profile not recognised (need an I or H section).");
+            if (pd.Count < 2 || pw.Count < 2) throw new OokException("Profile not recognised (need an I, H or channel section).");
             var s = new Section { Element = e, Origin = origin, Axis = axis, D = D, W = W };
             s.DMin = pd.First(); s.DMax = pd.Last(); s.WMin = pw.First(); s.WMax = pw.Last();
 

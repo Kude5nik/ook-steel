@@ -14,7 +14,7 @@ namespace Ook.Steel.BeamColumn
     /// <summary>P3: seated connection (опорный столик), pinned. Seat plate welded to the column with a stiffener under it
     /// in the plane of the beam web, 2 bolts through the beam bottom flange and the seat, a top restraint plate welded to the
     /// column and bolted to the top flange. All plates are rectangular (Pavel's plate family).</summary>
-    public abstract class Seat : IConnectionType, IDimViews
+    public abstract class Seat : IConnectionType, IDimViews, IMemberViews
     {
         protected readonly bool Web;
         protected Seat(bool web) { Web = web; }
@@ -29,18 +29,42 @@ namespace Ook.Steel.BeamColumn
 
         public object Analyze(Document doc, IList<Element> members)
         {
-            var c = BeamColumnAnalysis.Analyze(doc, members);
+            var c = BeamColumnAnalysis.Analyze(doc, members, true);
             if (Tube) BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, true);
             else BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, true, "Seat to column flange", "Seat to column web");
             return c;
         }
+
+        public bool ChannelBeams => true;
+        public Sketch PreviewFor(object ctx) => ctx is BeamColumnCtx c && c.Channel ? ChannelSketches.Seat(ChannelSketches.ColOf(Web, c.Box, c.Round)) : Preview;
+        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => ctx is BeamColumnCtx c && c.Channel ? DimSketches.Seat(Web, Tube, true, c.Round) : DimViews;
+
+        /// <summary>Seat edges along Right (mm from the beam line). I-beam: centred on the web. Channel: the stiffener stays under the web and
+        /// the seat runs from just behind it (room for its weld) toward the flange tips.</summary>
+        static (double lo, double hi) Edges(BeamColumnCtx c, double bs, double tst, double kf)
+        {
+            double webC = BeamColumnAnalysis.WebCenterRight(c);
+            if (!c.Channel) return (webC - bs / 2, webC + bs / 2);
+            double back = webC - c.Open * (tst / 2 + kf + 5), open = back + c.Open * bs;
+            return (Math.Min(back, open), Math.Max(back, open));
+        }
+        /// <summary>Bolt lines along Right: both sides of the web, or one line in the flange of a channel (w1 from its back).</summary>
+        static double[] Lines(BeamColumnCtx c, ParamSet p)
+        {
+            double webC = BeamColumnAnalysis.WebCenterRight(c);
+            return c.Channel ? new[] { c.FromBack(p.D("w1")) } : new[] { webC - p.D("g") / 2, webC + p.D("g") / 2 };
+        }
+        /// <summary>Channel: flange thickness under the bolt head at line r, at its thickest point (tapered flange: next to the web).</summary>
+        static double TfHead(BeamColumnCtx c, bool top, double r, double head) => c.TfAt(top, r - c.Open * head);
 
         static double Bf(BeamColumnCtx c) => 2 * Math.Min(U.Mm(c.Bm.Outer(c.Right)), U.Mm(c.Bm.Outer(-c.Right)));
 
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx; var p = new ParamSet();
-            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes);
+            // channel: the bolt line in the flange must leave the edge distance and room for the head beside the root radius
+            int d = c.Channel ? BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => U.Mm(c.Bm.B) - c.tw - c.RootR >= BeamColumnAnalysis.Dims(c, x).e / 2 + 1.2 * Detailing.D0(x) ? double.MaxValue : 0)
+                : BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes);
             double d0 = d + BeamColumnAnalysis.HoleClearance(d);
             var dims = BeamColumnAnalysis.Dims(c, d);
             double e = U.Ceil5(2 * d0), gap = 10;
@@ -51,6 +75,15 @@ namespace Ook.Steel.BeamColumn
             p["tst"] = "12"; p.Set("hs", U.Ceil5(1.2 * a));
             p.Set("top", true); p["tt"] = "8"; p.Set("et", e);
             p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(Math.Min(8, c.ColFaceTf), Math.Max(12, c.ColFaceTf))); p["weldType"] = "Shop";
+            if (c.Channel)
+            {
+                double b = U.Mm(c.Bm.B), lo = c.tw + c.RootR + dims.e / 2, hi = b - 1.2 * d0, tst = p.D("tst"), kf = p.D("kf"), pb = U.Ceil5(2.5 * d0);
+                double w1 = 5 * Math.Round(0.55 * b / 5);               // usual gauge line of rolled channels
+                if (w1 < lo) w1 = Math.Ceiling(lo); if (w1 > hi) w1 = Math.Floor(hi);
+                p.Remove("g"); p.Set("w1", w1); p.Set("ns", 2); p.Set("pb", pb);
+                a = Math.Max(120, gap + e + pb + e); p.Set("a", a); p.Set("hs", U.Ceil5(1.2 * a));
+                p.Set("bs", Math.Ceiling(b - c.tw / 2 + tst / 2 + kf + 5)); // to the flange tips
+            }
             Evaluate(ctx, p);
             return p;
         }
@@ -65,7 +98,9 @@ namespace Ook.Steel.BeamColumn
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
                 new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c), Sym = "d" },
-                new FieldDef("Bolts", "g", "Gauge across the beam flange") { Sym = "p2" },
+                c.Channel ? new FieldDef("Bolts", "w1", "Bolt line from the channel back") { Sym = "w1" } : new FieldDef("Bolts", "g", "Gauge across the beam flange") { Sym = "p2" },
+                c.Channel ? new FieldDef("Bolts", "ns", "Bolts in the bottom flange", FieldKind.Number, "") { Sym = "n" } : null,
+                c.Channel ? new FieldDef("Bolts", "pb", "Pitch along the beam") { Sym = "p1" } : null,
                 new FieldDef("Bolts", "eb", "Bolt to beam end") { Sym = "eb" },
                 new FieldDef("Bolts", "info_boltL", "Bolt length (seat / top)", FieldKind.Info),
                 new FieldDef("Seat", "gap", "Gap to column") { Sym = "g" },
@@ -81,7 +116,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kf", "Weld leg") { Sym = "kf" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
-            };
+            }.Where(f => f != null).ToList();
         }
 
         public List<Check> Evaluate(object ctx, ParamSet p)
@@ -93,11 +128,14 @@ namespace Ook.Steel.BeamColumn
             bool top = p.B("top"), welds = p.B("welds");
             var dims = BeamColumnAnalysis.Dims(c, d);
             double nut = dims.e / 2;
-            double gripS = ts + c.tfBot, gripT = tt + c.tfTop;
-            double LS = BeamColumnAnalysis.BoltLength(c, d, gripS);
-            double LT = BeamColumnAnalysis.BoltLength(c, d, gripT);
+            var lines = Lines(c, p); var (rLo, rHi) = Edges(c, bs, tst, kf);
+            double w1 = p.D("w1"), pb = p.D("pb"); int ns = c.Channel ? Math.Max(1, p.I("ns")) : 1;
+            double gripS = ts + (c.Channel ? TfHead(c, false, lines[0], nut) : c.tfBot), gripT = tt + (c.Channel ? TfHead(c, true, lines[0], nut) : c.tfTop);
+            bool taper = c.Taper > 0.01; double wash = taper ? 7 : 0; // tapered channel flange: about 7 mm of the bolt for the taper washer (not modelled)
+            double LS = BeamColumnAnalysis.BoltLength(c, d, gripS + wash);
+            double LT = BeamColumnAnalysis.BoltLength(c, d, gripT + wash);
             double at = gap + eb + et, bt = bs;
-            double bf = Bf(c);
+            double bf = c.Channel ? U.Mm(c.Bm.B) : Bf(c);
             p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, b={U.F(bf)}, tw={U.F(c.tw)}"
                 + (c.Box ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "");
             p["info_boltL"] = U.F(LS) + (top ? " / " + U.F(LT) : "");
@@ -105,19 +143,33 @@ namespace Ook.Steel.BeamColumn
             p.Set("gripS", Math.Round(gripS, 2)); p.Set("gripT", Math.Round(gripT, 2)); p.Set("LS", LS); p.Set("LT", LT); p.Set("at", at); p.Set("bt", bt);
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
-            Detailing.Pitch(L, "Gauge p2", g, d, true, Math.Min(ts, c.tfBot));
-            double eFl = (bf - g) / 2;
+            if (!c.Channel) Detailing.Pitch(L, "Gauge p2", g, d, true, Math.Min(ts, c.tfBot));
+            else
+            {
+                L.Add(Check.Rule(p.I("ns") >= 1, Severity.Error, $"At least 1 bolt in the bottom flange (now {p.I("ns")})"));
+                L.Add(Check.Rule(ns >= 2, Severity.Warning, $"Bolts in the bottom flange: {ns} ≥ 2"));
+                if (ns >= 2) Detailing.Pitch(L, "p1", pb, d, false, Math.Min(ts, c.tfBot));
+                if (taper) L.Add(new Check(Severity.Warning, $"Tapered channel flange ({U.F(100 * c.Taper)} %): put square taper washers (DIN 434) under the bolt heads inside the channel; they are not modelled"));
+                BeamColumnAnalysis.ChannelNote(L, c);
+            }
+            double eFl = c.Channel ? bf - w1 : (bf - g) / 2;
             Detailing.EdgeMin(L, "Bolt to beam flange edge", eFl, d);
-            Detailing.ClearOfRoot(L, "Beam web", g / 2 - c.tw / 2 - c.r, d, nut);
+            Detailing.ClearOfRoot(L, "Beam web", c.Channel ? w1 - c.tw - c.RootR : g / 2 - c.tw / 2 - c.r, d, nut);
             Detailing.EdgeMin(L, "Bolt to beam end", eb, d);
-            double eSeat = a - gap - eb;
+            double eSeat = a - gap - eb - (ns - 1) * pb;
             Detailing.EdgeMin(L, "Bolt to seat edge", eSeat, d);
             L.Add(Check.Rule(a - gap >= 60, Severity.Warning, $"Bearing length of the beam on the seat {U.F(a - gap)} ≥ 60"));
-            L.Add(Check.Rule(bs <= bf + 2 * kf + 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≤ beam flange {U.F(bf)} + 2·kf"));
-            L.Add(Check.Rule(bs >= g + 2 * 1.2 * d0 - 1e-6, Severity.Error, $"Seat width {U.F(bs)} ≥ gauge + 2·1.2·d0 = {U.F(g + 2.4 * d0)}"));
+            if (c.Channel)
+            {
+                double eOpen = c.Open > 0 ? rHi - lines[0] : lines[0] - rLo, tip = c.FromBack(bf), over = c.Open > 0 ? rHi - tip : tip - rLo;
+                Detailing.EdgeMin(L, "Bolt to seat side edge", eOpen, d);
+                L.Add(Check.Rule(Math.Abs(over) <= 2 * kf + 1e-6, Severity.Warning, $"Seat edge from the channel flange tips {U.F(Math.Abs(over))} ≤ 2·kf"));
+            }
+            else L.Add(Check.Rule(bs <= bf + 2 * kf + 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≤ beam flange {U.F(bf)} + 2·kf"));
+            if (!c.Channel) L.Add(Check.Rule(bs >= g + 2 * 1.2 * d0 - 1e-6, Severity.Error, $"Seat width {U.F(bs)} ≥ gauge + 2·1.2·d0 = {U.F(g + 2.4 * d0)}"));
             L.Add(Check.Rule(hs >= a - 1e-6, Severity.Warning, $"Stiffener height {U.F(hs)} ≥ seat projection {U.F(a)} (1.0…1.5×)"));
             L.Add(Check.Rule(tst >= Math.Min(0.8 * ts, 10) - 1e-6, Severity.Warning, $"Stiffener thickness {U.F(tst)} ≥ min(0.8·ts; 10) = {U.F(Math.Min(0.8 * ts, 10))}"));
-            double nutStiff = g / 2 - tst / 2 - (welds ? kf : 0);
+            double nutStiff = Math.Abs(lines[0] - BeamColumnAnalysis.WebCenterRight(c)) - tst / 2 - (welds ? kf : 0);
             L.Add(Check.Rule(nutStiff >= nut + 2, Severity.Warning, $"Seat nuts clear the stiffener{(welds ? " welds" : "")}: {U.F(nutStiff)} ≥ {U.F(nut + 2)}"));
             if (top)
             {
@@ -128,20 +180,20 @@ namespace Ook.Steel.BeamColumn
             // seat on the column
             double webC = BeamColumnAnalysis.WebCenterRight(c);
             double sgn = c.Right.DotProduct(c.ColA);
-            double pc = c.BeamLineOnColA + sgn * webC;
+            double a1 = c.BeamLineOnColA + sgn * rLo, a2 = c.BeamLineOnColA + sgn * rHi;
             double m = welds ? kf : 0;
             if (c.Round)
             {
-                BeamColumnAnalysis.OnTube(L, c, "Seat", webC - bs / 2, webC + bs / 2);
+                BeamColumnAnalysis.OnTube(L, c, "Seat", rLo, rHi);
                 L.Add(new Check(Severity.Info, $"Seat on a tube (wall {U.F(c.ColFaceTf)}): check the tube wall for local bending; add a collar/ring plate if needed"));
             }
-            else BeamColumnAnalysis.OnColumnFace(L, c, Web, m > 0 ? "Seat + welds" : "Seat", pc - bs / 2 - m, pc + bs / 2 + m);
+            else BeamColumnAnalysis.OnColumnFace(L, c, Web, m > 0 ? "Seat + welds" : "Seat", Math.Min(a1, a2) - m, Math.Max(a1, a2) + m);
             if (c.Box) BeamColumnAnalysis.TubeWall(L, c, "Stiffener", tst);
             if (Web) BeamColumnAnalysis.BeamBetweenColumnFlanges(L, c, gap);
 
             if (welds)
             {
-                Detailing.FilletWeld(L, "Seat weld each side of the stiffener", kf, Math.Min(ts, tst), c.ColFaceTf, (bs - tst) / 2 - kf);
+                Detailing.FilletWeld(L, c.Channel ? "Seat weld beside the stiffener" : "Seat weld each side of the stiffener", kf, Math.Min(ts, tst), c.ColFaceTf, Math.Max(rHi - webC, webC - rLo) - tst / 2 - kf);
                 if (top) Detailing.FilletWeld(L, "Top plate weld", kf, tt, c.ColFaceTf, bt);
                 L.Add(Check.Rule(kf < gap, Severity.Warning, $"Weld leg {U.F(kf)} < gap {U.F(gap)} (top plate weld must not hit the beam end)"));
             }
@@ -161,13 +213,14 @@ namespace Ook.Steel.BeamColumn
 
             var R = c.Right; var Vv = c.V; var Out = -c.O;          // Out: from the column face along the beam
             double webC = BeamColumnAnalysis.WebCenterRight(c);
+            var lines = Lines(c, p); var (rLo, rHi) = Edges(c, bs, tst, p.D("kf")); int ns = c.Channel ? Math.Max(1, p.I("ns")) : 1; double pb = p.D("pb");
             XYZ P(double x, double y, double r) => c.Pc + Out * U.Ft(x) + Vv * U.Ft(y) + R * U.Ft(r); // x from column face, y from beam line, r along Right
 
             // round column: plates start behind the tangent plane (deepest tube point across their width + 1) and are coped by the tube
-            double xS = -(c.Round ? BeamColumnAnalysis.TubeDepthAcross(c, webC - bs / 2, webC + bs / 2) + 1 : 0);
+            double xS = -(c.Round ? BeamColumnAnalysis.TubeDepthAcross(c, rLo, rHi) + 1 : 0);
             double xSt = -(c.Round ? BeamColumnAnalysis.TubeDepthAcross(c, webC - tst / 2, webC + tst / 2) + 1 : 0);
             // seat: hosted on the underside of the beam bottom flange, thickness downwards
-            var fs = new LocalFrame { O = P(xS, c.yBot, webC - bs / 2), U = Out, V = R, N = -Vv };
+            var fs = new LocalFrame { O = P(xS, c.yBot, rLo), U = Out, V = R, N = -Vv };
             var seat = Place.Plate(doc, c.Beam, fs, a - xS, bs, ts, P(gap + (a - gap) / 2, c.yBot, webC), 0);
             rec.Parts.Add(seat.Id);
             // stiffener under the seat, centred on the web plane: hosted on the web face (+Right side), shifted back by tw/2 + tst/2
@@ -178,19 +231,19 @@ namespace Ook.Steel.BeamColumn
             doc.Regenerate();
             if (c.Round) { BeamColumnAnalysis.CopeToColumn(doc, c, seat, "Seat"); BeamColumnAnalysis.CopeToColumn(doc, c, stiff, "Seat stiffener"); }
 
-            foreach (var s in new[] { -1, 1 })
-                rec.Parts.Add(Place.Bolt(doc, seat, P(gap + eb, c.yBot - ts, webC + s * g / 2), -Vv, Out, d, p.D("gripS"), p.D("LS")).Id);
+            foreach (var r in lines) for (int i = 0; i < ns; i++)
+                rec.Parts.Add(Place.Bolt(doc, seat, P(gap + eb + i * pb, c.yBot - ts, r), -Vv, Out, d, p.D("gripS"), p.D("LS")).Id);
 
             FamilyInstance topPl = null;
             if (p.B("top"))
             {
-                var ft = new LocalFrame { O = P(xS, c.yTop, webC - bt / 2), U = Out, V = R, N = Vv };
+                var ft = new LocalFrame { O = P(xS, c.yTop, rLo), U = Out, V = R, N = Vv };
                 topPl = Place.Plate(doc, c.Beam, ft, at - xS, bt, tt, P(gap + (at - gap) / 2, c.yTop, webC), 0);
                 rec.Parts.Add(topPl.Id);
                 doc.Regenerate();
                 if (c.Round) BeamColumnAnalysis.CopeToColumn(doc, c, topPl, "Top plate");
-                foreach (var s in new[] { -1, 1 })
-                    rec.Parts.Add(Place.Bolt(doc, topPl, P(gap + eb, c.yTop + tt, webC + s * g / 2), Vv, Out, d, p.D("gripT"), p.D("LT")).Id);
+                foreach (var r in lines)
+                    rec.Parts.Add(Place.Bolt(doc, topPl, P(gap + eb, c.yTop + tt, r), Vv, Out, d, p.D("gripT"), p.D("LT")).Id);
             }
 
             if (p.B("welds"))
@@ -202,13 +255,14 @@ namespace Ook.Steel.BeamColumn
                     try { rec.Parts.Add(Place.Weld(doc, host, start, dir, n, side, len, kf, site).Id); }
                     catch (Exception ex) { Log.Write("Weld: " + ex); Flow.Warnings.Add("A weld was not created: " + ex.Message); }
                 }
-                double seg = (bs - tst) / 2 - kf;
+                // seat welds beside the stiffener (channel: only toward the flange tips, there is no room behind the web)
+                double segL = webC - tst / 2 - kf - rLo, segR = rHi - webC - tst / 2 - kf, segMin = c.Channel ? 30 : 0;
                 if (c.Round)
                 {
                     double sA = R.DotProduct(c.ColA); double Acol(double r) => c.BeamLineOnColA + sA * r;
                     // seat to tube, under the seat, both sides of the stiffener
-                    BeamColumnAnalysis.TubeWeld(doc, c, seat, P(0, c.yBot - ts, 0), -Vv, Acol(webC - bs / 2), Acol(webC - tst / 2 - kf), kf, site, rec);
-                    BeamColumnAnalysis.TubeWeld(doc, c, seat, P(0, c.yBot - ts, 0), -Vv, Acol(webC + tst / 2 + kf), Acol(webC + bs / 2), kf, site, rec);
+                    if (segL >= segMin) BeamColumnAnalysis.TubeWeld(doc, c, seat, P(0, c.yBot - ts, 0), -Vv, Acol(rLo), Acol(webC - tst / 2 - kf), kf, site, rec);
+                    if (segR >= segMin) BeamColumnAnalysis.TubeWeld(doc, c, seat, P(0, c.yBot - ts, 0), -Vv, Acol(webC + tst / 2 + kf), Acol(rHi), kf, site, rec);
                     foreach (var sd in new[] { -1, 1 })
                     {
                         double rf = webC + sd * tst / 2;   // stiffener face
@@ -218,12 +272,12 @@ namespace Ook.Steel.BeamColumn
                         double xs = -BeamColumnAnalysis.TubeDepth(c, Acol(rf)) + kf;
                         W(seat, P(xs, c.yBot - ts, rf), Out, -Vv, R * sd, a - xs);
                     }
-                    if (topPl != null) BeamColumnAnalysis.TubeWeld(doc, c, topPl, P(0, c.yTop + tt, 0), Vv, Acol(webC - bt / 2), Acol(webC + bt / 2), kf, site, rec);
+                    if (topPl != null) BeamColumnAnalysis.TubeWeld(doc, c, topPl, P(0, c.yTop + tt, 0), Vv, Acol(rLo), Acol(rHi), kf, site, rec);
                     return seat;
                 }
                 // seat to column, under the seat, both sides of the stiffener (stops kf short of the stiffener welds)
-                W(c.Column, P(0, c.yBot - ts, webC - bs / 2), R, nF, -Vv, seg);
-                W(c.Column, P(0, c.yBot - ts, webC + tst / 2 + kf), R, nF, -Vv, seg);
+                if (segL >= segMin) W(c.Column, P(0, c.yBot - ts, rLo), R, nF, -Vv, segL);
+                if (segR >= segMin) W(c.Column, P(0, c.yBot - ts, webC + tst / 2 + kf), R, nF, -Vv, segR);
                 // stiffener to column, both sides
                 W(c.Column, P(0, ySt, webC - tst / 2), Vv, nF, -R, hs);
                 W(c.Column, P(0, ySt, webC + tst / 2), Vv, nF, R, hs);
@@ -231,7 +285,7 @@ namespace Ook.Steel.BeamColumn
                 W(seat, P(kf, c.yBot - ts, webC - tst / 2), Out, -Vv, -R, a - kf);
                 W(seat, P(kf, c.yBot - ts, webC + tst / 2), Out, -Vv, R, a - kf);
                 // top plate to column, on top
-                if (topPl != null) W(c.Column, P(0, c.yTop + tt, webC - bt / 2), R, nF, Vv, bt);
+                if (topPl != null) W(c.Column, P(0, c.yTop + tt, rLo), R, nF, Vv, bt);
             }
             return seat;
         }

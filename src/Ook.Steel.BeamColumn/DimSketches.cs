@@ -10,13 +10,13 @@ namespace Ook.Steel.BeamColumn
     {
         /// <summary>П1 / П1с, ПТ1 (tube = 1), ПТ2 (tube = 2, plate through the tube): front view on the plate, top view;
         /// round: P1 on a round tube (drawn as a tube wall, round tube colour).</summary>
-        public static IList<(string name, Sketch sketch)> FinPlate(bool Web, int tube = 0, bool round = false)
+        public static IList<(string name, Sketch sketch)> FinPlate(bool Web, int tube = 0, bool round = false, bool channel = false)
         {
-            var col = round ? MemberKind.ColumnRoundTube : tube > 0 ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            var col = round ? MemberKind.ColumnRoundTube : tube > 0 ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = channel ? MemberKind.BeamChannel : MemberKind.BeamI;
             bool tw = tube > 0 || round;
             // front: column flange face on the left (web variant: column web, flanges cut; tube: inner face of the wall dashed), beam to the right
             var f = Sketch.Plain().Mem(0, 0, 45, 220, col).MemLine(tw ? 38 : 25, 0, tw ? 38 : 25, 220, col, Web || tw)
-                .Mem(70, 40, 260, 140, bm).MemLine(70, 47, 330, 47, bm).MemLine(70, 173, 330, 173, bm)
+                .Mem(70, 40, 260, 140, bm).MemLine(70, 47, 330, 47, bm, channel).MemLine(70, 173, 330, 173, bm, channel)
                 .Rect(tube == 2 ? 0 : 45, 62, tube == 2 ? 150 : 105, 96, Sketch.Plate, true).Solid(45, 62, 2.5, 96, Sketch.Ink);
             foreach (var y in new[] { 80.0, 110, 140 }) f.Dot(125, y, 5, Sketch.Bolt).Dot(125, y, 2, Sketch.Background);
             f.DimV(178, 40, 62, "top", "c", 155).DimV(178, 62, 80, "e1", "e1", 155).DimV(178, 80, 110, "p1", "p1", 132)
@@ -26,7 +26,7 @@ namespace Ook.Steel.BeamColumn
             var t = Sketch.Plain();
             if (tw) t.Mem(38, 10, 7, 200, col).Mem(12, 10, 7, 200, col);   // tube: near and far wall (cut in plan)
             else t.Mem(25, 10, 20, 200, col).Mem(0, 105, 25, 10, col);
-            t.Mem(70, 50, 260, 116, bm).Mem(70, 104, 260, 8, bm)
+            t.Mem(70, channel ? 38 : 50, 260, channel ? 74 : 116, bm).Mem(70, 104, 260, 8, bm)
                 .Rect(tube == 2 ? 0 : 45, 112, tube == 2 ? 150 : 105, 12, Sketch.Plate, true).Weld(45, 112, 6, -6).Weld(45, 124, 6, 6)
                 .BoltV(125, 104, 124, 3)
                 .DimV(178, 112, 124, "tp", "tp", 152).DimH(45, 70, 36, "gap", "g", 105).Tag(50, 128, 78, 150, "kf", "kf");
@@ -40,6 +40,14 @@ namespace Ook.Steel.BeamColumn
             var bm = MemberKind.BeamI;
             return s.Mem(xc - bf / 2, y0, bf, tf, bm).Mem(xc - bf / 2, y1 - tf, bf, tf, bm).Mem(xc - tw / 2, y0 + tf, tw, y1 - y0 - 2 * tf, bm);
         }
+        // channel cross-section, web back at x, flanges toward +x, tapered inner faces
+        static Sketch ChannelSection(Sketch s, double x, double y0, double y1, double b, double tw = 8)
+        {
+            var (fill, line) = Sketch.MemberColors(MemberKind.BeamChannel); double r = x + tw, tip = x + b;
+            var pts = new[] { x, y0, tip, y0, tip, y0 + 7, r + 5, y0 + 12, r, y0 + 17, r, y1 - 17, r + 5, y1 - 12, tip, y1 - 7, tip, y1, x, y1 };
+            s.MemPoly(pts, fill, line);
+            return s;
+        }
         static Sketch Bolts(Sketch s, double[] xs, double[] ys)
         {
             foreach (var x in xs) foreach (var y in ys) s.Dot(x, y, 5, Sketch.Bolt).Dot(x, y, 2, Sketch.Background);
@@ -47,18 +55,18 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>П2 / П2с / П7: end plate seen from the beam side (on the plate) and from the side.</summary>
-        public static IList<(string name, Sketch sketch)> EndPlate(bool web, bool full)
+        public static IList<(string name, Sketch sketch)> EndPlate(bool web, bool full, bool channel = false)
         {
-            var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            var col = MemberKind.ColumnI; var bm = channel ? MemberKind.BeamChannel : MemberKind.BeamI;
             double yt = full ? 20 : 50, yb = full ? 200 : 170;          // plate top / bottom
             var rows = full ? new[] { 60.0, 110, 160 } : new[] { 70.0, 110, 150 };
-            var f = BeamSection(Sketch.Plain(), 165, 20, 200, 130).Rect(115, yt, 100, yb - yt, Sketch.Plate, true);
+            var f = (channel ? ChannelSection(Sketch.Plain(), 152, 20, 200, 63) : BeamSection(Sketch.Plain(), 165, 20, 200, 130)).Rect(115, yt, 100, yb - yt, Sketch.Plate, true);
             Bolts(f, new[] { 135.0, 195 }, rows);
             f.DimH(115, 135, 10, "e2", "e2", yt).DimH(135, 195, 10, "g", "p2", rows[0]).DimH(195, 215, 10, "e2", "e2", yt)
              .DimV(262, rows[0], rows[1], "p1", "p1", 200).DimV(262, rows[1], rows[2], "p1", "p1", 200);
             if (!full) f.DimV(262, 20, yt, "top", "c", 230).DimV(262, yt, rows[0], "e1", "e1", 215).DimV(262, rows[2], yb, "e1", "e1", 215);
             var t = Sketch.Plain().Mem(20, 0, 30, 220, col).MemLine(30, 0, 30, 220, col, web)
-                .Mem(60, 20, 270, 180, bm).MemLine(60, 28, 330, 28, bm).MemLine(60, 192, 330, 192, bm)
+                .Mem(60, 20, 270, 180, bm).MemLine(60, 28, 330, 28, bm, channel).MemLine(60, 192, 330, 192, bm, channel)
                 .Rect(50, yt, 10, yb - yt, Sketch.Plate, true).Solid(60, yt + (full ? 8 : 0), 3, yb - yt - (full ? 16 : 0), Sketch.Ink);
             foreach (var y in rows) t.BoltH(30, 60, y, 3.5);
             t.DimH(50, 60, 212, "tp", "tp", yb).Tag(62, yb - 12, 100, yb - 30, "kf", "kf");
@@ -163,8 +171,9 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>П3 / П3с: stiffened seat under the beam, top restraint plate.</summary>
-        public static IList<(string name, Sketch sketch)> Seat(bool web, bool tube = false)
+        public static IList<(string name, Sketch sketch)> Seat(bool web, bool tube = false, bool channel = false, bool round = false)
         {
+            if (channel) return ChannelSeat(web, tube, round);
             var col = tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = MemberKind.BeamI;
             var t = Sketch.Plain().Mem(0, 0, 40, 220, col).MemLine(tube ? 33 : 20, 0, tube ? 33 : 20, 220, col, web || tube)
                 .Mem(60, 40, 270, 100, bm).MemLine(60, 47, 330, 47, bm).MemLine(60, 133, 330, 133, bm)
@@ -179,6 +188,24 @@ namespace Ook.Steel.BeamColumn
                 .Rect(115, 30, 100, 8, Sketch.Plate, true);
             foreach (var x in new[] { 130.0, 200 }) e.BoltV(x, 150, 133, 3.5).BoltV(x, 30, 47, 3);
             e.DimH(130, 200, 18, "g", "p2", 30).DimH(105, 225, 218, "bs", "bs", 150);
+            return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
+        }
+
+        /// <summary>П3 / П3с / ПТ3 for a channel beam: one bolt line in the flange, stiffener under the web.</summary>
+        static IList<(string name, Sketch sketch)> ChannelSeat(bool web, bool tube, bool round)
+        {
+            var col = round ? MemberKind.ColumnRoundTube : tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = MemberKind.BeamChannel; bool tw = tube || round;
+            var t = Sketch.Plain().Mem(0, 0, 40, 220, col).MemLine(tw ? 33 : 20, 0, tw ? 33 : 20, 220, col, web || tw)
+                .Mem(60, 40, 270, 100, bm).MemLine(60, 47, 330, 47, bm, true).MemLine(60, 133, 330, 133, bm, true)
+                .Rect(40, 140, 145, 10, Sketch.Plate, true).Rect(40, 150, 145, 48, Sketch.Plate, true).Rect(40, 32, 95, 8, Sketch.Plate, true)
+                .BoltV(110, 150, 133, 3.5).BoltV(155, 150, 133, 3.5).BoltV(110, 32, 49, 3).Weld(40, 32, 6, -6).Solid(40, 150, 3, 48, Sketch.Ink);
+            t.DimH(40, 60, 18, "gap", "g", 32).DimH(60, 110, 122, "eb", "eb", 133).DimH(110, 155, 122, "pb", "p1", 133).DimH(40, 185, 215, "a", "a", 198)
+             .DimV(200, 140, 150, "ts", "ts", 185).DimV(225, 150, 198, "hs", "hs", 185).DimV(165, 32, 40, "tt", "tt", 135)
+             .DimH(110, 135, 12, "et", "et", 30).Tag(43, 185, 75, 178, "kf", "kf");
+            var e = ChannelSection(Sketch.Plain(), 120, 40, 140, 90).Rect(108, 140, 107, 10, Sketch.Plate, true).Rect(118, 150, 12, 48, Sketch.Plate, true)
+                .Rect(108, 32, 107, 8, Sketch.Plate, true).BoltV(170, 150, 131, 3.5).BoltV(170, 32, 51, 3)
+                .Weld(118, 150, -5, 5).Weld(130, 150, 5, 5)
+                .DimH(120, 170, 18, "w1", "w1", 30).DimH(108, 215, 215, "bs", "bs", 150).Tag(124, 175, 165, 185, "tst", "tst");
             return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
         }
 

@@ -76,8 +76,10 @@ namespace Ook.Steel.Core.UI
         static readonly Brush LastBrush = new SolidColorBrush(Color.FromRgb(0x0b, 0x4a, 0x85));
 
         /// <param name="reasons">Subtypes that do not fit the selected members, with the reason; shown greyed out.</param>
+        /// <param name="ctxOf">Geometry context of a subtype that fits: its picture shows the picked beam section (channel).</param>
         /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
-        public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null)
+        public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null,
+            Func<IConnectionType, object> ctxOf = null)
         {
             Look.OwnByRevit(this);
             Title = Lang.T(title); FontFamily = Look.Font;
@@ -95,7 +97,7 @@ namespace Ook.Steel.Core.UI
                 bool isLast = LastSubtype.Is(t.Kind);
                 string why = null; reasons?.TryGetValue(t, out why);
                 var sp = new StackPanel();
-                sp.Children.Add(t.Preview.ToElement(240));
+                sp.Children.Add((why == null && t is IMemberViews mv ? mv.PreviewFor(ctxOf?.Invoke(t)) : t.Preview).ToElement(240));
                 sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(new TextBlock { Text = Lang.T(t.Description), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11 });
                 if (isLast)
@@ -163,7 +165,7 @@ namespace Ook.Steel.Core.UI
         public ParamResult Result { get; private set; } = ParamResult.Cancel;
         const string NoTemplate = "(no template)";
 
-        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null, int same = 0, bool replacing = false)
+        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null, int same = 0, bool replacing = false, object ctx = null)
         {
             _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0;
             Look.OwnByRevit(this);
@@ -243,7 +245,7 @@ namespace Ook.Steel.Core.UI
             // more room for the parameters)
             double sw = Math.Max(300, Math.Min(520, Width - 470));
             var left = new DockPanel { Margin = new Thickness(0, 0, 12, 0), Width = sw, HorizontalAlignment = HorizontalAlignment.Left };
-            _views = (type as IDimViews)?.DimViews ?? new List<(string, Sketch)>();
+            _views = (ctx != null && type is IMemberViews mv ? mv.DimViewsFor(ctx) : (type as IDimViews)?.DimViews) ?? new List<(string, Sketch)>();
             if (_views.Count > 0)
             {
                 var tabs = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4), MaxWidth = sw };
