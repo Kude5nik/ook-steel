@@ -80,7 +80,29 @@ namespace Ook.Steel.Core
             Count++; after = new ParamSet(p);
             return _evaluate(after);
         }
-        static int Bad(List<Check> l) => l.Sum(c => c.Level == Severity.Error ? 1000 : c.Level == Severity.Warning ? 1 : 0);
+        /// <summary>Rules that already fail and are not being repaired (Repair): they do not count.</summary>
+        HashSet<string> _known;
+        int Bad(List<Check> l) => l.Sum(c => _known != null && _known.Contains(Rule(c)) ? 0 : c.Level == Severity.Error ? 1000 : c.Level == Severity.Warning ? 1 : 0);
+
+        /// <summary>"Fix" next to a failed check: the nearest sizes with which this check passes and nothing new fails. The values marked Auto
+        /// move first, then also those typed by hand. Null when sizes alone cannot do it.</summary>
+        public ParamSet Repair(ParamSet now, string text, ICollection<string> auto)
+        {
+            var failed = Eval(now, out _).Where(c => c.Level >= Severity.Warning).ToList();
+            var one = failed.FirstOrDefault(c => c.Text == text); if (one == null) return null;
+            string rule = Rule(one);
+            _known = new HashSet<string>(failed.Select(Rule).Where(r => r != rule));
+            try
+            {
+                foreach (var free in new[] { auto, _fields.Where(f => f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice).Select(f => f.Key).ToList() })
+                {
+                    var q = Tune(now, free);
+                    if (Bad(Eval(q, out var after)) == 0) return after;
+                }
+                return null;
+            }
+            finally { _known = null; }
+        }
         /// <summary>1000 per error, 1 per warning.</summary>
         public int Violations(ParamSet p) => Bad(Eval(p, out _));
         double Size(ParamSet p, FieldDef f) { Eval(p, out var a); return a.D(f.Key); }

@@ -73,6 +73,8 @@ namespace Ook.Steel.Core.UI
         /// <summary>Card width with its margin and padding (picture 240 + 2·8 + 2·6).</summary>
         const double CardW = 268;
         static double _lastW, _lastH;
+        /// <summary>Olive (Pavel 2026-12-23).</summary>
+        static readonly Brush BestBrush = new SolidColorBrush(Color.FromRgb(0x6b, 0x73, 0x2e));
         static readonly Brush LastBrush = new SolidColorBrush(Color.FromRgb(0x0b, 0x4a, 0x85));
 
         /// <param name="reasons">Subtypes that do not fit the selected members, with the reason; shown greyed out.</param>
@@ -93,6 +95,9 @@ namespace Ook.Steel.Core.UI
             Closing += (s, e) => { _lastW = ActualWidth; _lastH = ActualHeight; };
             var wrap = new WrapPanel { Margin = new Thickness(12) };
             Button last = null;
+            Dictionary<string, string> best = null;
+            try { best = Registry.Recommend?.Invoke(types.Where(x => (reasons == null || !reasons.ContainsKey(x)) && (usedKind == null || x.Kind != usedKind)).ToList(), x => ctxOf?.Invoke(x)); }
+            catch (Exception ex) { Log.Write("Recommend: " + ex); }
             foreach (var t in types)
             {
                 bool used = usedKind != null && t.Kind == usedKind, isLast = !used && LastSubtype.Is(t.Kind);
@@ -108,6 +113,14 @@ namespace Ook.Steel.Core.UI
                     sp.Children.Add(new TextBlock { Text = Lang.T(limit), Foreground = Brushes.Black, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (used)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Already used"), Foreground = LastBrush, FontWeight = FontWeights.Bold, Width = 240, FontSize = 13, Margin = new Thickness(0, 4, 0, 0) });
+                string pick = null; best?.TryGetValue(t.Kind, out pick);
+                if (pick != null)
+                {
+                    var rt = new TextBlock { Foreground = BestBrush, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) };
+                    rt.Inlines.Add(new System.Windows.Documents.Run(Lang.T("Recommended") + ": ") { FontWeight = FontWeights.Bold });
+                    rt.Inlines.Add(new System.Windows.Documents.Run(Lang.T(pick)));
+                    sp.Children.Add(rt);
+                }
                 if (isLast)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Last used"), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (why == null && counts != null && counts.TryGetValue(t, out var cnt))
@@ -118,6 +131,7 @@ namespace Ook.Steel.Core.UI
                 if (used) { b.BorderBrush = LastBrush; b.BorderThickness = new Thickness(2); b.Padding = new Thickness(7); b.Opacity = 0.8; }
                 else if (why != null) { b.Opacity = 0.55; ToolTipService.SetShowOnDisabled(b, true); b.ToolTip = Lang.T(why); }
                 if (isLast) { b.BorderBrush = LastBrush; b.BorderThickness = new Thickness(2); b.Padding = new Thickness(7); last = b; }
+                if (pick != null) { b.BorderBrush = BestBrush; b.BorderThickness = new Thickness(3); b.Padding = new Thickness(6); }
                 b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; LastSubtype.Set(Selected.Kind); DialogResult = true; };
                 wrap.Children.Add(b);
             }
@@ -160,7 +174,8 @@ namespace Ook.Steel.Core.UI
         Border _sketchHost;
         readonly List<ToggleButton> _tabs = new List<ToggleButton>();
         readonly Dictionary<string, Border> _rows = new Dictionary<string, Border>();
-        readonly Button _ok;
+        readonly Button _ok, _anyway;
+        readonly TextBlock _fixNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Look.For(Severity.Ok), Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
         readonly TemplateHost _host;
         ComboBox _tplBox;
         TextBlock _tplNote;
@@ -175,7 +190,7 @@ namespace Ook.Steel.Core.UI
         readonly System.Windows.Threading.DispatcherTimer _typing = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         readonly System.Windows.Threading.DispatcherTimer _limiting = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) };
         string _typed;
-        readonly bool _edit;
+        readonly bool _edit, _tplEdit;
         bool _mass; // many places: without a template every value starts as Auto (each place gets its own defaults)
         public ParamSet Values { get; private set; }
         public HashSet<string> AutoKeys => new HashSet<string>(_auto.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key));
@@ -184,7 +199,7 @@ namespace Ook.Steel.Core.UI
 
         public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null, int same = 0, bool replacing = false, object ctx = null, bool back = false)
         {
-            _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0; _edit = edit;
+            _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0; _edit = edit; _tplEdit = templateNote != null;
             _size = new AutoSize(fields, evaluate);
             _typing.Tick += (s, e) => { _typing.Stop(); Solve(); };
             _limiting.Tick += (s, e) => { _limiting.Stop(); ShowLimits(); };
@@ -215,9 +230,13 @@ namespace Ook.Steel.Core.UI
                 buttons.Children.Add(rep);
             }
             _ok = new Button { Content = tplEdit ? Lang.T("Save and rebuild") : Lang.T(replacing ? "Replace connection" : edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : ""), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
-            _ok.Click += (s, e) => { if (_typing.IsEnabled) { _typing.Stop(); Solve(); } if (Limit(null) || !_ok.IsEnabled) return; Read(); Result = ParamResult.Ok; DialogResult = true; };
+            _ok.Click += (s, e) => { if (_typing.IsEnabled) { _typing.Stop(); Solve(); } if (Limit(null) || !_ok.IsEnabled) return; Read(); Values.Remove(Check.ForceKey); Result = ParamResult.Ok; DialogResult = true; };
+            // only a norm is not met: the user decides (Pavel 2026-12-23); the connection keeps its red status
+            _anyway = new Button { Content = Lang.T("Build anyway"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed,
+                ToolTip = Lang.T("Only norm requirements are not met. The connection is built and keeps the red status.") };
+            _anyway.Click += (s, e) => { if (_typing.IsEnabled) { _typing.Stop(); Solve(); } if (Limit(null) || _anyway.Visibility != Visibility.Visible) return; Read(); Values.Set(Check.ForceKey, true); Result = ParamResult.Ok; DialogResult = true; };
             var cancel = new Button { Content = Lang.T("Cancel"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
-            buttons.Children.Add(_ok); buttons.Children.Add(cancel);
+            buttons.Children.Add(_anyway); buttons.Children.Add(_ok); buttons.Children.Add(cancel);
             root.Children.Add(buttons);
             if (same > 0)
             {
@@ -236,6 +255,7 @@ namespace Ook.Steel.Core.UI
                 Child = _checksScroll = new ScrollViewer { Content = _checks, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
             _more.MouseLeftButtonUp += (s, e) => ToggleChecks();
             DockPanel.SetDock(_checksBox, Dock.Bottom); root.Children.Add(_checksBox);
+            DockPanel.SetDock(_fixNote, Dock.Bottom); root.Children.Add(_fixNote);
             DockPanel.SetDock(sumBar, Dock.Bottom); root.Children.Add(sumBar);
             if (places > 0)
             {
@@ -476,11 +496,46 @@ namespace Ook.Steel.Core.UI
             SetAuto(key, false);
             if (f.Inner != null) foreach (var k in f.Inner) SetAuto(k, true);
             else foreach (var s in _fields.Where(x => x.Inner != null && x.Inner.Contains(key))) SetAuto(s.Key, true);
-            _typed = typing ? key : null;
+            _typed = typing ? key : null; _fixNote.Visibility = Visibility.Collapsed;
             if (_ranges.TryGetValue(key, out var r)) r.Foreground = Brushes.DimGray;
             _typing.Stop();
             if (typing) { if (_host == null) Refresh(); else _typing.Start(); } else Solve();
         }
+
+        /// <summary>Button beside a failed check: moves the nearest sizes until it passes and says what was changed.</summary>
+        void Fix(string text)
+        {
+            _typing.Stop(); Read(); ParamSet q = null;
+            Mouse(true);
+            try { q = _size.Repair(new ParamSet(Values), text, AutoKeys); }
+            catch (Exception ex) { Log.Write("Fix: " + ex); }
+            finally { Mouse(false); }
+            var changed = q == null ? new List<FieldDef>() : _fields.Where(f => f.Inner == null && (f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice) && !SameShown(Values.S(f.Key), q.S(f.Key))).ToList();
+            if (changed.Count == 0)
+            {
+                _fixNote.Foreground = Look.For(Severity.Warning); _fixNote.Text = Lang.T("Sizes alone cannot fix this: change the option it names or the subtype.");
+            }
+            else
+            {
+                _fixNote.Foreground = Look.For(Severity.Ok);
+                _fixNote.Text = Lang.T("Changed") + ": " + string.Join("; ", changed.Select(f => $"{Lang.T(f.Label)} {Shown(Values.S(f.Key))} → {Shown(q.S(f.Key))}"));
+                _loading = true; _typed = null;
+                try
+                {
+                    // the new values stay as they are; a plate size follows its bolts
+                    foreach (var f in changed)
+                    {
+                        SetInput(f, q.S(f.Key)); SetAuto(f.Key, false);
+                        foreach (var s in _fields.Where(x => x.Inner != null && x.Inner.Contains(f.Key))) SetAuto(s.Key, true);
+                    }
+                }
+                finally { _loading = false; }
+                Refresh(); _limiting.Stop(); _limiting.Start();
+            }
+            _fixNote.Visibility = Visibility.Visible;
+        }
+        static string Shown(string v) => U.TryParse(v, out var d) ? U.F(d) : v;
+        static void Mouse(bool wait) => System.Windows.Input.Mouse.OverrideCursor = wait ? System.Windows.Input.Cursors.Wait : null;
 
         /// <summary>Ticking Auto gives the value back to the plugin.</summary>
         void AutoTicked(string key) { if (!_loading) { _typed = null; Solve(); } }
@@ -622,11 +677,23 @@ namespace Ook.Steel.Core.UI
                     { bool was = _loading; _loading = true; try { SetInput(f, Values.S(f.Key)); } finally { _loading = was; } }
                 _checks.Children.Clear();
                 foreach (var c in checks.Where(x => _allChecks || x.Level >= Severity.Warning).OrderByDescending(x => x.Level))
-                    _checks.Children.Add(new TextBlock { Text = Look.Mark(c.Level) + "  " + Lang.T(c.Text), Foreground = Look.For(c.Level), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) });
+                {
+                    var line = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
+                    if (_host != null && c.Level >= Severity.Warning)
+                    {
+                        var fix = new Button { Content = Lang.T("Fix"), Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Top, FontSize = 11, Focusable = false,
+                            ToolTip = Lang.T("Finds the nearest sizes that meet this requirement, also changes values typed by hand") };
+                        string text = c.Text; fix.Click += (s, e) => Fix(text);
+                        DockPanel.SetDock(fix, Dock.Right); line.Children.Add(fix);
+                    }
+                    line.Children.Add(new TextBlock { Text = Look.Mark(c.Level) + "  " + Lang.T(c.Text), Foreground = Look.For(c.Level), TextWrapping = TextWrapping.Wrap });
+                    _checks.Children.Add(line);
+                }
                 _checksBox.Visibility = _checks.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
                 _checksScroll.MaxHeight = Math.Max(90, Math.Min(_allChecks ? 220 : 110, SystemParameters.WorkArea.Height * 0.25));
                 _more.Text = Lang.T(_allChecks ? "Hide passed checks" : "Show all checks");
                 _ok.IsEnabled = !checks.Any(c => c.Level == Severity.Error);
+                _anyway.Visibility = !_ok.IsEnabled && !_tplEdit && checks.All(c => c.Level != Severity.Error || c.Norm) ? Visibility.Visible : Visibility.Collapsed;
                 int nOk = checks.Count(c => c.Level == Severity.Ok), nW = checks.Count(c => c.Level == Severity.Warning), nE = checks.Count(c => c.Level == Severity.Error);
                 _sum.Inlines.Clear();
                 _sum.Inlines.Add(new System.Windows.Documents.Run(Look.Mark(Severity.Ok) + " " + Lang.T("Checks OK") + ": " + nOk) { Foreground = Look.For(Severity.Ok) });

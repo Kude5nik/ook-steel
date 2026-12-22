@@ -942,7 +942,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
-            L.Add(Check.Rule(n >= 2, Severity.Error, $"At least 2 bolts (now {n})"));
+            L.Add(Check.Rule(n >= 2, Severity.Error, $"At least 2 bolts (now {n})").NormIf(n >= 1));
             double tmin = Math.Min(tp, c.tw);
             Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, d, tp);
             Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, d, tp);

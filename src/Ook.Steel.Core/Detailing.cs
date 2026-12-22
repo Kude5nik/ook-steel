@@ -42,7 +42,7 @@ namespace Ook.Steel.Core
         public static void EdgeMin(List<Check> L, string what, double e, int d, double dbn = Cut)
         {
             bool en = e >= 1.2 * D0(d) - 1e-6;
-            if (!en || dbn <= 1.2) L.Add(Check.Rule(en, Severity.Error, $"{what} = {U.F(e)} ≥ 1.2·d0 = {U.F(1.2 * D0(d))} (EN 1993-1-8 Tab. 3.3)"));
+            if (!en || dbn <= 1.2) L.Add(Check.Rule(en, Severity.Error, $"{what} = {U.F(e)} ≥ 1.2·d0 = {U.F(1.2 * D0(d))} (EN 1993-1-8 Tab. 3.3)").NormIf(e >= D0(d) / 2 + 2));
             else L.Add(Check.Rule(e >= dbn * D0(d) - 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≥ {U.F(dbn)}·d0 = {U.F(dbn * D0(d))}" + Dbn));
         }
 
@@ -59,7 +59,7 @@ namespace Ook.Steel.Core
         public static void Pitch(List<Check> L, string what, double p, int d, bool across, double tmin, bool dbnMax = true)
         {
             double f = across ? 2.4 : 2.2;
-            L.Add(Check.Rule(p >= f * D0(d) - 1e-6, Severity.Error, $"{what} = {U.F(p)} ≥ {U.F(f)}·d0 = {U.F(f * D0(d))}"));
+            L.Add(Check.Rule(p >= f * D0(d) - 1e-6, Severity.Error, $"{what} = {U.F(p)} ≥ {U.F(f)}·d0 = {U.F(f * D0(d))}").NormIf(p >= 2 * d));   // closer: the nuts touch
             double en = Math.Min(14 * tmin, 200), dbn = MaxPitchDbn(d, tmin);
             if (!dbnMax || p > en + 1e-6 || en <= dbn) L.Add(Check.Rule(p <= en + 1e-6, Severity.Warning, $"{what} ≤ min(14t; 200) = {U.F(en)}"));
             else L.Add(Check.Rule(p <= dbn + 1e-6, Severity.Warning, $"{what} ≤ min(8·d0; 12t) = {U.F(dbn)}" + Dbn));
@@ -97,7 +97,7 @@ namespace Ook.Steel.Core
             double a = 0.7 * kf;
             L.Add(Check.Rule(kf >= WeldFamily.MinLeg && kf <= WeldFamily.MaxLeg && Math.Abs(kf - Math.Round(kf)) < 1e-9, Severity.Error,
                 $"{what}: leg is a whole number {WeldFamily.MinLeg}…{WeldFamily.MaxLeg} mm"));
-            L.Add(Check.Rule(a >= 3 - 1e-9, Severity.Error, $"{what}: throat a = 0.7·kf = {U.F(a)} ≥ 3 mm (EN 1993-1-8 4.5.2)"));
+            L.Add(Check.Rule(a >= 3 - 1e-9, Severity.Error, $"{what}: throat a = 0.7·kf = {U.F(a)} ≥ 3 mm (EN 1993-1-8 4.5.2)").NormIf(true));
             // DBN only, so a warning. Below about t = 4.2 the two norms leave no leg at all (IPE 80, IPE 100 webs): the smallest one of EN is taken
             if (1.2 * tThin < 5 && Math.Abs(kf - 5) < 1e-9) L.Add(new Check(Severity.Info, $"{what}: kf = 5 is the smallest allowed (EN 1993-1-8 4.5.2); thin part t = {U.F(tThin)}: weld with care, it burns through easily"));
             else L.Add(Check.Rule(kf <= 1.2 * tThin + 1e-9, Severity.Warning, $"{what}: kf = {U.F(kf)} ≤ 1.2·t min = {U.F(1.2 * tThin)} (DBN V.2.6-198)"));

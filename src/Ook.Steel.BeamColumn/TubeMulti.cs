@@ -405,7 +405,7 @@ namespace Ook.Steel.BeamColumn
             {
                 var q = ForBeam(t, p, j);
                 foreach (var c in Inner.Evaluate(t.C[j], q).Where(c => c.Level == Severity.Warning || c.Level == Severity.Error))
-                    if (seen.Add(c.Text)) L.Add(new Check(c.Level, "Beam " + Ids.Value(t.Beams[j].Id) + ": " + c.Text));
+                    if (seen.Add(c.Text)) L.Add(c.With("Beam " + Ids.Value(t.Beams[j].Id) + ": "));
             }
             p["info_beams"] = string.Join("\n", t.C.Select((c, j) => $"{BeamColumnAnalysis.TypeName(t.Beams[j])} ({Ids.Value(t.Beams[j].Id)}): h={U.F(c.hb)}, b={U.F(TubeDiaphragm.Flange(c).hi - TubeDiaphragm.Flange(c).lo)}, tf={U.F(c.tfTop)}"));
             // a deeper beam has a second fin plate below the middle diaphragm: together they hold the web over its depth
@@ -583,7 +583,7 @@ namespace Ook.Steel.BeamColumn
                 string id = Ids.Value(t.Beams[j].Id).ToString();
                 if (q == null) { L.Add(new Check(Severity.Info, $"Beam {id}: no room for a fin plate below the middle diaphragm")); continue; }
                 foreach (var k in ((WeldedBeam)Inner).EvaluateFin(t.C[j], q).Where(k => k.Level == Severity.Error || k.Level == Severity.Warning))
-                    if (!k.Text.Contains("Plate depth") && lowSeen.Add(id + k.Text)) L.Add(new Check(k.Level, $"Beam {id}, lower fin plate: {k.Text}"));
+                    if (!k.Text.Contains("Plate depth") && lowSeen.Add(id + k.Text)) L.Add(k.With($"Beam {id}, lower fin plate: "));
                 info.Add($"{id}: lower fin plate {q.S("info_H")} × {q.S("tp")}, {q.S("rows")} × {q.S("bolt")}");
             }
             for (int i = 1; i < lv.Count; i++)

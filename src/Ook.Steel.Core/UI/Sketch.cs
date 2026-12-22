@@ -114,6 +114,7 @@ namespace Ook.Steel.Core.UI
         /// <summary>One visible face of an isometric picture (Iso): opaque, outlined in its own colour so that no gaps show between pieces.</summary>
         /// <summary>Isometric picture (Iso.ToSketch): hundreds of small faces, drawn as one image instead of one WPF shape per face.</summary>
         internal bool OneImage;
+        internal Sketch IsoGlass(double[] pts, Ink3 fill) => Poly(pts, fill, fill, 0.16, 0, false);
         internal Sketch IsoFace(double[] pts, Ink3 fill) => Poly(pts, fill, fill, 1, 0.8, false);
         /// <summary>Member outline (closed polygon) in member colours.</summary>
         public Sketch MemPoly(double[] pts, Ink3 fill, Ink3 line) => Poly(pts, line, fill, 1, 1.5, true);
@@ -347,8 +348,8 @@ namespace Ook.Steel.Core.UI
         {
             var (vx, vy, k) = View(); double sw = Math.Min(k, 1.4);
             Point Pt(double x, double y) => new Point((x - vx) * k, (y - vy) * k);
-            var brushes = new Dictionary<Ink3, Brush>(); var pens = new Dictionary<(Ink3, double), Pen>();
-            Brush B(Ink3 c) { if (!brushes.TryGetValue(c, out var b)) { b = new SolidColorBrush(C(c)); b.Freeze(); brushes[c] = b; } return b; }
+            var brushes = new Dictionary<(Ink3, double), Brush>(); var pens = new Dictionary<(Ink3, double), Pen>();
+            Brush B(Ink3 c, double a = 1) { if (!brushes.TryGetValue((c, a), out var b)) { b = new SolidColorBrush(C(c, a)); b.Freeze(); brushes[(c, a)] = b; } return b; }
             Pen P(Ink3 c, double w) { if (!pens.TryGetValue((c, w), out var q)) { q = new Pen(B(c), w * sw) { LineJoin = PenLineJoin.Bevel }; q.Freeze(); pens[(c, w)] = q; } return q; }
             var g = new DrawingGroup();
             using (var dc = g.Open())
@@ -365,7 +366,7 @@ namespace Ook.Steel.Core.UI
                             o.BeginFigure(Pt(i.Pts[0], i.Pts[1]), true, true);
                             for (int j = 2; j < i.Pts.Length; j += 2) o.LineTo(Pt(i.Pts[j], i.Pts[j + 1]), true, false);
                         }
-                        geo.Freeze(); dc.DrawGeometry(B(i.FillC), i.Sw > 0 ? P(i.C, i.Sw) : null, geo);
+                        geo.Freeze(); dc.DrawGeometry(B(i.FillC, i.FillA), i.Sw > 0 ? P(i.C, i.Sw) : null, geo);
                     }
                 dc.Pop();
             }

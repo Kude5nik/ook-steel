@@ -121,7 +121,7 @@ namespace Ook.Steel.BeamColumn
 
             // bolt rows in the haunch zone
             double r4 = c.yBot - mx, rH = zC + mxH;
-            L.Add(Check.Rule(r4 - rH >= 2.2 * d0 - 1e-6, Severity.Error, $"Lowest bolt row {U.F(r4 - rH)} below the beam flange row ≥ 2.2·d0 = {U.F(2.2 * d0)}"));
+            L.Add(Check.Rule(r4 - rH >= 2.2 * d0 - 1e-6, Severity.Error, $"Lowest bolt row {U.F(r4 - rH)} below the beam flange row ≥ 2.2·d0 = {U.F(2.2 * d0)}").NormIf(r4 - rH >= 2 * d));
             L.Add(Check.Rule(midH >= 0, Severity.Error, "Bolt rows in the haunch zone ≥ 0"));
             if (midH > 0) Detailing.Pitch(L, "Haunch rows pitch", (r4 - rH) / (midH + 1), d, false, Math.Min(tp, c.ColFaceTf));
             else if (r4 - rH > 300) L.Add(new Check(Severity.Info, $"Bolt rows {U.F(r4 - rH)} apart in the haunch zone: add rows"));

@@ -60,12 +60,15 @@ namespace Ook.Steel.Core.UI
         }
         P3 Dir(P3 p) => _x * p.X + _y * p.Y + _z * p.Z;
 
-        void Add(List<P3> p, List<bool> edge, P3 n, Ink3 fill, Ink3 line, double sw)
+        static readonly P3 Glow = new P3(-0.1, -1, 0).Unit();
+        void Add(List<P3> p, List<bool> edge, P3 n, Ink3 fill, Ink3 line, double sw, bool round = false)
         {
             if (n.Dot(_view) < 1e-6) return;                       // faces away from the viewer
             // light from above (weaker on dark and red parts: they must keep their colour), a little from the front: top light, front middle, right side dark
             double k = n.Z > 0.5 ? 0 : Math.Min(1, 0.35 + 0.65 * Math.Max(0, n.X) + 0.5 * Math.Max(0, -n.Z));
-            bool own = fill.G < 110;
+            // round tube: one soft change from the light on the left to both edges, so that it reads as round
+            if (round) k = 0.05 + 0.95 * Math.Pow(Math.Acos(Math.Max(-1, Math.Min(1, n.Dot(Glow)))) / Math.PI * 1.7, 1.5);
+            k = Math.Min(1, k); bool own = fill.G < 110;
             _faces.Add(new Face { P = p, Edge = edge, N = n, Fill = Mix(Mix(fill, White, own ? 0.1 : 0.35), Mix(fill, line, own ? 0.28 : 0.38), k), Line = line, Sw = sw });
         }
 
@@ -78,15 +81,16 @@ namespace Ook.Steel.Core.UI
         }
         /// <summary>Extruded section. cells: convex pieces of the section in (u, v), counter-clockwise seen against u × v; a side shared by two
         /// pieces is marked by the same points in both and is not drawn. top: height added to the far end by the picture x (a column cut under
-        /// sloped plates).</summary>
-        Iso Extrude(P3 o, P3 u, P3 v, double len, IList<double[]> cells, Ink3 fill, Ink3 line, double sw, bool smooth = false, Func<double, double> top = null)
+        /// sloped plates). beside: pieces drawn separately that touch these; a side shared with them is not drawn either.</summary>
+        Iso Extrude(P3 o, P3 u, P3 v, double len, IList<double[]> cells, Ink3 fill, Ink3 line, double sw, bool smooth = false, Func<double, double> top = null,
+            IList<double[]> beside = null)
         {
             var w = Dir(u.Cross(v));                                   // not square to the section in a plumb frame
             o = _o + Dir(o); u = Dir(u); v = Dir(v);
             var nw = u.Cross(v).Unit();
             string Key(double x1, double y1, double x2, double y2) => $"{x1:0.##},{y1:0.##},{x2:0.##},{y2:0.##}";
             var sides = new HashSet<string>();
-            foreach (var c in cells) for (int i = 0, n = c.Length / 2; i < n; i++) { int j = (i + 1) % n; sides.Add(Key(c[2 * i], c[2 * i + 1], c[2 * j], c[2 * j + 1])); }
+            foreach (var c in beside == null ? cells : cells.Concat(beside)) for (int i = 0, n = c.Length / 2; i < n; i++) { int j = (i + 1) % n; sides.Add(Key(c[2 * i], c[2 * i + 1], c[2 * j], c[2 * j + 1])); }
             // no lengthwise line where a side only goes on in the next piece
             var ends = new Dictionary<string, List<(double x, double y)>>();
             foreach (var c in cells)
@@ -140,11 +144,38 @@ namespace Ook.Steel.Core.UI
         {
             var sec = ISection(h, b, tf, tw); P3 u = web ? Ux : Uy * -1, v = web ? Uy : Ux;
             if (!web || open == null) return Extrude(new P3(0, 0, z0), u, v, z1 - z0, sec, Column, LineOf(Column), 1.2, false, top);
-            Extrude(new P3(0, 0, z0), u, v, open[0] - z0, sec, Column, LineOf(Column), 1.2);
-            // without the near flange: the web keeps its edge there
-            Extrude(new P3(0, 0, open[0]), u, v, open[1] - open[0], sec.Take(sec.Length - 1).ToArray(), Column, LineOf(Column), 1.2);
-            return Extrude(new P3(0, 0, open[1]), u, v, z1 - open[1], sec, Column, LineOf(Column), 1.2);
+            return Opened(u, v, z0, z1, sec.Take(sec.Length - 1).ToArray(), sec[sec.Length - 1], open);
         }
+        /// <summary>Column whose near part (flange, tube wall) is cut away between two heights; the part taken out is shown as a pale glass pane
+        /// (Pavel 2026-12-23: it must be clear that the opening is meant).</summary>
+        Iso Opened(P3 u, P3 v, double z0, double z1, double[][] rest, double[] near, double[] open)
+        {
+            var one = new[] { near }; var line = LineOf(Column);
+            Extrude(new P3(0, 0, z0), u, v, z1 - z0, rest, Column, line, 1.2, false, null, one);
+            Extrude(new P3(0, 0, z0), u, v, open[0] - z0, one, Column, line, 1.2, false, null, rest);
+            Extrude(new P3(0, 0, open[1]), u, v, z1 - open[1], one, Column, line, 1.2, false, null, rest);
+            P3 At(double[] c, int i, double z) => _o + Dir(u * c[2 * i] + v * c[2 * i + 1]) + Dir(Uz * z);
+            bool Same(double[] c, int i, double[] d, int j) => Math.Abs(c[2 * i] - d[2 * j]) + Math.Abs(c[2 * i + 1] - d[2 * j + 1]) < 0.01;
+            int m = near.Length / 2;
+            // the sides laid open by the cut
+            foreach (var c in rest)
+                for (int i = 0, n = c.Length / 2; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    if (!Enumerable.Range(0, m).Any(q => Same(c, i, near, (q + 1) % m) && Same(c, j, near, q))) continue;
+                    var p = new List<P3> { At(c, i, open[0]), At(c, j, open[0]), At(c, j, open[1]), At(c, i, open[1]) };
+                    Add(p, new List<bool> { true, true, true, true }, NormalOf(p), Column, line, 1.2);
+                }
+            // nothing of the joint stands in front of the near part, so the pane is drawn last
+            for (int i = 0; i < m; i++)
+            {
+                int j = (i + 1) % m; if (rest.Any(c => Enumerable.Range(0, c.Length / 2).Any(q => Same(near, i, c, (q + 1) % (c.Length / 2)) && Same(near, j, c, q)))) continue;
+                var p = new List<P3> { At(near, i, open[0]), At(near, j, open[0]), At(near, j, open[1]), At(near, i, open[1]) };
+                if (NormalOf(p).Dot(_view) > 1e-6) _glass.Add(p);
+            }
+            return this;
+        }
+        readonly List<List<P3>> _glass = new List<List<P3>>();
         /// <summary>Square tube column round the frame origin. open: heights between which the near wall is left out.</summary>
         public Iso ColumnTube(double b, double t, double z0, double z1, Func<double, double> top = null, double[] open = null)
         {
@@ -155,22 +186,20 @@ namespace Ook.Steel.Core.UI
                 new[] { o, o, -o, o, -i, i, i, i }, new[] { -o, o, -o, -o, -i, -i, -i, i },
             };
             if (open == null) return Extrude(new P3(0, 0, z0), Ux, Uy, z1 - z0, sec, Column, LineOf(Column), 1.2, false, top);
-            Extrude(new P3(0, 0, z0), Ux, Uy, open[0] - z0, sec, Column, LineOf(Column), 1.2);
-            Extrude(new P3(0, 0, open[0]), Ux, Uy, open[1] - open[0], sec.Skip(1).ToArray(), Column, LineOf(Column), 1.2);
-            return Extrude(new P3(0, 0, open[1]), Ux, Uy, z1 - open[1], sec, Column, LineOf(Column), 1.2);
+            return Opened(Ux, Uy, z0, z1, sec.Skip(1).ToArray(), sec[0], open);
         }
         /// <summary>Round tube column (outer diameter d) round the frame origin.</summary>
         public Iso ColumnRound(double d, double t, double z0, double z1, Func<double, double> top = null)
         {
-            const int N = 32; var line = LineOf(Column); double r = d / 2, ri = r - t;
+            const int N = 64; var line = LineOf(Column); double r = d / 2, ri = r - t;
             P3 At(double q, int i, bool far) { double f = 2 * Math.PI * (i + 0.5) / N, x = q * Math.Cos(f), y = q * Math.Sin(f); return _o + Dir(new P3(x, y, z0)) + Uz * (far ? z1 - z0 + (top?.Invoke(_o.X + x) ?? 0) : 0); }
             P3 Rad(int i) { double f = 2 * Math.PI * (i + 1.0) / N; return Dir(new P3(Math.Cos(f), Math.Sin(f), 0)); }
             for (int i = 0; i < N; i++)
             {
                 // lengthwise lines only where the surface turns away from the viewer
                 bool Turn(int k, int s) => s * Rad((k + N) % N).Dot(_view) < 1e-6;
-                Add(new List<P3> { At(r, i, false), At(r, i + 1, false), At(r, i + 1, true), At(r, i, true) }, new List<bool> { true, Turn(i + 1, 1), true, Turn(i - 1, 1) }, Rad(i), Column, line, 1.2);
-                Add(new List<P3> { At(ri, i + 1, false), At(ri, i, false), At(ri, i, true), At(ri, i + 1, true) }, new List<bool> { true, Turn(i - 1, -1), true, Turn(i + 1, -1) }, Rad(i) * -1, Column, line, 1.2);
+                Add(new List<P3> { At(r, i, false), At(r, i + 1, false), At(r, i + 1, true), At(r, i, true) }, new List<bool> { true, Turn(i + 1, 1), true, Turn(i - 1, 1) }, Rad(i), Column, line, 1.2, true);
+                Add(new List<P3> { At(ri, i + 1, false), At(ri, i, false), At(ri, i, true), At(ri, i + 1, true) }, new List<bool> { true, Turn(i - 1, -1), true, Turn(i + 1, -1) }, Rad(i) * -1, Column, line, 1.2, true);
                 var ring = new List<P3> { At(r, i, true), At(r, i + 1, true), At(ri, i + 1, true), At(ri, i, true) };
                 Add(ring, new List<bool> { true, false, true, false }, NormalOf(ring), Column, line, 1.2);
             }
@@ -301,6 +330,12 @@ namespace Ook.Steel.Core.UI
                 for (int i = 0; i < f.P.Count; i++)
                     if (f.Edge[i]) { int j = (i + 1) % f.P.Count; s.Line(q[2 * i], q[2 * i + 1], q[2 * j], q[2 * j + 1], f.Line, f.Sw); }
             });
+            foreach (var g in _glass)
+            {
+                var q = g.SelectMany(p => new[] { ox + k * X(p), oy + k * Y(p) }).ToArray();
+                s.IsoGlass(q, Column);
+                for (int i = 1; i < g.Count; i += 2) { int j = (i + 1) % g.Count; s.Line(q[2 * i], q[2 * i + 1], q[2 * j], q[2 * j + 1], Mix(Column, White, 0.15), 0.7); }
+            }
             return s;
         }
     }

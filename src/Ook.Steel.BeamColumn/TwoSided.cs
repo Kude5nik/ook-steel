@@ -148,7 +148,7 @@ namespace Ook.Steel.BeamColumn
             var seen = new HashSet<string>(L.Select(c => c.Text));
             bool shared = p.B("stiff") && !q.B("stiff"); // side 2 uses the stiffeners of side 1
             foreach (var c in L2.Where(c => c.Level != Severity.Info && c.Level != Severity.Ok && !seen.Contains(c.Text) && !(shared && c.Text.StartsWith("No column stiffeners"))))
-                L.Add(new Check(c.Level, "Opposite beam: " + c.Text));
+                L.Add(c.With("Opposite beam: "));
             if (!CommonBolts && p.B("stiff"))
             {
                 var (dTop, dBot) = Apart(t, p); double tst = p.D("tst"), room = Math.Ceiling(tst + (p.B("welds") ? 2 * p.D("kfw") : 0) + 50);

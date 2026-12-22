@@ -127,7 +127,7 @@ namespace Ook.Steel.BeamColumn
         {
             var c = (BeamColumnCtx)ctx;
             if (TubeCol) return EvaluateTube(c, p);
-            var L = p.B("erection") ? _fin.Evaluate(ctx, p).Select(k => new Check(k.Level, "Erection plate: " + k.Text)).ToList() : new List<Check>();
+            var L = p.B("erection") ? _fin.Evaluate(ctx, p).Select(k => k.With("Erection plate: ")).ToList() : new List<Check>();
             if (!p.B("erection"))
                 p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             Sloped.Note(L, c); p.Set("sloped", Sloped.Is(c));
@@ -158,7 +158,7 @@ namespace Ook.Steel.BeamColumn
             double pr = p.D("pr"), root = p.D("root", TubeDiaphragm.Root), td = p.D("td"), kfd = p.D("kfd");
             bool welds = p.B("welds");
             p.Set("gap", pr + root); p.Set("erection", true);
-            var L = _fin.Evaluate(c, p).Select(k => new Check(k.Level, "Web fin plate: " + k.Text)).ToList();
+            var L = _fin.Evaluate(c, p).Select(k => k.With("Web fin plate: ")).ToList();
             p["info_dia"] = TubeDiaphragm.ThroughInfo(c, td, pr);
             TubeDiaphragm.RootChecks(L, root, welds);
             p[WeldButtFamily.SizesKey] = WeldButtFamily.Size(root, c.tfTop) + ";" + WeldButtFamily.Size(root, c.tfBot);

@@ -213,7 +213,7 @@ namespace Ook.Steel.Core
 
         /// <summary>Replaces each connection in its own undo step inside one group; the old one stays where the new one fails.
         /// tpl without a name = plain values (fixed + Auto) that do not belong to a template.</summary>
-        public static (int done, List<string> skipped, bool stopped) ReplaceRecords(Document doc, List<ConnectionRecord> recs, IConnectionType type, ConnTemplate tpl)
+        public static (int done, List<string> skipped, bool stopped) ReplaceRecords(Document doc, List<ConnectionRecord> recs, IConnectionType type, ConnTemplate tpl, bool force = false)
         {
             int done = 0, step = 0; bool stopped = false; var skipped = new List<string>();
             using (var progress = recs.Count > 1 && !Flow.Quiet ? new ProgressWindow(recs.Count, "Replacing connections") : null)
@@ -241,7 +241,8 @@ namespace Ook.Steel.Core
                                 if (members.Count > 2 && !(type is IAllMembers)) throw new OokException("The connection joins several beams, this subtype joins only one.");
                                 var ctx = type.Analyze(doc, members);
                                 var p = tpl != null ? AutoSize.Resolve(tpl, type, doc, ctx) : AutoSize.Defaults(type, doc, ctx);
-                                var err = type.Evaluate(ctx, p).FirstOrDefault(c => c.Level == Severity.Error);
+                                if (force) p.Set(Check.ForceKey, true);
+                                var err = Check.Blocking(type.Evaluate(ctx, p), p);
                                 if (err != null) throw new OokException(err.Text);
                                 if (string.IsNullOrEmpty(p.S(Templates.Key))) p.Remove(Templates.Key);
                                 var now = Flow.Run(doc, type, members, p, null, type.Title);

@@ -233,7 +233,7 @@ namespace Ook.Steel.BeamColumn
             if (mid > 0) Detailing.Pitch(L, "Middle rows pitch", rows[1] - rows[2], d, false, tmin);
             else if (rows[1] - rows[2] > 2.2 * d0)
                 L.Add(Check.Rule(rows[1] - rows[2] <= 300, Severity.Info, $"Inner rows {U.F(rows[1] - rows[2])} apart: add middle rows for a deep beam"));
-            L.Add(Check.Rule(rows[1] - rows[2] >= 2.2 * d0 - 1e-6, Severity.Error, $"Inner bolt rows fit between the beam flanges: {U.F(rows[1] - rows[2])} ≥ 2.2·d0 = {U.F(2.2 * d0)}"));
+            L.Add(Check.Rule(rows[1] - rows[2] >= 2.2 * d0 - 1e-6, Severity.Error, $"Inner bolt rows fit between the beam flanges: {U.F(rows[1] - rows[2])} ≥ 2.2·d0 = {U.F(2.2 * d0)}").NormIf(rows[1] - rows[2] >= 2 * d));
             L.Add(Check.Rule(tp >= 0.8 * d - 1e-9, Severity.Warning, $"End plate t = {U.F(tp)} ≥ 0.8·d = {U.F(0.8 * d)} (thin plates need a calculation)"));
 
             // bolts next to the beam flanges and web

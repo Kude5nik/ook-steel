@@ -221,7 +221,8 @@ namespace Ook.Steel.Core
             {
                 var p = AutoSize.Resolve(rule, type, doc, kv.Value);
                 if (string.IsNullOrEmpty(rule.Name)) p.Remove(Templates.Key);
-                var err = type.Evaluate(kv.Value, p).FirstOrDefault(c => c.Level == Severity.Error);
+                if (pw.Values.B(Check.ForceKey)) p.Set(Check.ForceKey, true);
+                var err = Check.Blocking(type.Evaluate(kv.Value, p), p);
                 if (err != null) skipped.Add(Pairs.Where(sets[kv.Key]) + ": " + Lang.T(err.Text));
                 else ready.Add((sets[kv.Key], p));
             }
@@ -399,7 +400,8 @@ namespace Ook.Steel.Core
                         if (members.Any(m => m == null)) { skipped.Add(where + ": " + Lang.T("A member of this connection was deleted.")); continue; }
                         var ctx = type.Analyze(doc, members);
                         var p = AutoSize.Resolve(t, type, doc, ctx);
-                        var err = type.Evaluate(ctx, p).FirstOrDefault(c => c.Level == Severity.Error);
+                        if (r.Params.B(Check.ForceKey)) p.Set(Check.ForceKey, true);
+                        var err = Check.Blocking(type.Evaluate(ctx, p), p);
                         if (err != null) { skipped.Add(where + ": " + Lang.T(err.Text)); continue; }
                         Run(doc, type, members, p, r, type.Title);
                         done++;
@@ -530,7 +532,7 @@ namespace Ook.Steel.Core
                         try
                         {
                             var q = new ParamSet(p);
-                            var err = type.Evaluate(type.Analyze(doc, members), q).FirstOrDefault(c => c.Level == Severity.Error);
+                            var err = Check.Blocking(type.Evaluate(type.Analyze(doc, members), q), q);
                             if (err != null) throw new OokException(err.Text);
                             Run(doc, type, members, q, recs[i], type.Title);
                             done++;
@@ -617,7 +619,7 @@ namespace Ook.Steel.Core
             var rule = new ConnTemplate { Kind = type.Kind, Name = tpl != null && !pw.DiffersFromTemplate(tpl) ? tpl.Name : "", Values = pw.TemplateValues(), Auto = pw.AutoKeys };
             var recs = new List<ConnectionRecord> { rec };
             if (pw.ApplyToSame) recs.AddRange(same);
-            var (done, skipped, stopped) = Manager.ReplaceRecords(doc, recs, type, rule);
+            var (done, skipped, stopped) = Manager.ReplaceRecords(doc, recs, type, rule, pw.Values.B(Check.ForceKey));
             if (recs.Count == 1 && done == 1 && BatchNotes.Count == 0) return Result.Succeeded; // one connection without notes: like a normal build, no message
             Report(Lang.T("Replaced") + ": " + done + " / " + recs.Count + "  →  " + (Registry.Code(type.Kind) is string code ? code + " · " : "") + Lang.T(type.Title), stopped, skipped);
             return done > 0 ? Result.Succeeded : Result.Cancelled;

@@ -253,7 +253,7 @@ namespace Ook.Steel.BeamColumn
             if (!t.Tube) L.Add(Check.Rule(p.D("ai") >= need - 1e-6, Severity.Error, $"Inner bolts clear the column flange, its weld and the stiffener: {U.F(p.D("ai"))} ≥ {U.F(need)}"));
             if (t.Tube || Rigid) L.Add(Check.Rule(p.D("ao") >= need - 1e-6, Severity.Error, $"Outer bolts clear the column, its weld and the stiffener: {U.F(p.D("ao"))} ≥ {U.F(need)}"));
             if (Rigid && t.Tube) Detailing.Pitch(L, "Row pitch p1", p.D("p1"), d, false, tmin);
-            if (!t.Tube && !Two) L.Add(Check.Rule(2 * rows[0] >= 2.2 * d0 - 1e-6, Severity.Error, $"Inner bolt rows {U.F(2 * rows[0])} apart ≥ 2.2·d0 = {U.F(2.2 * d0)}"));
+            if (!t.Tube && !Two) L.Add(Check.Rule(2 * rows[0] >= 2.2 * d0 - 1e-6, Severity.Error, $"Inner bolt rows {U.F(2 * rows[0])} apart ≥ 2.2·d0 = {U.F(2.2 * d0)}").NormIf(2 * rows[0] >= 2 * d));
             if (t.Tube || Rigid) Detailing.EdgeMin(L, "Cap plate end distance", hd + ox - rows.Max(), d);
             foreach (var s in t.S.Where(s => !double.IsNaN(s.EndS)))
                 Detailing.EdgeMin(L, "Bolts to the beam end", Two ? s.Us(rows.Min(), tc) - EndU(t, s, p) : -(hd + p.D("be")) / s.K * -1 + s.Us(-rows.Max(), tc), d);

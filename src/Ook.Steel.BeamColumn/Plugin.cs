@@ -78,7 +78,7 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.TubeExternalDiaphragmsMulti"] = "ЖТ1м", ["BeamColumn.TubeThroughDiaphragmsMulti"] = "ЖТ2м", ["BeamColumn.TubeStubSpliceMulti"] = "ЖТ3м",
                 ["BeamColumn.RoundExternalRingMulti"] = "ЖК1м", ["BeamColumn.RoundThroughDiaphragmsMulti"] = "ЖК2м", ["BeamColumn.RoundStubSpliceMulti"] = "ЖК3м" })
                 Registry.Codes[kv.Key] = kv.Value;
-            Registry.Slope = SlopeOf; Registry.Card = CardOf;
+            Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Recommend = Recommend.Of;
             // the standard pictures are drawn ahead, so that the subtype window opens at once
             System.Threading.Tasks.Task.Run(() => { foreach (var t in Types) Registry.Picture(t); });
             Loader.Commands["BeamColumn"] = ui => Flow.Create(ui, "Beam to Column", Types, Pairs.ColumnBeam);

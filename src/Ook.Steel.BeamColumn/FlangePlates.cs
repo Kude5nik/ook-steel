@@ -149,7 +149,7 @@ namespace Ook.Steel.BeamColumn
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = (BeamColumnCtx)ctx;
-            var L = _fin.Evaluate(ctx, p).Select(k => new Check(k.Level, "Web fin plate: " + k.Text)).ToList();
+            var L = _fin.Evaluate(ctx, p).Select(k => k.With("Web fin plate: ")).ToList();
             int d = int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var dd) ? dd : 20;
             double d0 = Detailing.D0(d), nut = BeamColumnAnalysis.Dims(c, d).e / 2;
             int n = p.I("frows"); double g = p.D("fg"), fp = p.D("fp"), feb = p.D("feb"), fe1 = p.D("fe1"), ft = p.D("ft"), fB = p.D("fB"), gap = p.D("gap"), kfp = p.D("kfp");
@@ -181,7 +181,7 @@ namespace Ook.Steel.BeamColumn
             p["info_fplate"] = $"{U.F(ft)} × {U.F(Lp)} × {U.F(fB)}, M{d} L={U.F(boltL)}";
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
-            L.Add(Check.Rule(n >= 2, Severity.Error, $"At least 2 bolt rows on each flange (now {n})"));
+            L.Add(Check.Rule(n >= 2, Severity.Error, $"At least 2 bolt rows on each flange (now {n})").NormIf(n >= 1));
             Detailing.EdgeMin(L, "First row to beam end", feb, d); Detailing.EdgeMax(L, "First row to beam end", feb, d, tf);
             Detailing.EdgeMin(L, "Last row to plate end", fe1, d); Detailing.EdgeMax(L, "Last row to plate end", fe1, d, ft);
             if (!Web) Detailing.EdgeMin(L, "Flange plate side edge", (fB - g) / 2, d);

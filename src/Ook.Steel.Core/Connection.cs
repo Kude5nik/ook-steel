@@ -10,7 +10,22 @@ namespace Ook.Steel.Core
     public class Check
     {
         public Severity Level; public string Text;
+        /// <summary>An error that only breaks a norm: the parts can still be modelled, so the user may build all the same (Pavel 2026-12-23).</summary>
+        public bool Norm;
         public Check(Severity l, string t) { Level = l; Text = t; }
+        /// <summary>Marks a failed rule as a matter of the norm when the parts can be modelled.</summary>
+        public Check NormIf(bool canBuild) { Norm = canBuild && Level == Severity.Error; return this; }
+        /// <summary>The same check with a word in front (a part of a larger joint).</summary>
+        public Check With(string prefix) => new Check(Level, prefix + Text) { Norm = Norm };
+        /// <summary>Stored with a connection that was built although a norm is not met.</summary>
+        public const string ForceKey = "force";
+        /// <summary>The first check that stops the building; null: it can be built. Forced connections stop only at what cannot be built.</summary>
+        public static Check Blocking(System.Collections.Generic.IEnumerable<Check> checks, Storage.ParamSet p)
+        {
+            bool force = p.B(ForceKey);
+            foreach (var c in checks) if (c.Level == Severity.Error && !(force && c.Norm)) return c;
+            return null;
+        }
         /// <summary>A rule written as the requirement ("a ≥ b"). When it fails, the first comparison sign is turned round
         /// so the text states what was found: "Not met: a < b".</summary>
         public static Check Rule(bool ok, Severity failLevel, string text) => new Check(ok ? Severity.Ok : failLevel, ok ? text : "Not met: " + Negate(text));
@@ -115,6 +130,8 @@ namespace Ook.Steel.Core
             try { if (Card?.Invoke(t.Kind, ctx, many) is UI.Sketch s) return s; } catch (System.Exception ex) { Log.Write($"Card {t.Kind}: {ex.Message}"); }
             return ctx != null && t is IMemberViews mv ? mv.PreviewFor(ctx) : t.Preview;
         }
+        /// <summary>Set by a category: subtypes to recommend among those that fit (ctxOf: their geometry), with the reason.</summary>
+        public static System.Func<IEnumerable<IConnectionType>, System.Func<IConnectionType, object>, Dictionary<string, string>> Recommend;
         /// <summary>Line on a subtype card: "Slope up to 30°; your beam: 5° up from the column".</summary>
         public static string SlopeText(string kind, object ctx)
         {
