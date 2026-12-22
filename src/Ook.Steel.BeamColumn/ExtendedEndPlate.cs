@@ -51,14 +51,15 @@ namespace Ook.Steel.BeamColumn
             double d0 = Detailing.D0(d);
             var dims = BeamColumnAnalysis.Dims(c, d);
             double tp = Thick(d);
-            double kff = Detailing.DefaultLeg(Math.Min(tp, Math.Min(c.tfTop, c.tfBot)));
-            double kfw = Detailing.DefaultLeg(Math.Min(tp, c.tw));
+            double kff = Detailing.DefaultLeg(tp, Math.Min(c.tfTop, c.tfBot));
+            double kfw = Detailing.DefaultLeg(tp, c.tw);
             double mx = U.Ceil5(Math.Max(kff + 1.5 * d, kff + dims.e / 2 + 2));
             double ex = U.Ceil5(1.5 * d0);
             double half = Math.Max(c.tw / 2 + Math.Max(kfw, c.r) + dims.e / 2 + 2, (c.Box || c.Round ? 0 : ColWebZone(c)) + dims.e / 2 + 2);
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0)));
             double bf = HalfL(c) + HalfR(c), colW = c.ColAMax - c.ColAMin;
-            double B = Math.Max(bf, Math.Min(g + 2 * U.Ceil5(1.5 * d0), Math.Max(colW, bf))); // full beam flange width even on a slightly narrower column
+            double room = Math.Max(colW, bf);   // never wider than the column face (or the beam flange on a narrower column)
+            double B = Math.Max(bf, Math.Min(Math.Max(U.Ceil5(bf + 2 * (kff + 5)), g + 2 * U.Ceil5(1.5 * d0)), room)); // flange fillet welds wrap round the flange tips on the plate
             double e2 = Math.Floor((B - g) / 2);
             double span = (c.yTop - c.tfTop - mx) - (c.yBot + c.tfBot + mx);
             int mid = span > 300 ? (int)Math.Ceiling(span / 250) - 1 : 0;
@@ -152,11 +153,11 @@ namespace Ook.Steel.BeamColumn
             double H = Math.Ceiling(c.yTop + ext - PlateBottom(c, p) - 0.01); // whole mm: the top edge takes the rounding
             var dims = BeamColumnAnalysis.Dims(c, d); double nut = dims.e / 2;
             double grip = Grip(c, p), boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, b={U.F(HalfL(c) + HalfR(c))}, tf={U.F(c.tfTop)}, tw={U.F(c.tw)}";
+            p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, b={U.F(HalfL(c) + HalfR(c))}, tf={U.F(c.tfTop)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
-            p["info_H"] = $"{U.F(H)} = " + HeightRule + ", rounded up to whole mm";
-            p["info_W"] = $"{U.F(B)} = p2 + 2·e2";
-            p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)}), {2 * BoltRows(c, p).Count(y => !double.IsNaN(y))} bolts";
+            p["info_H"] = U.F(H);
+            p["info_W"] = U.F(B);
+            p["info_boltL"] = U.F(boltL);
             p.Set("H", H); p.Set("B", B); p.Set("ext", ext); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
@@ -207,9 +208,9 @@ namespace Ook.Steel.BeamColumn
 
             if (welds)
             {
-                Detailing.FilletWeld(L, "Beam flange weld", kff, Math.Min(tp, Math.Min(c.tfTop, c.tfBot)), (bfMin - c.tw) / 2 - c.r);
-                Detailing.FilletWeld(L, "Beam web weld", kfw, Math.Min(tp, c.tw), c.hb - c.tfTop - c.tfBot - 2 * c.r);
-                if (stiff && ColumnStiffening) Detailing.FilletWeld(L, "Stiffener weld", kfw, Math.Min(tst, Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf)),
+                Detailing.FilletWeld(L, "Beam flange weld", kff, tp, Math.Min(c.tfTop, c.tfBot), (bfMin - c.tw) / 2 - c.r);
+                Detailing.FilletWeld(L, "Beam web weld", kfw, tp, c.tw, c.hb - c.tfTop - c.tfBot - 2 * c.r);
+                if (stiff && ColumnStiffening) Detailing.FilletWeld(L, "Stiffener weld", kfw, tst, Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf),
                     U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin)) - c.ColR); // shortest run: along the flange, clear of the root radius
                 L.Add(new Check(Severity.Info, "Flange welds of a rigid joint are usually full strength (often butt welds): fillet welds are modelled; check by calculation"));
             }

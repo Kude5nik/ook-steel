@@ -9,7 +9,10 @@ namespace Ook.Steel.Core.Families
     /// <summary>Finds or loads the plate, bolt and weld families and their types.</summary>
     public static class FamilyService
     {
-        public static readonly string[] PlateNames = { "Лист прокатный (ДСТУ 8540-2015)", "Plate" };
+        public static readonly string[] PlateNames = { "Лист прокатный (EN 10029)", "Лист прокатный (ДСТУ 8540-2015)", "Plate" };
+        /// <summary>Standard written to Мрк.Обозначение of the plate types when the plugin loads its own plate family
+        /// (Pavel 2026-12-22: European standards by default). A plate family already in the project is left as it is.</summary>
+        public const string PlateStandard = "EN 10029";
         public static readonly string[] BoltNames = { "Стальные болты", "Bolts" };
         public const string WeldName = "OOK_Weld";
         public static readonly Guid ThicknessGuid = new Guid("293f055d-6939-4611-87b7-9a50d0c1f50e"); // Рзм.Толщина
@@ -43,6 +46,7 @@ namespace Ook.Steel.Core.Families
             if (f != null) return f;
             var p = ExtractResource("Plate.rfa", PlateNames[0] + ".rfa");
             if (!doc.LoadFamily(p, out f)) throw new OokException("Could not load the plate family.");
+            foreach (var s in Symbols(f)) SetText(s, "Мрк.Обозначение", PlateStandard);
             Log.Write("Loaded plate family " + f.Name);
             return f;
         }
@@ -188,6 +192,12 @@ namespace Ook.Steel.Core.Families
             }
             Log.Write($"Created bolt type {name} from M{d0}");
             return ns;
+        }
+
+        static void SetText(Element e, string name, string value)
+        {
+            var p = e.LookupParameter(name);
+            if (p != null && !p.IsReadOnly && p.StorageType == StorageType.String) p.Set(value);
         }
 
         /// <summary>Plate type with the given thickness (mm); duplicates an existing type when missing.</summary>

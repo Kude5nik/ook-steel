@@ -61,8 +61,8 @@ namespace Ook.Steel.BeamColumn
                 double tfm = Math.Max(c.tfTop, c.tfBot), td = Thick(tfm + 2);
                 p.Set("pr", 25); p.Set("root", 6); p.Set("gap", 31); p["td"] = U.F(td);
                 p.Set("erection", true);
-                p.Set("kff", Detailing.DefaultLeg(Math.Min(Math.Min(c.tfTop, c.tfBot), td)));
-                p.Set("kfd", Detailing.DefaultLeg(Math.Min(td, c.ColFaceTf)));
+                p.Set("kff", Detailing.DefaultLeg(Math.Min(c.tfTop, c.tfBot), td));
+                p.Set("kfd", Detailing.DefaultLeg(td, c.ColFaceTf));
                 p["weldTypeB"] = "Site";
                 p.Set("stiff", false); p["webRf"] = ColumnWeb.None;
                 Evaluate(ctx, p);
@@ -72,8 +72,8 @@ namespace Ook.Steel.BeamColumn
             p.Set("gap", Math.Max(6, p.D("kf") + 1));   // root gap of the flange welds; the erection plate weld must not reach the beam end
             p.Set("top", Math.Round((c.hb - (2 * p.D("e1") + p.D("p1"))) / 2 * 2) / 2);
             p.Set("erection", true);
-            p.Set("kff", Detailing.DefaultLeg(Math.Min(Math.Min(c.tfTop, c.tfBot), c.ColFaceTf)));
-            p.Set("kfw", Detailing.DefaultLeg(Math.Min(c.tw, c.ColFaceTf)));
+            p.Set("kff", Detailing.DefaultLeg(Math.Min(c.tfTop, c.tfBot), c.ColFaceTf));
+            p.Set("kfw", Detailing.DefaultLeg(c.tw, c.ColFaceTf));
             p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p["weldTypeB"] = "Site";   // beam welded to the column on site; erection plate and stiffeners in the shop
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col.Tw)));
@@ -125,7 +125,7 @@ namespace Ook.Steel.BeamColumn
             if (TubeCol) return EvaluateTube(c, p);
             var L = p.B("erection") ? _fin.Evaluate(ctx, p).Select(k => new Check(k.Level, "Erection plate: " + k.Text)).ToList() : new List<Check>();
             if (!p.B("erection"))
-                p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
+                p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             double gap = p.D("gap"), kff = p.D("kff"), kfw = p.D("kfw"), tst = p.D("tst");
             L.Add(Check.Rule(gap >= 0 && gap <= 10, Severity.Warning, $"Weld root gap {U.F(gap)} within 0…10"));
             double bf = 2 * Math.Min(U.Mm(c.Bm.Outer(c.Right)), U.Mm(c.Bm.Outer(-c.Right)));
@@ -133,8 +133,8 @@ namespace Ook.Steel.BeamColumn
             BeamColumnAnalysis.OnColumnFace(L, c, false, "Beam flanges + welds", pc - bf / 2 - kff, pc + bf / 2 + kff);
             if (p.B("welds"))
             {
-                Detailing.FilletWeld(L, "Beam flange weld", kff, Math.Min(Math.Min(c.tfTop, c.tfBot), c.ColFaceTf), (bf - c.tw) / 2 - c.r);
-                Detailing.FilletWeld(L, "Beam web weld", kfw, Math.Min(c.tw, c.ColFaceTf), 30);
+                Detailing.FilletWeld(L, "Beam flange weld", kff, Math.Min(c.tfTop, c.tfBot), c.ColFaceTf, (bf - c.tw) / 2 - c.r);
+                Detailing.FilletWeld(L, "Beam web weld", kfw, c.tw, c.ColFaceTf, 30);
                 L.Add(new Check(Severity.Info, "Beam flanges: full penetration butt welds with backing and web access holes (scallops) in practice; modelled as fillet welds, confirm by calculation"));
             }
             if (p.B("stiff"))
@@ -161,7 +161,7 @@ namespace Ook.Steel.BeamColumn
             if (welds)
             {
                 var (fl, fh) = TubeDiaphragm.Flange(c);
-                Detailing.FilletWeld(L, "Beam flange to diaphragm weld", kff, Math.Min(Math.Min(c.tfTop, c.tfBot), td), fh - fl);
+                Detailing.FilletWeld(L, "Beam flange to diaphragm weld", kff, Math.Min(c.tfTop, c.tfBot), td, fh - fl);
                 L.Add(new Check(Severity.Info, "Beam flanges: full penetration butt welds to the diaphragm edges in practice (backing bar, web access holes); modelled as fillet welds"));
             }
             return L;

@@ -390,7 +390,7 @@ namespace Ook.Steel.BeamColumn
             if (welds)
             {
                 L.Add(Check.Rule(pr >= kfd + 5 - 1e-6, Severity.Error, $"Diaphragm projection a = {U.F(pr)} ≥ kf + 5 = {U.F(kfd + 5)} (tube-to-diaphragm weld)"));
-                Detailing.FilletWeld(L, "Tube to diaphragm weld", kfd, Math.Min(td, c.ColFaceTf), WeldRun(c));
+                Detailing.FilletWeld(L, "Tube to diaphragm weld", kfd, td, c.ColFaceTf, WeldRun(c));
             }
             RoundWall(L, c);
             L.Add(new Check(Severity.Info, $"Through diaphragms: the tube is cut at the diaphragms and welded to them all round in the shop (t0 = {U.F(c.ColFaceTf)})"));
@@ -427,7 +427,7 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(td >= tf - 1e-6, Severity.Warning, $"Diaphragm t = {U.F(td)} ≥ beam flange t = {U.F(tf)}"));
             if (welds)
             {
-                Detailing.FilletWeld(L, "Diaphragm to tube weld", kfd, Math.Min(td, c.ColFaceTf), WeldRun(c));
+                Detailing.FilletWeld(L, "Diaphragm to tube weld", kfd, td, c.ColFaceTf, WeldRun(c));
                 if (CornerR(c) >= 3) L.Add(new Check(Severity.Info, "Welds are modelled along the flat tube faces; at the rounded corners the gap is filled by the weld"));
             }
             RoundWall(L, c);

@@ -348,7 +348,7 @@ namespace Ook.Steel.BeamColumn
                 foreach (var c in Inner.Evaluate(t.C[j], q).Where(c => c.Level == Severity.Warning || c.Level == Severity.Error))
                     if (seen.Add(c.Text)) L.Add(new Check(c.Level, "Beam " + Ids.Value(t.Beams[j].Id) + ": " + c.Text));
             }
-            p["info_beams"] = string.Join("\n", t.C.Select((c, j) => $"{Ids.Value(t.Beams[j].Id)}: h={U.F(c.hb)}, b={U.F(TubeDiaphragm.Flange(c).hi - TubeDiaphragm.Flange(c).lo)}, tf={U.F(c.tfTop)}"));
+            p["info_beams"] = string.Join("\n", t.C.Select((c, j) => $"{BeamColumnAnalysis.TypeName(t.Beams[j])} ({Ids.Value(t.Beams[j].Id)}): h={U.F(c.hb)}, b={U.F(TubeDiaphragm.Flange(c).hi - TubeDiaphragm.Flange(c).lo)}, tf={U.F(c.tfTop)}"));
             MultiChecks(t, p, L);
             return L;
         }
@@ -506,7 +506,7 @@ namespace Ook.Steel.BeamColumn
             }
             for (int i = 1; i < lv.Count; i++)
                 L.Add(Check.Rule(lv[i].lvl - lv[i - 1].lvl >= dH - 1e-6, Severity.Error, $"Distance between bottom diaphragms {U.F(lv[i].lvl - lv[i - 1].lvl)} ≥ {U.F(dH)}"));
-            if (p.B("welds")) Detailing.FilletWeld(L, "Haunch web weld", HaunchLeg(p), Math.Min(tw, t.C.Min(c => c.tfBot)), 100);
+            if (p.B("welds")) Detailing.FilletWeld(L, "Haunch web weld", HaunchLeg(p), tw, t.C.Min(c => c.tfBot), 100);
             L.Add(new Check(Severity.Info, "Beams of different depth: tops at one level, one top diaphragm; a shallower beam gets a haunch down to the lowest bottom diaphragm (shop welded" + (Stub ? " to the stub" : " to the beam") + "), or with a large difference a bottom diaphragm of its own"));
             p["info_haunch"] = string.Join("\n", info);
         }

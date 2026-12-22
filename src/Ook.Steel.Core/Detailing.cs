@@ -42,6 +42,18 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>Fillet weld rules. tThin/tThick: thinner/thicker joined part; length: shortest weld run.</summary>
+        /// <summary>Fillet weld checks for a weld joining parts t1 and t2 (any order).</summary>
+        public static void FilletWeld(List<Check> L, string what, double kf, double t1, double t2, double length)
+        {
+            FilletWeld(L, what, kf, Math.Min(t1, t2), length);
+            double tk = Math.Max(t1, t2), kmin = MinLegDbn(tk);
+            L.Add(Check.Rule(kf >= kmin - 1e-9, Severity.Warning, $"{what}: kf = {U.F(kf)} ≥ {U.F(kmin)}, minimum for the thicker part t = {U.F(tk)} (DBN V.2.6-198)"));
+        }
+
+        /// <summary>Minimum fillet leg by the thicker part (DBN V.2.6-198, manual welding, steel up to C390 / S355).</summary>
+        public static double MinLegDbn(double tThick) =>
+            tThick <= 5 ? 4 : tThick <= 10 ? 5 : tThick <= 16 ? 6 : tThick <= 22 ? 7 : tThick <= 32 ? 8 : tThick <= 40 ? 9 : 10;
+
         public static void FilletWeld(List<Check> L, string what, double kf, double tThin, double length)
         {
             double a = 0.7 * kf;
@@ -66,6 +78,14 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>Default fillet leg ≈ 0.8·t of the thinner part, at least 5 (rounded up to a whole mm).</summary>
+        /// <summary>Default leg for a weld joining parts t1 and t2: 0.8·t of the thinner, raised to the DBN minimum for the thicker,
+        /// but not above 1.2·t of the thinner part.</summary>
+        public static double DefaultLeg(double t1, double t2)
+        {
+            double thin = Math.Min(t1, t2), k = Math.Max(DefaultLeg(thin), MinLegDbn(Math.Max(t1, t2)));
+            return Math.Max(5, Math.Min(k, Math.Floor(1.2 * thin + 1e-9)));
+        }
+
         public static double DefaultLeg(double tThin) => Math.Max(5, Math.Ceiling(0.8 * tThin - 1e-9));
 
         /// <summary>Default edge distance ≈ 2·d0 and pitch ≈ 3·d0, rounded up to 5 mm.</summary>

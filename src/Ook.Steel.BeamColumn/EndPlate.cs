@@ -47,7 +47,7 @@ namespace Ook.Steel.BeamColumn
             var dims = BeamColumnAnalysis.Dims(c, d);
             double e1 = U.Ceil5(2 * d0), pitch = U.Ceil5(3 * d0), e2 = U.Ceil5(1.5 * d0);
             double tp = BeamColumnAnalysis.Thicknesses.Where(t => t <= 0.5 * d + 1e-9).DefaultIfEmpty(6).Max();
-            double kf = Math.Max(5, Math.Ceiling(0.8 * Math.Min(tp, c.tw) - 1e-9));
+            double kf = Detailing.DefaultLeg(tp, c.tw);
             // gauge: nut clear of the web weld on the plate side, head clear of the column web and root radius
             double half = Math.Max(c.tw / 2 + kf + dims.e / 2 + 2, Web ? 0 : ColWebZone(c) + dims.e / 2 + 2);
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0))); // SCI P358: gauge 90…140
@@ -108,11 +108,11 @@ namespace Ook.Steel.BeamColumn
             double nut = dims.e / 2;
             double grip = tp + c.ColFaceTf + p.D("gripAdd"); // Д2: the bolts also clamp the end plate of the opposite beam
             double boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
+            p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
-            p["info_H"] = Full ? $"{U.F(H)} = beam depth h" : $"{U.F(H)} = 2·e1 + (n − 1)·p1";
-            p["info_W"] = $"{U.F(B)} = p2 + 2·e2";
-            p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)})";
+            p["info_H"] = U.F(H);
+            p["info_W"] = U.F(B);
+            p["info_boltL"] = U.F(boltL);
             p.Set("H", H); p.Set("B", B); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
@@ -160,10 +160,10 @@ namespace Ook.Steel.BeamColumn
 
             if (p.B("welds"))
             {
-                Detailing.FilletWeld(L, "Plate-to-beam web weld", kf, Math.Min(tp, c.tw), Full ? c.hb - c.tfTop - c.tfBot - 2 * c.r : H);
-                if (Full) Detailing.FilletWeld(L, "Plate-to-beam flange weld", kf, Math.Min(tp, Math.Min(c.tfTop, c.tfBot)), bfMin);
+                Detailing.FilletWeld(L, "Plate-to-beam web weld", kf, tp, c.tw, Full ? c.hb - c.tfTop - c.tfBot - 2 * c.r : H);
+                if (Full) Detailing.FilletWeld(L, "Plate-to-beam flange weld", kf, tp, Math.Min(c.tfTop, c.tfBot), bfMin);
                 L.Add(new Check(Severity.Info, Full ? "Full depth plate welded to the web and flanges (SCI P358); still a nominally pinned joint: keep the plate thin (tp ≤ 0.5·d)"
-                    : "Plate is welded to the beam web only (SCI P358); minimum leg by DBN table is not checked yet"));
+                    : "Plate is welded to the beam web only (SCI P358)"));
             }
             return L;
         }

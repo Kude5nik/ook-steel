@@ -579,6 +579,10 @@ namespace Ook.Steel.BeamColumn
         public static readonly double[] Thicknesses = { 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 30, 32, 36, 40 };
         /// <summary>Default bolt (Pavel 2026-12-21: larger plates): M12 up to h 160, M20 up to h 500, M24 above; with clearMm
         /// (free web depth between the flange root radii) one size smaller while two rows at the default edge and pitch do not fit.</summary>
+        /// <summary>Info row "Column / beam": section names, not element ids.</summary>
+        public static string Members(BeamColumnCtx c) => TypeName(c.Column) + " / " + TypeName(c.Beam);
+        public static string TypeName(Element e) => e?.Document.GetElement(e.GetTypeId())?.Name ?? (e == null ? "?" : Ids.Value(e.Id).ToString());
+
         public static int DefaultBolt(double hb, List<int> avail, double clearMm = double.MaxValue)
         {
             int d = hb <= 160 ? 12 : hb <= 500 ? 20 : 24;
@@ -656,7 +660,7 @@ namespace Ook.Steel.BeamColumn
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", e);
             p.Set("e2", Math.Max(e, 100 - 10 - e));   // plate at least 100 wide (gap 10 + eb + e2)
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
-            p["side"] = "Right"; p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp)); p["weldType"] = "Shop";
+            p["side"] = "Right"; p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColFaceTf)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
             if (!c.Square) Fit(c, p);
             Evaluate(ctx, p);
@@ -671,7 +675,7 @@ namespace Ook.Steel.BeamColumn
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
                 new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = sizes, Sym = "d" },
-                new FieldDef("Bolts", "rows", "Number of bolts", FieldKind.Number, "") { Sym = "n" },
+                new FieldDef("Bolts", "rows", "Number of bolt rows", FieldKind.Number, "") { Sym = "n" },
                 new FieldDef("Bolts", "p1", "Pitch") { Sym = "p1" },
                 new FieldDef("Bolts", "e1", "Bolt to plate edge (vertical)") { Sym = "e1" },
                 new FieldDef("Bolts", "eb", "Bolt to beam end") { Sym = "eb" },
@@ -785,13 +789,13 @@ namespace Ook.Steel.BeamColumn
             double H = g.H, W = g.W;
             double nut = BeamColumnAnalysis.Dims(c, d).e / 2;
             double grip = tp + c.tw, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}"
+            p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}"
                 + (c.Box ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "")
                 + (c.Square ? "" : $"\nslope {U.F(c.SlopeDeg)}°, in plan {U.F(c.SkewDeg)}°{(c.Round ? $", round column D={U.F(2 * c.ColRadius)}" : "")}");
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(W)}";
-            p["info_H"] = $"{U.F(H)} = 2·e1 + (n − 1)·p1";
+            p["info_H"] = U.F(H);
             p["info_W"] = $"{U.F(W)} = " + (Tube == 2 ? "a + h0 + " : "") + "g + eb + e2" + (c.Square ? "" : " (along the beam)") + ", rounded up to whole mm";
-            p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)})";
+            p["info_boltL"] = U.F(boltL);
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
@@ -863,10 +867,9 @@ namespace Ook.Steel.BeamColumn
 
             if (p.B("welds"))
             {
-                Detailing.FilletWeld(L, "Plate-to-column weld", kf, Math.Min(tp, c.ColFaceTf), H);
+                Detailing.FilletWeld(L, "Plate-to-column weld", kf, tp, c.ColFaceTf, H);
                 L.Add(Check.Rule(kf < gap, Severity.Warning, $"Weld leg {U.F(kf)} < gap {U.F(gap)} (weld next to the beam web must not hit the beam end)"));
                 L.Add(Check.Rule(g.NearX - nut >= kf + 2, Severity.Warning, "Nut/head clears the weld at the column face"));
-                L.Add(new Check(Severity.Info, "Minimum leg by DBN table (thicker element) is not checked yet"));
             }
             return L;
         }

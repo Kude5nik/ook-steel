@@ -44,13 +44,13 @@ namespace Ook.Steel.BeamColumn
             double d0 = Detailing.D0(d), nut = BeamColumnAnalysis.Dims(c, d).e / 2;
             double bf = HalfL(c) + HalfR(c);
             double tr = Thick(Math.Max(12, Math.Ceiling(c.tw * 1.5)));
-            double kf = Detailing.DefaultLeg(Math.Min(tr, c.tw));
+            double kf = Detailing.DefaultLeg(tr, c.tw);
             double g = Math.Max(U.Ceil5(2.4 * d0), U.Ceil5(2 * (c.tw / 2 + kf + nut + 2)));
             g = Math.Max(g, U.Ceil5(2 * (U.Mm(c.Col.Tw) / 2 + c.ColR + nut + 2)));
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("bt", U.Ceil5(Math.Max(c.tfTop + kf + nut + 2, 1.5 * d0) + 10)); p.Set("bp", Detailing.DefaultPitch(d));
             p["tr"] = U.F(tr); p.Set("ar", Math.Min(20, Math.Floor(1.5 * tr))); p.Set("br", Math.Round(bf));
             p["ts"] = U.F(Thick(tr + 10 + 10)); p.Set("hs", Math.Ceiling(Math.Max(150, 0.5 * c.hb) / 10) * 10); p.Set("bs", Math.Round(bf) + 40);
-            p.Set("welds", true); p.Set("kf", kf); p.Set("kfs", Detailing.DefaultLeg(Math.Min(Thick(tr + 20), c.ColFaceTf))); p["weldType"] = "Shop";
+            p.Set("welds", true); p.Set("kf", kf); p.Set("kfs", Detailing.DefaultLeg(Thick(tr + 20), c.ColFaceTf)); p["weldType"] = "Shop";
             Evaluate(ctx, p);
             return p;
         }
@@ -98,8 +98,8 @@ namespace Ook.Steel.BeamColumn
             double bf = HalfL(c) + HalfR(c);
             double grip = tr + c.ColFaceTf, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             var rows = Rows(c, p);
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, b={U.F(bf)}, tw={U.F(c.tw)}";
-            p["info_boltL"] = $"{U.F(boltL)} (grip {U.F(grip)}), {2 * rows.Count} bolts";
+            p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, b={U.F(bf)}, tw={U.F(c.tw)}";
+            p["info_boltL"] = U.F(boltL);
             p.Set("grip", Math.Round(grip, 2)); p.Set("boltL", boltL);
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
@@ -108,7 +108,7 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(ar >= 10 - 1e-6, Severity.Warning, $"Stiffener projection below the beam {U.F(ar)} ≥ 10 (bearing clear of the bottom flange)"));
             L.Add(Check.Rule(br >= bf - 1e-6, Severity.Warning, $"Stiffener width {U.F(br)} ≥ beam flange width {U.F(bf)}"));
             L.Add(Check.Rule(tr >= c.tw - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tr)} ≥ beam web tw = {U.F(c.tw)}"));
-            L.Add(new Check(Severity.Info, "Bearing end of the stiffener planed (строгать); bearing stress, stiffener buckling and the seat welds by calculation"));
+            L.Add(new Check(Severity.Info, "Bearing end of the stiffener planed; bearing stress, stiffener buckling and the seat welds by calculation"));
             // seat
             L.Add(Check.Rule(ts >= tr + 10 - 1e-6, Severity.Error, $"Seat projects beyond the stiffener: t seat {U.F(ts)} ≥ t stiffener + 10 = {U.F(tr + 10)}"));
             L.Add(Check.Rule(bs >= br + 20 - 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≥ stiffener width + 20 = {U.F(br + 20)}"));
@@ -129,8 +129,8 @@ namespace Ook.Steel.BeamColumn
             L.Add(new Check(Severity.Info, "Erection bolts (normal accuracy) only fix the beam; they carry no design reaction"));
             if (welds)
             {
-                Detailing.FilletWeld(L, "Stiffener to beam web weld", kf, Math.Min(tr, c.tw), c.hb - c.tfTop - c.tfBot - 2 * c.r);
-                Detailing.FilletWeld(L, "Seat to column weld", kfs, Math.Min(ts, c.ColFaceTf), hs);
+                Detailing.FilletWeld(L, "Stiffener to beam web weld", kf, tr, c.tw, c.hb - c.tfTop - c.tfBot - 2 * c.r);
+                Detailing.FilletWeld(L, "Seat to column weld", kfs, ts, c.ColFaceTf, hs);
             }
             return L;
         }

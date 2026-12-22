@@ -63,6 +63,11 @@ namespace Ook.Steel.BeamColumn
             var p = base.Defaults(doc, ctx);
             var c = (BeamColumnCtx)ctx;
             p["tfs"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot))); p["tws"] = U.F(Thick(c.tw));
+            if (!OnTube)   // stub welded to the column face: legs also meet the DBN minimum for the column flange
+            {
+                p.Set("kff", Math.Max(p.D("kff"), Detailing.DefaultLeg(p.D("tfs"), c.ColFaceTf)));
+                p.Set("kfw", Math.Max(p.D("kfw"), Detailing.DefaultLeg(p.D("tws"), c.ColFaceTf)));
+            }
             p.Set("Ls", Math.Max(500, Math.Ceiling((p.D("boltL") + 30) / 50) * 50));
             Evaluate(ctx, p);
             return p;
@@ -103,9 +108,9 @@ namespace Ook.Steel.BeamColumn
             if (!OnTube) BeamColumnAnalysis.OnColumnFace(L, c, false, "Stub", Math.Min(a1, a2), Math.Max(a1, a2));
             if (welds)
             {
-                if (!OnTube) Detailing.FilletWeld(L, "Stub flange to column weld", kff, Math.Min(tfs, c.ColFaceTf), (bf - tws) / 2);
-                Detailing.FilletWeld(L, "Stub web to column weld", kfw, Math.Min(tws, c.ColFaceTf), hw);
-                Detailing.FilletWeld(L, "Stub web to flange weld", kfw, Math.Min(tws, tfs), Ls);
+                if (!OnTube) Detailing.FilletWeld(L, "Stub flange to column weld", kff, tfs, c.ColFaceTf, (bf - tws) / 2);
+                Detailing.FilletWeld(L, "Stub web to column weld", kfw, tws, c.ColFaceTf, hw);
+                Detailing.FilletWeld(L, "Stub web to flange weld", kfw, tws, tfs, Ls);
             }
             L.Add(new Check(Severity.Info, "Stub welded to the column in the shop; the beam is bolted to the stub on site"));
             return L;
@@ -224,7 +229,7 @@ namespace Ook.Steel.BeamColumn
             var c = (BeamColumnCtx)ctx;
             var p = base.Defaults(doc, ctx);
             double td = Thick(p.D("tfs") + 2);
-            p.Set("pr", 25); p["td"] = U.F(td); p.Set("kfd", Detailing.DefaultLeg(Math.Min(td, c.ColFaceTf)));
+            p.Set("pr", 25); p["td"] = U.F(td); p.Set("kfd", Detailing.DefaultLeg(td, c.ColFaceTf));
             p.Set("stiff", false); p["webRf"] = ColumnWeb.None;
             Evaluate(ctx, p);
             return p;

@@ -106,3 +106,10 @@ One thread per batch of 2–3 related subtypes, started from this file. One Self
 - Short end plate edge across stays 1.5·d0 (2·d0 would make it wider than the beam flange; with M20 the plate is 160 wide).
 - Seat projection ≥ 120 (was 100). External diaphragm ring max(75, 0.3·b0), round ≤ 0.35·d0 (TubeDiaphragm.DefaultRing), warning below max(50, 0.2·b0). ПТ2 projection ≥ 25. Flange plates: 4 bolt rows for h ≥ 500.
 - Subtype window is resizable (cards wrap, 2…5+ in a row), size kept for the session.
+
+## Review 2026-12-22 (Pavel: check texts/logic, EN designations, no calculations in the window)
+- Parameter window info rows show values only: plate height/width and bolt length without formulas or grip; "Column / beam" shows section type names (ids only for the multi-beam list).
+- Fillet welds: shared Detailing.FilletWeld(L, what, kf, t1, t2, length) adds a Warning for the DBN V.2.6-198 minimum leg by the thicker part (4/5/6/7/8/9/10 for t ≤5/10/16/22/32/40/>40, manual welding, steel up to C390). Defaults use Detailing.DefaultLeg(t1, t2) = max(0.8·t thin, DBN min), capped at 1.2·t thin. The "not checked yet" Info lines are gone.
+- Ж1/Ж2 (and everything on ExtendedEndPlate): plate width ≥ beam flange + 2·(kff + 5) so flange welds wrap round the flange tips, never wider than the column face.
+- Plate family: the embedded family now loads as "Лист прокатный (EN 10029)" with Мрк.Обозначение = EN 10029 on its types. A plate family already in a project (old ДСТУ name) is used as it is. Angles still ДСТУ 2251/2255 sizes: EN 10056-1 needs its own size table (question to Pavel).
+- Seat stiffener check text fixed (≥ min(0.8·ts; 10)); FinPlate "Number of bolt rows".

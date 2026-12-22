@@ -63,7 +63,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("ws", AngleFamily.Gauge(seat.B)); p.Set("wsv", AngleFamily.Gauge(seat.A));
             p.Set("top", true); p["topAngle"] = top.Name; p.Set("wt", AngleFamily.Gauge(top.B)); p.Set("wtv", AngleFamily.Gauge(top.A));
             p.Set("stiff", false); p["tst"] = "10";
-            p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(Math.Min(Math.Min(seat.T, 10), Tube ? c.ColFaceTf : 99))); p["weldType"] = "Shop";
+            p.Set("welds", true); p.Set("kf", (Tube ? Detailing.DefaultLeg(seat.T, c.ColFaceTf) : Detailing.DefaultLeg(Math.Min(seat.T, 10), Math.Max(seat.T, 10)))); p["weldType"] = "Shop";
             Evaluate(ctx, p);
             return p;
         }
@@ -104,7 +104,7 @@ namespace Ook.Steel.BeamColumn
             bool top = p.B("top"), stiff = p.B("stiff"), welds = p.B("welds");
             double gap = p.D("gap"), Ls = p.D("Ls"), g = p.D("g"), gc = Tube ? g : p.D("gc"), ws = p.D("ws"), wsv = p.D("wsv"), wt = p.D("wt"), wtv = p.D("wtv"),
                    tst = p.D("tst"), kf = p.D("kf");
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, b={U.F(Bf(c))}, tw={U.F(c.tw)}"
+            p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, b={U.F(Bf(c))}, tw={U.F(c.tw)}"
                 + (c.Box ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "");
             if (sa == null) { L.Add(new Check(Severity.Error, "Unknown angle size: " + p.S("seat"))); return L; }
             if (top && ta == null) { L.Add(new Check(Severity.Error, "Unknown angle size: " + p.S("topAngle"))); return L; }
@@ -166,10 +166,10 @@ namespace Ook.Steel.BeamColumn
             {
                 if (Tube)
                 {
-                    Detailing.FilletWeld(L, "Seat angle to tube (both ends)", kf, Math.Min(sa.T, c.ColFaceTf), sa.A);
-                    if (top) Detailing.FilletWeld(L, "Top angle to tube (along the toe)", kf, Math.Min(ta.T, c.ColFaceTf), Ls);
+                    Detailing.FilletWeld(L, "Seat angle to tube (both ends)", kf, sa.T, c.ColFaceTf, sa.A);
+                    if (top) Detailing.FilletWeld(L, "Top angle to tube (along the toe)", kf, ta.T, c.ColFaceTf, Ls);
                 }
-                if (stiff) Detailing.FilletWeld(L, "Stiffener weld", kf, Math.Min(tst, sa.T), Math.Min(sa.A, sa.B) - sa.T - Snip(sa) - 5);
+                if (stiff) Detailing.FilletWeld(L, "Stiffener weld", kf, tst, sa.T, Math.Min(sa.A, sa.B) - sa.T - Snip(sa) - 5);
             }
             return L;
         }

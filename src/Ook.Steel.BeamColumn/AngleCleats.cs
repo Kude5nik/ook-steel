@@ -124,7 +124,7 @@ namespace Ook.Steel.BeamColumn
             double w = AngleFamily.Gauge(a.A);
             p["bolt"] = "M" + d; p["angle"] = a.Name; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e1);
             p.Set("top", Math.Round((c.hb - H) / 2)); p.Set("gap", 10); p.Set("wb", w); p.Set("wc", w);
-            p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(Math.Min(a.T, c.ColFaceTf))); p["weldType"] = "Shop";
+            p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(a.T, c.ColFaceTf)); p["weldType"] = "Shop";
             Evaluate(ctx, p);
             return p;
         }
@@ -163,7 +163,7 @@ namespace Ook.Steel.BeamColumn
             var a = AngleRules.Size(p, "angle");
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), top = p.D("top"), gap = p.D("gap"), wb = p.D("wb"), wc = p.D("wc"), kf = p.D("kf");
             bool welds = Tube && p.B("welds");
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}"
+            p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}"
                 + (c.Box ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "");
             if (a == null) { L.Add(new Check(Severity.Error, "Unknown angle size: " + p.S("angle"))); return L; }
             double t = a.T, b = a.A;
@@ -172,8 +172,8 @@ namespace Ook.Steel.BeamColumn
             double nut = dims.e / 2;
             double gripB = 2 * t + c.tw, gripC = t + c.ColFaceTf;
             double LB = BeamColumnAnalysis.BoltLength(c, d, gripB), LC = BeamColumnAnalysis.BoltLength(c, d, gripC);
-            p["info_H"] = $"{U.F(H)} = 2·e1 + (n − 1)·p1";
-            p["info_boltL"] = $"{U.F(LB)} (grip {U.F(gripB)})" + (Tube ? "" : $" / {U.F(LC)} (grip {U.F(gripC)})");
+            p["info_H"] = U.F(H);
+            p["info_boltL"] = U.F(LB) + (Tube ? "" : " / " + U.F(LC));
             p.Set("H", H); p.Set("gripB", Math.Round(gripB, 2)); p.Set("gripC", Math.Round(gripC, 2)); p.Set("LB", LB); p.Set("LC", LC);
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
@@ -206,7 +206,7 @@ namespace Ook.Steel.BeamColumn
 
             if (welds)
             {
-                Detailing.FilletWeld(L, "Angle toe weld", kf, Math.Min(t, c.ColFaceTf), H);
+                Detailing.FilletWeld(L, "Angle toe weld", kf, t, c.ColFaceTf, H);
                 L.Add(new Check(Severity.Info, "Angles welded along the toes only, with returns of 2·kf at the top; no weld along the top end or the heel, so the angles can bend (rotation of the pinned joint)"));
             }
             if (!Tube) L.Add(new Check(Severity.Info, "Bolts not preloaded, normal clearance holes (SCI P358)"));

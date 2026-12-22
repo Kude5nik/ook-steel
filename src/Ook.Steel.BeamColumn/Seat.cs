@@ -50,7 +50,7 @@ namespace Ook.Steel.BeamColumn
             p["ts"] = "20"; p.Set("a", a); p.Set("bs", Math.Round(Bf(c)));
             p["tst"] = "12"; p.Set("hs", U.Ceil5(1.2 * a));
             p.Set("top", true); p["tt"] = "8"; p.Set("et", e);
-            p.Set("welds", true); p.Set("kf", Math.Max(5, Math.Ceiling(0.8 * Math.Min(12, Math.Min(8, c.ColFaceTf)) - 1e-9))); p["weldType"] = "Shop";
+            p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(Math.Min(8, c.ColFaceTf), Math.Max(12, c.ColFaceTf))); p["weldType"] = "Shop";
             Evaluate(ctx, p);
             return p;
         }
@@ -98,9 +98,9 @@ namespace Ook.Steel.BeamColumn
             double LT = BeamColumnAnalysis.BoltLength(c, d, gripT);
             double at = gap + eb + et, bt = bs;
             double bf = Bf(c);
-            p["info_members"] = $"{Ids.Value(c.Column.Id)} / {Ids.Value(c.Beam.Id)}\nbeam h={U.F(c.hb)}, b={U.F(bf)}, tw={U.F(c.tw)}"
+            p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, b={U.F(bf)}, tw={U.F(c.tw)}"
                 + (c.Box ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "");
-            p["info_boltL"] = $"{U.F(LS)} (grip {U.F(gripS)})" + (top ? $" / {U.F(LT)} (grip {U.F(gripT)})" : "");
+            p["info_boltL"] = U.F(LS) + (top ? " / " + U.F(LT) : "");
             p["info_plates"] = $"seat {U.F(ts)}×{U.F(a)}×{U.F(bs)}, stiffener {U.F(tst)}×{U.F(hs)}×{U.F(a)}" + (top ? $", top {U.F(tt)}×{U.F(at)}×{U.F(bt)}" : "");
             p.Set("gripS", Math.Round(gripS, 2)); p.Set("gripT", Math.Round(gripT, 2)); p.Set("LS", LS); p.Set("LT", LT); p.Set("at", at); p.Set("bt", bt);
 
@@ -116,7 +116,7 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(bs <= bf + 2 * kf + 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≤ beam flange {U.F(bf)} + 2·kf"));
             L.Add(Check.Rule(bs >= g + 2 * 1.2 * d0 - 1e-6, Severity.Error, $"Seat width {U.F(bs)} ≥ gauge + 2·1.2·d0 = {U.F(g + 2.4 * d0)}"));
             L.Add(Check.Rule(hs >= a - 1e-6, Severity.Warning, $"Stiffener height {U.F(hs)} ≥ seat projection {U.F(a)} (1.0…1.5×)"));
-            L.Add(Check.Rule(tst >= 0.8 * ts - 1e-6 || tst >= 10, Severity.Warning, $"Stiffener thickness {U.F(tst)} ≥ 10"));
+            L.Add(Check.Rule(tst >= Math.Min(0.8 * ts, 10) - 1e-6, Severity.Warning, $"Stiffener thickness {U.F(tst)} ≥ min(0.8·ts; 10) = {U.F(Math.Min(0.8 * ts, 10))}"));
             double nutStiff = g / 2 - tst / 2 - (welds ? kf : 0);
             L.Add(Check.Rule(nutStiff >= nut + 2, Severity.Warning, $"Seat nuts clear the stiffener{(welds ? " welds" : "")}: {U.F(nutStiff)} ≥ {U.F(nut + 2)}"));
             if (top)
@@ -141,10 +141,9 @@ namespace Ook.Steel.BeamColumn
 
             if (welds)
             {
-                double tmin = Math.Min(Math.Min(ts, tst), c.ColFaceTf); if (top) tmin = Math.Min(tmin, tt);
-                Detailing.FilletWeld(L, "Seat weld each side of the stiffener", kf, tmin, (bs - tst) / 2 - kf);
+                Detailing.FilletWeld(L, "Seat weld each side of the stiffener", kf, Math.Min(ts, tst), c.ColFaceTf, (bs - tst) / 2 - kf);
+                if (top) Detailing.FilletWeld(L, "Top plate weld", kf, tt, c.ColFaceTf, bt);
                 L.Add(Check.Rule(kf < gap, Severity.Warning, $"Weld leg {U.F(kf)} < gap {U.F(gap)} (top plate weld must not hit the beam end)"));
-                L.Add(new Check(Severity.Info, "Minimum leg by DBN table (thicker element) is not checked yet"));
             }
             return L;
         }

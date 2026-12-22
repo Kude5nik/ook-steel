@@ -71,10 +71,10 @@ namespace Ook.Steel.BeamColumn
             p.Set("fp", Detailing.DefaultPitch(d)); p.Set("feb", Detailing.DefaultEdge(d)); p.Set("fe1", Detailing.DefaultEdge(d));
             p["ft"] = U.F(Thick(tf + 2)); p.Set("fB", Web ? c.ColFlangeInHi - c.ColFlangeInLo : bf);
             if (Web) p.Set("gap", 10);
-            p.Set("kfp", Detailing.DefaultLeg(Math.Min(Thick(tf + 2), c.ColFaceTf)));
+            p.Set("kfp", Detailing.DefaultLeg(Thick(tf + 2), c.ColFaceTf));
             if (WeldedPl)
             {
-                double kfb = Detailing.DefaultLeg(Math.Min(Thick(tf + 2), tf));
+                double kfb = Detailing.DefaultLeg(Thick(tf + 2), tf);
                 p.Set("kfb", kfb);
                 p.Set("fB", Math.Floor((bf - 2 * (kfb + 5)) / 5) * 5);   // room for the side welds on the flange
                 p.Set("fLw", U.Ceil5(Math.Max(150, bf)));                  // weld length along the beam ≥ plate width
@@ -152,17 +152,17 @@ namespace Ook.Steel.BeamColumn
             {
                 double Lw = p.D("fLw"), kfb = p.D("kfb");
                 Lp = gap + Lw; p.Set("fL", Lp);
-                p["info_fplate"] = $"{U.F(ft)} × {U.F(Lp)} × {U.F(fB)}, welded to the beam flange over {U.F(Lw)}";
+                p["info_fplate"] = $"{U.F(ft)} × {U.F(Lp)} × {U.F(fB)}";
                 L.Add(Check.Rule(fB <= bf - 2 * (kfb + 3) + 1e-6, Severity.Error, $"Plate narrower than the beam flange for the side welds: {U.F(fB)} ≤ {U.F(bf - 2 * (kfb + 3))}"));
                 L.Add(Check.Rule(Lw >= fB - 1e-6, Severity.Warning, $"Weld length along the beam {U.F(Lw)} ≥ plate width {U.F(fB)}"));
                 L.Add(Check.Rule(ft >= tf - 1e-6, Severity.Warning, $"Flange plate t = {U.F(ft)} ≥ beam flange t = {U.F(tf)}"));
-                if (p.B("welds")) Detailing.FilletWeld(L, "Plate to beam flange weld", kfb, Math.Min(ft, tf), Lw);
+                if (p.B("welds")) Detailing.FilletWeld(L, "Plate to beam flange weld", kfb, ft, tf, Lw);
                 double webC0 = BeamColumnAnalysis.WebCenterRight(c), pc0 = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * webC0;
                 double m0 = p.B("welds") ? p.D("kfp") : 0;
                 BeamColumnAnalysis.OnColumnFace(L, c, false, m0 > 0 ? "Flange plates + welds" : "Flange plates", pc0 - fB / 2 - m0, pc0 + fB / 2 + m0);
                 if (p.B("welds"))
                 {
-                    Detailing.FilletWeld(L, "Flange plate to column weld", p.D("kfp"), Math.Min(ft, c.ColFaceTf), fB);
+                    Detailing.FilletWeld(L, "Flange plate to column weld", p.D("kfp"), ft, c.ColFaceTf, fB);
                     L.Add(new Check(Severity.Info, "Flange plates are usually full penetration butt welded to the column; modelled as fillet welds, confirm by calculation"));
                 }
                 if (p.B("stiff")) L.Add(Check.Rule(p.D("tst") >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {p.S("tst")} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
@@ -172,7 +172,7 @@ namespace Ook.Steel.BeamColumn
             }
             double grip = ft + tf, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p.Set("fL", Lp); p.Set("fgrip", Math.Round(grip, 2)); p.Set("fboltL", boltL);
-            p["info_fplate"] = $"{U.F(ft)} × {U.F(Lp)} × {U.F(fB)}, 2 × {4 * n} M{d} L={U.F(boltL)} (grip {U.F(grip)})";
+            p["info_fplate"] = $"{U.F(ft)} × {U.F(Lp)} × {U.F(fB)}, M{d} L={U.F(boltL)}";
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             L.Add(Check.Rule(n >= 2, Severity.Error, $"At least 2 bolt rows on each flange (now {n})"));
@@ -201,7 +201,7 @@ namespace Ook.Steel.BeamColumn
                     double hr = p.D("hr"), wc = BeamColumnAnalysis.WebCenterRight(c);
                     var (rlo, rhi) = TubeDiaphragm.RingRoundWidth(c, hr, wc - fB / 2, wc + fB / 2);
                     double len = Lp + c.ColDepthN + hr;
-                    p["info_fplate"] = $"{U.F(ft)} × {U.F(len)} × {U.F(rhi - rlo)} (ring hr {U.F(hr)} round Ø{U.F(c.ColDepthN)}, tapering to {U.F(fB)}), 2 × {4 * n} M{d} L={U.F(boltL)} (grip {U.F(grip)})";
+                    p["info_fplate"] = $"{U.F(ft)} × {U.F(len)} × {U.F(rhi - rlo)} (ring hr {U.F(hr)}), M{d} L={U.F(boltL)}";
                     L.Add(Check.Rule(Lp >= hr + 50 - 1e-6, Severity.Warning, $"Flange plate beyond the tube {U.F(Lp)} ≥ hr + 50 = {U.F(hr + 50)} (room for the taper from the ring)"));
                     double mc = TubeDiaphragm.RoundCentre(c), rho = c.ColRadius + hr;
                     L.Add(Check.Rule(wc - fB / 2 >= mc - rho - 1e-6 && wc + fB / 2 <= mc + rho + 1e-6, Severity.Warning, $"Flange plate width {U.F(fB)} within the ring width {U.F(2 * rho)} (otherwise no taper, the plate is wider than the ring)"));
@@ -212,7 +212,7 @@ namespace Ook.Steel.BeamColumn
             }
             if (p.B("welds"))
             {
-                Detailing.FilletWeld(L, "Flange plate to column weld", kfp, Math.Min(ft, c.ColFaceTf), fB);
+                Detailing.FilletWeld(L, "Flange plate to column weld", kfp, ft, c.ColFaceTf, fB);
                 if (kfp >= gap) L.Add(new Check(Severity.Info, $"Weld under the flange plates not modelled (leg {U.F(kfp)} ≥ gap {U.F(gap)})"));
                 L.Add(new Check(Severity.Info, "Flange plates are usually full penetration butt welded to the column; modelled as fillet welds, confirm by calculation"));
             }

@@ -103,7 +103,7 @@ namespace Ook.Steel.BeamColumn
             int midH = p.I("midH"); bool welds = p.B("welds");
             var (zC, tanA, tanS) = Geo(c0, c, p);
             double angle = Math.Atan(tanA) * 180 / Math.PI, Lf = Math.Sqrt(Lh * Lh + Math.Pow(hH + Lh * tanS, 2));
-            p["info_haunch"] = $"{U.F(tfH)} × {U.F(HalfL(c) + HalfR(c))} × {U.F(Lf)}, {U.F(angle)}° to horizontal";
+            p["info_haunch"] = $"{U.F(tfH)} × {U.F(HalfL(c) + HalfR(c))} × {U.F(Lf)}";
 
             L.Add(Check.Rule(hH >= 2.5 * d0 + mx, Severity.Error, $"Haunch depth {U.F(hH)} leaves room for a bolt row: ≥ {U.F(2.5 * d0 + mx)}"));
             L.Add(Check.Rule(hH + Lh * tanS > 0.2 * hH, Severity.Error, "The haunch flange must rise from the end plate to the beam"));
@@ -123,7 +123,7 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(mxH >= need - 1e-6, Severity.Error, $"Nuts of the lowest row clear the haunch flange: {U.F(mxH)} ≥ {U.F(need)}"));
             L.Add(Check.Rule(p.D("exH") >= 10 - 1e-6, Severity.Warning, $"End plate below the haunch flange {U.F(p.D("exH"))} ≥ 10"));
             if (welds)
-                Detailing.FilletWeld(L, "Haunch web weld", p.D("kfw"), Math.Min(twH, Math.Min(tp, c.tfBot)), hH);
+                Detailing.FilletWeld(L, "Haunch web weld", p.D("kfw"), twH, Math.Min(tp, c.tfBot), hH);
             L.Add(new Check(Severity.Info, "Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled)"));
             return L;
         }
