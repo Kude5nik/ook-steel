@@ -1,14 +1,9 @@
 title:
-  en_us: "Connection
-Templates"
-  ru: "Шаблоны
-узлов"
-  de_de: "Anschluss-
-vorlagen"
-  fr_fr: "Modèles
-d'assemblage"
-  pl: "Szablony
-węzłów"
+  en_us: "Connection\nTemplates"
+  ru: "Шаблоны\nузлов"
+  de_de: "Anschluss-\nvorlagen"
+  fr_fr: "Modèles\nd'assemblage"
+  pl: "Szablony\nwęzłów"
 tooltip:
   en_us: "Templates and their connections: edit a template (all its connections are rebuilt), replace, select, detach, rename, export and import."
   ru: "Шаблоны и их узлы: изменить шаблон (все его узлы перестроятся), заменить, выделить, отвязать, переименовать, экспорт и импорт."

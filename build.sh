@@ -3,6 +3,15 @@
 # and dist/OokSteelDev.extension (Self Test and the command file watcher, developer PC only).
 set -e
 cd "$(dirname "$0")"
+# every bundle.yaml must parse: pyRevit shows an error at Revit start otherwise (v87, 2026-12-22)
+python3 - <<'PY' || exit 1
+import glob, sys, yaml
+bad = 0
+for f in glob.glob('extension/**/*.yaml', recursive=True):
+    try: yaml.safe_load(open(f, encoding='utf-8'))
+    except Exception as e: bad += 1; print('YAML ERROR', f, e)
+sys.exit(1 if bad else 0)
+PY
 rm -rf dist; mkdir -p dist
 cp -r extension/OokSteel.extension extension/OokSteelDev.extension dist/
 build() {
