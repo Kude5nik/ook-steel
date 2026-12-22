@@ -14,8 +14,8 @@ namespace Ook.Steel.Colors
         {
             Loader.Commands["SectionColors"] = Run;
             Loader.Commands["ColorsTest"] = ColorsTest.Run;
-            Flow.AfterBuild -= OnBuilt;   // Register may run again after a reload
-            Flow.AfterBuild += OnBuilt;
+            // Pavel 2026-12-22: colours are given and removed only with the Section Colors button, never by building a connection
+            Flow.AfterBuild -= OnBuilt;   // Register may run again after a reload (also drops the hook of an older loaded copy of this class)
         }
 
         static void OnBuilt(Document doc, Ook.Steel.Core.Storage.ConnectionRecord rec) => ColorService.AfterBuild(doc, rec);
