@@ -852,7 +852,7 @@ namespace Ook.Steel.BeamColumn
             // whole millimetres (the far edge / the top edge take the rounding; e2, e1 grow by under 1 mm)
             yB = yA + Math.Ceiling(yB - yA - 0.01);
             double AtX(double x, double y) => x / cs + y * tan;   // along the beam, of a point at x (horizontal) and depth y
-            double uA = Math.Min(AtX(xA, yA), AtX(xA, yB));
+            double uA = Math.Min(AtX(xA, yA), AtX(xA, yB)) + Sloped.Sliver * Math.Abs(tan);
             g.W = Math.Ceiling(g.Bolts.Max(Uu) + e2 - uA - 0.01); g.H = yB - yA; g.He = g.H / cs; g.Tan = tan;
             g.Low = (x, z) => g.Pw + Al * U.Ft(AtX(x, yA)) + Vv * U.Ft(yA) + g.Nv * U.Ft(z);
             g.NearX = g.Bolts.Min(X) - g.X0; g.FarX = g.Bolts.Max(X) - g.X0;

@@ -75,8 +75,9 @@ namespace Ook.Steel.BeamColumn
             p["tfs"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot))); p["tws"] = U.F(Thick(c.tw));
             if (!OnTube)   // stub welded to the column face: legs also meet the DBN minimum for the column flange
             {
-                p.Set("kff", Math.Max(p.D("kff"), Detailing.DefaultLeg(p.D("tfs"), c.ColFaceTf)));
-                p.Set("kfw", Math.Max(p.D("kfw"), Detailing.DefaultLeg(p.D("tws"), c.ColFaceTf)));
+                // but not above 1.2·t of the beam flange and web, which get the same welds on their end plate
+                p.Set("kff", FitLeg(Math.Max(p.D("kff"), Detailing.DefaultLeg(p.D("tfs"), c.ColFaceTf)), Math.Min(c.tfTop, c.tfBot), InnerRun(c)));
+                p.Set("kfw", FitLeg(Math.Max(p.D("kfw"), Detailing.DefaultLeg(p.D("tws"), c.ColFaceTf)), c.tw, 999));
             }
             p.Set("Ls", Math.Max(500, Math.Ceiling((p.D("boltL") + 30 + Shorter(c)) / 50) * 50));
             Evaluate(ctx, p);
@@ -138,7 +139,7 @@ namespace Ook.Steel.BeamColumn
             bool sl = Sloped.Is(c); double tan = Sloped.Tan(c), cos = Sloped.Cos(c), uS = StubEnd(c, p);
             double AtFace(double x, double y) => x / cos + y * tan;
             // start of a stub plate between two levels: at the face, or (sloped) far enough back for a cut along the face, whole length
-            double Start(double x, double y0, double y1) => sl ? uS - Math.Ceiling(uS - Math.Min(AtFace(x, y0), AtFace(x, y1))) : x;
+            double Start(double x, double y0, double y1) => sl ? uS - Math.Ceiling(uS - Math.Min(AtFace(x, y0), AtFace(x, y1)) + Sloped.Spare) : x;
             var (diaTop, diaBot) = BuildColumnSide(doc, c, p, rec, notes);
             Element Add(Func<Element> make, string what)
             {

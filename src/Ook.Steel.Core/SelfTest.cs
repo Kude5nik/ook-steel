@@ -540,11 +540,11 @@ namespace Ook.Steel.Core
                 bool butt = Families.WeldButtFamily.IsButt(w.Symbol.FamilyName);
                 double dz = butt ? (w.Symbol.LookupParameter("Gap")?.AsDouble() ?? 0) / 2 : U.Ft((w.LookupParameter("Leg")?.AsInteger() ?? 6) / 4.0);
                 double dy = butt ? (w.Symbol.LookupParameter("Thickness")?.AsDouble() ?? 0) / 2 : dz;
-                double Gap(XYZ dir, double inside)   // mm from the weld face to the nearest part, middle of three places
+                double Gap(XYZ dir, double inside, double ay, double az)   // mm from the weld face to the nearest part, middle of three places
                 {
                     var found = new[] { 0.25, 0.5, 0.75 }.Select(k =>
                     {
-                        var a = tr.Origin + x * (len * k) + y * dy + z * dz; var ln = Line.CreateBound(a, a + dir * (inside + U.Ft(40)));
+                        var a = tr.Origin + x * (len * k) + y * ay + z * az; var ln = Line.CreateBound(a, a + dir * (inside + U.Ft(40)));
                         double best = 999;
                         foreach (var q in solidParts) foreach (var so in S(q))
                             try
@@ -561,7 +561,12 @@ namespace Ook.Steel.Core
                     }).OrderBy(v => v).ToList();
                     return found[1];
                 }
-                double g1 = Gap(-z, dz), g2 = butt ? Gap(z, dz) : Gap(-y, dy), g = Math.Max(g1, g2);
+                // a fillet between faces that are not square to each other (sloped beam) bears on one of them at the tip of its leg: probed there too
+                double tip = 4 * dz * 0.85, low = 4 * dz * 0.07;
+                double g1 = Gap(-z, dz, dy, dz), g2 = butt ? Gap(z, dz, dy, dz) : Gap(-y, dy, dy, dz);
+                if (!butt && g1 > 2.5) g1 = Math.Min(g1, Gap(-z, low, tip, low));
+                if (!butt && g2 > 2.5) g2 = Math.Min(g2, Gap(-y, low, low, tip));
+                double g = Math.Max(g1, g2);
                 if (g <= 2.5) continue;
                 string msg = $"{stage}: {N(w)} (L {U.F(U.Mm(len))}) stands {(g > 900 ? "over 40" : U.F(g))} mm off the part it welds";
                 // Ж3: flange and web butt welds of the I-column shown as fillets on the column over the root gap (Pavel 2026-12-20)
