@@ -209,3 +209,7 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 
 ## Tests (Pavel 2026-12-22 21:12 Kyiv)
 - No full Self Test as a habit. A change shared by all nodes: a couple of nodes that differ in what changed. A change of one node: that node only. "SelfTestNodes Kind1,Kind2+".
+
+## Slope on the subtype cards (Pavel 2026-12-22 21:57 Kyiv "давай так"; v97)
+- One card per subtype, NO separate cards for sloped beams. Now: a text line on every card, "Slope up to 30°; your beam: 5° up from the column" or "Horizontal beams only" (Registry.SlopeText, limits in Plugin.MaxSlope: keep them equal to the Require calls).
+- With the isometric cards (not before his go): the picture itself follows the picked beam: level, rising or falling. The catalogue keeps the level picture.

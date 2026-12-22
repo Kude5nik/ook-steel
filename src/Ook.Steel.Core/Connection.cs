@@ -94,6 +94,19 @@ namespace Ook.Steel.Core
         public static void Add(IConnectionType t) => Types[t.Kind] = t;
         /// <summary>Short subtype codes used in names and template series (e.g. "BeamColumn.ExtendedEndPlate" → "Ж1").</summary>
         public static readonly Dictionary<string, string> Codes = new Dictionary<string, string>();
+        /// <summary>Set by a category: largest beam slope of a subtype (degrees, 0 = horizontal only) and the slope of the picked beam
+        /// for the subtype cards (ctx may be null). up: rises from the column; null = no direction (the beam runs over the column).</summary>
+        public static System.Func<string, object, (double max, double slope, bool? up)> Slope;
+        /// <summary>Line on a subtype card: "Slope up to 30°; your beam: 5° up from the column".</summary>
+        public static string SlopeText(string kind, object ctx)
+        {
+            if (Slope == null) return null;
+            var (max, slope, up) = Slope(kind, ctx);
+            if (max < 0.6) return "Horizontal beams only";
+            string s = $"Slope up to {U.F(max)}°";
+            if (slope >= 0.5) s += $"; your beam: {U.F(System.Math.Round(slope, 1))}°" + (up == null ? "" : up.Value ? " up from the column" : " down from the column");
+            return s;
+        }
         public static string Code(string kind) => kind != null && Codes.TryGetValue(kind, out var c) ? c : null;
     }
 }

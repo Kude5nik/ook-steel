@@ -5,6 +5,23 @@ namespace Ook.Steel.BeamColumn
 {
     public class Plugin : IOokPlugin
     {
+        /// <summary>Slope limits shown on the cards; the same values as in the Require calls and MaxSlope of the subtypes.</summary>
+        static readonly Dictionary<string, double> MaxSlope = new Dictionary<string, double> {
+            ["FinPlate"] = 45, ["FinPlateWeb"] = 45, ["FinPlateTube"] = 45, ["FinPlateThrough"] = 45,
+            ["EndPlate"] = Sloped.Max, ["EndPlateWeb"] = Sloped.Max, ["EndPlateFull"] = Sloped.Max, ["EndPlateFullWeb"] = Sloped.Max, ["Seat"] = Sloped.Max,
+            ["ExtendedEndPlate"] = Sloped.Max, ["FlushEndPlate"] = Sloped.Max, ["HaunchedEndPlate"] = Sloped.Max, ["TwoSidedExtended"] = Sloped.Max,
+            ["Welded"] = Sloped.Max, ["StubSplice"] = Sloped.Max, ["TubeStubSplice"] = Sloped.Max, ["RoundStubSplice"] = Sloped.Max,
+            ["CapThrough"] = 45, ["CapEnd"] = 45, ["CapTwoEnds"] = 45, ["CapRigid"] = 45, ["CapEaves"] = 15 };
+
+        static (double max, double slope, bool? up) SlopeOf(string kind, object ctx)
+        {
+            MaxSlope.TryGetValue(kind.Substring(kind.IndexOf('.') + 1), out var max);
+            if (ctx is CapCtx t) return (max, t.S.Count == 1 ? System.Math.Abs(t.S[0].SlopeDeg) : 0, null);
+            if (!(ctx is BeamColumnCtx c)) return (max, 0, null);
+            if (kind == "BeamColumn.Seat" && c.Round) max = 0;   // П3 on a round tube: horizontal beams only
+            return (max, c.SlopeDeg, -c.O.DotProduct(c.Up) > 0);
+        }
+
         public static readonly IConnectionType[] Types = { new Capped(new FinPlateToFlange()), new Capped(new FinPlateToWeb()), new Capped(new EndPlateToFlange()), new Capped(new EndPlateToWeb()), new Capped(new EndPlateFullDepth()), new Capped(new EndPlateFullDepthToWeb()), new Capped(new SeatToFlange()), new Capped(new SeatToWeb()), new Capped(new BearingSeat()), new Capped(new FinPlateToTube()), new Capped(new FinPlateThroughTube()), new Capped(new SeatToTube()), new Capped(new AngleCleatsToFlange()), new Capped(new AngleCleatsToWeb()), new Capped(new AngleCleatsToTube()), new Capped(new SeatAnglesToFlange()), new Capped(new SeatAnglesToWeb()), new Capped(new SeatAnglesToTube()), new CapThrough(), new CapEnd(), new CapTwoEnds(), new CapBearing(), new CapRigid(), new CapEaves(), new ExtendedEndPlate(), new FlushEndPlate(), new HaunchedEndPlate(), new StubSplice(), new TwoSidedExtended(), new TwoSidedWebEndPlates(), new WeldedBeam(), new FlangePlates(), new FlangePlatesToWeb(), new FlangePlatesWelded(), new ExternalDiaphragms(), new WeldedBeamTube(), new StubSpliceTube(), new ExternalRingRound(), new WeldedBeamRound(), new StubSpliceRound(), new ExternalDiaphragmsMulti(), new WeldedBeamTubeMulti(), new StubSpliceTubeMulti(), new ExternalRingRoundMulti(), new WeldedBeamRoundMulti(), new StubSpliceRoundMulti() };
         public void Register()
         {
@@ -29,6 +46,7 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.TubeExternalDiaphragmsMulti"] = "ЖТ1м", ["BeamColumn.TubeThroughDiaphragmsMulti"] = "ЖТ2м", ["BeamColumn.TubeStubSpliceMulti"] = "ЖТ3м",
                 ["BeamColumn.RoundExternalRingMulti"] = "ЖК1м", ["BeamColumn.RoundThroughDiaphragmsMulti"] = "ЖК2м", ["BeamColumn.RoundStubSpliceMulti"] = "ЖК3м" })
                 Registry.Codes[kv.Key] = kv.Value;
+            Registry.Slope = SlopeOf;
             Loader.Commands["BeamColumn"] = ui => Flow.Create(ui, "Beam to Column", Types, Pairs.ColumnBeam);
         }
     }
