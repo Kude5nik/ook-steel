@@ -258,7 +258,7 @@ namespace Ook.Steel.BeamColumn
             }
             if (!c.Square) Log.Write($"Slope {U.F(c.SlopeDeg)}°, skew {U.F(c.SkewDeg)}°{(c.Round ? ", round column" : "")}");
 
-            var bf = FamilyService.Find(doc, FamilyService.BoltNames);
+            var bf = FamilyService.Find(doc, new[] { FamilyService.BoltFamily });
             c.BoltSizes = FamilyService.BoltSizes(doc);
             if (bf != null)
                 foreach (var s in FamilyService.Symbols(bf))
@@ -619,7 +619,7 @@ namespace Ook.Steel.BeamColumn
         // ---------- checks shared by all beam-to-column types ----------
         public static void BoltAvailable(List<Check> L, BeamColumnCtx c, int d)
         {
-            if (!c.BoltSizes.Contains(d) && c.BoltSizes.Count > 0 && !FamilyService.Creatable.Contains(d)) L.Add(new Check(Severity.Error, $"Bolt family has no M{d}."));
+            if (!c.BoltSizes.Contains(d) && c.BoltSizes.Count > 0) L.Add(new Check(Severity.Error, $"Bolt family has no M{d}."));
         }
 
         /// <summary>A plate on the beam web stays clear of both flanges and their root radii. top: plate top below the beam top; H: plate height.</summary>

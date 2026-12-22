@@ -191,7 +191,7 @@ namespace Ook.Steel.BeamColumn
             if (!Web && !TubeCol) BeamColumnAnalysis.OnColumnFace(L, c, false, m > 0 ? "Flange plates + welds" : "Flange plates", pc - fB / 2 - m, pc + fB / 2 + m);
             // flange bolt heads inside the beam vs the web fin plate (fin plate top below the flange root)
             double headIn = g / 2 - c.tw / 2 - p.D("tp") - nut;
-            double headK = FamilyService.Iso.TryGetValue(d, out var iso) ? iso.k : 0.7 * d;
+            double headK = FamilyService.Iso.TryGetValue(d, out var iso) ? iso.k + iso.h : 0.9 * d;
             double finTopFree = p.D("top") - c.tfTop - headK - 1;
             L.Add(Check.Rule(headIn >= 2 || finTopFree >= 0, Severity.Error, "Flange bolts clear the web fin plate"));
             if (TubeCol)

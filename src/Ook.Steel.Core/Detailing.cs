@@ -64,9 +64,9 @@ namespace Ook.Steel.Core
             L.Add(Check.Rule(length >= Math.Max(30, 6 * a) - 1e-6, Severity.Error, $"{what}: length {U.F(length)} ≥ max(30; 6a) = {U.F(Math.Max(30, 6 * a))}"));
         }
 
-        /// <summary>Nominal bolt length (ISO 4014 series) for a grip: grip + washer + nut + 2 thread pitches.</summary>
+        /// <summary>Nominal bolt length (EN ISO 4014 series) for a grip: grip + washers under the head and the nut + nut + 2 thread pitches.</summary>
         public static double BoltLength(double grip, double washer, double nut, int d) =>
-            NominalBoltLength(grip + washer + nut + 2 * ThreadPitch(d));
+            NominalBoltLength(grip + 2 * washer + nut + 2 * ThreadPitch(d));
 
         public static double ThreadPitch(int d) => d <= 10 ? 1.5 : d <= 12 ? 1.75 : d <= 16 ? 2 : d <= 22 ? 2.5 : d <= 27 ? 3 : 3.5;
 

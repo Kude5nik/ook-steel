@@ -243,24 +243,26 @@ namespace Ook.Steel.Core.Geometry
         }
 
         /// <summary>Bolt set hosted on a plate face with outward normal n at point p; shank goes into the face.
-        /// Pavel's Bolts family: washer and nut sit on the host face, the head bears at depth "Длина" (= clamped package thickness).
-        /// nominalMm is written to the bolt length for schedules when the family lets us (Рзм.Длина).</summary>
+        /// Family "Bolts (EN ISO 4014)": washer and nut sit on the host face, the second washer and the head at depth "ТолщинаКрепления"
+        /// (= clamped package thickness); "ДлинаБолта" is the real bolt length. The holes are cut after the build (BoltHoles).</summary>
         public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double gripMm, double nominalMm)
         {
             var sym = FamilyService.BoltType(doc, dMm);
             var face = GeoUtil.FaceAt(plate, n, p, Core.U.Ft(2)) ?? throw new OokException("Plate face for bolts not found.");
             var loc = p - n * (p - face.Origin).DotProduct(n);
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, refDir, sym);
-            var pl = FindLengthParam(fi, "Длина", "Length", "L");
-            if (pl != null) pl.Set(Core.U.Ft(gripMm)); else Log.Write("Bolt: length parameter not found.");
-            var pn = fi.LookupParameter("Рзм.Длина");
-            if (pn != null && !pn.IsReadOnly && pn.StorageType == StorageType.Double && pn.Id != pl?.Id) pn.Set(Core.U.Ft(nominalMm));
+            var pg = fi.LookupParameter(BoltHoles.GripParam); var pl = fi.LookupParameter("ДлинаБолта");
+            if (pg == null || pl == null) throw new OokException("The bolt family in the project is not the one of the plugin: " + sym.FamilyName);
+            pg.Set(Core.U.Ft(gripMm)); pl.Set(Core.U.Ft(nominalMm));
+            double Ty(string s) => Core.U.Mm(FamilyService.TypeLength(sym, s) ?? 0);
+            // bolt mass (kg) for schedules: head and shank, steel 7850 kg/m³
+            fi.LookupParameter("МассаБолта")?.Set((0.866 * Ty("s") * Ty("s") * Ty("k") + Math.PI / 4 * dMm * dMm * nominalMm) * 7.85e-6);
             doc.Regenerate();
             var v = n.CrossProduct(refDir).Normalize();
             var (mn, mx) = GeoUtil.Extents(fi, loc, refDir, v, n);
             // shank must go into the plate: head at grip + k below the face (or, for other families, most of the bolt below the face)
-            var kTyp = FamilyService.TypeLength(sym, "k");
-            bool wrongSide = kTyp.HasValue ? Math.Abs(-Core.U.Mm(mn[2]) - (gripMm + Core.U.Mm(kTyp.Value))) > 1.0 : mx[2] > -mn[2];
+            double want = gripMm + Ty("h") + Ty("k");   // washer and head beyond the far face
+            bool wrongSide = Math.Abs(-Core.U.Mm(mn[2]) - want) > 1.0;
             if (wrongSide && fi.CanFlipWorkPlane)
             {
                 fi.IsWorkPlaneFlipped = !fi.IsWorkPlaneFlipped;
@@ -270,12 +272,9 @@ namespace Ook.Steel.Core.Geometry
             }
             var move = refDir * -((mn[0] + mx[0]) / 2) + v * -((mn[1] + mx[1]) / 2);
             if (move.GetLength() > Core.U.Ft(0.1)) ElementTransformUtils.MoveElement(doc, fi.Id, move);
-            if (kTyp.HasValue)
-            {
-                double headEnd = -Core.U.Mm(mn[2]), want = gripMm + Core.U.Mm(kTyp.Value);
-                if (Math.Abs(headEnd - want) > 1.0)
-                    throw new OokException($"Bolt head is not on the far face: bolt reaches {Core.U.F(headEnd)} mm below the plate face, expected {Core.U.F(want)} (grip + head).");
-            }
+            double headEnd = -Core.U.Mm(mn[2]);
+            if (Math.Abs(headEnd - want) > 1.0)
+                throw new OokException($"Bolt head is not on the far face: bolt reaches {Core.U.F(headEnd)} mm below the plate face, expected {Core.U.F(want)} (grip + washer + head).");
             if (!_boltLogged)
             {
                 _boltLogged = true;

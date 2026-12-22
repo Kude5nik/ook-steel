@@ -234,7 +234,8 @@ namespace Ook.Steel.Core
             double e = TypeMm(sym, "e"); if (e <= 0) e = s * 2 / Math.Sqrt(3);
             double d2 = TypeMm(sym, "d2"); if (d2 <= 0) d2 = iso.d2;
             double k = TypeMm(sym, "k");
-            double grip = Len(fi, "Длина", "Length", "L");
+            double grip = Len(fi, BoltHoles.GripParam, "Длина", "Length", "L");
+            if (fi.LookupParameter("ШайбаПодБолт")?.AsInteger() == 1) k += TypeMm(sym, "h");   // washer under the head
             if (d <= 0 || s <= 0 || grip <= 0) return;
             var tr = fi.GetTransform();
             var loc = (fi.Location as LocationPoint)?.Point ?? tr.Origin;
@@ -254,7 +255,7 @@ namespace Ook.Steel.Core
             foreach (var (end, z0, dir, ext, rClash) in new[]
             {
                 ("nut", 1.0, -head, nutExt, Math.Max(e, d2) / 2),
-                ("head", grip + 1.0, head, headExt, e / 2)
+                ("head", grip + 1.0, head, headExt, Math.Max(e, fi.LookupParameter("ШайбаПодБолт")?.AsInteger() == 1 ? d2 : 0) / 2)
             })
             {
                 if (ext <= 1.0) continue;

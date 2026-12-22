@@ -299,6 +299,7 @@ namespace Ook.Steel.Core
                     var main = type.Build(doc, ctx, p, rec);
                     if (Place.WorkPlanes.Count > 0) rec.State[WorkPlanesKey] = string.Join(",", Place.WorkPlanes.Select(Ids.Value));
                     else rec.State.Remove(WorkPlanesKey);
+                    try { Warnings.AddRange(BoltHoles.Cut(doc, rec)); } catch (Exception ex) { Log.Write("Bolt holes: " + ex); Warnings.Add("Bolt holes were not made: " + ex.Message); }
                     Status.AfterBuild(doc, type, ctx, p, rec, Flow.Warnings.ToList()); // erection checks, ship marks, status
                     ConnectionStore.Save(doc, rec, main);
                     t.Commit();

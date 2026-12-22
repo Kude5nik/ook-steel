@@ -305,11 +305,7 @@ namespace Ook.Steel.Core
                     try
                     {
                         Families.FamilyService.PrepareStandard(doc, true);
-                        var bolt = new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
-                            .FirstOrDefault(x => Families.FamilyService.BoltNames.Contains(x.Symbol.FamilyName));
-                        var np = bolt?.LookupParameter(Families.FamilyService.BoltNominalParam);
-                        Line($"Families ready; bolt '{Families.FamilyService.BoltNominalParam}' " + (np == null ? "not checked (no bolts in the model)" : np.IsReadOnly ? "is still READ-ONLY" : "is writable"));
-                        if (np != null && np.IsReadOnly) fail++;
+                        Line("Families ready");
                     }
                     catch (Exception ex) { fail++; Line("FAIL family preparation: " + ex.Message); }
 
@@ -584,8 +580,14 @@ namespace Ook.Steel.Core
             // every bolt must pass through at least two elements (plate + member, or two plates)
             foreach (var b in parts.Where(IsBolt))
             {
-                int n = all.Where(x => !IsBolt(x)).Count(x => Overlap(b, x) > 1);
-                if (n < 2) errs.Add($"{stage}: {N(b)} passes through {n} element(s), expected at least 2");
+                // each of them has the hole of this bolt, and nothing of it is left in the way of the shank
+                var cut = new HashSet<ElementId>(InstanceVoidCutUtils.GetElementsBeingCut((FamilyInstance)b));
+                int n = all.Count(x => cut.Contains(x.Id));
+                if (n < 2) errs.Add($"{stage}: {N(b)} has holes in {n} element(s), expected at least 2");
+                var fb = (FamilyInstance)b; double grip = U.Mm(fb.LookupParameter(BoltHoles.GripParam)?.AsDouble() ?? 0), d = U.Mm(Families.FamilyService.TypeLength(fb.Symbol, "d") ?? 0);
+                var up = fb.GetTransform().BasisZ.Normalize(); var shank = Probe.Cylinder(((LocationPoint)fb.Location).Point - up * U.Ft(0.5), -up, d / 2 - 0.5, grip - 1);
+                var hit = Probe.Hits(doc, shank, parts.Where(x => IsBolt(x)).Select(x => x.Id).ToList());
+                foreach (var x in hit) errs.Add($"{stage}: the shank of {N(b)} runs into {N(x)}: no hole there");
             }
             return errs;
         }

@@ -37,8 +37,8 @@ namespace Ook.Steel.BeamColumn
             var dims = BeamColumnAnalysis.Dims(c, d);
             bool iso = FamilyService.Iso.TryGetValue(d, out var s);
             double k = iso ? s.k : 0.65 * d, washerR = (iso ? s.d2 : 1.85 * d) / 2;
-            double nutZone = t + dims.h + dims.m + 2 * Detailing.ThreadPitch(d), headZone = t + k;
-            double room = Math.Max(wX - washerR - headZone, wY - dims.e / 2 - nutZone);
+            double nutZone = t + dims.h + dims.m + 2 * Detailing.ThreadPitch(d), headZone = t + dims.h + k;
+            double room = Math.Max(wX - washerR - headZone, wY - Math.Max(washerR, dims.e / 2) - nutZone);
             L.Add(Check.Rule(room >= 0, Severity.Error, $"{what}: bolt ends in the angle corner clear each other {U.F(room)} ≥ 0"));
         }
 

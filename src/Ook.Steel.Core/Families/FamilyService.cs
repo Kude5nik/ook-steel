@@ -13,7 +13,10 @@ namespace Ook.Steel.Core.Families
         /// <summary>Standard written to Мрк.Обозначение of the plate types when the plugin loads its own plate family
         /// (Pavel 2026-12-22: European standards by default). A plate family already in the project is left as it is.</summary>
         public const string PlateStandard = "EN 10029";
-        public static readonly string[] BoltNames = { "Стальные болты", "Bolts" };
+        /// <summary>The bolt family placed by the plugin: Pavel's "398" (2026-12-22) with sizes and names by EN ISO, see docs/DECISIONS.md.</summary>
+        public const string BoltFamily = "Bolts (EN ISO 4014)";
+        /// <summary>All bolt families the plugin knows; the last two are in nodes built before v96.</summary>
+        public static readonly string[] BoltNames = { BoltFamily, "Стальные болты", "Bolts" };
         public const string WeldName = "OOK_Weld";
         public static readonly Guid ThicknessGuid = new Guid("293f055d-6939-4611-87b7-9a50d0c1f50e"); // Рзм.Толщина
         public static readonly Guid NameGuid = new Guid("ea936fdb-ad81-48e5-97d9-d5d4a2ece334");      // Мрк.Наименование
@@ -53,9 +56,9 @@ namespace Ook.Steel.Core.Families
 
         public static Family EnsureBolts(Document doc)
         {
-            var f = Find(doc, BoltNames);
+            var f = Find(doc, new[] { BoltFamily });
             if (f != null) return f;
-            var p = ExtractResource("Bolts.rfa", "Bolts.rfa");
+            var p = ExtractResource("Bolts.rfa", BoltFamily + ".rfa");
             if (!doc.LoadFamily(p, out f)) throw new OokException("Could not load the bolt family.");
             Log.Write("Loaded bolt family " + f.Name);
             return f;
@@ -70,41 +73,6 @@ namespace Ook.Steel.Core.Families
             {
                 t.Start(); EnsurePlate(doc); EnsureBolts(doc); t.Commit();
             }
-            FreeBoltLengthParam(doc);
-        }
-
-        public const string BoltNominalParam = "Рзм.Длина";
-        static readonly HashSet<string> _lengthChecked = new HashSet<string>();
-        class KeepValues : IFamilyLoadOptions
-        {
-            public bool OnFamilyFound(bool familyInUse, out bool overwriteParameterValues) { overwriteParameterValues = false; return true; }
-            public bool OnSharedFamilyFound(Family sharedFamily, bool familyInUse, out FamilySource source, out bool overwriteParameterValues)
-            { source = FamilySource.Family; overwriteParameterValues = false; return true; }
-        }
-
-        /// <summary>The bolt family reports "Рзм.Длина" by the formula = Длина (the clamped thickness). Pavel agreed (2026-12-20) to make it a
-        /// plain parameter so the plugin can write the nominal bolt length for schedules: remove the formula once and reload the family.</summary>
-        public static void FreeBoltLengthParam(Document doc)
-        {
-            var f = Find(doc, BoltNames);
-            if (f == null || !f.IsEditable) return;
-            string key = doc.GetHashCode() + "/" + f.Id;
-            var inst = new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>().FirstOrDefault(x => x.Symbol.Family.Id == f.Id);
-            if (inst != null) { var ip = inst.LookupParameter(BoltNominalParam); if (ip == null || !ip.IsReadOnly) return; }
-            else if (_lengthChecked.Contains(key)) return;
-            _lengthChecked.Add(key);
-            Document fd = null;
-            try
-            {
-                fd = doc.EditFamily(f);
-                var fp = fd.FamilyManager.get_Parameter(BoltNominalParam);
-                if (fp == null || string.IsNullOrEmpty(fp.Formula)) return;
-                using (var t = new Transaction(fd, "Ook: bolt length without formula")) { t.Start(); fd.FamilyManager.SetFormula(fp, null); t.Commit(); }
-                fd.LoadFamily(doc, new KeepValues());
-                Log.Write($"Bolt family: formula removed from '{BoltNominalParam}', nominal bolt length is written by the plugin");
-            }
-            catch (Exception ex) { Log.Write($"Bolt family '{BoltNominalParam}': " + ex.Message); }
-            finally { try { fd?.Close(false); } catch { } }
         }
 
         public static IEnumerable<FamilySymbol> Symbols(Family f) =>
@@ -117,81 +85,27 @@ namespace Ook.Steel.Core.Families
             return p.AsDouble();
         }
 
-        /// <summary>Bolt set dimensions (mm), same conventions as the Bolts family: s across flats, e = s·2/√3 across corners,
-        /// k head, m nut (0.8d, GOST 5915), h washer, d1/d2 washer inner/outer (GOST 11371).</summary>
+        /// <summary>Bolt set dimensions (mm) as in the bolt family: s across flats, e = s·2/√3 across corners, k head (EN ISO 4014),
+        /// m nut height (EN ISO 4032), h washer thickness, d1/d2 washer inner/outer (EN ISO 7089). The sizes offered by the plugin.</summary>
         public static readonly Dictionary<int, (double s, double e, double k, double m, double h, double d1, double d2)> Iso =
             new Dictionary<int, (double, double, double, double, double, double, double)>
         {
-            [10] = Set(17, 7.2, 9, 2.2, 11, 20), [12] = Set(19, 8, 10, 2.5, 13, 24), [16] = Set(24, 10, 13, 3, 17, 30),
-            [20] = Set(30, 13, 16, 3, 21, 37), [24] = Set(36, 15, 19, 4, 25, 44), [27] = Set(41, 17, 22, 4, 28, 50), [30] = Set(46, 19, 24, 4, 31, 56),
+            [10] = Set(16, 6.4, 8.4, 2, 10.5, 20), [12] = Set(18, 7.5, 10.8, 2.5, 13, 24), [16] = Set(24, 10, 14.8, 3, 17, 30),
+            [20] = Set(30, 12.5, 18, 3, 21, 37), [24] = Set(36, 15, 21.5, 4, 25, 44), [27] = Set(41, 17, 23.8, 4, 28, 50), [30] = Set(46, 18.7, 25.6, 4, 31, 56),
         };
         static (double, double, double, double, double, double, double) Set(double s, double k, double m, double h, double d1, double d2) =>
             (s, s * 2 / Math.Sqrt(3), k, m, h, d1, d2);
-        /// <summary>Sizes the plugin can add to the bolt family by duplicating the largest existing type.</summary>
-        public static readonly int[] Creatable = { 27, 30 };
 
         static int? SymD(FamilySymbol s) { var d = TypeLength(s, "d"); return d.HasValue ? (int?)(int)Math.Round(U.Mm(d.Value)) : null; }
 
-        /// <summary>Bolt diameters (mm) available in the bolt family (type parameter "d"), plus sizes the plugin can create.</summary>
-        public static List<int> BoltSizes(Document doc)
-        {
-            var f = Find(doc, BoltNames);
-            var list = f == null ? new List<int> { 10, 12, 16, 20, 24 } // embedded family
-                : Symbols(f).Select(SymD).Where(d => d.HasValue).Select(d => d.Value).ToList();
-            if (list.Count > 0) list.AddRange(Creatable);
-            return list.Distinct().OrderBy(x => x).ToList();
-        }
+        /// <summary>Bolt diameters (mm) offered by the plugin.</summary>
+        public static List<int> BoltSizes(Document doc) => Iso.Keys.OrderBy(x => x).ToList();
 
         public static FamilySymbol BoltType(Document doc, int dMm)
         {
-            var f = EnsureBolts(doc);
-            var syms = Symbols(f).ToList();
-            var s = syms.FirstOrDefault(x => SymD(x) == dMm)
-                    ?? syms.FirstOrDefault(x => x.Name.Replace("М", "M").Trim() == "M" + dMm);
-            if (s == null && Creatable.Contains(dMm)) s = CreateBoltType(syms, dMm);
-            if (s == null) throw new OokException($"Bolt family has no type for M{dMm}.");
+            var s = Symbols(EnsureBolts(doc)).FirstOrDefault(x => SymD(x) == dMm) ?? throw new OokException($"Bolt family has no type for M{dMm}.");
             if (!s.IsActive) s.Activate();
             return s;
-        }
-
-        /// <summary>Adds M27/M30 to the bolt family: duplicates the largest type, scales its length parameters by d,
-        /// then sets the ISO head, nut and washer sizes. Must be called inside a transaction.</summary>
-        static FamilySymbol CreateBoltType(List<FamilySymbol> syms, int dMm)
-        {
-            var src = syms.Where(x => SymD(x).HasValue).OrderByDescending(x => SymD(x).Value).FirstOrDefault();
-            if (src == null) return null;
-            int d0 = SymD(src).Value;
-            string name = "M" + dMm;
-            if (syms.Any(x => x.Name == name)) name += "_ook";
-            var ns = (FamilySymbol)src.Duplicate(name);
-            double k = (double)dMm / d0;
-            var iso = Iso[dMm];
-            foreach (Parameter p in ns.Parameters)
-            {
-                if (p.IsReadOnly || p.Definition == null) continue;
-                try
-                {
-                    if (p.StorageType == StorageType.Double && p.Definition.GetDataType() == SpecTypeId.Length)
-                    {
-                        string n = p.Definition.Name;
-                        double v = U.Mm(p.AsDouble());
-                        double nv = n == "d" ? dMm : n == "s" ? iso.s : n == "e" ? iso.e : n == "a" ? iso.e / 2 : n == "k" ? iso.k : n == "m" ? iso.m
-                                  : n == "h" ? iso.h : n == "d1" ? iso.d1 : n == "d2" ? iso.d2 : n == "d1/2" ? iso.d1 / 2 : n == "d2/2" ? iso.d2 / 2 : n == "r" ? dMm / 2.0
-                                  : Math.Round(v * k, 1);
-                        if (Math.Abs(nv - v) > 1e-6) p.Set(U.Ft(nv));
-                    }
-                    else if (p.StorageType == StorageType.String)
-                    {
-                        var v = p.AsString();
-                        if (string.IsNullOrEmpty(v)) continue;
-                        var nv = v.Replace("M" + d0, "M" + dMm).Replace("М" + d0, "М" + dMm);
-                        if (nv != v) p.Set(nv);
-                    }
-                }
-                catch (Exception ex) { Log.Write($"Bolt type {name}: parameter {p.Definition.Name} not set ({ex.Message})"); }
-            }
-            Log.Write($"Created bolt type {name} from M{d0}");
-            return ns;
         }
 
         static void SetText(Element e, string name, string value)
