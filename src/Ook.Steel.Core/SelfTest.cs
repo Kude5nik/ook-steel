@@ -20,7 +20,7 @@ namespace Ook.Steel.Core
         /// <summary>Templates: one template on several fin plates, then the template is changed and all of them are rebuilt.</summary>
         /// <summary>Self test transactions never show a Revit dialog: warnings are dropped, errors roll the transaction back
         /// (a modal error dialog blocked the file-triggered test and its "Delete element" choice removed members).</summary>
-        internal static void Quiet(Transaction t)
+        public static void Quiet(Transaction t)
         {
             var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new NoDialogs()); fo.SetClearAfterRollback(true); t.SetFailureHandlingOptions(fo);
         }
@@ -49,20 +49,20 @@ namespace Ook.Steel.Core
                 foreach (var (col, beam) in pairs)
                 {
                     var m = new List<Element> { col, beam };
-                    try { var ctx = type.Analyze(doc, m); if (!type.Evaluate(ctx, type.Defaults(doc, ctx)).Any(c => c.Level == Severity.Error)) use.Add((m, ctx)); }
+                    try { var ctx = type.Analyze(doc, m); if (!type.Evaluate(ctx, AutoSize.Defaults(type, doc, ctx)).Any(c => c.Level == Severity.Error)) use.Add((m, ctx)); }
                     catch (OokException) { }
                     if (use.Count == 3) break;
                 }
                 if (use.Count < 2) { Line("SKIP templates: fewer than 2 pairs fit a fin plate"); return; }
                 var fields = type.Fields(doc, use[0].ctx);
                 var t = new ConnTemplate { Kind = kind, Name = "TEST-1", Values = new ParamSet() };
-                var d0 = type.Defaults(doc, use[0].ctx);
+                var d0 = AutoSize.Defaults(type, doc, use[0].ctx);
                 foreach (var f in fields.Where(f => f.Kind != FieldKind.Info)) t.Values[f.Key] = d0.S(f.Key);
                 foreach (var f in fields.Where(f => f.Kind == FieldKind.Number)) t.Auto.Add(f.Key);
                 using (var tr = new Transaction(doc, "template")) { tr.Start(); Templates.Save(doc, t); tr.Commit(); }
                 if (Templates.Find(doc, kind, "TEST-1") == null) errs.Add("template not found after saving");
                 var ids = new List<string>();
-                foreach (var (m, ctx) in use) ids.Add(Flow.Run(doc, type, m, t.Resolve(type.Defaults(doc, ctx)), null, type.Title).Id);
+                foreach (var (m, ctx) in use) ids.Add(Flow.Run(doc, type, m, AutoSize.Resolve(t, type, doc, ctx), null, type.Title).Id);
                 t.Values["weldType"] = "Site";
                 using (var tr = new Transaction(doc, "template")) { tr.Start(); Templates.Save(doc, t); tr.Commit(); }
                 Flow.RebuildTemplate(doc, t, null);
@@ -124,7 +124,7 @@ namespace Ook.Steel.Core
                     if (!col.IsValidObject || !beam.IsValidObject || Pairs.Connected(doc).Contains(Pairs.Key(col.Id, beam.Id))) continue;
                     try
                     {
-                        var ctx = type.Analyze(doc, m); var p = type.Defaults(doc, ctx);
+                        var ctx = type.Analyze(doc, m); var p = AutoSize.Defaults(type, doc, ctx);
                         if (type.Evaluate(ctx, p).Any(c => c.Level == Severity.Error)) continue;
                         fit.Add((m, Flow.Run(doc, type, m, p, null, type.Title)));
                     }
@@ -264,6 +264,8 @@ namespace Ook.Steel.Core
             else { fail++; Line("FAIL edit tools"); foreach (var e in errs) Line("   - " + e); }
         }
 
+        /// <summary>Colours the parts seen in a test view (set by the Section Colors plugin).</summary>
+        public static Action<Document, View> Paint;
         /// <summary>true for a run from the command file: always the whole model, whatever is selected.</summary>
         public static bool IgnoreSelection;
         /// <summary>Start of the kinds to test (with the Extra variants), null: everything.</summary>
@@ -362,7 +364,7 @@ namespace Ook.Steel.Core
                             var errs = new List<string>();
                             try
                             {
-                                var p = type.Defaults(doc, ctx);
+                                var p = AutoSize.Defaults(type, doc, ctx);
                                 var checks = type.Evaluate(ctx, p);
                                 if (made0.Contains(Ids.Value(col.Id)) && checks.Any(c => c.Level == Severity.Error))
                                 {   // the test column has whatever section the model offers: too small a one is not a fault

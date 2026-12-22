@@ -802,7 +802,7 @@ namespace Ook.Steel.BeamColumn
             }
             // web: from xf (stub: from the tube, its part before xf from the stub web bottom) to xf + Lh, cut on the slope
             var fw = new LocalFrame { O = TubeDiaphragm.At(c, xf, webC - tw / 2, yR), U = Nx, V = -Up, N = Uv };
-            var web = Add(() => Place.Plate(doc, c.Beam, fw, Lh, hw, tw, fw.P(Lh / 2, hw / 2, 0)), "web");
+            var web = Add(() => Place.Plate(doc, c.Beam, fw, Lh, hw, tw, fw.P(Lh / 2, hw / 2, 0)).As(PartRole.Haunch), "web");
             if (web is FamilyInstance wi) try { Place.Chamfer(doc, wi, fw.P(Lh, hw, tw / 2), Nx, Lh, hw); } catch (Exception ex) { notes.Add("haunch web cut: " + ex.Message); }
             Element ext = null;
             double yBotE = LevelInner(t, p, Levels(t, p).First(l => l.beams.Contains(j))) - Dz(t.C1, c);   // top face of the diaphragm under the haunch
@@ -811,7 +811,7 @@ namespace Ook.Steel.BeamColumn
                 // between the tube and the diaphragm edge: no stub flange there, the web goes on from the stub web down to the diaphragm
                 double yTopE = yR + p.D("tfs");
                 var fe = new LocalFrame { O = TubeDiaphragm.At(c, xw, webC - tw / 2, yTopE), U = Nx, V = -Up, N = Uv };
-                ext = Add(() => Place.Plate(doc, c.Beam, fe, xf - xw, yTopE - yBotE, tw, fe.P((xf - xw) / 2, (yTopE - yBotE) / 2, 0)), "web at the tube");
+                ext = Add(() => Place.Plate(doc, c.Beam, fe, xf - xw, yTopE - yBotE, tw, fe.P((xf - xw) / 2, (yTopE - yBotE) / 2, 0)).As(PartRole.Haunch), "web at the tube");
             }
             doc.Regenerate();
             // flange on the slope, outside the web, from (xf, bottom of the web) to (xf + Lh, beam underside)
@@ -820,7 +820,7 @@ namespace Ook.Steel.BeamColumn
             var Nf = Uv.CrossProduct(Uf).Normalize(); if (Nf.DotProduct(Up) > 0) Nf = -Nf;
             double Lf = U.Mm((B - C).GetLength());
             var ff = new LocalFrame { O = C + Uv * U.Ft(fl - webC), U = Uf, V = Uv, N = Nf };
-            Element fla = web == null ? null : Add(() => Place.Plate(doc, web, ff, Lf, fh - fl, tf, ff.P(Lf / 2, (fh - fl) / 2, 0)), "flange");
+            Element fla = web == null ? null : Add(() => Place.Plate(doc, web, ff, Lf, fh - fl, tf, ff.P(Lf / 2, (fh - fl) / 2, 0)).As(PartRole.Haunch), "flange");
             doc.Regenerate();
             if (!welds) return;
             void Weld(Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double len, int leg, bool st)

@@ -15,6 +15,20 @@ namespace Ook.Steel.BeamColumn
     {
         const string Mode = "col.mode";
 
+        // The checks ask for the column ends on every change in the window: kept per analysed joint until the plugin moves a column end.
+        class Ends { public int Stamp; public readonly Dictionary<string, double> H = new Dictionary<string, double>(); }
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BeamColumnCtx, Ends> _ends = new System.Runtime.CompilerServices.ConditionalWeakTable<BeamColumnCtx, Ends>();
+        static int _stamp;
+        /// <summary>Height for an analysed joint, read from the geometry once.</summary>
+        public static double Height(BeamColumnCtx c, XYZ up, XYZ origin)
+        {
+            var e = _ends.GetOrCreateValue(c);
+            if (e.Stamp != _stamp) { e.H.Clear(); e.Stamp = _stamp; }
+            string k = $"{up.X:F6} {up.Y:F6} {up.Z:F6} {origin.DotProduct(up):F6}";
+            if (!e.H.TryGetValue(k, out var h)) e.H[k] = h = Height(c.Column, up, origin);
+            return h;
+        }
+
         /// <summary>Highest point of the column along its axis, mm from the given point.</summary>
         public static double Height(Element col, XYZ up, XYZ origin)
         {
@@ -29,11 +43,16 @@ namespace Ook.Steel.BeamColumn
             !(col is FamilyInstance) ? "The column is not a family instance."
             : col.get_Parameter(BuiltInParameter.COLUMN_TOP_ATTACHED_PARAM)?.AsInteger() == 1 ? "The column top is attached to another element (Attach Top/Base): detach it first." : null;
 
+        /// <summary>Another connection has already set the top of this column.</summary>
+        public static bool Taken(Document doc, Element col, Element beam) =>
+            ConnectionStore.All(doc).Any(r => r.State.ContainsKey(Mode) && r.Members.Count > 0 && r.Members[0] == col.Id && !r.Members.Contains(beam.Id));
+
         static Parameter Ext(FamilyInstance fi, int end) => fi.get_Parameter(end == 0 ? BuiltInParameter.START_EXTENSION : BuiltInParameter.END_EXTENSION);
 
         /// <summary>Puts the column top at 'target' (mm from origin along the axis) and measures the result.</summary>
         public static void SetTop(Document doc, BeamColumnCtx c, double target, ConnectionRecord rec)
         {
+            _stamp++;
             var col = (FamilyInstance)c.Column;
             var why = Fixed(col); if (why != null) throw new OokException(why);
             foreach (var r in ConnectionStore.All(doc))
@@ -82,6 +101,7 @@ namespace Ook.Steel.BeamColumn
         public static void Restore(Document doc, ConnectionRecord rec)
         {
             if (!rec.State.TryGetValue(Mode, out var mode) || rec.Members.Count < 1 || !(doc.GetElement(rec.Members[0]) is FamilyInstance col)) return;
+            _stamp++;
             int end = rec.State.I("col.end");
             if (mode == "offset") col.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM)?.Set(rec.State.D("col.off"));
             else if (mode == "ext") { var p = Ext(col, end); if (p != null && !p.IsReadOnly) p.Set(rec.State.D("col.ext")); }
@@ -104,6 +124,7 @@ namespace Ook.Steel.BeamColumn
             if (hi - was > 5) Flow.Warnings.Add($"Column {Ids.Value(c.Column.Id)} lengthened along its axis to reach the cap plate: {U.F(hi - was)} mm");
             if (hi - lo < 0.02) { SetTop(doc, c, hi, rec); return; }
             SetTop(doc, c, hi + 20, rec);
+            _stamp++;
             if (planes.All(x => Place.CutByPlane(doc, c.Column, x.p, x.n, x.dir, x.half))) return;
             // the cutters that did work must go too before the square cut
             SetTop(doc, c, lo, rec);

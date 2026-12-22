@@ -60,6 +60,12 @@ namespace Ook.Steel.BeamColumn
             return Math.Max(5, kf);
         }
 
+        /// <summary>Lower end of the column, mm from the beam line at the column face (up is positive).</summary>
+        protected static double ColumnEnd(BeamColumnCtx c) => -ColumnTop.Height(c, -c.Up, c.ColAxisPt) - U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up));
+
+        /// <summary>The tick "Bearing seat" (Pavel 2026-12-22): the end plate stands on a plate welded to the column, as in П6.</summary>
+        bool CanSeat => BoltsToColumn && ColumnStiffening;
+
         public virtual ParamSet Defaults(Document doc, object ctx)
         {
             var c = View((BeamColumnCtx)ctx, 20); var p = new ParamSet();
@@ -87,6 +93,12 @@ namespace Ook.Steel.BeamColumn
             p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("welds", true); p.Set("kff", kff); p.Set("kfw", kfw); p["weldType"] = "Shop";
             p["webRf"] = "None"; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
+            if (CanSeat)
+            {
+                double ts = Thick(tp + 15), ks = Detailing.DefaultLeg(ts, c.ColFaceTf);
+                p.Set("seat", false); p["seT"] = U.F(ts); p.Set("seK", ks); p.Set("seH", Math.Ceiling(Math.Max(120, 0.4 * c.hb) / 10) * 10);
+                p.Set("seB", Math.Floor(Math.Min(B, colW - 2 * (ks + 3))));
+            }
             Evaluate(ctx, p);
             return p;
         }
@@ -95,7 +107,7 @@ namespace Ook.Steel.BeamColumn
         {
             var c = (BeamColumnCtx)ctx;
             var th = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList();
-            return new List<FieldDef>
+            var L = new List<FieldDef>
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
                 new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c), Sym = "d" },
@@ -106,8 +118,8 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Bolts", "mid", "Middle bolt rows", FieldKind.Number, ""),
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
                 new FieldDef("Plate", "tp", "End plate thickness", FieldKind.Choice) { Options = th, Sym = "tp" },
-                new FieldDef("Plate", "info_H", "Plate height", FieldKind.Info),
-                new FieldDef("Plate", "info_W", "Plate width", FieldKind.Info),
+                FieldDef.Size("Plate", "info_H", "Plate height", "", null, "ex", "mx"),
+                FieldDef.Size("Plate", "info_W", "Plate width", "", null, "e2", "g"),
                 new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool),
                 new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
                 new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options },
@@ -117,9 +129,21 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Welds", "kfw", "Weld leg, beam web and stiffeners") { Sym = "kf2" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             };
+            if (CanSeat)
+            {
+                L.InsertRange(L.FindIndex(f => f.Group == "Welds"), new[]
+                {
+                    new FieldDef("Bearing seat", "seat", "Bearing seat under the end plate", FieldKind.Bool),
+                    new FieldDef("Bearing seat", "seT", "Seat thickness (projection from the column)", FieldKind.Choice) { Options = th, Sym = "ts" },
+                    new FieldDef("Bearing seat", "seB", "Seat width") { Sym = "bs" },
+                    new FieldDef("Bearing seat", "seH", "Seat height") { Sym = "hs" },
+                });
+                L.Insert(L.FindIndex(f => f.Key == "weldType"), new FieldDef("Welds", "seK", "Weld leg, seat to column") { Sym = "kfs" });
+            }
+            return L;
         }
 
-        public virtual IList<(string name, Sketch sketch)> DimViews => DimSketches.ExtendedEndPlate(Flush, false);
+        public virtual IList<(string name, Sketch sketch)> DimViews => DimSketches.WithSeat(DimSketches.ExtendedEndPlate(Flush, false));
 
         /// <summary>How the plate height follows from the other sizes (shown in the window).</summary>
         protected virtual string HeightRule => Flush ? "h + 2·ex" : "h + 2·(mx + ex)";
@@ -223,6 +247,20 @@ namespace Ook.Steel.BeamColumn
                 Detailing.EdgeMin(L, "Column flange edge distance", Math.Min(pc - g / 2 - c.ColAMin, c.ColAMax - (pc + g / 2)), d, Detailing.Rolled);
             }
 
+            if (CanSeat && p.B("seat"))
+            {
+                double ts = p.D("seT"), bs = p.D("seB"), hs = p.D("seH"), ks = p.D("seK"), m = welds ? ks : 0;
+                double webC = BeamColumnAnalysis.WebCenterRight(c), pc = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * webC;
+                L.Add(Check.Rule(ts >= tp + 10 - 1e-6, Severity.Error, $"Seat projects beyond the end plate: t seat {U.F(ts)} ≥ t plate + 10 = {U.F(tp + 10)}"));
+                L.Add(Check.Rule(hs >= 100 - 1e-6, Severity.Warning, $"Seat height {U.F(hs)} ≥ 100 (weld length)"));
+                L.Add(Check.Rule(bs >= g + d - 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≥ p2 + d = {U.F(g + d)} (even bearing under the end plate)"));
+                BeamColumnAnalysis.OnColumnFace(L, c, false, welds ? "Seat + welds" : "Seat", pc - bs / 2 - m, pc + bs / 2 + m);
+                double above = PlateBottom(c, p) - hs - m - ColumnEnd((BeamColumnCtx)ctx);
+                L.Add(Check.Rule(above >= -1e-6, Severity.Error, $"Seat above the column end: free {U.F(above)} ≥ 0"));
+                if (welds) Detailing.FilletWeld(L, "Seat to column weld", ks, ts, c.ColFaceTf, hs);
+                L.Add(new Check(Severity.Info, "The seat takes the shear, the bolts take the moment: lower edge of the end plate planed and tight on the seat; seat welds by calculation"));
+            }
+
             if (!ColumnStiffening) { }
             else if (stiff)
             {
@@ -269,7 +307,7 @@ namespace Ook.Steel.BeamColumn
             double webC = BeamColumnAnalysis.WebCenterRight(c);
             double yPB = PlateBottom(c, p);
             var f = new LocalFrame { O = cp.Pc + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = N };
-            var plate = Place.Plate(doc, PlateHost(c), f, B, H, tp, f.P(B / 2, H / 2, 0));
+            var plate = Place.Plate(doc, PlateHost(c), f, B, H, tp, f.P(B / 2, H / 2, 0)).As(PartRole.End);
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
 
@@ -282,6 +320,7 @@ namespace Ook.Steel.BeamColumn
 
             if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) { var cc = AtColumn(c); Stiffeners(doc, cc, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (cc.yTop, cc.tfTop, cc.V) }, cc.PlumbCut && !c.PlumbCut); }
             BuildExtra(doc, c, c0, p, rec, plate, notes);
+            if (CanSeat && p.B("seat")) ShearSeat.Build(doc, c, f.P(B / 2, 0, 0), Uv, Up, N, p.D("seB"), p.D("seH"), p.D("seT"), welds, p.I("seK"), site, rec, notes);
             if (ColumnStiffening) ColumnWeb.Build(doc, ForColumnWeb(c, p), p, welds, kfw, site, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return plate;
@@ -367,7 +406,7 @@ namespace Ook.Steel.BeamColumn
                     var o = basePt + Up * (hostPt - basePt).DotProduct(Up);
                     var fs = new LocalFrame { O = o, U = col.D, V = Wd, N = n };
                     FamilyInstance st;
-                    try { st = Place.Plate(doc, hostless ? null : host ?? c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), -(tf / 2 + tst / 2) + outMm); }
+                    try { st = Place.Plate(doc, hostless ? null : host ?? c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), -(tf / 2 + tst / 2) + outMm).As(PartRole.Rib); }
                     catch (Exception ex) { Log.Write("Stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                     rec.Parts.Add(st.Id);
                     bool coped = FitToRoot(doc, st, (FamilyInstance)c.Column, Wd, w, r, "column");

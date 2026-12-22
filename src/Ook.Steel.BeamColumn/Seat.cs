@@ -250,7 +250,7 @@ namespace Ook.Steel.BeamColumn
                 xSt = u0 - ySt * tan; wSt = Math.Floor(a + c.yBot * tan - u0 + 0.01);
             }
             var fst = new LocalFrame { O = P(xSt, ySt, webC + c.tw / 2), U = Out, V = Vv, N = R };
-            var stiff = Place.Plate(doc, c.Beam, fst, wSt, hs, tst, P(gap + (a - gap) / 2, (c.yTop + c.yBot) / 2, webC + c.tw / 2), -(c.tw + tst) / 2);
+            var stiff = Place.Plate(doc, c.Beam, fst, wSt, hs, tst, P(gap + (a - gap) / 2, (c.yTop + c.yBot) / 2, webC + c.tw / 2), -(c.tw + tst) / 2).As(PartRole.Rib);
             rec.Parts.Add(stiff.Id);
             doc.Regenerate();
             if (sl) { Sloped.CutAtFace(doc, c, seat, 0, "Seat"); Sloped.PlumbEdge(doc, stiff, fst.P(0, tan > 0 ? hs : 0, -(c.tw + tst) / 2 + tst / 2), Out, hs, tan); }

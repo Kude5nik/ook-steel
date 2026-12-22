@@ -20,7 +20,8 @@ namespace Ook.Steel.Core
     {
         public static readonly Guid MarkGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a01");
         public static readonly Guid StatusGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a02");
-        public const string MarkName = "Ook Ship Mark", StatusName = "Ook Status";
+        public static readonly Guid RoleGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a03");
+        public const string MarkName = "Ook Ship Mark", StatusName = "Ook Status", RoleName = "Ook Part Role";
         public const string Loose = "Loose", Site = "Site";
         public const string Ok = "OK", Warn = "Warnings", Err = "Errors";
 
@@ -44,7 +45,7 @@ namespace Ook.Steel.Core
         public static bool Ensure(Document doc)
         {
             var cats = Categories(doc);
-            if (Bound(doc, MarkGuid, cats) && Bound(doc, StatusGuid, cats)) return true;
+            if (Bound(doc, MarkGuid, cats) && Bound(doc, StatusGuid, cats) && Bound(doc, RoleGuid, cats)) return true;
             if (doc.IsFamilyDocument || _failed.Contains(doc.PathName + "|" + doc.Title)) return false;
             var app = doc.Application;
             string old = null, tmp = Path.Combine(Path.GetTempPath(), "OokSteel_shared_parameters_" + Guid.NewGuid().ToString("N") + ".txt");
@@ -61,7 +62,8 @@ namespace Ook.Steel.Core
                     foreach (var (g, name, desc) in new[]
                     {
                         (MarkGuid, MarkName, "Shipping piece the part travels with: the mark of the column or beam it is shop-welded to, Loose or Site (Ook Steel)"),
-                        (StatusGuid, StatusName, "Status of the Ook connection: OK, Warnings, Errors")
+                        (StatusGuid, StatusName, "Status of the Ook connection: OK, Warnings, Errors"),
+                        (RoleGuid, RoleName, "What the plate or angle does in the connection; Section Colors colours parts by it")
                     })
                     {
                         if (Bound(doc, g, cats)) continue;
@@ -86,7 +88,7 @@ namespace Ook.Steel.Core
                     }
                     t.Commit();
                 }
-                Log.Write("Shared parameters Ook Ship Mark / Ook Status bound.");
+                Log.Write("Shared parameters Ook Ship Mark / Ook Status / Ook Part Role bound.");
                 return true;
             }
             catch (Exception ex)
@@ -111,6 +113,22 @@ namespace Ook.Steel.Core
             if (p.AsString() == value) return true;
             try { return p.Set(value ?? ""); } catch { return false; }
         }
+    }
+
+    /// <summary>What a plate or an angle does in its connection ("Ook Part Role"), written when the part is placed. English constants:
+    /// view filters and schedules do not depend on the UI language.</summary>
+    public static class PartRole
+    {
+        /// <summary>Cover, fin and seat plates (also the default of Place.Plate).</summary>
+        public const string Cover = "Connection plate";
+        /// <summary>Ribs, stiffeners, diaphragms, column web reinforcement.</summary>
+        public const string Rib = "Stiffener";
+        public const string End = "End plate", Cap = "Cap plate", Angle = "Angle";
+        /// <summary>Plates that extend the beam: haunch, stub.</summary>
+        public const string Haunch = "Haunch or stub";
+        public static readonly string[] All = { Rib, Cover, Angle, End, Cap, Haunch };
+
+        public static FamilyInstance As(this FamilyInstance fi, string role) { ShopParams.Set(fi, ShopParams.RoleGuid, role); return fi; }
     }
 
     /// <summary>Small solids used to probe the model (who touches a weld, what is in the way of a spanner).</summary>

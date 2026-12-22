@@ -64,7 +64,7 @@ namespace Ook.Steel.BeamColumn
         public EavesHaunch() : base(true) { MaxSlope = 15; }
         public override string Title => "Rigid eaves knee with a cap plate";
         protected override bool TopFlangeStiffener => false;
-        public override IList<(string name, Sketch sketch)> DimViews => CapSketches.DimsEaves(DimSketches.ExtendedEndPlate(true, true));
+        public override IList<(string name, Sketch sketch)> DimViews => CapSketches.DimsEaves(DimSketches.WithSeat(DimSketches.ExtendedEndPlate(true, true)));
         protected override string HeightRule => "h + ex + hH + exH";
         protected override List<double> BoltRows(BeamColumnCtx c, ParamSet p) { var r = base.BoltRows(c, p); r.Add(c.yBot - p.D("mx")); return r; }
         // the column top is cut before the end plate is placed: a sloped cut may change the references of its faces
@@ -133,7 +133,8 @@ namespace Ook.Steel.BeamColumn
             var t = CapCtx.Of((BeamColumnCtx)ctx); var s = t.Plane(t.C, t.C.yTop); double tc = p.D("tc"), hw = t.CW / 2 + p.D("oy");
             CapParts.FitColumn(doc, t, new[] { s }, tc, rec);
             var main = base.Build(doc, ctx, p, rec);
-            var cap = CapParts.Cap(doc, s, U0(t, s, p), U1(t, s, tc), -hw, hw, tc, rec); var notes = new List<string>();
+            // the cap plate is the top stiffener of the knee and touches the end plate: coloured as a stiffener
+            var cap = CapParts.Cap(doc, s, U0(t, s, p), U1(t, s, tc), -hw, hw, tc, rec).As(PartRole.Rib); var notes = new List<string>();
             if (p.B("welds")) CapParts.ColumnWelds(doc, t, s, tc, cap, -1e6, 1e6, p.I("kc"), p.S("weldType") == "Site", rec, notes, outer: false);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return main;

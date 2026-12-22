@@ -131,8 +131,8 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
                 new FieldDef("Plate", "tp", "Thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList(), Sym = "tp" },
                 Full ? new FieldDef("Plate", "ov", "Plate beyond the beam (top and bottom)") { Sym = "u" } : new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
-                new FieldDef("Plate", "info_H", "Plate height", FieldKind.Info),
-                new FieldDef("Plate", "info_W", "Plate width", FieldKind.Info),
+                Full ? FieldDef.Size("Plate", "info_H", "Plate height", "", null, "ov") : FieldDef.Size("Plate", "info_H", "Plate height", "", "top", "rows", "p1", "e1"),
+                FieldDef.Size("Plate", "info_W", "Plate width", "", null, "e2", "g"),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kf", Full ? "Weld leg (plate to beam web and flanges)" : "Weld leg (plate to beam web, both sides)") { Sym = "kf" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
@@ -242,7 +242,7 @@ namespace Ook.Steel.BeamColumn
             var f = new LocalFrame { O = c.Pc + c.V * U.Ft(yPlateBot) + Uv * U.Ft(ctr - B / 2), U = Uv, V = c.V, N = N };
             Log.Write($"End plate frame O={Log.P(f.O)} U={f.U} V={f.V} N={f.N}");
 
-            var plate = Place.Plate(doc, c.Column, f, B, H, tp, f.P(B / 2, H / 2, 0));
+            var plate = Place.Plate(doc, c.Column, f, B, H, tp, f.P(B / 2, H / 2, 0)).As(PartRole.End);
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
 

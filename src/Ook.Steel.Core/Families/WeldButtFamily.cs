@@ -82,8 +82,7 @@ namespace Ook.Steel.Core.Families
                     var pThk = fm.AddParameter("Thickness", GroupTypeId.Geometry, SpecTypeId.Length, false);
                     var pMat = fm.AddParameter("Weld Material", GroupTypeId.Materials, SpecTypeId.Reference.Material, false);
                     var pSite = fm.AddParameter("Site Weld", GroupTypeId.IdentityData, SpecTypeId.Boolean.YesNo, false);
-                    var matId = new FilteredElementCollector(fd).OfClass(typeof(Material)).Cast<Material>().FirstOrDefault(m => m.Name == "Weld")?.Id
-                                ?? Material.Create(fd, "Weld");
+                    var matId = WeldFamily.Metal(fd);
                     var sp = SketchPlane.Create(fd, Plane.CreateByNormalAndOrigin(XYZ.BasisX, XYZ.Zero));
                     double y = U.Ft(th), z = U.Ft(g);
                     var q = new[] { XYZ.Zero, new XYZ(0, y, 0), new XYZ(0, y, z), new XYZ(0, 0, z) };

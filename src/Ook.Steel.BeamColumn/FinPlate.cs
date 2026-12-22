@@ -778,8 +778,8 @@ namespace Ook.Steel.BeamColumn
                     : new FieldDef("Plate", "side", "Side of the web", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },
                 new FieldDef("Plate", "gap", "Gap to column") { Sym = "g" },
                 Tube == 2 ? new FieldDef("Plate", "pr", "Projection beyond the far wall") { Sym = "a" } : null,
-                new FieldDef("Plate", "info_H", "Plate height", FieldKind.Info),
-                new FieldDef("Plate", "info_W", "Plate width", FieldKind.Info),
+                FieldDef.Size("Plate", "info_H", "Plate height", "", "top", "rows", "p1", "e1"),
+                FieldDef.Size("Plate", "info_W", "Plate width", "", null, "e2", "eb"),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kf", "Weld leg") { Sym = "kf" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
@@ -935,7 +935,7 @@ namespace Ook.Steel.BeamColumn
                 + (c.Square ? "" : $"\nslope {U.F(c.SlopeDeg)}°, in plan {U.F(c.SkewDeg)}°{(c.Round ? $", round column D={U.F(2 * c.ColRadius)}" : "")}");
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(W)}";
             p["info_H"] = U.F(H);
-            p["info_W"] = $"{U.F(W)} = " + (Tube == 2 ? "a + h0 + " : "") + "g + eb + e2" + (c.Square ? "" : " (along the beam)") + ", rounded up to whole mm";
+            p["info_W"] = U.F(W);   // from the column face (ПТ2: through the tube) along the beam, whole mm
             p["info_boltL"] = U.F(boltL);
             p.Set("sloped", Sloped.Is(c));
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));

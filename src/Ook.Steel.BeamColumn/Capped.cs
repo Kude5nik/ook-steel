@@ -46,12 +46,25 @@ namespace Ook.Steel.BeamColumn
             return a;
         }
 
+        /// <summary>The beam is at the top of the column (Pavel 2026-12-22: then the cap plate is ticked by default): the column ends
+        /// at most Pairs.ReachMm above the beam top, its top can be set, and no other column stands on it.</summary>
+        static bool AtColumnTop(Document doc, CapCtx t)
+        {
+            double up = t.Top - BeamTop(t, 0);
+            if (up > Pairs.ReachMm || up < -Pairs.ReachMm || ColumnTop.Fixed(t.C.Column) != null || ColumnTop.Taken(doc, t.C.Column, t.C.Beam)) return false;
+            var top = t.Cx + t.Up * U.Ft(t.Top); double r = U.Ft(Math.Max(t.CD, t.CW) / 2), dz = U.Ft(100);
+            var box = new Outline(top - new XYZ(r, r, dz), top + new XYZ(r, r, dz));
+            return !new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType()
+                .WherePasses(new BoundingBoxIntersectsFilter(box)).Any(e => e.Id != t.C.Column.Id && ColumnTop.Height(e, t.Up, top) > 100);
+        }
+
         public virtual ParamSet Defaults(Document doc, object ctx)
         {
             var p = Inner.Defaults(doc, ctx); var t = CapCtx.Of((BeamColumnCtx)ctx);
             double tc = 12, kf = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.Tw)), o = Math.Max(15, kf + 5);
-            p.Set("cap", false); p["capT"] = U.F(tc); p.Set("capO", o); p.Set("capK", kf);
+            p["capT"] = U.F(tc); p.Set("capO", o); p.Set("capK", kf);
             p.Set("capZ", Math.Round(Math.Max(U.Ceil5(Above(p) + kf + 5), t.Top - tc - BeamTop(t, o)), 1));
+            p.Set("cap", AtColumnTop(doc, t) && BeamTop(t, o) + p.D("capZ") - t.Top <= Pairs.ReachMm);
             return p;
         }
 

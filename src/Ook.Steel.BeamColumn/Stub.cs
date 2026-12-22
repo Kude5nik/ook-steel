@@ -149,7 +149,7 @@ namespace Ook.Steel.BeamColumn
 
             // stub end plate: same size as the beam end plate, its outer face touches the beam end plate
             var fe = new LocalFrame { O = c.Pc + N * U.Ft(uS + tp) + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = -N };
-            var endPl = Add(() => Place.Plate(doc, c.Round || sl ? null : c.Column, fe, B, H, tp, fe.P(B / 2, H / 2, 0)), "end plate");   // a round tube has no planar face
+            var endPl = Add(() => Place.Plate(doc, c.Round || sl ? null : c.Column, fe, B, H, tp, fe.P(B / 2, H / 2, 0)).As(PartRole.End), "end plate");   // a round tube has no planar face
             // flanges (thickness into the stub from the beam flange outer faces) and the web
             // (on a tube the flanges start at the diaphragm edge, xs from the tube face)
             double ut = Start(xs, c.yTop, c.yTop - tfs), ub = Start(xs, c.yBot, c.yBot + tfs);
@@ -158,9 +158,9 @@ namespace Ook.Steel.BeamColumn
             double x0 = WebStart(c, tws);   // 0, or behind the face plane on a round tube
             double uw = Start(x0, c.yTop - tfs, c.yBot + tfs);
             var fw = new LocalFrame { O = c.Pc + N * U.Ft(uw) + Uv * U.Ft(webC - tws / 2) + Up * U.Ft(c.yBot + tfs), U = N, V = Up, N = Uv };
-            var top = Add(() => Place.Plate(doc, c.Beam, ft, uS - ut, bf, tfs, ft.P((uS - ut) / 2, bf / 2, 0)), "top flange");
-            var bot = Add(() => Place.Plate(doc, c.Beam, fb, uS - ub, bf, tfs, fb.P((uS - ub) / 2, bf / 2, 0)), "bottom flange");
-            var web = Add(() => Place.Plate(doc, c.Beam, fw, uS - uw, hw, tws, fw.P((uS - uw) / 2, hw / 2, 0)), "web");
+            var top = Add(() => Place.Plate(doc, c.Beam, ft, uS - ut, bf, tfs, ft.P((uS - ut) / 2, bf / 2, 0)).As(PartRole.Haunch), "top flange");
+            var bot = Add(() => Place.Plate(doc, c.Beam, fb, uS - ub, bf, tfs, fb.P((uS - ub) / 2, bf / 2, 0)).As(PartRole.Haunch), "bottom flange");
+            var web = Add(() => Place.Plate(doc, c.Beam, fw, uS - uw, hw, tws, fw.P((uS - uw) / 2, hw / 2, 0)).As(PartRole.Haunch), "web");
             doc.Regenerate();
             // tube: web access holes at the flange butt welds; they also clear the diaphragms, which stand in from the stub flanges.
             // None at the bottom of a haunched stub: no diaphragm there, the web goes on down (TubeMulti)

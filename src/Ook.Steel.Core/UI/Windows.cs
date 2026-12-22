@@ -77,9 +77,10 @@ namespace Ook.Steel.Core.UI
 
         /// <param name="reasons">Subtypes that do not fit the selected members, with the reason; shown greyed out.</param>
         /// <param name="ctxOf">Geometry context of a subtype that fits: its picture shows the picked beam section (channel).</param>
+        /// <param name="usedKind">Replacing a connection: the subtype it has now, shown with a label and not offered.</param>
         /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
         public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null,
-            Func<IConnectionType, object> ctxOf = null)
+            Func<IConnectionType, object> ctxOf = null, string usedKind = null)
         {
             Look.OwnByRevit(this);
             Title = Lang.T(title); FontFamily = Look.Font;
@@ -94,7 +95,7 @@ namespace Ook.Steel.Core.UI
             Button last = null;
             foreach (var t in types)
             {
-                bool isLast = LastSubtype.Is(t.Kind);
+                bool used = usedKind != null && t.Kind == usedKind, isLast = !used && LastSubtype.Is(t.Kind);
                 string why = null; reasons?.TryGetValue(t, out why);
                 var sp = new StackPanel();
                 sp.Children.Add((why == null && t is IMemberViews mv ? mv.PreviewFor(ctxOf?.Invoke(t)) : t.Preview).ToElement(240));
@@ -103,14 +104,17 @@ namespace Ook.Steel.Core.UI
                 // mass placement (counts): many beams, so only the limit
                 if (Registry.SlopeText(t.Kind, why == null && counts == null ? ctxOf?.Invoke(t) : null) is string slope)
                     sp.Children.Add(new TextBlock { Text = Lang.T(slope), Foreground = Brushes.Black, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
+                if (used)
+                    sp.Children.Add(new TextBlock { Text = Lang.T("Already used"), Foreground = LastBrush, FontWeight = FontWeights.Bold, Width = 240, FontSize = 13, Margin = new Thickness(0, 4, 0, 0) });
                 if (isLast)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Last used"), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (why == null && counts != null && counts.TryGetValue(t, out var cnt))
                     sp.Children.Add(new TextBlock { Text = cnt, Foreground = new SolidColorBrush(Color.FromRgb(0x2a, 0x7a, 0x3a)), FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
-                if (why != null)
+                if (why != null && !used)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Not for these members") + ": " + Lang.T(why), Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
-                var b = new Button { Content = sp, Margin = new Thickness(6), Padding = new Thickness(8), Background = Brushes.White, Tag = t, IsEnabled = why == null };
-                if (why != null) { b.Opacity = 0.55; ToolTipService.SetShowOnDisabled(b, true); b.ToolTip = Lang.T(why); }
+                var b = new Button { Content = sp, Margin = new Thickness(6), Padding = new Thickness(8), Background = Brushes.White, Tag = t, IsEnabled = why == null && !used };
+                if (used) { b.BorderBrush = LastBrush; b.BorderThickness = new Thickness(2); b.Padding = new Thickness(7); b.Opacity = 0.8; }
+                else if (why != null) { b.Opacity = 0.55; ToolTipService.SetShowOnDisabled(b, true); b.ToolTip = Lang.T(why); }
                 if (isLast) { b.BorderBrush = LastBrush; b.BorderThickness = new Thickness(2); b.Padding = new Thickness(7); last = b; }
                 b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; LastSubtype.Set(Selected.Kind); DialogResult = true; };
                 wrap.Children.Add(b);
@@ -122,7 +126,7 @@ namespace Ook.Steel.Core.UI
         }
     }
 
-    public enum ParamResult { Cancel, Ok, Delete, Replace }
+    public enum ParamResult { Cancel, Ok, Delete, Replace, Back }
 
     /// <summary>What the dimensions window needs to offer templates: the subtype's list, member-based defaults, and saving.</summary>
     public class TemplateHost
@@ -162,15 +166,27 @@ namespace Ook.Steel.Core.UI
         CheckBox _same;
         /// <summary>"Apply to all the same connections" is ticked.</summary>
         public bool ApplyToSame => _same?.IsChecked == true;
+        readonly AutoSize _size;
+        /// <summary>Allowed range under a plate size field; the note after a typed size was brought back into it.</summary>
+        readonly Dictionary<string, TextBlock> _ranges = new Dictionary<string, TextBlock>();
+        readonly Dictionary<string, (double lo, double hi, string loWhy, string hiWhy)> _limits = new Dictionary<string, (double, double, string, string)>();
+        readonly System.Windows.Threading.DispatcherTimer _typing = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        readonly System.Windows.Threading.DispatcherTimer _limiting = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) };
+        string _typed;
+        readonly bool _edit;
         bool _mass; // many places: without a template every value starts as Auto (each place gets its own defaults)
         public ParamSet Values { get; private set; }
         public HashSet<string> AutoKeys => new HashSet<string>(_auto.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key));
         public ParamResult Result { get; private set; } = ParamResult.Cancel;
         const string NoTemplate = "(no template)";
 
-        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null, int same = 0, bool replacing = false, object ctx = null)
+        public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null, int same = 0, bool replacing = false, object ctx = null, bool back = false)
         {
-            _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0;
+            _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0; _edit = edit;
+            _size = new AutoSize(fields, evaluate);
+            _typing.Tick += (s, e) => { _typing.Stop(); Solve(); };
+            _limiting.Tick += (s, e) => { _limiting.Stop(); ShowLimits(); };
+            Closed += (s, e) => { _typing.Stop(); _limiting.Stop(); };
             Look.OwnByRevit(this);
             bool tplEdit = templateNote != null; // editing a template itself (Connection Manager)
             Title = tplEdit ? Lang.T("Template") + " " + Values.S(Templates.Key) + " · " + Lang.T(type.Title) :
@@ -181,6 +197,12 @@ namespace Ook.Steel.Core.UI
             var root = new DockPanel { Margin = new Thickness(12) };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
             DockPanel.SetDock(buttons, Dock.Bottom);
+            if (back)
+            {
+                var bk = new Button { Content = Lang.T("← Back"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 24, 0), ToolTip = Lang.T("Back to the connection types; the selected members are kept") };
+                bk.Click += (s, e) => { Result = ParamResult.Back; DialogResult = true; };
+                buttons.Children.Add(bk);
+            }
             if (edit)
             {
                 var del = new Button { Content = Lang.T("Delete connection"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 24, 0) };
@@ -191,7 +213,7 @@ namespace Ook.Steel.Core.UI
                 buttons.Children.Add(rep);
             }
             _ok = new Button { Content = tplEdit ? Lang.T("Save and rebuild") : Lang.T(replacing ? "Replace connection" : edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : ""), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
-            _ok.Click += (s, e) => { Read(); Result = ParamResult.Ok; DialogResult = true; };
+            _ok.Click += (s, e) => { if (_typing.IsEnabled) { _typing.Stop(); Solve(); } if (Limit(null) || !_ok.IsEnabled) return; Read(); Result = ParamResult.Ok; DialogResult = true; };
             var cancel = new Button { Content = Lang.T("Cancel"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
             buttons.Children.Add(_ok); buttons.Children.Add(cancel);
             root.Children.Add(buttons);
@@ -321,7 +343,9 @@ namespace Ook.Steel.Core.UI
                         input = new TextBlock { Text = Lang.T(val), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 2, 0, 2) }; break;
                     default:
                         var tb = new TextBox { Text = U.TryParse(val, out var d) ? U.F(d) : val, Margin = new Thickness(0, 2, 0, 2), Padding = new Thickness(2) };
-                        tb.TextChanged += (s, e) => UserChanged(key); input = tb; break;
+                        tb.TextChanged += (s, e) => UserChanged(key, true); input = tb;
+                        if (f.Inner != null) tb.LostKeyboardFocus += (s, e) => { if (_typing.IsEnabled) { _typing.Stop(); Solve(); } Limit(key); };
+                        break;
                 }
                 _inputs[f.Key] = input;
                 input.GotKeyboardFocus += (s, e) => SetActive(key);
@@ -331,14 +355,21 @@ namespace Ook.Steel.Core.UI
                 {
                     auto = new CheckBox { IsChecked = autoNow.Contains(f.Key), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
                     auto.Checked += (s, e) => AutoTicked(key);
-                    auto.Unchecked += (s, e) => { if (!_loading) Refresh(); };
+                    auto.Unchecked += (s, e) => UserChanged(key);
                     _auto[f.Key] = auto;
                 }
-                AddRow(lbl, input, new TextBlock { Text = Lang.T(f.Unit), VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 0, 0, 0) }, auto);
+                FrameworkElement cell = input;
+                if (f.Inner != null && host != null)
+                {
+                    var rng = new TextBlock { Foreground = Brushes.DimGray, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 0, 0, 2) };
+                    _ranges[f.Key] = rng;
+                    var st = new StackPanel(); st.Children.Add(input); st.Children.Add(rng); cell = st;
+                }
+                AddRow(lbl, cell, new TextBlock { Text = Lang.T(f.Unit), VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 0, 0, 0) }, auto);
             }
             root.Children.Add(new ScrollViewer { Content = grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             Content = root;
-            Loaded += (s, e) => Refresh();
+            Loaded += (s, e) => { Refresh(); _limiting.Start(); };
         }
 
         /// <summary>Highlights the focused field's dimension; shows the view where it is dimensioned.</summary>
@@ -373,9 +404,22 @@ namespace Ook.Steel.Core.UI
         HashSet<string> AutoFrom(string tplName)
         {
             var t = _host?.List.FirstOrDefault(x => x.Name == tplName);
-            if (t != null) return new HashSet<string>(t.Auto);
-            return new HashSet<string>(_fields.Where(f => f.Kind == FieldKind.Number || (_mass && f.Kind != FieldKind.Info)).Select(f => f.Key));
+            if (t != null) return AutoOf(t);
+            var auto = new HashSet<string>(_fields.Where(f => f.Kind == FieldKind.Number || (_mass && f.Kind != FieldKind.Info)).Select(f => f.Key));
+            if (_edit && _host != null)
+            {
+                // an existing connection: only the values that are what the plugin would choose are automatic, typed ones stay
+                var def = _host.Defaults();
+                auto.RemoveWhere(k => _fields.First(f => f.Key == k).Inner == null && !SameShown(Values.S(k), def.S(k)));
+            }
+            return auto;
         }
+
+        /// <summary>Auto values of a template; plate sizes it does not name (older templates) follow the bolts.</summary>
+        HashSet<string> AutoOf(ConnTemplate t) =>
+            new HashSet<string>(t.Auto.Concat(_fields.Where(f => f.Inner != null && !t.Values.ContainsKey(f.Key)).Select(f => f.Key)));
+        /// <summary>Equal as shown in the window (two decimals).</summary>
+        static bool SameShown(string a, string b) => U.TryParse(a, out var x) && U.TryParse(b, out var y) ? Math.Abs(x - y) < 0.0051 : (a ?? "") == (b ?? "");
 
         void FillTemplates(string select)
         {
@@ -392,17 +436,17 @@ namespace Ook.Steel.Core.UI
         void ApplyTemplate(string name)
         {
             var t = _host.List.FirstOrDefault(x => x.Name == name);
-            var p = t != null ? t.Resolve(_host.Defaults()) : new ParamSet(Values) { [Templates.Key] = "" };
-            if (t == null) p.Remove(Templates.Key);
+            var p = t != null ? _size.Solve(_host.Defaults(), t.Values, AutoOf(t)) : new ParamSet(Values) { [Templates.Key] = "" };
+            if (t == null) p.Remove(Templates.Key); else p[Templates.Key] = t.Name;
             _loading = true;
             try
             {
                 foreach (var f in _fields.Where(x => x.Kind != FieldKind.Info)) SetInput(f, p.S(f.Key));
-                foreach (var kv in _auto) kv.Value.IsChecked = t != null ? t.Auto.Contains(kv.Key) : kv.Value.IsChecked;
+                if (t != null) { var ta = AutoOf(t); foreach (var kv in _auto) kv.Value.IsChecked = ta.Contains(kv.Key); }
             }
             finally { _loading = false; }
             Values = p;
-            Refresh();
+            Refresh(); _limiting.Start();
         }
 
         void SetInput(FieldDef f, string val)
@@ -415,22 +459,84 @@ namespace Ook.Steel.Core.UI
             }
         }
 
-        /// <summary>A value typed or picked by hand is no longer automatic.</summary>
-        void UserChanged(string key)
+        void SetAuto(string key, bool on)
         {
-            if (_loading) return;
-            if (_auto.TryGetValue(key, out var a) && a.IsChecked == true) { _loading = true; a.IsChecked = false; _loading = false; }
-            Refresh();
+            if (!_auto.TryGetValue(key, out var a) || a.IsChecked == on) return;
+            bool was = _loading; _loading = true; a.IsChecked = on; _loading = was;
         }
 
-        /// <summary>Ticking Auto puts back the value computed from the members.</summary>
-        void AutoTicked(string key)
+        /// <summary>A value typed or picked by hand is no longer automatic. A typed plate size makes its bolt values automatic, and typed
+        /// bolt values make the plate size automatic: the last change wins (Pavel 2026-12-22).</summary>
+        void UserChanged(string key, bool typing = false)
         {
             if (_loading) return;
-            var def = _host.Defaults();
             var f = _fields.First(x => x.Key == key);
-            _loading = true; try { SetInput(f, def.S(key)); } finally { _loading = false; }
+            SetAuto(key, false);
+            if (f.Inner != null) foreach (var k in f.Inner) SetAuto(k, true);
+            else foreach (var s in _fields.Where(x => x.Inner != null && x.Inner.Contains(key))) SetAuto(s.Key, true);
+            _typed = typing ? key : null;
+            if (_ranges.TryGetValue(key, out var r)) r.Foreground = Brushes.DimGray;
+            _typing.Stop();
+            if (typing) { if (_host == null) Refresh(); else _typing.Start(); } else Solve();
+        }
+
+        /// <summary>Ticking Auto gives the value back to the plugin.</summary>
+        void AutoTicked(string key) { if (!_loading) { _typed = null; Solve(); } }
+
+        /// <summary>Fits every Auto value to the ones set by hand and to the checks.</summary>
+        void Solve()
+        {
+            if (_host == null) { Refresh(); return; }
+            Read();
+            if (_typed == null || !(_inputs[_typed] is TextBox tb) || U.TryParse(tb.Text, out _))
+                try
+                {
+                    var auto = AutoKeys; var q = _size.Solve(_host.Defaults(), Values, auto);
+                    _loading = true;
+                    foreach (var f in _fields.Where(x => x.Kind != FieldKind.Info && auto.Contains(x.Key))) SetInput(f, q.S(f.Key));
+                }
+                catch (Exception ex) { Log.Write("Auto sizes: " + ex); }
+                finally { _loading = false; }
             Refresh();
+            _limiting.Stop(); _limiting.Start();
+        }
+
+        /// <summary>Allowed range of every plate size, seen with the other values as they are now.</summary>
+        void ShowLimits()
+        {
+            foreach (var f in _fields.Where(x => x.Inner != null && _ranges.ContainsKey(x.Key))) LimitsOf(f);
+        }
+        void LimitsOf(FieldDef f)
+        {
+            try
+            {
+                var auto = AutoKeys; auto.Add(f.Key); foreach (var k in f.Inner) auto.Add(k);
+                var p = _size.Solve(_host.Defaults(), Values, auto);
+                var r = _size.Range(p, f, auto); _limits[f.Key] = r;
+                if (_ranges[f.Key].Foreground == Brushes.DimGray) _ranges[f.Key].Text = $"{U.F(r.lo)}…{U.F(r.hi)}";
+                _ranges[f.Key].ToolTip = string.Join("\n", new[] { r.loWhy, r.hiWhy }.Where(x => x != null).Select(Lang.T));
+            }
+            catch (Exception ex) { Log.Write("Plate size limits: " + ex); }
+        }
+
+        /// <summary>Brings a typed plate size back into its range and says what limits it. True when a value was changed.</summary>
+        bool Limit(string key)
+        {
+            if (_host == null) return false;
+            bool changed = false;
+            foreach (var f in _fields.Where(x => x.Inner != null && (key == null || x.Key == key) && _auto.TryGetValue(x.Key, out var a) && a.IsChecked != true).ToList())
+            {
+                if (_limiting.IsEnabled || !_limits.ContainsKey(f.Key)) LimitsOf(f);
+                if (!_limits.TryGetValue(f.Key, out var r)) continue;
+                Read(); double v = Values.D(f.Key), w = Math.Max(r.lo, Math.Min(r.hi, v));
+                if (Math.Abs(v - w) < 0.51) continue;
+                _loading = true; try { SetInput(f, U.F(w)); } finally { _loading = false; }
+                _typed = null; Solve(); changed = true;
+                var why = v < w ? r.loWhy : r.hiWhy;
+                _ranges[f.Key].Foreground = Look.For(Severity.Warning);
+                _ranges[f.Key].Text = $"{U.F(r.lo)}…{U.F(r.hi)}. " + Lang.T("Set to the nearest allowed size") + (why == null ? "" : ". " + Lang.T(why));
+            }
+            return changed;
         }
 
         void SaveAsTemplate()
@@ -465,10 +571,10 @@ namespace Ook.Steel.Core.UI
         public bool DiffersFromTemplate(ConnTemplate t)
         {
             if (t == null) return false;
-            var auto = AutoKeys;
+            var auto = AutoKeys; var ta = AutoOf(t);
             foreach (var f in _fields.Where(x => x.Kind != FieldKind.Info))
             {
-                if (auto.Contains(f.Key) != t.Auto.Contains(f.Key)) return true;
+                if (auto.Contains(f.Key) != ta.Contains(f.Key)) return true;
                 if (!auto.Contains(f.Key) && !Same(Values.S(f.Key), t.Values.S(f.Key))) return true;
             }
             return false;
@@ -508,6 +614,10 @@ namespace Ook.Steel.Core.UI
                 catch (Exception ex) { checks = new List<Check> { new Check(Severity.Error, ex.Message) }; }
                 foreach (var f in _fields.Where(x => x.Kind == FieldKind.Info))
                     ((TextBlock)_inputs[f.Key]).Text = U.TryParse(Values.S(f.Key), out var v) ? U.F(v) : Lang.T(Values.S(f.Key)); // 357.99999 → 358
+                // a plate size that follows its bolts shows the present result
+                if (_host != null)
+                    foreach (var f in _fields.Where(x => x.Inner != null && _auto.TryGetValue(x.Key, out var sa) && sa.IsChecked == true))
+                    { bool was = _loading; _loading = true; try { SetInput(f, Values.S(f.Key)); } finally { _loading = was; } }
                 _checks.Children.Clear();
                 foreach (var c in checks.Where(x => _allChecks || x.Level >= Severity.Warning).OrderByDescending(x => x.Level))
                     _checks.Children.Add(new TextBlock { Text = Look.Mark(c.Level) + "  " + Lang.T(c.Text), Foreground = Look.For(c.Level), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) });

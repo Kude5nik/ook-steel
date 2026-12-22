@@ -102,6 +102,7 @@ namespace Ook.Steel.BeamColumn
             if (WeldedPl)
             {
                 L.Add(new FieldDef("Flange plates", "fLw", "Plate on the beam flange (weld length)") { Sym = "Lw" });
+                L.Add(FieldDef.Size("Flange plates", "fL", "Plate length (from the column face)", "", null, "fLw"));
                 L.Add(new FieldDef("Flange plates", "info_fplate", "Plate t × length × width", FieldKind.Info));
                 L.Add(new FieldDef("Flange plates", "kfp", "Weld leg, plate to column") { Sym = "kfp" });
                 L.Add(new FieldDef("Flange plates", "kfb", "Weld leg, plate to beam flange") { Sym = "kfb" });
@@ -114,6 +115,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(new FieldDef("Flange plates", "fp", "Pitch along the beam") { Sym = "p1" });
                 L.Add(new FieldDef("Flange plates", "feb", "First row to beam end") { Sym = "eb" });
                 L.Add(new FieldDef("Flange plates", "fe1", "Last row to plate end") { Sym = "e1" });
+                L.Add(FieldDef.Size("Flange plates", "fL", "Plate length (from the column face)", "", null, "frows", "fp", "feb", "fe1"));
                 L.Add(new FieldDef("Flange plates", "info_fplate", "Plate t × length × width, bolts", FieldKind.Info));
                 L.Add(TubeCol ? new FieldDef("Flange plates", "kfp", "Weld leg, diaphragm to tube") { Sym = "kfp" } : new FieldDef("Flange plates", "kfp", "Weld leg, plate to column") { Sym = "kfp" });
             }

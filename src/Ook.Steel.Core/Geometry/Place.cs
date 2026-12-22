@@ -239,7 +239,7 @@ namespace Ook.Steel.Core.Geometry
             (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
             Log.Write($"Plate {Ids.Value(fi.Id)} box u[{Core.U.F(Core.U.Mm(mn[0]))};{Core.U.F(Core.U.Mm(mx[0]))}] v[{Core.U.F(Core.U.Mm(mn[1]))};{Core.U.F(Core.U.Mm(mx[1]))}] n[{Core.U.F(Core.U.Mm(mn[2]))};{Core.U.F(Core.U.Mm(mx[2]))}]");
             if (DiagPlateCuts) { DiagPlateCuts = false; try { ProbeCuts(doc, fi); } catch (Exception ex) { Log.Write("PLATECUT failed: " + ex.Message); } }
-            return fi;
+            return fi.As(PartRole.Cover);
         }
 
         /// <summary>Bolt set hosted on a plate face with outward normal n at point p; shank goes into the face.
@@ -375,7 +375,7 @@ namespace Ook.Steel.Core.Geometry
                     Log.Write($"Angle {a.Name} {Ids.Value(fi.Id)}: rotation {k * 90}°, line {(flip == 1 ? "reversed" : "as drawn")}, box axis[{Core.U.F(Core.U.Mm(mn[0]))};{Core.U.F(Core.U.Mm(mx[0]))}] A[{Core.U.F(Core.U.Mm(mn[1]))};{Core.U.F(Core.U.Mm(mx[1]))}] B[{Core.U.F(Core.U.Mm(mn[2]))};{Core.U.F(Core.U.Mm(mx[2]))}]");
                     if (Math.Abs(Core.U.Mm(mx[0] - mn[0]) - lengthMm) > 1)
                         throw new OokException($"Angle {a.Name}: length {Core.U.F(Core.U.Mm(mx[0] - mn[0]))} instead of {Core.U.F(lengthMm)} (Revit changed the angle end).");
-                    return fi;
+                    return fi.As(PartRole.Angle);
                 }
             }
             Log.Write($"Angle {a.Name}: no orientation fits, tried " + string.Join("; ", tried));

@@ -169,7 +169,7 @@ namespace Ook.Steel.BeamColumn
             {
                 var c = s.C; double h = c.hb + ar;
                 var f = new LocalFrame { O = s.B0 + s.A * U.Ft(gs / 2) + s.R * U.Ft(web - br / 2) - s.Vb * U.Ft(ar), U = s.R, V = s.Vb, N = s.A };
-                var pl = Place.Plate(doc, null, f, br, h, tr, f.P(br / 2, h / 2, 0));
+                var pl = Place.Plate(doc, null, f, br, h, tr, f.P(br / 2, h / 2, 0)).As(PartRole.Rib);
                 rec.Parts.Add(pl.Id); doc.Regenerate();
                 if (!welds) return pl;
                 double q = Math.Max(c.r, kr + 1), y0 = ar + c.tfBot + q, y1 = h - c.tfTop - q, uc = br / 2 + s.WebR - web;
@@ -201,7 +201,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var s in t.S)
             {
                 double bf = 2 * Math.Min(s.FlHi - s.WebR, s.WebR - s.FlLo), lp = Math.Min(3 * d0, 2 * (row - gs / 2 - tr - 1)), wp = Math.Min(bf, g + 3 * d0);
-                CapParts.Cap(doc, s, row - lp / 2, row + lp / 2, s.WebR - wp / 2, s.WebR + wp / 2, ar, rec);
+                CapParts.Cap(doc, s, row - lp / 2, row + lp / 2, s.WebR - wp / 2, s.WebR + wp / 2, ar, rec).As(PartRole.Cover);
                 double gr = s.C.tfBot + ar + tc;
                 foreach (int q in new[] { -1, 1 })
                     rec.Parts.Add(Place.Bolt(doc, cap, s.P(row, s.WebR + q * g / 2, -ar - tc), -s.Vb, s.A, d, gr, BeamColumnAnalysis.BoltLength(s.C, d, gr)).Id);
@@ -212,7 +212,7 @@ namespace Ook.Steel.BeamColumn
             foreach (int q in new[] { -1, 1 })
             {
                 var f = new LocalFrame { O = lv.P(-trc / 2, q * t.Tw / 2, -tc), U = lv.R * q, V = -t.Up, N = lv.A };
-                var rib = Place.Plate(doc, null, f, wr, hrc, trc, f.P(wr / 2, hrc / 2, 0)); rec.Parts.Add(rib.Id); doc.Regenerate();
+                var rib = Place.Plate(doc, null, f, wr, hrc, trc, f.P(wr / 2, hrc / 2, 0)).As(PartRole.Rib); rec.Parts.Add(rib.Id); doc.Regenerate();
                 if (!welds) continue;
                 double k = krc + 1;
                 foreach (var (z, nn) in new[] { (0.0, -f.N), (trc, f.N) })

@@ -52,8 +52,8 @@ namespace Ook.Steel.BeamColumn
             foreach (var x in smaller) if ((Bf(c) - GaugeFor(d)) / 2 < 1.2 * Detailing.D0(d)) d = x;
             double d0 = Detailing.D0(d);
             var dims = BeamColumnAnalysis.Dims(c, d);
-            var seat = AngleFamily.Parse(c.hb <= 400 && d <= 24 ? "L150x90x10" : "L150x100x12");
-            var top = AngleFamily.Parse(d <= 12 ? "L60x6" : d <= 16 ? "L75x6" : d <= 20 ? "L90x8" : d <= 24 ? "L100x8" : "L120x8");
+            var seat = AngleFamily.Parse("L150x100x12");
+            var top = AngleFamily.Parse(d <= 12 ? "L80x6" : d <= 16 ? "L90x6" : "L120x8");
             double g = GaugeFor(d);
             double gc = g;
             if (!Web && !Tube) gc = Math.Max(g, U.Ceil5(2 * (U.Mm(c.Col.Tw) / 2 + c.ColR + dims.e / 2 + 2)));
@@ -218,7 +218,7 @@ namespace Ook.Steel.BeamColumn
             if (stiff)
             {
                 var f = new LocalFrame { O = P(sa.T, c.yBot - sa.T - hst, webC + c.tw / 2), U = Out, V = Vv, N = R };
-                st = Place.Plate(doc, c.Beam, f, wst, hst, tst, P(sa.T + wst / 2, (c.yTop + c.yBot) / 2, webC + c.tw / 2), -(c.tw + tst) / 2);
+                st = Place.Plate(doc, c.Beam, f, wst, hst, tst, P(sa.T + wst / 2, (c.yTop + c.yBot) / 2, webC + c.tw / 2), -(c.tw + tst) / 2).As(PartRole.Rib);
                 rec.Parts.Add(st.Id);
                 Place.Chamfer(doc, st, P(sa.T, c.yBot - sa.T, webC), Out, sn, sn);
                 Place.Chamfer(doc, st, P(sa.T + wst, c.yBot - sa.T - hst, webC), -Out, wst - 15, hst - 15);

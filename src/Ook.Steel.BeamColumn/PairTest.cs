@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Structure;
+using Autodesk.Revit.UI;
+using Ook.Steel.Core;
+using Ook.Steel.Core.Geometry;
+using Ook.Steel.Core.Storage;
+using Ook.Steel.Core.UI;
+
+namespace Ook.Steel.BeamColumn
+{
+    /// <summary>
+    /// Developer test (command file: "SelfTestPairs groups[;kinds][;img]"): usual pairs of column and beam sections on members of its own, away
+    /// from the model. Every suitable subtype is built with Auto sizes; sizes, checks, clashes and pictures go to the log and to the
+    /// folder ook-pairs. Everything is rolled back. Groups: I, box, round, limit, channel, multi (or a name such as "30К1+450"), * for all.
+    /// </summary>
+    static class PairTest
+    {
+        class Case { public string Group, Name; public string Shape; public double A, T; public double[] Beams; public double[] Angles; public bool Web, Channel, Multi; }
+
+        static IEnumerable<Case> Cases()
+        {
+            foreach (var (a, k, b, g) in new[] { (20.0, 1, 200.0, "I"), (30, 1, 450, "I"), (40, 2, 600, "I"), (20, 1, 600, "limit"), (30, 1, 200, "channel"), (30, 1, 300, "channel") })
+                foreach (bool web in new[] { false, true })
+                    yield return new Case { Group = g, Shape = "I", A = a, T = k, Beams = new[] { b }, Angles = new[] { 0.0 }, Web = web, Channel = g == "channel" };
+            foreach (var (a, t, b, g) in new[] { (150.0, 8.0, 200.0, "box"), (250, 10, 360, "box"), (400, 16, 500, "box"), (400, 16, 100, "limit"), (250, 10, 200, "channel"), (250, 10, 300, "channel") })
+                yield return new Case { Group = g, Shape = "box", A = a, T = t, Beams = new[] { b }, Angles = new[] { 0.0 }, Channel = g == "channel" };
+            foreach (var (a, t, b, g) in new[] { (168.0, 8.0, 200.0, "round"), (273, 10, 330, "round"), (426, 14, 500, "round"), (273, 10, 200, "channel"), (273, 10, 300, "channel") })
+                yield return new Case { Group = g, Shape = "round", A = a, T = t, Beams = new[] { b }, Angles = new[] { 0.0 }, Channel = g == "channel" };
+            // several beams at one level
+            var two = new[] { new[] { 300.0, 300 }, new[] { 300.0, 200 }, new[] { 450.0, 200 } };
+            foreach (var h in two)
+            {
+                yield return new Case { Group = "multi", Multi = true, Shape = "I", A = 30, T = 1, Beams = h, Angles = new[] { 0.0, 180 } };
+                yield return new Case { Group = "multi", Multi = true, Shape = "I", A = 30, T = 1, Beams = h, Angles = new[] { 0.0, 180 }, Web = true };
+            }
+            double[] Mix(double[] h, int n) => Enumerable.Range(0, n).Select(i => h[i % 2]).ToArray();
+            foreach (var h in two)
+                foreach (var a in new[] { new[] { 0.0, 180 }, new[] { 0.0, 90 }, new[] { 0.0, 90, 180 }, new[] { 0.0, 90, 180, 270 } })
+                {
+                    yield return new Case { Group = "multi", Multi = true, Shape = "box", A = 250, T = 10, Beams = Mix(h, a.Length), Angles = a };
+                    yield return new Case { Group = "multi", Multi = true, Shape = "round", A = 273, T = 10, Beams = Mix(h, a.Length), Angles = a };
+                }
+            foreach (var a in new[] { new[] { 0.0, 135 }, new[] { 0.0, 60 }, new[] { 0.0, 45 }, new[] { 0.0, 120, 240 }, new[] { 0.0, 60, 180 } })
+                yield return new Case { Group = "multi", Multi = true, Shape = "round", A = 273, T = 10, Beams = Mix(two[0], a.Length), Angles = a };
+        }
+
+        static double[] Numbers(string s) => Regex.Matches(s.Replace(',', '.'), @"\d+(\.\d+)?").Cast<Match>().Select(m => double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        static string Latin(string s) => s.ToUpperInvariant().Replace('К', 'K').Replace('Б', 'B').Replace('Ш', 'W').Replace('Х', 'X');
+
+        /// <summary>Section kind of a family: I, box, round, channel or null; found on an instance in the model, or on one placed for the test.</summary>
+        static string ShapeOf(Document doc, Family fam, bool column, Level level)
+        {
+            var sym = fam.GetFamilySymbolIds().Select(doc.GetElement).OfType<FamilySymbol>().FirstOrDefault(); if (sym == null) return null;
+            try
+            {
+                if (!sym.IsActive) { sym.Activate(); doc.Regenerate(); }
+                var fi = column ? Column(doc, sym, new XYZ(U.Ft(150000), U.Ft(150000), level.ProjectElevation), level)
+                    : doc.Create.NewFamilyInstance(Line.CreateBound(new XYZ(U.Ft(150000), U.Ft(160000), level.ProjectElevation), new XYZ(U.Ft(153000), U.Ft(160000), level.ProjectElevation)), sym, level, StructuralType.Beam);
+                doc.Regenerate();
+                try { var s = Section.Read(fi); return s.Box ? "box" : s.Channel ? "channel" : "I"; }
+                catch (OokException) { return GeoUtil.Cylinders(fi, column ? XYZ.BasisZ : XYZ.BasisX).Count > 1 ? "round" : null; }
+                finally { doc.Delete(fi.Id); }
+            }
+            catch (Exception ex) { Log.Write($"PAIR family {fam.Name}: {ex.Message}"); return null; }
+        }
+
+        static FamilyInstance Column(Document doc, FamilySymbol sym, XYZ p, Level level, double height = 4000)
+        {
+            if (!sym.IsActive) { sym.Activate(); doc.Regenerate(); }
+            var fi = doc.Create.NewFamilyInstance(p, sym, level, StructuralType.Column);
+            fi.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM)?.Set(0.0);
+            fi.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_PARAM)?.Set(level.Id);
+            fi.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM)?.Set(U.Ft(height));
+            doc.Regenerate();
+            return fi;
+        }
+
+        public static void Run(UIApplication ui, string arg)
+        {
+            var doc = ui.ActiveUIDocument.Document; var a = arg.Split(';').Select(x => x.Trim()).ToArray();
+            var groups = a[0].Split(',').Select(x => x.Trim()).ToList(); bool img = a.Contains("img");
+            var kinds = a.Skip(1).Where(x => x != "img" && x != "").SelectMany(x => x.Split(',')).Select(x => x.Trim()).ToList();
+            void Say(string s) => Log.Write("PAIR " + s);
+            int built = 0, bad = 0, refused = 0, step = 0; bool stop = false; var time = System.Diagnostics.Stopwatch.StartNew();
+            string dir = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-pairs"), stopFile = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-stop.txt");
+            if (File.Exists(stopFile)) File.Delete(stopFile);
+            if (img) { Directory.CreateDirectory(dir); foreach (var f in Directory.GetFiles(dir, "*.png")) File.Delete(f); }
+            Flow.Quiet = true; SelfTest.RunNo++;
+            using (var progress = new ProgressWindow(100, "Ook self test"))
+            using (var tg = new TransactionGroup(doc, "Ook pair test"))
+            {
+                tg.Start();
+                try
+                {
+                    Core.Families.FamilyService.PrepareStandard(doc, true); ShopParams.Ensure(doc);
+                    var level = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => Math.Abs(l.ProjectElevation)).First();
+                    var cols = new Dictionary<string, List<FamilySymbol>>(); var beams = new Dictionary<string, List<FamilySymbol>>(); View3D view = null;
+                    using (var t = new Transaction(doc, "families"))
+                    {
+                        SelfTest.Quiet(t); t.Start();
+                        foreach (var (cat, map, col) in new[] { (BuiltInCategory.OST_StructuralColumns, cols, true), (BuiltInCategory.OST_StructuralFraming, beams, false) })
+                            foreach (var fam in new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>().Where(f => f.FamilyCategory != null && Ids.Value(f.FamilyCategory.Id) == (long)cat && (col || f.FamilyPlacementType == FamilyPlacementType.CurveDrivenStructural)))
+                            {
+                                var shape = ShapeOf(doc, fam, col, level);
+                                var syms = fam.GetFamilySymbolIds().Select(doc.GetElement).OfType<FamilySymbol>().ToList();
+                                Say($"family {(col ? "column" : "beam")} {fam.Name}: {shape ?? "?"}, {syms.Count} types: {string.Join(", ", syms.Select(s => s.Name).Take(60))}");
+                                if (shape == null) continue;
+                                if (!map.TryGetValue(shape, out var l)) map[shape] = l = new List<FamilySymbol>(); l.AddRange(syms);
+                            }
+                        if (img)
+                        {
+                            var vt = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(x => x.ViewFamily == ViewFamily.ThreeDimensional);
+                            view = View3D.CreateIsometric(doc, vt.Id); view.Name = "OOK PAIR TEST"; view.DetailLevel = ViewDetailLevel.Fine; view.DisplayStyle = DisplayStyle.HLR;
+                        }
+                        t.Commit();
+                    }
+                    var todo = Cases().Where(c => groups.Contains("*") || groups.Contains(c.Group) || groups.Contains(NameOf(c))).ToList(); int n = 0;
+                    foreach (var c in todo)
+                    {
+                        if (stop) break;
+                        n++; c.Name = NameOf(c);
+                        var one = new TransactionGroup(doc, "pair"); one.Start();
+                        try
+                        {
+                            var members = new List<Element>();
+                            using (var t = new Transaction(doc, "members"))
+                            {
+                                SelfTest.Quiet(t); t.Start();
+                                var cs = PickColumn(cols, c);
+                                if (cs == null) { Say($"SKIP {c.Name}: no {c.Shape} column family in the model"); t.RollBack(); continue; }
+                                var at = new XYZ(U.Ft(200000), U.Ft(150000), level.ProjectElevation);
+                                var col = Column(doc, cs, at, level); members.Add(col);
+                                var ctx0 = c.Shape == "round" ? null : Section.Read(col);
+                                var x = ctx0 == null ? XYZ.BasisX : c.Web ? ctx0.W : ctx0.D;
+                                for (int i = 0; i < c.Angles.Length; i++)
+                                {
+                                    double f = c.Angles[i] * Math.PI / 180; var d = x * Math.Cos(f) + XYZ.BasisZ.CrossProduct(x) * Math.Sin(f);
+                                    var bs = PickBeam(beams, c.Channel ? "channel" : "I", c.Beams[i]);
+                                    if (bs == null) { Say($"SKIP {c.Name}: no {(c.Channel ? "channel" : "I")} beam family in the model"); members.Clear(); break; }
+                                    if (!bs.IsActive) bs.Activate();
+                                    var axis = c.Shape == "round" ? GeoUtil.Cylinders(col, XYZ.BasisZ)[0].origin : ctx0.Origin;
+                                    var from = new XYZ(axis.X, axis.Y, level.ProjectElevation + U.Ft(2500));
+                                    var b = doc.Create.NewFamilyInstance(Line.CreateBound(from, from + d * U.Ft(2500)), bs, level, StructuralType.Beam);
+                                    doc.Regenerate();
+                                    // beam tops at one level
+                                    var bb = b.get_BoundingBox(null); ElementTransformUtils.MoveElement(doc, b.Id, XYZ.BasisZ * (from.Z - bb.Max.Z));
+                                    members.Add(b);
+                                }
+                                if (members.Count < 2) { t.RollBack(); continue; }
+                                if (t.Commit() != TransactionStatus.Committed) { Say($"SKIP {c.Name}: Revit refused the members"); continue; }
+                            }
+                            Say($"=== {c.Name}: column {BeamColumnAnalysis.TypeName(members[0])}, beam(s) {string.Join(" + ", members.Skip(1).Select(BeamColumnAnalysis.TypeName))}");
+                            foreach (var type in Registry.Types.Values.Where(x => x.Kind.StartsWith("BeamColumn.") && x is IAllMembers == c.Multi))
+                            {
+                                string kind = type.Kind.Substring(11), code = Registry.Code(type.Kind);
+                                if (kinds.Count > 0 && !kinds.Contains(kind)) continue;
+                                if (progress.StopRequested || File.Exists(stopFile)) { stop = true; Say("STOPPED on request"); break; }
+                                progress.Report((n - 1) * 100 / todo.Count, $"{n} / {todo.Count}   {c.Name}   {code}   ✔ {built - bad}   ✖ {bad}"); step++;
+                                var g = new TransactionGroup(doc, "node"); g.Start(); var t0 = time.ElapsedMilliseconds;
+                                try
+                                {
+                                    IList<Element> m = members; object ctx = null; string why = null;
+                                    try { ctx = type.Analyze(doc, m); }
+                                    catch (OokException ex)
+                                    {
+                                        why = ex.Message;
+                                        // caps: a copy of the column with the beam on its top
+                                        if (kind.StartsWith("Cap") && !c.Web && !c.Channel && type is ISelfTestSetup st)
+                                        {
+                                            IList<Element> mm; SelfTest.RunNo++;
+                                            using (var t = new Transaction(doc, "cap members")) { SelfTest.Quiet(t); t.Start(); mm = st.TestMembers(doc, m); if (mm == null || t.Commit() != TransactionStatus.Committed) { mm = null; if (t.HasStarted() && !t.HasEnded()) t.RollBack(); } }
+                                            if (mm != null) { m = mm; try { ctx = type.Analyze(doc, m); why = null; } catch (OokException ex2) { why = ex2.Message; } }
+                                        }
+                                    }
+                                    if (ctx == null) { refused++; Say($"NO {c.Name} {code}: {why}"); continue; }
+                                    var p = AutoSize.Defaults(type, doc, ctx); long tAuto = time.ElapsedMilliseconds - t0;
+                                    var checks = type.Evaluate(ctx, p);
+                                    var sizes = type.Fields(doc, ctx).Where(f => f.Kind != FieldKind.Bool && f.Key != "info_members" && !string.IsNullOrEmpty(p.S(f.Key))).Select(f => $"{f.Key}={p.S(f.Key).Replace("\n", " ")}");
+                                    Say($"SIZE {c.Name} {code}: {string.Join("; ", sizes)}" + (p.ContainsKey("cap") ? "; cap=" + p.S("cap") : ""));
+                                    foreach (var k in checks.Where(k => k.Level == Severity.Error || k.Level == Severity.Warning)) Say($"{(k.Level == Severity.Error ? "ERR " : "WARN")} {c.Name} {code}: {k.Text}");
+                                    if (checks.Any(k => k.Level == Severity.Error)) { refused++; continue; }
+                                    Flow.Warnings.Clear();
+                                    var rec = Flow.Run(doc, type, m, p, null, type.Title); built++;
+                                    var errs = Flow.Warnings.Where(w => w.Contains("not created")).ToList();
+                                    foreach (var w in Flow.Warnings.Except(errs).Distinct()) Say($"NOTE {c.Name} {code}: {w}");
+                                    errs.AddRange(SelfTest.Verify(doc, rec, "create"));
+                                    if (errs.Count > 0) bad++;
+                                    foreach (var e in errs.Take(8)) Say($"BAD {c.Name} {code}: {e}");
+                                    if (view != null) Shot(doc, view, rec, dir, $"{n:00} {c.Name} {code}".Replace("+", " "));
+                                    Say($"OK {c.Name} {code}: {rec.Parts.Count} parts, auto {tAuto} ms, all {time.ElapsedMilliseconds - t0} ms");
+                                }
+                                catch (Exception ex) { built++; bad++; Say($"BAD {c.Name} {code}: exception {ex.Message}"); Log.Write(ex.ToString()); }
+                                finally { if (g.HasStarted() && !g.HasEnded()) g.RollBack(); g.Dispose(); }
+                            }
+                        }
+                        catch (Exception ex) { Say($"BAD {c.Name}: {ex.Message}"); Log.Write(ex.ToString()); }
+                        finally { if (one.HasStarted() && !one.HasEnded()) one.RollBack(); one.Dispose(); }
+                    }
+                }
+                catch (Exception ex) { Say("BAD run: " + ex.Message); Log.Write(ex.ToString()); }
+                finally { Flow.Quiet = false; Flow.Warnings.Clear(); Flow.BatchNotes.Clear(); if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack(); }
+            }
+            Say($"DONE {arg}: {built} built, {bad} bad, {refused} refused, {time.ElapsedMilliseconds / 1000} s. The model was not changed.");
+        }
+
+        static string NameOf(Case c) => (c.Shape == "I" ? $"{c.A}К{c.T}" : $"{(c.Shape == "box" ? "sq" : "d")}{c.A}x{c.T}") + "+" + (c.Channel ? "ch" : "") + string.Join("+", c.Beams.Select(b => b.ToString()))
+            + (c.Web ? " web" : "") + (c.Multi ? " at " + string.Join("-", c.Angles) : "");
+
+        static FamilySymbol PickColumn(Dictionary<string, List<FamilySymbol>> cols, Case c)
+        {
+            if (!cols.TryGetValue(c.Shape, out var l)) return null;
+            if (c.Shape == "I")
+            {
+                // "30К1": number, series K, number
+                var exact = l.FirstOrDefault(s => Regex.IsMatch(Latin(s.Name), $@"(^|\D){c.A}K{c.T}(\D|$)")); if (exact != null) return exact;
+                return l.Where(s => Latin(s.Name).Contains("K") && Numbers(s.Name).Length > 0).OrderBy(s => Math.Abs(Numbers(s.Name)[0] - c.A)).FirstOrDefault() ?? l.OrderBy(s => Math.Abs(Numbers(s.Name).DefaultIfEmpty(0).First() - c.A * 10)).First();
+            }
+            return l.Where(s => Numbers(s.Name).Length > 1).OrderBy(s => { var n = Numbers(s.Name); return Math.Abs(n[0] - c.A) + 5 * Math.Abs(n.Last() - c.T); }).FirstOrDefault();
+        }
+
+        static FamilySymbol PickBeam(Dictionary<string, List<FamilySymbol>> beams, string shape, double h)
+        {
+            if (!beams.TryGetValue(shape, out var l)) return null;
+            double H(FamilySymbol s) { var n = Numbers(s.Name); if (n.Length == 0) return 1e6; return n[0] < 101 && !(n[0] == 100 && n.Length == 1) ? n[0] * 10 : n[0]; }
+            return l.OrderBy(s => Math.Abs(H(s) - h)).ThenBy(s => s.Name.Length).FirstOrDefault();
+        }
+
+        /// <summary>Picture of the node from the side of its first beam, coloured by part role.</summary>
+        static void Shot(Document doc, View3D v, ConnectionRecord rec, string dir, string name)
+        {
+            try
+            {
+                using (var t = new Transaction(doc, "picture"))
+                {
+                    SelfTest.Quiet(t); t.Start();
+                    XYZ lo = null, hi = null;
+                    foreach (var id in rec.Parts)
+                    {
+                        var b = doc.GetElement(id)?.get_BoundingBox(null); if (b == null) continue;
+                        lo = lo == null ? b.Min : new XYZ(Math.Min(lo.X, b.Min.X), Math.Min(lo.Y, b.Min.Y), Math.Min(lo.Z, b.Min.Z));
+                        hi = hi == null ? b.Max : new XYZ(Math.Max(hi.X, b.Max.X), Math.Max(hi.Y, b.Max.Y), Math.Max(hi.Z, b.Max.Z));
+                    }
+                    double m = U.Ft(180); var e = new XYZ(m, m, m);
+                    v.SetSectionBox(new BoundingBoxXYZ { Min = lo - e, Max = hi + e });
+                    var beam = (LocationCurve)doc.GetElement(rec.Members.Last()).Location; var ln = (Line)beam.Curve; var col = (lo + hi) / 2;
+                    var d = ln.GetEndPoint(0).DistanceTo(col) < ln.GetEndPoint(1).DistanceTo(col) ? ln.Direction : -ln.Direction; d = new XYZ(d.X, d.Y, 0).Normalize();
+                    var side = XYZ.BasisZ.CrossProduct(d); // looks at the beam side, half from the beam, a little from above
+                    var look = (side - d * 0.75 - XYZ.BasisZ * 0.35).Normalize(); var right = look.CrossProduct(XYZ.BasisZ).Normalize();
+                    v.SetOrientation(new ViewOrientation3D(col - look * 20, right.CrossProduct(look).Normalize(), look));
+                    SelfTest.Paint?.Invoke(doc, v);
+                    t.Commit();
+                }
+                doc.ExportImage(new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = Path.Combine(dir, name), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 640, ImageResolution = ImageResolution.DPI_72 }.With(v.Id));
+            }
+            catch (Exception ex) { Log.Write("PAIR picture: " + ex.Message); }
+        }
+        static ImageExportOptions With(this ImageExportOptions o, ElementId id) { o.SetViewsAndSheets(new List<ElementId> { id }); return o; }
+    }
+}

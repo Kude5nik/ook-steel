@@ -33,11 +33,16 @@ namespace Ook.Steel.Core
                     try { SelfTest.Run(ui, false); } finally { SelfTest.Nodes = null; SelfTest.IgnoreSelection = false; }
                     return;
                 }
+                int sp = command.IndexOf(' ');
+                if (sp > 0 && ArgCommands.TryGetValue(command.Substring(0, sp), out var fa)) { fa(ui, command.Substring(sp + 1).Trim()); return; }
                 if (!Commands.TryGetValue(command, out var f)) { Msg.Info(Lang.T("Unknown command") + ": " + command); return; }
                 f(ui);
             }
             catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); }
         }
+
+        /// <summary>Commands with an argument after a space (developer tools, command file only).</summary>
+        public static readonly Dictionary<string, Action<UIApplication, string>> ArgCommands = new Dictionary<string, Action<UIApplication, string>>();
 
         static bool _init;
         static void Init(string folder)

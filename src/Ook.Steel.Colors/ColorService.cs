@@ -12,6 +12,9 @@ namespace Ook.Steel.Colors
 {
     public enum ColorGroup { Profile, Plate, Bolt, Weld }
 
+    /// <summary>How colours are given: by what a part does (columns, beams, stiffeners, plates...) or by its section and thickness.</summary>
+    public enum ColorMode { Role, Section }
+
     /// <summary>One colour entry: a view filter that matches one family+type (or a whole family for bolts and welds).</summary>
     public class ColorEntry
     {
@@ -23,7 +26,7 @@ namespace Ook.Steel.Colors
     /// <summary>A type (or family, for bolts/welds) that can carry a colour.</summary>
     public class ColorTarget
     {
-        public string Key, Family, TypeName, CategoryName;
+        public string Key, Family, TypeName, CategoryName, Role;   // Role: "" = plates that have none yet (built by an older version)
         public ElementId CategoryId;
         public ColorGroup Group;
         public int Count;           // instances in the model
@@ -62,6 +65,16 @@ namespace Ook.Steel.Colors
                 .FirstOrDefault(d => d.GetEntity(s).IsValid());
         }
 
+        const string ModeKey = "#mode";
+        /// <summary>Mode of the colours in the model; null when it has none.</summary>
+        public static ColorMode? ModeOf(Document doc)
+        {
+            var ds = FindStorage(doc); if (ds == null) return null;
+            var line = (ds.GetEntity(GetSchema()).Get<string>(FData) ?? "").Split('\n').FirstOrDefault(l => l.StartsWith(ModeKey + "\t"));
+            if (line != null) return line.EndsWith("\t0") ? ColorMode.Role : ColorMode.Section;
+            return Load(doc).Count > 0 ? ColorMode.Section : (ColorMode?)null;   // coloured by a version that had only this mode
+        }
+
         /// <summary>Entries whose filter still exists. Lines: key \t filterId \t packed colour.</summary>
         public static Dictionary<string, ColorEntry> Load(Document doc)
         {
@@ -83,12 +96,12 @@ namespace Ook.Steel.Colors
         }
 
         /// <summary>Must be called inside a transaction.</summary>
-        public static void Save(Document doc, Dictionary<string, ColorEntry> map)
+        public static void Save(Document doc, Dictionary<string, ColorEntry> map, ColorMode mode)
         {
             var s = GetSchema();
             var ds = FindStorage(doc) ?? DataStorage.Create(doc);
             var e = new Entity(s);
-            e.Set(FData, string.Join("\n", map.Values.OrderBy(v => v.Key, StringComparer.Ordinal)
+            e.Set(FData, ModeKey + "\t-1\t" + (int)mode + "\n" + string.Join("\n", map.Values.OrderBy(v => v.Key, StringComparer.Ordinal)
                 .Select(v => v.Key + "\t" + Ids.Value(v.FilterId).ToString(CultureInfo.InvariantCulture) + "\t" + v.Color.Packed.ToString(CultureInfo.InvariantCulture))));
             ds.SetEntity(e);
         }
@@ -103,6 +116,16 @@ namespace Ook.Steel.Colors
         }
 
         static bool WholeFamily(ColorGroup g) => g == ColorGroup.Bolt || g == ColorGroup.Weld;
+
+        /// <summary>By role: plates and angles of connections go by "Ook Part Role", everything else as in the other mode.</summary>
+        public static ColorTarget TargetOf(Element e, FamilySymbol sym, ColorMode mode)
+        {
+            var t = TargetOf(sym);
+            if (t == null || mode != ColorMode.Role) return t;
+            string role = e?.get_Parameter(ShopParams.RoleGuid)?.AsString() ?? "";
+            if (t.Group != ColorGroup.Plate && role == "") return t;
+            return new ColorTarget { Family = t.Family, TypeName = "", Role = role, Group = ColorGroup.Plate, CategoryId = t.CategoryId, CategoryName = t.CategoryName, Key = "R|" + role };
+        }
 
         public static ColorTarget TargetOf(FamilySymbol sym)
         {
@@ -119,8 +142,20 @@ namespace Ook.Steel.Colors
         }
 
         /// <summary>All colourable types (bolts and welds as one entry per family) with instance counts.</summary>
-        public static List<ColorTarget> AllTargets(Document doc)
+        public static List<ColorTarget> AllTargets(Document doc, ColorMode mode)
         {
+            if (mode == ColorMode.Role)
+            {
+                var all = AllTargets(doc, ColorMode.Section).Where(t => t.Group != ColorGroup.Plate).ToDictionary(t => t.Key);
+                foreach (var t in all.Values) t.Count = 0;
+                foreach (var e in new FilteredElementCollector(doc).WherePasses(new ElementMulticategoryFilter(Cats.ToList())).WhereElementIsNotElementType())
+                {
+                    var t = TargetOf(e, doc.GetElement(e.GetTypeId()) as FamilySymbol, mode);
+                    if (t == null) continue;
+                    if (all.TryGetValue(t.Key, out var have)) have.Count++; else { t.Count = 1; all[t.Key] = t; }
+                }
+                return Sorted(all.Values);
+            }
             var counts = new Dictionary<long, int>();
             var multi = new ElementMulticategoryFilter(Cats.ToList());
             foreach (var e in new FilteredElementCollector(doc).WherePasses(multi).WhereElementIsNotElementType())
@@ -138,11 +173,23 @@ namespace Ook.Steel.Colors
                 if (res.TryGetValue(t.Key, out var have)) have.Count += n;
                 else { t.Count = n; res[t.Key] = t; }
             }
-            return res.Values.OrderBy(t => t.Group).ThenBy(t => t.CategoryName).ThenBy(t => t.Family).ThenBy(t => t.TypeName, NaturalComparer.Instance).ToList();
+            return Sorted(res.Values);
         }
 
-        public static Rgb NextColor(ColorGroup g, Dictionary<string, ColorEntry> map, Document doc)
+        static List<ColorTarget> Sorted(IEnumerable<ColorTarget> l) =>
+            l.OrderBy(t => t.Group).ThenBy(t => t.CategoryName).ThenBy(t => t.Family).ThenBy(t => t.TypeName, NaturalComparer.Instance).ThenBy(t => t.Role ?? "", StringComparer.Ordinal).ToList();
+
+        public static Rgb NextColor(ColorTarget t, Dictionary<string, ColorEntry> map, ColorMode mode)
         {
+            var g = t.Group;
+            if (mode == ColorMode.Role)
+            {
+                if (g == ColorGroup.Weld) return Palette.RoleWeld;
+                if (g == ColorGroup.Bolt) return Palette.RoleBolt;
+                if (g == ColorGroup.Plate) return Palette.Role(t.Role);
+                bool col = Ids.Value(t.CategoryId) == (long)BuiltInCategory.OST_StructuralColumns;
+                return Palette.NextFree(col ? (Func<int, Rgb>)Palette.Column : Palette.Beam, new HashSet<int>(map.Values.Select(v => v.Color.Packed)));
+            }
             if (g == ColorGroup.Weld) return Palette.Weld;
             if (g == ColorGroup.Bolt) return Palette.Bolt;
             var used = new HashSet<int>(map.Values.Select(v => v.Color.Packed));
@@ -153,12 +200,13 @@ namespace Ook.Steel.Colors
         static readonly char[] Bad = "\\:{}[]|;<>?`~".ToCharArray();
         static string Clean(string s) => new string(s.Select(c => Bad.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).Trim();
 
-        static FilterRule Eq(BuiltInParameter p, string v)
+        static FilterRule Eq(BuiltInParameter p, string v) => EqText(new ElementId(p), v);
+        static FilterRule EqText(ElementId p, string v)
         {
 #if REVIT2022
-            return ParameterFilterRuleFactory.CreateEqualsRule(new ElementId(p), v, true);
+            return ParameterFilterRuleFactory.CreateEqualsRule(p, v, true);
 #else
-            return ParameterFilterRuleFactory.CreateEqualsRule(new ElementId(p), v);
+            return ParameterFilterRuleFactory.CreateEqualsRule(p, v);
 #endif
         }
 
@@ -175,6 +223,21 @@ namespace Ook.Steel.Colors
         static ElementFilter BuildRule(Document doc, ColorTarget t, ISet<ElementId> cats)
         {
             var candidates = new List<ElementFilter>();
+            if (t.Role != null)
+            {
+                var spe = SharedParameterElement.Lookup(doc, ShopParams.RoleGuid);
+                if (t.Role != "" && spe != null) candidates.Add(new ElementParameterFilter(EqText(spe.Id, t.Role)));
+                if (t.Role == "")
+                {
+                    foreach (var fp in new[] { BuiltInParameter.ALL_MODEL_FAMILY_NAME, BuiltInParameter.SYMBOL_FAMILY_NAME_PARAM })
+                    {
+                        var fam = new ElementParameterFilter(Eq(fp, t.Family));
+                        if (spe == null) candidates.Add(fam);
+                        else candidates.Add(new LogicalAndFilter(new List<ElementFilter> { fam, new ElementParameterFilter(ParameterFilterRuleFactory.CreateHasNoValueParameterRule(spe.Id)) }));
+                    }
+                }
+            }
+            else
             if (t.Family == WeldButtFamily.Prefix)
             {
                 candidates.Add(new ElementParameterFilter(Begins(BuiltInParameter.ALL_MODEL_FAMILY_NAME, t.Family)));
@@ -210,8 +273,9 @@ namespace Ook.Steel.Colors
         public static ColorEntry CreateFilter(Document doc, ColorTarget t, Rgb color)
         {
             var cats = new HashSet<ElementId> { t.CategoryId };
+            if (!string.IsNullOrEmpty(t.Role)) foreach (var c in Cats) cats.Add(new ElementId(c));
             var rule = BuildRule(doc, t, cats);
-            var baseName = Clean(Prefix + t.Family + (t.TypeName == "" ? "" : " - " + t.TypeName));
+            var baseName = Clean(Prefix + (t.Role == null ? t.Family + (t.TypeName == "" ? "" : " - " + t.TypeName) : t.Role == "" ? "Plates without a role" : t.Role));
             var name = baseName;
             for (int i = 2; !ParameterFilterElement.IsNameUnique(doc, name); i++) name = baseName + " (" + i + ")";
             var f = ParameterFilterElement.Create(doc, name, cats, rule);
@@ -297,6 +361,14 @@ namespace Ook.Steel.Colors
             return res.Values.ToList();
         }
 
+        /// <summary>Self test: gives every part in the model its role colour in one view (inside a transaction).</summary>
+        public static void PaintByRole(Document doc, View view)
+        {
+            var map = new Dictionary<string, ColorEntry>();
+            foreach (var t in AllTargets(doc, ColorMode.Role).Where(t => t.Count > 0)) map[t.Key] = CreateFilter(doc, t, NextColor(t, map, ColorMode.Role));
+            ApplyTo(doc, view, map.Values, true);
+        }
+
         static ICollection<ElementId> SafeFilters(View v) { try { return v.GetFilters(); } catch { return new List<ElementId>(); } }
 
         /// <summary>
@@ -308,23 +380,23 @@ namespace Ook.Steel.Colors
             using (var t = new Transaction(doc, "Ook: section colors"))
             {
                 t.Start();
-                var map = Load(doc);
+                var map = Load(doc); var mode = ModeOf(doc) ?? ColorMode.Role;
                 var targets = new Dictionary<string, ColorTarget>();
                 foreach (var id in rec.Members.Concat(rec.Parts))
                 {
                     var el = doc.GetElement(id);
                     if (el == null) continue;
-                    var tg = TargetOf(doc.GetElement(el.GetTypeId()) as FamilySymbol);
+                    var tg = TargetOf(el, doc.GetElement(el.GetTypeId()) as FamilySymbol, mode);
                     if (tg != null) targets[tg.Key] = tg;
                 }
                 var added = new List<ColorEntry>();
                 foreach (var tg in targets.Values)
                 {
                     if (map.ContainsKey(tg.Key)) continue;                   // existing colour is kept as it is
-                    var e = CreateFilter(doc, tg, NextColor(tg.Group, map, doc));
+                    var e = CreateFilter(doc, tg, NextColor(tg, map, mode));
                     map[tg.Key] = e; added.Add(e);
                 }
-                if (added.Count > 0) Save(doc, map);
+                if (added.Count > 0) Save(doc, map, mode);
 
                 var view = doc.ActiveView;
                 if (CanColor(view))

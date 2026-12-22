@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.BeamColumn
@@ -239,6 +240,21 @@ namespace Ook.Steel.BeamColumn
             Bolts(e, new[] { 135.0, 195 }, new[] { 60.0, 100 });
             e.DimH(135, 195, 50, "g", "p2", 60).DimH(110, 220, 18, "br", "br", 30).DimH(100, 230, 214, "bs", "bs", 205);
             return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
+        }
+
+        /// <summary>Tick "Bearing seat" of the end plate joints (Ж1, Ж2, Ж5).</summary>
+        public static IList<(string name, Sketch sketch)> WithSeat(IList<(string name, Sketch sketch)> views)
+        {
+            var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
+            var t = Sketch.Plain().Mem(0, 0, 60, 220, col).MemLine(45, 0, 45, 220, col)
+                .Mem(74, 0, 256, 80, bm).MemLine(74, 70, 330, 70, bm).Weld(74, 80, 6, 6)
+                .Rect(60, 0, 14, 115, Sketch.Plate, true).BoltH(45, 74, 98)
+                .Rect(60, 115, 34, 70, Sketch.Plate, true).Weld(60, 185, 6, 6);
+            t.DimH(60, 94, 212, "seT", "ts", 185).DimV(120, 115, 185, "seH", "hs", 94).Tag(63, 188, 30, 205, "seK", "kfs");
+            var e = BeamSection(Sketch.Plain(), 165, -40, 80, 120).Rect(105, 0, 120, 115, Sketch.Plate, true).Rect(105, 115, 120, 70, Sketch.Plate, true);
+            Bolts(e, new[] { 135.0, 195 }, new[] { 98.0 });
+            e.DimH(105, 225, 212, "seB", "bs", 185).DimV(262, 115, 185, "seH", "hs", 225);
+            return views.Concat(new[] { ("Bearing seat", t), ("Bearing seat, front", e) }).ToList();
         }
 
         /// <summary>Ж3: beam welded to the column flange, erection fin plate.</summary>

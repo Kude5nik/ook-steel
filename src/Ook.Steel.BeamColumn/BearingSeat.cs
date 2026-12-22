@@ -153,14 +153,11 @@ namespace Ook.Steel.BeamColumn
             // bearing stiffener: on the column face, from the beam top down to ar below the beam
             double yR0 = c.yBot - ar, hR = c.yTop - yR0;
             var fr = new LocalFrame { O = c.Pc + Up * U.Ft(yR0) + Uv * U.Ft(webC - br / 2), U = Uv, V = Up, N = N };
-            var rib = Place.Plate(doc, c.Column, fr, br, hR, tr, fr.P(br / 2, hR / 2, 0));
+            var rib = Place.Plate(doc, c.Column, fr, br, hR, tr, fr.P(br / 2, hR / 2, 0)).As(PartRole.End);
             rec.Parts.Add(rib.Id);
             // seat: below the stiffener, thickness from the column face
-            double yS0 = yR0 - hs;
-            var fs = new LocalFrame { O = c.Pc + Up * U.Ft(yS0) + Uv * U.Ft(webC - bs / 2), U = Uv, V = Up, N = N };
-            var seat = Place.Plate(doc, c.Column, fs, bs, hs, ts, fs.P(bs / 2, hs / 2, 0));
-            rec.Parts.Add(seat.Id);
-            doc.Regenerate();
+            var notes = new List<string>();
+            ShearSeat.Build(doc, c, fr.P(br / 2, 0, 0), Uv, Up, N, bs, hs, ts, welds, kfs, site, rec, notes);
 
             foreach (var y in Rows(c, p))
                 foreach (var s in new[] { -1, 1 })
@@ -168,7 +165,6 @@ namespace Ook.Steel.BeamColumn
 
             if (welds)
             {
-                var notes = new List<string>();
                 void W(Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double len, int leg)
                 {
                     if (len < 10) return;
@@ -182,15 +178,29 @@ namespace Ook.Steel.BeamColumn
                 W(rib, fr.P(wR, w0, tr), Up, N, Uv, w1 - w0, kf);
                 double uL = br / 2 - HalfL(c), uR = br / 2 + HalfR(c);
                 W(rib, fr.P(uL, ar, tr), Uv, N, -Up, uR - uL, kf);
-                // seat to column: both vertical sides and the bottom (top is the bearing face)
-                W(seat, fs.P(0, 0, 0), Up, -Uv, N, hs, kfs);
-                W(seat, fs.P(bs, 0, 0), Up, Uv, N, hs, kfs);
-                W(seat, fs.P(0, 0, 0), Uv, -Up, N, bs, kfs);
-                if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             }
+            if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return rib;
         }
 
         public void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
+    }
+
+    /// <summary>Thick plate welded to the column face that carries a planed plate end from below (П6; tick in Ж1, Ж2, Ж5).</summary>
+    static class ShearSeat
+    {
+        /// <summary>top: middle of the bearing face on the column. Welded on both sides and below; the top is the bearing face.</summary>
+        public static FamilyInstance Build(Document doc, BeamColumnCtx c, XYZ top, XYZ across, XYZ up, XYZ n, double bs, double hs, double ts, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes)
+        {
+            var f = new LocalFrame { O = top - up * U.Ft(hs) - across * U.Ft(bs / 2), U = across, V = up, N = n };
+            var seat = Place.Plate(doc, c.Column, f, bs, hs, ts, f.P(bs / 2, hs / 2, 0));
+            rec.Parts.Add(seat.Id);
+            doc.Regenerate();
+            if (!welds) return seat;
+            foreach (var (start, dir, side, len) in new[] { (f.P(0, 0, 0), up, -across, hs), (f.P(bs, 0, 0), up, across, hs), (f.P(0, 0, 0), across, -up, bs) })
+                try { rec.Parts.Add(Place.Weld(doc, seat, start, dir, side, n, len, kf, site).Id); }
+                catch (Exception ex) { Log.Write("Seat weld: " + ex.Message); notes.Add(ex.Message); }
+            return seat;
+        }
     }
 }

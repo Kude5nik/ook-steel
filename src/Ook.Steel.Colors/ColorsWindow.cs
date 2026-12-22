@@ -25,7 +25,9 @@ namespace Ook.Steel.Colors
     /// <summary>Section Colors window: list of all types with their colours; changes are applied on OK in one transaction.</summary>
     public class ColorsWindow : Window
     {
-        public readonly List<ColorRow> Rows;
+        public List<ColorRow> Rows;
+        /// <summary>By part role or by section and thickness.</summary>
+        public ColorMode Mode => _section.IsChecked == true ? ColorMode.Section : ColorMode.Role;
         public bool ColorNew => _new.IsChecked == true;
         public bool ToActive => _active.IsChecked == true;
         public bool To3D => _v3d.IsChecked == true;
@@ -37,11 +39,11 @@ namespace Ook.Steel.Colors
 
         readonly StackPanel _list = new StackPanel();
         readonly CheckBox _onlyUsed, _new, _active, _v3d, _plans, _sections, _unused, _hlr;
+        readonly RadioButton _role, _section;
         static readonly FontFamily Font = new FontFamily("Segoe UI");
 
-        public ColorsWindow(List<ColorRow> rows, int orphanCount)
+        public ColorsWindow(Func<ColorMode, List<ColorRow>> rowsOf, ColorMode? now, bool coloured)
         {
-            Rows = rows;
             Title = Lang.T("Section Colors"); FontFamily = Font; Width = 960; Height = 720;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             var root = new DockPanel { Margin = new Thickness(12) };
@@ -53,6 +55,15 @@ namespace Ook.Steel.Colors
                 Text = Lang.T("Every type of columns, framing and structural connections gets its own colour through a view filter. ") +
                        Lang.T("Materials and parameters are not changed. Existing colours stay as they are; new types get the next free colour of the palette.")
             });
+            // colours by part role are the default; the old rules stay as an option (Pavel 2026-12-22)
+            var modes = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
+            modes.Children.Add(new TextBlock { Text = Lang.T("Colours") + ":", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 10, 0) });
+            _role = new RadioButton { Content = Lang.T("By part role"), IsChecked = now != ColorMode.Section, Margin = new Thickness(0, 0, 16, 0), ToolTip = Lang.T("Columns light grey, beams grey, stiffeners and diaphragms dark, connection plates and angles red, end plates and cap plates green, welds blue") };
+            _section = new RadioButton { Content = Lang.T("By section and thickness"), IsChecked = now == ColorMode.Section, ToolTip = Lang.T("Every section and every plate thickness has a colour of its own") };
+            modes.Children.Add(_role); modes.Children.Add(_section);
+            top.Children.Add(modes);
+            var modeNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkOrange, Margin = new Thickness(0, 0, 0, 6) };
+            top.Children.Add(modeNote);
             _onlyUsed = new CheckBox { Content = Lang.T("Show only types placed in the model"), IsChecked = true, Margin = new Thickness(0, 0, 0, 6) };
             _onlyUsed.Click += (s, e) => Fill();
             top.Children.Add(_onlyUsed);
@@ -70,7 +81,7 @@ namespace Ook.Steel.Colors
 
             _new = new CheckBox { Content = Lang.T("Give a colour to every placed type that has none"), IsChecked = false, Margin = new Thickness(0, 8, 0, 0) };
             bottom.Children.Add(_new);
-            _unused = new CheckBox { Content = Lang.T($"Delete colour filters of types that no longer exist ({orphanCount})"), IsChecked = false, IsEnabled = orphanCount > 0, Margin = new Thickness(0, 4, 0, 0) };
+            _unused = new CheckBox { Content = Lang.T("Delete colour filters of types that no longer exist"), IsChecked = false, Margin = new Thickness(0, 4, 0, 0) };
             bottom.Children.Add(_unused);
             bottom.Children.Add(new TextBlock { Text = Lang.T("Show the colours in:"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) });
             var views = new WrapPanel();
@@ -94,6 +105,21 @@ namespace Ook.Steel.Colors
 
             root.Children.Add(new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1) });
             Content = root;
+            void Show()
+            {
+                Rows = rowsOf(Mode);
+                bool other = coloured && now != null && Mode != now;
+                modeNote.Text = other ? Lang.T("The colours in the model are replaced by the colours of this mode.")
+                    : Rows.Any(r => r.Target.Role == "" && r.Target.Count > 0) ? Lang.T("Some plates have no role yet: they were built by an older version. Rebuild their connections to tell the parts apart.") : "";
+                modeNote.Visibility = modeNote.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+                Rig(); Fill();
+            }
+            _role.Checked += (s, e) => Show(); _section.Checked += (s, e) => Show();
+            Show();
+        }
+
+        void Rig()
+        {
             foreach (var r in Rows)
             {
                 r.Pick = new CheckBox { VerticalAlignment = VerticalAlignment.Center };
@@ -101,7 +127,6 @@ namespace Ook.Steel.Colors
                 r.Status = new TextBlock { Foreground = Brushes.DimGray, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
                 Paint(r);
             }
-            Fill();
         }
 
         static CheckBox Chk(string t, bool on) => new CheckBox { Content = Lang.T(t), IsChecked = on, Margin = new Thickness(0, 0, 16, 0) };
@@ -127,12 +152,16 @@ namespace Ook.Steel.Colors
                 foreach (var w in new[] { 26.0, 56, 170, 340, 170, 60, 110 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
                 Detach(r.Pick); Detach(r.Swatch); Detach(r.Status);
                 Put(g, r.Pick, 0); Put(g, r.Swatch, 1);
-                Put(g, Txt(r.Target.CategoryName), 2); Put(g, Txt(r.Target.Family), 3);
-                Put(g, Txt(r.Target.TypeName == "" ? Lang.T("(all types)") : r.Target.TypeName), 4);
+                Put(g, Txt(r.Target.CategoryName), 2); Put(g, Txt(r.Target.Role == null ? r.Target.Family : Lang.T(r.Target.Role == "" ? "Plates without a role" : RoleName(r.Target.Role))), 3);
+                Put(g, Txt(r.Target.TypeName == "" ? r.Target.Role == null ? Lang.T("(all types)") : "" : r.Target.TypeName), 4);
                 Put(g, Txt(r.Target.Count.ToString()), 5); Put(g, r.Status, 6);
                 _list.Children.Add(g);
             }
         }
+
+        static string RoleName(string role) =>
+            role == PartRole.Rib ? "Stiffeners and diaphragms" : role == PartRole.Cover ? "Connection plates (cover, fin, seat)" : role == PartRole.Angle ? "Connection angles"
+            : role == PartRole.End ? "End plates" : role == PartRole.Cap ? "Cap plates" : role == PartRole.Haunch ? "Haunch and stub plates" : role;
 
         static void Detach(FrameworkElement e) { if (e.Parent is Panel p) p.Children.Remove(e); }
         static void Put(Grid g, UIElement e, int col) { Grid.SetColumn(e, col); g.Children.Add(e); }

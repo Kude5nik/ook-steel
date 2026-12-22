@@ -72,9 +72,12 @@ namespace Ook.Steel.BeamColumn
                 Evaluate(ctx, p);
                 return p;
             }
-            p.Set("rows", 2);
+            // erection plate at least 0.6 of the beam depth, as many rows as that takes and as fit between the flanges
+            double clear = c.hb - c.tfTop - c.tfBot - 2 * c.r, p1 = p.D("p1"), ends = 2 * p.D("e1");
+            int fit = Math.Max(2, (int)Math.Floor((clear - ends) / p1 + 1e-6) + 1);
+            p.Set("rows", Math.Min(fit, Math.Max(2, (int)Math.Ceiling((0.6 * c.hb - ends) / p1 - 1e-6) + 1)));
             p.Set("gap", TubeDiaphragm.Root);   // root gap of the butt welds
-            p.Set("top", Math.Round((c.hb - (2 * p.D("e1") + p.D("p1"))) / 2 * 2) / 2);
+            p.Set("top", Math.Round((c.hb - (ends + (p.I("rows") - 1) * p1)) / 2 * 2) / 2);
             p.Set("erection", true);
             p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("kfw", Detailing.DefaultLeg(p.D("tst"), Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf)));

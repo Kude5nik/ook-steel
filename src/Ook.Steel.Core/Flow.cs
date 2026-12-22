@@ -127,17 +127,20 @@ namespace Ook.Steel.Core
                 if (ctxs.Count == 0)
                     throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
                 mark.Show(members);
-                var win = new SubtypeWindow(title, list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null);
-                if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
-                var type = win.Selected;
-                var ctx = ctxs[type];
-                var p = type.Defaults(doc, ctx);
-                var host = MakeHost(doc, type, ctx);
-                mark.Show(type, ctx, members);
-                var pw = new ParamWindow(type, type.Fields(doc, ctx), p, v => type.Evaluate(ctx, v), false, host, ctx: ctx);
-                if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return Result.Cancelled;
-                mark.Clear();
-                return Commit(doc, type, members, pw, host, null);
+                while (true)
+                {
+                    var win = new SubtypeWindow(title, list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null);
+                    if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
+                    var type = win.Selected;
+                    var ctx = ctxs[type];
+                    var host = MakeHost(doc, type, ctx);
+                    mark.Show(type, ctx, members);
+                    var pw = new ParamWindow(type, type.Fields(doc, ctx), host.Defaults(), v => type.Evaluate(ctx, v), false, host, ctx: ctx, back: true);
+                    if (pw.ShowDialog() == true && pw.Result == ParamResult.Back) { mark.Show(members); continue; }
+                    if (pw.Result != ParamResult.Ok) return Result.Cancelled;
+                    mark.Clear();
+                    return Commit(doc, type, members, pw, host, null);
+                }
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
@@ -179,6 +182,7 @@ namespace Ook.Steel.Core
             }
             if (reasons.Count == list.Count)
                 throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
+        choose:
             mark.Show(sets.SelectMany(m => m));
             var win = new SubtypeWindow(title, list, reasons, counts, t => ctxs[t].Count > 0 ? ctxs[t][ctxs[t].Keys.Min()] : null);
             if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
@@ -188,8 +192,9 @@ namespace Ook.Steel.Core
             var ctx0 = fits[first];
             var host = MakeHost(doc, type, ctx0);
             mark.Show(fits.SelectMany(kv => type is IAllMembers a ? a.AllMembers(kv.Value) : sets[kv.Key])); // the places this subtype fits
-            var pw = new ParamWindow(type, type.Fields(doc, ctx0), type.Defaults(doc, ctx0), v => type.Evaluate(ctx0, v), false, host, fits.Count, ctx: ctx0);
-            if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return Result.Cancelled;
+            var pw = new ParamWindow(type, type.Fields(doc, ctx0), host.Defaults(), v => type.Evaluate(ctx0, v), false, host, fits.Count, ctx: ctx0, back: true);
+            if (pw.ShowDialog() == true && pw.Result == ParamResult.Back) goto choose;
+            if (pw.Result != ParamResult.Ok) return Result.Cancelled;
 
             // template changed in the window: for these connections only, or for the template (its other connections follow)
             var tpl = host.List.FirstOrDefault(x => x.Name == pw.Values.S(Templates.Key));
@@ -214,7 +219,7 @@ namespace Ook.Steel.Core
             var skipped = new List<string>();
             foreach (var kv in fits.OrderBy(k => k.Key))
             {
-                var p = rule.Resolve(type.Defaults(doc, kv.Value));
+                var p = AutoSize.Resolve(rule, type, doc, kv.Value);
                 if (string.IsNullOrEmpty(rule.Name)) p.Remove(Templates.Key);
                 var err = type.Evaluate(kv.Value, p).FirstOrDefault(c => c.Level == Severity.Error);
                 if (err != null) skipped.Add(Pairs.Where(sets[kv.Key]) + ": " + Lang.T(err.Text));
@@ -331,15 +336,19 @@ namespace Ook.Steel.Core
             return result;
         }
 
-        static TemplateHost MakeHost(Document doc, IConnectionType type, object ctx) => new TemplateHost
+        static TemplateHost MakeHost(Document doc, IConnectionType type, object ctx)
         {
-            Kind = type.Kind,
-            Code = Registry.Code(type.Kind),
-            List = Templates.Of(doc, type.Kind),
-            Defaults = () => type.Defaults(doc, ctx),
-            Save = t => { using (var tr = new Transaction(doc, "Ook: template " + t.Name)) { tr.Start(); Templates.Save(doc, t); tr.Commit(); } },
-            NextName = () => Templates.NextName(doc, type.Kind, Registry.Code(type.Kind) ?? "T")
-        };
+            ParamSet def = null;   // computed once per window: every change in it starts from these
+            return new TemplateHost
+            {
+                Kind = type.Kind,
+                Code = Registry.Code(type.Kind),
+                List = Templates.Of(doc, type.Kind),
+                Defaults = () => new ParamSet(def ?? (def = AutoSize.Defaults(type, doc, ctx))),
+                Save = t => { using (var tr = new Transaction(doc, "Ook: template " + t.Name)) { tr.Start(); Templates.Save(doc, t); tr.Commit(); } },
+                NextName = () => Templates.NextName(doc, type.Kind, Registry.Code(type.Kind) ?? "T")
+            };
+        }
 
         /// <summary>Builds the connection from the window. If it uses a template and the values were changed, asks whether the
         /// change is for this connection only (it leaves the template) or for the template (all its connections are rebuilt).</summary>
@@ -399,7 +408,7 @@ namespace Ook.Steel.Core
                         var members = r.Members.Select(doc.GetElement).ToList();
                         if (members.Any(m => m == null)) { skipped.Add(where + ": " + Lang.T("A member of this connection was deleted.")); continue; }
                         var ctx = type.Analyze(doc, members);
-                        var p = t.Resolve(type.Defaults(doc, ctx));
+                        var p = AutoSize.Resolve(t, type, doc, ctx);
                         var err = type.Evaluate(ctx, p).FirstOrDefault(c => c.Level == Severity.Error);
                         if (err != null) { skipped.Add(where + ": " + Lang.T(err.Text)); continue; }
                         Run(doc, type, members, p, r, type.Title);
@@ -471,7 +480,7 @@ namespace Ook.Steel.Core
                 // fields added to the subtype after this connection was built: their defaults
                 if (fields.Any(f => f.Kind != FieldKind.Info && !rec.Params.ContainsKey(f.Key)))
                 {
-                    var def = type.Defaults(doc, ctx);
+                    var def = host.Defaults();
                     foreach (var f in fields.Where(f => !rec.Params.ContainsKey(f.Key) && def.ContainsKey(f.Key))) rec.Params[f.Key] = def[f.Key];
                 }
                 var pw = new ParamWindow(type, fields, rec.Params, v => type.Evaluate(ctx, v), true, host, same: same.Count, ctx: ctx);
@@ -507,7 +516,7 @@ namespace Ook.Steel.Core
         {
             string Types(ConnectionRecord r) => string.Join("|", r.Members.Select(m => doc.GetElement(m) is Element e ? Ids.Value(e.GetTypeId()).ToString() : "deleted"));
             string types = Types(rec);
-            var keys = fields.Where(f => f.Kind != FieldKind.Info).Select(f => f.Key).ToList();
+            var keys = fields.Where(f => f.Kind != FieldKind.Info && f.Inner == null).Select(f => f.Key).ToList();
             return ConnectionStore.All(doc).Where(r => r.Id != rec.Id && r.Kind == rec.Kind && Types(r) == types && !Types(r).Contains("deleted")
                 && keys.All(k => ParamWindow.Same(r.Params.S(k), rec.Params.S(k)))).ToList();
         }
@@ -603,17 +612,19 @@ namespace Ook.Steel.Core
         static Result Replace(Document doc, ConnectionRecord rec, List<Element> members, List<ConnectionRecord> same, Highlight mark)
         {
             string cat = rec.Kind.Split('.')[0] + ".";
-            var list = Registry.Types.Values.Where(x => x.Kind.StartsWith(cat) && x.Kind != rec.Kind).ToList();
+            var list = Registry.Types.Values.Where(x => x.Kind.StartsWith(cat)).ToList();
             var ctxs = new Dictionary<IConnectionType, object>(); var reasons = new Dictionary<IConnectionType, string>();
-            FitsInstead(doc, rec, members, list, ctxs, reasons);
+            FitsInstead(doc, rec, members, list.Where(x => x.Kind != rec.Kind).ToList(), ctxs, reasons);
             if (ctxs.Count == 0) throw new OokException("No other connection type fits these members.");
-            var win = new SubtypeWindow(Lang.T("Replace connection") + " " + (Registry.Code(rec.Kind) ?? Lang.T(Registry.Types[rec.Kind].Title)), list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null);
+        choose:
+            var win = new SubtypeWindow(Lang.T("Replace connection") + " " + (Registry.Code(rec.Kind) ?? Lang.T(Registry.Types[rec.Kind].Title)), list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null, rec.Kind);
             if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
             var type = win.Selected; var ctx = ctxs[type];
             var host = MakeHost(doc, type, ctx);
             mark.Show(type, ctx, members);
-            var pw = new ParamWindow(type, type.Fields(doc, ctx), type.Defaults(doc, ctx), v => type.Evaluate(ctx, v), false, host, same: same.Count, replacing: true, ctx: ctx);
-            if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return Result.Cancelled;
+            var pw = new ParamWindow(type, type.Fields(doc, ctx), host.Defaults(), v => type.Evaluate(ctx, v), false, host, same: same.Count, replacing: true, ctx: ctx, back: true);
+            if (pw.ShowDialog() == true && pw.Result == ParamResult.Back) goto choose;
+            if (pw.Result != ParamResult.Ok) return Result.Cancelled;
             mark.Clear();
             // Auto values are taken from the members of each connection, the others are the same everywhere
             var tpl = host.List.FirstOrDefault(x => x.Name == pw.Values.S(Templates.Key));

@@ -72,8 +72,8 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(headRoom >= nut, Severity.Warning, $"Nuts on the far side of the column web clear the column root radii: {U.F(headRoom)} ≥ {U.F(nut)}"));
         }
 
-        /// <summary>Default angle for web cleats by bolt size (SCI P358: 90×90×8…10 with M20).</summary>
-        public static AngleSize CleatFor(int d) => AngleFamily.Parse(d <= 10 ? "L50x5" : d <= 12 ? "L60x6" : d <= 16 ? "L75x8" : d <= 20 ? "L90x8" : d <= 24 ? "L100x10" : d <= 27 ? "L120x10" : "L120x12");
+        /// <summary>Default angle for web cleats by bolt size (two sizes above SCI P358's 90×90 with M20, Pavel 2026-12-22; t ≤ 0.5·d).</summary>
+        public static AngleSize CleatFor(int d) => AngleFamily.Parse(d <= 10 ? "L60x5" : d <= 12 ? "L80x6" : d <= 16 ? "L90x8" : d <= 20 ? "L120x10" : d <= 27 ? "L150x12" : "L150x15");
     }
 
     /// <summary>П4 / П4с / ПТ4: double angle web cleats (SCI P358 ch. 4), pinned. Two equal angles, one each side of the beam web,
@@ -145,7 +145,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Angles", "angle", "Angle (2 pcs)", FieldKind.Choice) { Options = AngleRules.Options(true, false), Sym = "L" },
                 new FieldDef("Angles", "top", "Top below beam top") { Sym = "c" },
                 new FieldDef("Angles", "gap", "Gap to column") { Sym = "g" },
-                new FieldDef("Angles", "info_H", "Angle length", FieldKind.Info),
+                FieldDef.Size("Angles", "info_H", "Angle length", "", "top", "rows", "p1", "e1"),
             };
             if (Tube)
             {

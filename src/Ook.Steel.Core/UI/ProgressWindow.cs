@@ -8,7 +8,7 @@ namespace Ook.Steel.Core.UI
 {
     /// <summary>Small window over Revit during long work (self test, many connections): progress and a Stop button. Revit's own thread is busy
     /// (ribbon buttons do not react), so the window runs on a thread of its own and never touches the Revit API.</summary>
-    sealed class ProgressWindow : IDisposable
+    public sealed class ProgressWindow : IDisposable
     {
         volatile bool _stop;
         volatile bool _closing;

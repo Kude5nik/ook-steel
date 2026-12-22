@@ -37,7 +37,7 @@ namespace Ook.Steel.BeamColumn
             return (c.yBot - hH, (hH + Lh * tanS) / Lh, tanS);
         }
 
-        public override IList<(string name, Sketch sketch)> DimViews => DimSketches.ExtendedEndPlate(false, true);
+        public override IList<(string name, Sketch sketch)> DimViews => DimSketches.WithSeat(DimSketches.ExtendedEndPlate(false, true));
 
         protected override string HeightRule => "h + mx + ex + hH + exH";
 
@@ -99,9 +99,6 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        /// <summary>Lower end of the column, mm from the beam line at the column face (up is positive).</summary>
-        static double ColumnEnd(BeamColumnCtx c) => -ColumnTop.Height(c.Column, -c.Up, c.ColAxisPt) - U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up));
-
         public override List<Check> Evaluate(object ctx, ParamSet p)
         {
             var L = base.Evaluate(ctx, p);
@@ -157,7 +154,7 @@ namespace Ook.Steel.BeamColumn
 
             // haunch web: rectangle along the beam, cut to the triangle A-B-C
             var fw = new LocalFrame { O = A + Ub * U.Ft(umin) - Uv * U.Ft(twH / 2), U = Ub, V = Vd, N = Uv };
-            var web = Place.Plate(doc, c.Beam, fw, Lr, vC, twH, fw.P(Lr / 2, vC / 2, 0)); // carried by a beam face parallel to the web
+            var web = Place.Plate(doc, c.Beam, fw, Lr, vC, twH, fw.P(Lr / 2, vC / 2, 0)).As(PartRole.Haunch); // carried by a beam face parallel to the web
             rec.Parts.Add(web.Id);
             Place.Chamfer(doc, web, fw.P(Lr, vC, twH / 2), Ub, Lb - uC, vC);                       // C-B hypotenuse
             if (uC < -0.5) Place.Chamfer(doc, web, fw.P(0, 0, twH / 2), Ub, -uC, vC);              // behind A-C (beam rises)
@@ -168,7 +165,7 @@ namespace Ook.Steel.BeamColumn
             var Nf = Uv.CrossProduct(Uf).Normalize(); if (Nf.DotProduct(Up) > 0) Nf = -Nf;
             double Lf = U.Mm((B - C).GetLength()), bH = HalfL(c) + HalfR(c);
             var ff = new LocalFrame { O = C + Uv * U.Ft(-HalfL(c) - webC), U = Uf, V = Uv, N = Nf };
-            var fl = Place.Plate(doc, web, ff, Lf, bH, tfH, ff.P(Lf / 2, bH / 2, 0)); // carried by the cut face of the haunch web
+            var fl = Place.Plate(doc, web, ff, Lf, bH, tfH, ff.P(Lf / 2, bH / 2, 0)).As(PartRole.Haunch); // carried by the cut face of the haunch web
             rec.Parts.Add(fl.Id);
 
             if (welds)

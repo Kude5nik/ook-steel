@@ -31,6 +31,13 @@ namespace Ook.Steel.Core
         public string Sym = "";
         public FieldKind Kind = FieldKind.Number;
         public List<string> Options = new List<string>();
+        /// <summary>A plate size that follows from other fields (bolt rows, pitches, edge distances: their keys). Typed by hand, it sets
+        /// those fields instead (AutoSize.Fit); Evaluate writes the present size under this key.</summary>
+        public string[] Inner;
+        /// <summary>Field that keeps such a plate centred (its top below the beam top), moved while it is Auto.</summary>
+        public string Centre;
+        public static FieldDef Size(string group, string key, string label, string sym, string centre, params string[] inner) =>
+            new FieldDef(group, key, label) { Sym = sym, Centre = centre, Inner = inner };
         public FieldDef(string group, string key, string label, FieldKind kind = FieldKind.Number, string unit = "mm")
         { Group = group; Key = key; Label = label; Kind = kind; Unit = kind == FieldKind.Number ? unit : ""; }
     }

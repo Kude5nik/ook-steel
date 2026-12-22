@@ -45,7 +45,7 @@ namespace Ook.Steel.Core.UI
                         mark.Show(type, ctx, m);
                         Log.Write($"UI shots {n}: {Pairs.Where(m)}, {Registry.Code(type.Kind)}, highlighted {uidoc.Selection.GetElementIds().Count}");
                     }
-                    var p = type.Defaults(doc, ctx); var fields = type.Fields(doc, ctx);
+                    var p = AutoSize.Defaults(type, doc, ctx); var fields = type.Fields(doc, ctx);
                     Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false, ctx: ctx), folder, n + "-params");
                     Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), false, ctx: ctx), folder, n + "-params-all", w => ((ParamWindow)w).ToggleChecks());
                     Shot(new ParamWindow(type, fields, p, v => type.Evaluate(ctx, v), true, same: 12, ctx: ctx), folder, n + "-edit");

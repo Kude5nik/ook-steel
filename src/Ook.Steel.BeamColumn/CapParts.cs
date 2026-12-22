@@ -56,7 +56,7 @@ namespace Ook.Steel.BeamColumn
             }
             t.R = t.Up.CrossProduct(t.X).Normalize();
             t.Cx += t.Up * (c.ColAxisPt - t.Cx).DotProduct(t.Up);
-            t.Top = ColumnTop.Height(c.Column, t.Up, t.Cx);
+            t.Top = ColumnTop.Height(c, t.Up, t.Cx);
             return t;
         }
 
@@ -161,7 +161,7 @@ namespace Ook.Steel.BeamColumn
         public static FamilyInstance Cap(Document doc, CapSide s, double u0, double u1, double r0, double r1, double tc, ConnectionRecord rec, double nTop = 0)
         {
             var f = new LocalFrame { O = s.P(u0, r0, nTop), U = s.A, V = s.R, N = -s.Vb };
-            var pl = Place.Plate(doc, null, f, u1 - u0, r1 - r0, tc, f.P((u1 - u0) / 2, (r1 - r0) / 2, 0));
+            var pl = Place.Plate(doc, null, f, u1 - u0, r1 - r0, tc, f.P((u1 - u0) / 2, (r1 - r0) / 2, 0)).As(PartRole.Cap);
             rec.Parts.Add(pl.Id);
             doc.Regenerate();
             return pl;
@@ -245,7 +245,7 @@ namespace Ook.Steel.BeamColumn
                 double face = s.WebR + sg * c.tw / 2, w = StiffenerWidth(s, sg);
                 var f = new LocalFrame { O = s.P(u - ts / 2, face, c.tfBot), U = s.R * sg, V = s.Vb, N = s.A };
                 FamilyInstance st;
-                try { st = Place.Plate(doc, null, f, w, hw, ts, f.P(w / 2, hw / 2, 0)); }
+                try { st = Place.Plate(doc, null, f, w, hw, ts, f.P(w / 2, hw / 2, 0)).As(PartRole.Rib); }
                 catch (Exception ex) { Log.Write("Beam stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                 rec.Parts.Add(st.Id);
                 bool coped = ExtendedEndPlate.FitToRoot(doc, st, (FamilyInstance)c.Beam, f.U, w, c.r, "beam");
@@ -267,7 +267,7 @@ namespace Ook.Steel.BeamColumn
             var ub = (B - A).Normalize(); var vd = ((C - A) - ub * (C - A).DotProduct(ub)).Normalize();
             double lb = U.Mm((B - A).GetLength()), uc = U.Mm((C - A).DotProduct(ub)), vc = U.Mm((C - A).DotProduct(vd)), umin = Math.Min(0, uc), lr = lb - umin;
             var f = new LocalFrame { O = A + ub * U.Ft(umin) - across * U.Ft(t / 2), U = ub, V = vd, N = across };
-            var pl = Place.Plate(doc, host, f, lr, vc, t, f.P(lr / 2, vc / 2, 0));
+            var pl = Place.Plate(doc, host, f, lr, vc, t, f.P(lr / 2, vc / 2, 0)).As(PartRole.Rib);
             Place.Chamfer(doc, pl, f.P(lr, vc, t / 2), ub, lb - uc, vc);
             if (uc < -0.5) Place.Chamfer(doc, pl, f.P(0, 0, t / 2), ub, -uc, vc);
             else if (uc > 0.5) Place.Chamfer(doc, pl, f.P(0, vc, t / 2), ub, uc, vc);

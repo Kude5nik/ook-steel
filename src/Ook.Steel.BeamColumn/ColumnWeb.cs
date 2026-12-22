@@ -74,7 +74,7 @@ namespace Ook.Steel.BeamColumn
                 var o = At(da, ya, Wd * U.Ft(web));
                 var f = new LocalFrame { O = o, U = col.D, V = Up, N = Wd };
                 FamilyInstance pl;
-                try { pl = Place.Plate(doc, c.Column, f, len, h, t, f.P(len / 2, h / 2, 0)); }
+                try { pl = Place.Plate(doc, c.Column, f, len, h, t, f.P(len / 2, h / 2, 0)).As(PartRole.Rib); }
                 catch (Exception ex) { Log.Write("Web plate: " + ex); notes.Add("web plate: " + ex.Message); return; }
                 rec.Parts.Add(pl.Id);
                 var top = o + Wd * U.Ft(t);
@@ -104,7 +104,7 @@ namespace Ook.Steel.BeamColumn
                 double len = L - 2 * cut;
                 var f = new LocalFrame { O = o, U = axis, V = Wd, N = nrm };
                 FamilyInstance pl;
-                try { pl = Place.Plate(doc, null, f, len, w, t, f.P(len / 2, w / 2, 0)); }
+                try { pl = Place.Plate(doc, null, f, len, w, t, f.P(len / 2, w / 2, 0)).As(PartRole.Rib); }
                 catch (Exception ex) { Log.Write("Diagonal stiffener: " + ex); notes.Add("diagonal stiffener: " + ex.Message); continue; }
                 rec.Parts.Add(pl.Id);
                 // to the web, both faces of the stiffener

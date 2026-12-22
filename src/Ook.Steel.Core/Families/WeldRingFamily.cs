@@ -109,8 +109,7 @@ namespace Ook.Steel.Core.Families
                     var pRad = fm.AddParameter("Radius", GroupTypeId.Geometry, SpecTypeId.Length, false);
                     var pMat = fm.AddParameter("Weld Material", GroupTypeId.Materials, SpecTypeId.Reference.Material, false);
                     var pSite = fm.AddParameter("Site Weld", GroupTypeId.IdentityData, SpecTypeId.Boolean.YesNo, false);
-                    var matId = new FilteredElementCollector(fd).OfClass(typeof(Material)).Cast<Material>().FirstOrDefault(m => m.Name == "Weld")?.Id
-                                ?? Material.Create(fd, "Weld");
+                    var matId = WeldFamily.Metal(fd);
 
                     // profile in the local XZ plane, axis vertical through (−(R + 2), 0)
                     var sp = SketchPlane.Create(fd, Plane.CreateByNormalAndOrigin(XYZ.BasisY, XYZ.Zero));

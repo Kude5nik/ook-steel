@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Ook.Steel.Core;
 
 namespace Ook.Steel.Colors
 {
@@ -48,6 +49,22 @@ namespace Ook.Steel.Colors
             new Rgb(210,200,214), new Rgb(196,206,214), new Rgb(204,186,170), new Rgb(198,190,200), new Rgb(192,198,182),
             new Rgb(186,174,160), new Rgb(180,186,196), new Rgb(200,180,180), new Rgb(176,168,152), new Rgb(170,176,170),
         };
+
+        // ---------- colours by part role (Pavel 2026-12-22, measured from his drawings) ----------
+        public static readonly Rgb Red = new Rgb(239, 127, 117), Green = new Rgb(166, 193, 176), Dark = new Rgb(81, 83, 82),
+            Extension = new Rgb(152, 152, 152), RoleBolt = new Rgb(140, 140, 140), RoleWeld = new Rgb(74, 120, 168);
+
+        public static Rgb Role(string role) =>
+            role == PartRole.Rib ? Dark : role == PartRole.End || role == PartRole.Cap ? Green : role == PartRole.Haunch ? Extension : Red;
+
+        /// <summary>Shades of grey close to the first one; different sections of one kind get neighbouring shades.</summary>
+        static Rgb Grey(int first, int[] steps, int i)
+        {
+            int v = first + steps[i % steps.Length], round = i / steps.Length;
+            return round == 0 ? new Rgb(v, v, v) : new Rgb(v - 2 * round, v, v + 2 * round);
+        }
+        public static Rgb Column(int i) => Grey(180, new[] { 0, 16, -14, 28, 8, -7, 22, 38 }, i);
+        public static Rgb Beam(int i) => Grey(126, new[] { 0, -16, 14, -8, 7, 21, -22 }, i);
 
         /// <summary>i-th profile colour: 16 curated, then 32 more in two lightness rounds, then endless golden-angle shades.</summary>
         public static Rgb Profile(int i)

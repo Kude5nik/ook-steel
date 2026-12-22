@@ -16,8 +16,19 @@ namespace Ook.Steel.Core.Families
     {
         public const int MinLeg = 3, MaxLeg = 20;
 
-        /// <summary>v2: welds not shown at the Coarse detail level (DetailLevels).</summary>
-        public static string CachePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "v2", "OOK_Weld.rfa");
+        /// <summary>v2: welds not shown at the Coarse detail level (DetailLevels). v3: light grey weld material.</summary>
+        public static string CachePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "v3", "OOK_Weld.rfa");
+
+        /// <summary>The material "Weld" of a weld family: light grey, so that a seam does not read as a dark gap in an uncoloured view
+        /// (Pavel 2026-12-22). A material that the project already has keeps its own colour.</summary>
+        internal static ElementId Metal(Document fd)
+        {
+            var m = new FilteredElementCollector(fd).OfClass(typeof(Material)).Cast<Material>().FirstOrDefault(x => x.Name == "Weld")
+                    ?? (Material)fd.GetElement(Material.Create(fd, "Weld"));
+            m.UseRenderAppearanceForShading = false;
+            m.Color = new Color(200, 202, 205);
+            return m.Id;
+        }
 
         /// <summary>Loads the weld family into doc (building it first if needed). Must be called OUTSIDE a transaction.</summary>
         public static Family Ensure(Document doc)
@@ -92,8 +103,7 @@ namespace Ook.Steel.Core.Families
                     var pMat = fm.AddParameter("Weld Material", GroupTypeId.Materials, SpecTypeId.Reference.Material, false);
                     var pSite = fm.AddParameter("Site Weld", GroupTypeId.IdentityData, SpecTypeId.Boolean.YesNo, false);
 
-                    var matId = new FilteredElementCollector(fd).OfClass(typeof(Material)).Cast<Material>().FirstOrDefault(m => m.Name == "Weld")?.Id
-                                ?? Material.Create(fd, "Weld");
+                    var matId = WeldFamily.Metal(fd);
 
                     var sp = SketchPlane.Create(fd, Plane.CreateByNormalAndOrigin(XYZ.BasisX, XYZ.Zero));
                     for (int k = MinLeg; k <= MaxLeg; k++)

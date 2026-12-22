@@ -26,17 +26,18 @@ namespace Ook.Steel.Colors
                     using (var t = new Transaction(doc, "test"))
                     {
                         t.Start();
+                        var mode = ColorService.ModeOf(doc) ?? ColorMode.Role;
                         var map = ColorService.Load(doc);
-                        var targets = ColorService.AllTargets(doc).Where(x => x.Count > 0).ToList();
+                        var targets = ColorService.AllTargets(doc, mode).Where(x => x.Count > 0).ToList();
                         foreach (var tg2 in targets)
                         {
                             if (map.ContainsKey(tg2.Key)) continue;
-                            map[tg2.Key] = ColorService.CreateFilter(doc, tg2, ColorService.NextColor(tg2.Group, map, doc));
+                            map[tg2.Key] = ColorService.CreateFilter(doc, tg2, ColorService.NextColor(tg2, map, mode));
                         }
-                        ColorService.Save(doc, map);
+                        ColorService.Save(doc, map, mode);
                         var again = ColorService.Load(doc);
                         if (again.Count != map.Count) errs.Add($"storage: saved {map.Count}, loaded {again.Count}");
-                        var colors = map.Values.Where(v => !v.Key.StartsWith("F|")).GroupBy(v => v.Color.Packed).Where(g => g.Count() > 1).ToList();
+                        var colors = map.Values.Where(v => v.Key.StartsWith("T|")).GroupBy(v => v.Color.Packed).Where(g => g.Count() > 1).ToList();
                         if (colors.Count > 0) errs.Add("duplicate colours: " + string.Join("; ", colors.Select(g => string.Join(",", g.Select(v => v.Key)))));
 
                         foreach (var x in targets)
@@ -45,7 +46,7 @@ namespace Ook.Steel.Colors
                             var flt = f.GetElementFilter();
                             var hit = new FilteredElementCollector(doc).OfCategoryId(x.CategoryId).WhereElementIsNotElementType().WherePasses(flt).ToElements();
                             var expect = new FilteredElementCollector(doc).OfCategoryId(x.CategoryId).WhereElementIsNotElementType().ToElements()
-                                .Where(e => ColorService.TargetOf(doc.GetElement(e.GetTypeId()) as FamilySymbol)?.Key == x.Key).Select(e => Ids.Value(e.Id)).ToList();
+                                .Where(e => ColorService.TargetOf(e, doc.GetElement(e.GetTypeId()) as FamilySymbol, mode)?.Key == x.Key).Select(e => Ids.Value(e.Id)).ToList();
                             var got = hit.Select(e => Ids.Value(e.Id)).ToList();
                             if (got.Count != expect.Count || got.Except(expect).Any())
                                 errs.Add($"{x.Key}: filter '{f.Name}' matches {got.Count}, expected {expect.Count}");
@@ -84,13 +85,13 @@ namespace Ook.Steel.Colors
                         t.Start();
                         var old = ColorService.Load(doc2);
                         if (old.Count > 0) doc2.Delete(old.Values.Select(v => v.FilterId).ToList());
-                        ColorService.Save(doc2, new Dictionary<string, ColorEntry>());
+                        ColorService.Save(doc2, new Dictionary<string, ColorEntry>(), ColorMode.Role);
                         try { doc2.ActiveView.DisplayStyle = DisplayStyle.Realistic; doc2.ActiveView.DetailLevel = ViewDetailLevel.Coarse; } catch { }
                         t.Commit();
                     }
                     ColorService.AfterBuild(doc2, rec);
                     var after = ColorService.Load(doc2);
-                    var want = new HashSet<string>(rec.Members.Concat(rec.Parts).Select(id => ColorService.TargetOf(doc2.GetElement(doc2.GetElement(id).GetTypeId()) as FamilySymbol)?.Key).Where(k => k != null));
+                    var want = new HashSet<string>(rec.Members.Concat(rec.Parts).Select(id => ColorService.TargetOf(doc2.GetElement(id), doc2.GetElement(doc2.GetElement(id).GetTypeId()) as FamilySymbol, ColorMode.Role)?.Key).Where(k => k != null));
                     if (!want.SetEquals(after.Keys)) errs.Add($"after build: colours for [{string.Join(", ", after.Keys)}], expected [{string.Join(", ", want)}]");
                     var av = doc2.ActiveView;
                     if (ColorService.CanColor(av))

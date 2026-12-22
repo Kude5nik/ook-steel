@@ -52,7 +52,7 @@ namespace Ook.Steel.BeamColumn
         public static FamilyInstance Plate(Document doc, BeamColumnCtx c, double x0, double x1, double r0, double r1, double y, XYZ n, double t, bool free = false)
         {
             var f = new LocalFrame { O = At(c, x0, r0, y), U = Out(c), V = c.Right, N = n };
-            return Place.Plate(doc, free ? null : c.Beam, f, x1 - x0, r1 - r0, t, f.P((x1 - x0) / 2, (r1 - r0) / 2, 0));
+            return Place.Plate(doc, free ? null : c.Beam, f, x1 - x0, r1 - r0, t, f.P((x1 - x0) / 2, (r1 - r0) / 2, 0)).As(PartRole.Rib);
         }
 
         /// <summary>Fillet welds of the tube to a horizontal plate face (plane at height y, outward normal n), along the four flat

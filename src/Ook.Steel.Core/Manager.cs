@@ -168,8 +168,9 @@ namespace Ook.Steel.Core
             if (first == null) throw new OokException("No connection uses this template yet. It is offered when you place a connection.");
             var ctx = type.Analyze(doc, first.Members.Select(doc.GetElement).ToList());
             int n = ConnectionStore.All(doc).Count(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name);
-            var host = new TemplateHost { Kind = t.Kind, Code = Registry.Code(t.Kind), List = new List<ConnTemplate> { t }, Defaults = () => type.Defaults(doc, ctx) };
-            var pw = new ParamWindow(type, type.Fields(doc, ctx), t.Resolve(type.Defaults(doc, ctx)), v => type.Evaluate(ctx, v), false, host, 0,
+            ParamSet auto = null;
+            var host = new TemplateHost { Kind = t.Kind, Code = Registry.Code(t.Kind), List = new List<ConnTemplate> { t }, Defaults = () => new ParamSet(auto ?? (auto = AutoSize.Defaults(type, doc, ctx))) };
+            var pw = new ParamWindow(type, type.Fields(doc, ctx), AutoSize.Resolve(t, type, doc, ctx), v => type.Evaluate(ctx, v), false, host, 0,
                 Lang.T("Checks are shown for one of its connections. After saving, all its connections are rebuilt") + ": " + n, ctx: ctx);
             if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) return false;
             t.Values = pw.TemplateValues(); t.Auto = pw.AutoKeys;
@@ -239,7 +240,7 @@ namespace Ook.Steel.Core
                                 { t.Start(); oldType.Restore(doc, r); Flow.DeleteParts(doc, r); t.Commit(); }
                                 if (members.Count > 2 && !(type is IAllMembers)) throw new OokException("The connection joins several beams, this subtype joins only one.");
                                 var ctx = type.Analyze(doc, members);
-                                var p = tpl != null ? tpl.Resolve(type.Defaults(doc, ctx)) : type.Defaults(doc, ctx);
+                                var p = tpl != null ? AutoSize.Resolve(tpl, type, doc, ctx) : AutoSize.Defaults(type, doc, ctx);
                                 var err = type.Evaluate(ctx, p).FirstOrDefault(c => c.Level == Severity.Error);
                                 if (err != null) throw new OokException(err.Text);
                                 if (string.IsNullOrEmpty(p.S(Templates.Key))) p.Remove(Templates.Key);
