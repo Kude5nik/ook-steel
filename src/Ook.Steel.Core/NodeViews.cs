@@ -290,6 +290,22 @@ namespace Ook.Steel.Core
         static ViewSection NewSection(Document doc, ElementId type, Box b, string side)
         {
             var (look, up) = Sight(b, side);
+            var v = NewSection(doc, type, b, look, up);
+            doc.Regenerate();
+            // Revit 2022 turns a section that looks straight down by 180° (Self Test v89: Top came out with up = -N).
+            // Ask for the opposite "up" then, so the view ends up the way the ViewCube shows it.
+            if (v.UpDirection.DotProduct(up) < 0)
+            {
+                doc.Delete(v.Id);
+                v = NewSection(doc, type, b, look, -up);
+                doc.Regenerate();
+                if (v.UpDirection.DotProduct(up) < 0) Log.Write($"Node view {side}: Revit keeps the view turned, up {v.UpDirection}");
+            }
+            return v;
+        }
+
+        static ViewSection NewSection(Document doc, ElementId type, Box b, XYZ look, XYZ up)
+        {
             // Revit: BasisZ = direction of sight, BasisY = up; the right hand of the screen is look × up
             var t = Transform.Identity; t.Origin = b.Center; t.BasisZ = look; t.BasisY = up; t.BasisX = up.CrossProduct(look);
             double[] lo = { double.MaxValue, double.MaxValue, double.MaxValue }, hi = { double.MinValue, double.MinValue, double.MinValue };
