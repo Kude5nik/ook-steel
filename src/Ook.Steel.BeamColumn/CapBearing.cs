@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core;
+using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
 using Ook.Steel.Core.UI;
@@ -25,6 +26,10 @@ namespace Ook.Steel.BeamColumn
         protected override IList<(string, Sketch)> Dims(MemberKind col) => CapSketches.Dims(4, col);
 
         static double Br(CapCtx t) => Math.Round(2 * t.S.Max(s => Math.Max(s.FlHi - s.WebR, s.WebR - s.FlLo)));
+        /// <summary>The bolts through the end plates pass over the heads of the flange bolts (same gauge line).</summary>
+        static bool Meet(BeamColumnCtx c, int d, double a) { var m = BeamColumnAnalysis.Dims(c, d); return a < m.e / 2 + m.m + m.h + 8; }
+        /// <summary>Lowest height of a bolt through the end plates above the beam underside, clear of the flange bolt heads.</summary>
+        static double AboveHeads(BeamColumnCtx c, int d, double tf) { var m = BeamColumnAnalysis.Dims(c, d); return tf + (FamilyService.Iso.TryGetValue(d, out var i) ? i.k + i.h : 0.9 * d) + m.e / 2; }
         static double FlangeRow(CapCtx t, ParamSet p) => p.D("gs") / 2 + p.D("tr") + p.D("a");
 
         public override ParamSet Defaults(Document doc, object ctx)
@@ -49,7 +54,7 @@ namespace Ook.Steel.BeamColumn
             p["tr"] = U.F(tr); p["ar"] = U.F(ar); p.Set("gs", gs); p.Set("kr", kr);
             double x0 = Math.Max(kr, trc / 2 + krc - gs / 2 - tr) + nut + 2, x1 = clear - kf - nut - 2 - gs / 2 - tr;
             p.Set("a", Math.Round(x1 > x0 ? (x0 + x1) / 2 : x0));
-            p.Set("bb", U.Ceil5(Math.Max(tf + kr + nut + 2, 1.5 * d0))); p.Set("bp", Detailing.DefaultPitch(d)); p.Set("rows", 2);
+            p.Set("bb", U.Ceil5(Math.Max(Math.Max(tf + kr + nut + 2, 1.5 * d0), Meet(c, d, p.D("a")) ? AboveHeads(c, d, tf) + 2 : 0))); p.Set("bp", Detailing.DefaultPitch(d)); p.Set("rows", 2);
             p["trc"] = U.F(trc); p.Set("hrc", Math.Ceiling(Math.Max(150, 0.6 * t.CD) / 10) * 10);
             p.Set("welds", true); p.Set("kf", kf); p.Set("krc", krc); p["weldType"] = "Shop";
             Evaluate(ctx, p);
@@ -103,7 +108,7 @@ namespace Ook.Steel.BeamColumn
             p["info_cap"] = $"{U.F(tc)} × {U.F(t.CD + 2 * ox)} × {U.F(t.CW + 2 * oy)}";
             p["info_col"] = $"{(z > t.Top ? "+" : "")}{U.F(Math.Round(z - t.Top, 1))} mm";
             BeamColumnAnalysis.BoltAvailable(L, c, d);
-            CapParts.ColumnLength(L, z - t.Top);
+            CapParts.ColumnLength(L, t.C, z - t.Top);
             foreach (var s in t.S)
             {
                 double ext = Math.Min(s.EndA, s.EndA - gs / 2 - tr);
@@ -129,6 +134,7 @@ namespace Ook.Steel.BeamColumn
             double kw = Math.Max(r, w * kr);
             L.Add(Check.Rule(g / 2 - tw / 2 - kw >= nut - 1e-6, Severity.Error, $"Nuts clear the beam web{(welds ? " weld" : "")} and root radius: {U.F(g / 2 - tw / 2 - kw)} ≥ {U.F(nut)}"));
             L.Add(Check.Rule(bb - tf - w * kr >= nut - 1e-6, Severity.Error, $"Lowest bolts clear the bottom flange{(welds ? " weld" : "")}: {U.F(bb - tf - w * kr)} ≥ {U.F(nut)}"));
+            if (Meet(c, d, a)) L.Add(Check.Rule(bb >= AboveHeads(c, d, tf) - 1e-6, Severity.Error, $"Lowest bolts clear the heads of the flange bolts: {U.F(bb)} ≥ {U.F(AboveHeads(c, d, tf))}"));
             L.Add(Check.Rule(bb + (n - 1) * bp <= hb / 2 + 1e-6, Severity.Warning, $"Upper bolt row {U.F(bb + (n - 1) * bp)} ≤ h/2 = {U.F(hb / 2)} above the beam underside (bolts in the lower half: the ends can rotate)"));
             // flange bolts: head beside the end plate, nut between the rib and the column flange
             double under = t.CD / 2 - t.Tf - row;

@@ -66,6 +66,9 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Default gauge across the beam flange: heads clear of the root radius, holes 2.4·d0 apart.</summary>
         static double Gauge(BeamColumnCtx c, int d) => Math.Max(U.Ceil5(2 * (c.tw / 2 + c.r + BeamColumnAnalysis.Dims(c, d).e / 2 + 2)), U.Ceil5(2.4 * Detailing.D0(d)));
 
+        /// <summary>Default stiffener height: 0.4 of the beam depth within 1.2…1.5 of the seat projection.</summary>
+        static double StiffH(BeamColumnCtx c, double a) => U.Ceil5(Math.Max(1.2 * a, Math.Min(1.5 * a, 0.4 * c.hb)));
+
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx; var p = new ParamSet();
@@ -81,7 +84,7 @@ namespace Ook.Steel.BeamColumn
             double a = Math.Max(120, gB + e + e);
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("eb", e); p.Set("gap", gap);
             p["ts"] = "20"; p.Set("a", a); p.Set("bs", Math.Round(Bf(c)));
-            p["tst"] = "12"; p.Set("hs", U.Ceil5(1.2 * a));
+            p["tst"] = "12"; p.Set("hs", StiffH(c, a));
             p.Set("top", true); p["tt"] = "8"; p.Set("et", e);
             p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(Math.Min(8, c.ColFaceTf), Math.Max(12, c.ColFaceTf))); p["weldType"] = "Shop";
             if (c.Channel)
@@ -90,7 +93,7 @@ namespace Ook.Steel.BeamColumn
                 double w1 = 5 * Math.Round(0.55 * b / 5);               // usual gauge line of rolled channels
                 if (w1 < lo) w1 = Math.Ceiling(lo); if (w1 > hi) w1 = Math.Floor(hi);
                 p.Remove("g"); p.Set("w1", w1); p.Set("ns", 2); p.Set("pb", pb);
-                a = Math.Max(120, gB + e + pb + e); p.Set("a", a); p.Set("hs", U.Ceil5(1.2 * a));
+                a = Math.Max(120, gB + e + pb + e); p.Set("a", a); p.Set("hs", StiffH(c, a));
                 p.Set("bs", Math.Ceiling(b - c.tw / 2 + tst / 2 + kf + 5)); // to the flange tips
             }
             Evaluate(ctx, p);

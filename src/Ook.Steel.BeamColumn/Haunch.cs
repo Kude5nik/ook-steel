@@ -71,7 +71,8 @@ namespace Ook.Steel.BeamColumn
             p["twH"] = U.F(Thick(c.tw)); p["tfH"] = U.F(Thick(c.tfBot)); p.Set("exH", 20);
             var (zC, tanA, _) = Geo(c0, c, p);
             var dm = BeamColumnAnalysis.Dims(c, d);
-            double mxH = U.Ceil5(Math.Max(p.D("mx"), dm.e / 2 + 2 + (dm.m + dm.h + 8) * Math.Max(0, tanA)));
+            // the haunch flange rises beside the bolt: room for the socket over the nut and the bolt tail
+            double mxH = U.Ceil5(Math.Max(p.D("mx"), Erection.WrenchRadius(dm.e * Math.Sqrt(3) / 2) + 1 + (dm.m + dm.h + 6 + Erection.WrenchDepth(d)) * Math.Max(0, tanA)));
             p.Set("mxH", mxH);
             double span = (c.yBot - p.D("mx")) - (zC + mxH);
             double pmax = Math.Min(14 * Math.Min(p.D("tp"), c.ColFaceTf), 200); // EN 1993-1-8 Table 3.3 (outer rows)

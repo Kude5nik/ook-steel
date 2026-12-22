@@ -55,7 +55,8 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Section kind of a family: I, box, round, channel or null; found on an instance in the model, or on one placed for the test.</summary>
         static string ShapeOf(Document doc, Family fam, bool column, Level level)
         {
-            var sym = fam.GetFamilySymbolIds().Select(doc.GetElement).OfType<FamilySymbol>().FirstOrDefault(); if (sym == null) return null;
+            var all = fam.GetFamilySymbolIds().Select(doc.GetElement).OfType<FamilySymbol>().ToList(); if (all.Count == 0) return null;
+            var sym = all[all.Count / 2];   /* the first type may be a very small one */
             try
             {
                 if (!sym.IsActive) { sym.Activate(); doc.Regenerate(); }
@@ -63,7 +64,7 @@ namespace Ook.Steel.BeamColumn
                     : doc.Create.NewFamilyInstance(Line.CreateBound(new XYZ(U.Ft(150000), U.Ft(160000), level.ProjectElevation), new XYZ(U.Ft(153000), U.Ft(160000), level.ProjectElevation)), sym, level, StructuralType.Beam);
                 doc.Regenerate();
                 try { var s = Section.Read(fi); return s.Box ? "box" : s.Channel ? "channel" : "I"; }
-                catch (OokException) { return GeoUtil.Cylinders(fi, column ? XYZ.BasisZ : XYZ.BasisX).Count > 1 ? "round" : null; }
+                catch (OokException) { var r = GeoUtil.Cylinders(fi, column ? XYZ.BasisZ : XYZ.BasisX).Select(x => x.r).ToList(); return r.Count > 1 && r.Max() - r.Min() > U.Ft(1) ? "round" : null; /* a tube, not a solid column */ }
                 finally { doc.Delete(fi.Id); }
             }
             catch (Exception ex) { Log.Write($"PAIR family {fam.Name}: {ex.Message}"); return null; }
@@ -83,8 +84,8 @@ namespace Ook.Steel.BeamColumn
         public static void Run(UIApplication ui, string arg)
         {
             var doc = ui.ActiveUIDocument.Document; var a = arg.Split(';').Select(x => x.Trim()).ToArray();
-            var groups = a[0].Split(',').Select(x => x.Trim()).ToList(); bool img = a.Contains("img");
-            var kinds = a.Skip(1).Where(x => x != "img" && x != "").SelectMany(x => x.Split(',')).Select(x => x.Trim()).ToList();
+            var groups = a[0].Split(',').Select(x => x.Trim()).ToList(); bool img = a.Contains("img"), seat = a.Contains("seat"), top = a.Contains("top");   /* seat: bearing seat ticked; top: the column ends at the beam top */
+            var kinds = a.Skip(1).Where(x => x != "img" && x != "seat" && x != "top" && x != "").SelectMany(x => x.Split(',')).Select(x => x.Trim()).ToList();
             void Say(string s) => Log.Write("PAIR " + s);
             int built = 0, bad = 0, refused = 0, step = 0; bool stop = false; var time = System.Diagnostics.Stopwatch.StartNew();
             string dir = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-pairs"), stopFile = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-stop.txt");
@@ -104,7 +105,7 @@ namespace Ook.Steel.BeamColumn
                     {
                         SelfTest.Quiet(t); t.Start();
                         foreach (var (cat, map, col) in new[] { (BuiltInCategory.OST_StructuralColumns, cols, true), (BuiltInCategory.OST_StructuralFraming, beams, false) })
-                            foreach (var fam in new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>().Where(f => f.FamilyCategory != null && Ids.Value(f.FamilyCategory.Id) == (long)cat && (col || f.FamilyPlacementType == FamilyPlacementType.CurveDrivenStructural)))
+                            foreach (var fam in new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>().Where(f => f.FamilyCategory != null && Ids.Value(f.FamilyCategory.Id) == (long)cat && (col || f.FamilyPlacementType == FamilyPlacementType.CurveDrivenStructural)).ToList())
                             {
                                 var shape = ShapeOf(doc, fam, col, level);
                                 var syms = fam.GetFamilySymbolIds().Select(doc.GetElement).OfType<FamilySymbol>().ToList();
@@ -134,7 +135,7 @@ namespace Ook.Steel.BeamColumn
                                 var cs = PickColumn(cols, c);
                                 if (cs == null) { Say($"SKIP {c.Name}: no {c.Shape} column family in the model"); t.RollBack(); continue; }
                                 var at = new XYZ(U.Ft(200000), U.Ft(150000), level.ProjectElevation);
-                                var col = Column(doc, cs, at, level); members.Add(col);
+                                var col = Column(doc, cs, at, level, top ? 2500 : 4000); members.Add(col);
                                 var ctx0 = c.Shape == "round" ? null : Section.Read(col);
                                 var x = ctx0 == null ? XYZ.BasisX : c.Web ? ctx0.W : ctx0.D;
                                 for (int i = 0; i < c.Angles.Length; i++)
@@ -155,7 +156,7 @@ namespace Ook.Steel.BeamColumn
                                 if (t.Commit() != TransactionStatus.Committed) { Say($"SKIP {c.Name}: Revit refused the members"); continue; }
                             }
                             Say($"=== {c.Name}: column {BeamColumnAnalysis.TypeName(members[0])}, beam(s) {string.Join(" + ", members.Skip(1).Select(BeamColumnAnalysis.TypeName))}");
-                            foreach (var type in Registry.Types.Values.Where(x => x.Kind.StartsWith("BeamColumn.") && x is IAllMembers == c.Multi))
+                            foreach (var type in Registry.Types.Values.Where(x => x.Kind.StartsWith("BeamColumn.") && (x is IAllMembers && !x.Kind.StartsWith("BeamColumn.Cap")) == c.Multi))
                             {
                                 string kind = type.Kind.Substring(11), code = Registry.Code(type.Kind);
                                 if (kinds.Count > 0 && !kinds.Contains(kind)) continue;
@@ -179,6 +180,7 @@ namespace Ook.Steel.BeamColumn
                                     }
                                     if (ctx == null) { refused++; Say($"NO {c.Name} {code}: {why}"); continue; }
                                     var p = AutoSize.Defaults(type, doc, ctx); long tAuto = time.ElapsedMilliseconds - t0;
+                                    if (seat) p = AutoSize.Resolve(new ConnTemplate { Name = "", Values = new ParamSet(p) { ["seat"] = "1" }, Auto = Autos(type, doc, ctx) }, type, doc, ctx);
                                     var checks = type.Evaluate(ctx, p);
                                     var sizes = type.Fields(doc, ctx).Where(f => f.Kind != FieldKind.Bool && f.Key != "info_members" && !string.IsNullOrEmpty(p.S(f.Key))).Select(f => $"{f.Key}={p.S(f.Key).Replace("\n", " ")}");
                                     Say($"SIZE {c.Name} {code}: {string.Join("; ", sizes)}" + (p.ContainsKey("cap") ? "; cap=" + p.S("cap") : ""));
@@ -207,6 +209,8 @@ namespace Ook.Steel.BeamColumn
             }
             Say($"DONE {arg}: {built} built, {bad} bad, {refused} refused, {time.ElapsedMilliseconds / 1000} s. The model was not changed.");
         }
+
+        static HashSet<string> Autos(IConnectionType type, Document doc, object ctx) => new HashSet<string>(type.Fields(doc, ctx).Where(f => f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice).Select(f => f.Key));
 
         static string NameOf(Case c) => (c.Shape == "I" ? $"{c.A}К{c.T}" : $"{(c.Shape == "box" ? "sq" : "d")}{c.A}x{c.T}") + "+" + (c.Channel ? "ch" : "") + string.Join("+", c.Beams.Select(b => b.ToString()))
             + (c.Web ? " web" : "") + (c.Multi ? " at " + string.Join("-", c.Angles) : "");
@@ -255,7 +259,7 @@ namespace Ook.Steel.BeamColumn
                     SelfTest.Paint?.Invoke(doc, v);
                     t.Commit();
                 }
-                doc.ExportImage(new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = Path.Combine(dir, name), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 640, ImageResolution = ImageResolution.DPI_72 }.With(v.Id));
+                doc.ExportImage(new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = Path.Combine(dir, name), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 1000, ImageResolution = ImageResolution.DPI_72 }.With(v.Id));
             }
             catch (Exception ex) { Log.Write("PAIR picture: " + ex.Message); }
         }

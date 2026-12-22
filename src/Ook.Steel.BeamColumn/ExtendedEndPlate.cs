@@ -86,7 +86,7 @@ namespace Ook.Steel.BeamColumn
             g = Math.Max(g, U.Ceil5(B - 2 * Detailing.MaxEdge(d, tp))); // wide plate: edge distance within the upper limit
             double e2 = Math.Floor((B - g) / 2);
             double span = (c.yTop - c.tfTop - mx) - (c.yBot + c.tfBot + mx);
-            int mid = span > 300 ? (int)Math.Ceiling(span / Math.Min(250, Detailing.MaxPitch(d, Math.Min(tp, c.ColFaceTf)))) - 1 : 0;
+            int mid = span > 300 ? (int)Math.Ceiling(span / Math.Min(250, Detailing.MaxPitch(d, Math.Min(tp, OtherT(c, tp))))) - 1 : 0;
             if (Flush) ex = U.Ceil5(kff); // plate just deep enough for the outer flange welds
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("mx", mx); p.Set("ex", ex); p.Set("e2", e2); p.Set("mid", mid);
             p["tp"] = U.F(tp);
@@ -170,7 +170,18 @@ namespace Ook.Steel.BeamColumn
         /// <summary>false: the end plate is bolted to another plate, not to the column (Ж6 stub splice); column-side bolt checks are skipped.</summary>
         protected virtual bool BoltsToColumn => true;
         /// <summary>Clamped thickness of the bolts (mm).</summary>
+        /// <summary>Thickness of the part the end plate is bolted to: the column flange, or the other plate of a splice.</summary>
+        protected virtual double OtherT(BeamColumnCtx c, double tp) => c.ColFaceTf;
         protected virtual double Grip(BeamColumnCtx c, ParamSet p) => p.D("tp") + c.ColFaceTf;
+        /// <summary>Beam flanges that get a column stiffener (outer face, thickness, outward normal). Д1: a flange at the level of a
+        /// stiffener of the other beam has none of its own.</summary>
+        IList<(double, double, XYZ)> StiffLevels(BeamColumnCtx c, ParamSet p)
+        {
+            var l = new List<(double, double, XYZ)>();
+            if (!p.B("skipTop")) l.Add((c.yTop, c.tfTop, c.V));
+            if (BottomFlangeStiffener && !p.B("skipBot")) l.Add((c.yBot, c.tfBot, -c.V));
+            return l;
+        }
         /// <summary>The beam as the end plate sees it (Ж6: the face moved out to the stub end).</summary>
         protected virtual BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) => c;
         /// <summary>The beam (or stub) at the column face, for the column stiffeners.</summary>
@@ -213,7 +224,7 @@ namespace Ook.Steel.BeamColumn
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             L.Add(Check.Rule(mid >= 0, Severity.Error, "Middle bolt rows ≥ 0"));
-            double tmin = Math.Min(tp, c.ColFaceTf);
+            double tmin = Math.Min(tp, OtherT(c, tp));
             if (Flush) L.Add(Check.Rule(!welds || ex >= kff - 1e-6, Severity.Error, $"Plate beyond the beam flanges {U.F(ex)} ≥ flange weld leg {U.F(kff)}"));
             else { Detailing.EdgeMin(L, "Plate edge beyond the outer rows", ex, d); Detailing.EdgeMax(L, "Plate edge beyond the outer rows", ex, d, tp); }
             Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, d, tp);
@@ -318,7 +329,7 @@ namespace Ook.Steel.BeamColumn
             var notes = new List<string>();
             if (welds) PlateWelds(doc, c, p, plate, f, B, yPB, UnderFlangeGap(c, p), tanS, rec, notes);
 
-            if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) { var cc = AtColumn(c); Stiffeners(doc, cc, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, BottomFlangeStiffener ? null : new[] { (cc.yTop, cc.tfTop, cc.V) }, cc.PlumbCut && !c.PlumbCut); }
+            if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) { var cc = AtColumn(c); Stiffeners(doc, cc, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, StiffLevels(cc, p), cc.PlumbCut && !c.PlumbCut); }
             BuildExtra(doc, c, c0, p, rec, plate, notes);
             if (CanSeat && p.B("seat")) ShearSeat.Build(doc, c, f.P(B / 2, 0, 0), Uv, Up, N, p.D("seB"), p.D("seH"), p.D("seT"), welds, p.I("seK"), site, rec, notes);
             if (ColumnStiffening) ColumnWeb.Build(doc, ForColumnWeb(c, p), p, welds, kfw, site, rec, notes);

@@ -183,7 +183,13 @@ namespace Ook.Steel.BeamColumn
             if (Full && c.Channel) L.Add(Check.Rule(B / 2 >= Reach(c, ctr) - 1e-6, Severity.Warning, $"Plate covers the channel flanges: half width {U.F(B / 2)} ≥ {U.F(Reach(c, ctr))}"));
             else if (Full) L.Add(Check.Rule(B >= bfMin - 1e-6, Severity.Warning, $"Plate width {U.F(B)} ≥ beam flange width {U.F(bfMin)} (flanges welded over their full width)"));
             else BeamColumnAnalysis.BetweenBeamFlanges(L, c, top, H);
-            if (!Full && !c.Channel) L.Add(Check.Rule(B <= bfMin + 1e-6, Severity.Warning, $"Plate width {U.F(B)} ≤ beam flange width {U.F(bfMin)} (plate stays under the flanges)"));
+            if (!Full && !c.Channel)
+            {
+                // on a narrow flange the bolts beside the web need a wider plate whatever its sizes: usual practice (SCI P358), no warning
+                double least = Math.Max(2.4 * d0, c.tw + 2 * ((p.B("welds") ? kf : 0) + nut + 2)) + 2 * Detailing.Cut * d0;
+                if (B > bfMin + 1e-6 && least > bfMin) L.Add(new Check(Severity.Info, $"Plate width {U.F(B)} > beam flange width {U.F(bfMin)}: normal for a beam with narrow flanges"));
+                else L.Add(Check.Rule(B <= bfMin + 1e-6, Severity.Warning, $"Plate width {U.F(B)} ≤ beam flange width {U.F(bfMin)} (plate stays under the flanges)"));
+            }
             double webC = BeamColumnAnalysis.WebCenterRight(c), webFree = g / 2 - Math.Abs(ctr - webC) - c.tw / 2 - (p.B("welds") ? kf : 0);
             if (c.Channel) L.Add(Check.Rule(webFree >= d0 / 2 - 1e-6, Severity.Error, $"Bolt holes clear the beam web{(p.B("welds") ? " weld" : "")}: {U.F(webFree)} ≥ {U.F(d0 / 2)}"));
             L.Add(Check.Rule(webFree >= nut + 2 - 1e-6, Severity.Warning, $"Nut clears the web{(p.B("welds") ? " weld" : "")}: {U.F(webFree)} ≥ {U.F(nut + 2)}"));

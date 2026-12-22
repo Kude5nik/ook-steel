@@ -82,7 +82,10 @@ namespace Ook.Steel.Core
         {
             FilletWeld(L, what, kf, Math.Min(t1, t2), length);
             double tk = Math.Max(t1, t2), kmin = MinLegDbn(tk);
-            L.Add(Check.Rule(kf >= kmin - 1e-9, Severity.Warning, $"{what}: kf = {U.F(kf)} ≥ {U.F(kmin)}, minimum for the thicker part t = {U.F(tk)} (DBN V.2.6-198)"));
+            double most = Math.Floor(1.2 * Math.Min(t1, t2) + 1e-9);   // a thin part allows no more: nothing to choose here
+            if (kf < kmin && most < kmin && kf >= most - 1e-9)
+                L.Add(new Check(Severity.Info, $"{what}: kf = {U.F(kf)} is the largest for the thin part t = {U.F(Math.Min(t1, t2))}; the thicker part t = {U.F(tk)} would need {U.F(kmin)}: preheat it or confirm the weld by calculation (DBN V.2.6-198)"));
+            else L.Add(Check.Rule(kf >= kmin - 1e-9, Severity.Warning, $"{what}: kf = {U.F(kf)} ≥ {U.F(kmin)}, minimum for the thicker part t = {U.F(tk)} (DBN V.2.6-198)"));
         }
 
         /// <summary>Minimum fillet leg by the thicker part (DBN V.2.6-198, manual welding, steel up to C390 / S355).</summary>

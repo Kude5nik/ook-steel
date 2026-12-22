@@ -58,18 +58,22 @@ namespace Ook.Steel.BeamColumn
         static double Thick(double min) => BeamColumnAnalysis.Thicknesses.Where(t => t >= min - 1e-9).DefaultIfEmpty(BeamColumnAnalysis.Thicknesses.Last()).First();
         static double Bf(BeamColumnCtx c) => 2 * Math.Min(U.Mm(c.Bm.Outer(c.Right)), U.Mm(c.Bm.Outer(-c.Right)));
 
+        /// <summary>Plate width between the column flanges, down to 0.1 mm.</summary>
+        static double BetweenFlanges(BeamColumnCtx c) => Math.Floor((c.ColFlangeInHi - c.ColFlangeInLo) * 10 + 1e-6) / 10;
+
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx;
             var p = _fin.Defaults(doc, ctx); // web fin plate: P1 defaults (bolt, rows, p1, e1, eb, e2, gap, tp, top, side, welds, kf, weldType)
-            int d = Math.Max(20, BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes));
-            if (c.BoltSizes.Count > 0 && !c.BoltSizes.Contains(d)) d = c.BoltSizes.OrderBy(x => Math.Abs(x - d)).First();
-            double d0 = Detailing.D0(d), nut = BeamColumnAnalysis.Dims(c, d).e / 2, bf = Bf(c);
-            double g = Math.Max(U.Ceil5(2.4 * d0), U.Ceil5(2 * (c.tw / 2 + c.r + nut + 2)));
+            double bf = Bf(c);
+            // gauge clear of the root radii; a narrow flange takes a smaller bolt so that the edge distance stays
+            double Gauge(int x) => Math.Max(U.Ceil5(2.4 * Detailing.D0(x)), U.Ceil5(2 * (c.tw / 2 + c.r + BeamColumnAnalysis.Dims(c, x).e / 2 + 2)));
+            int d = BeamColumnAnalysis.DefaultBolt(Math.Max(c.hb, 200), c.BoltSizes, x => bf >= Gauge(x) + 2 * Detailing.Cut * Detailing.D0(x) ? double.MaxValue : 0);
+            double g = Gauge(d);
             double tf = Math.Max(c.tfTop, c.tfBot);
             p["fbolt"] = "M" + d; p.Set("fg", g); p.Set("frows", c.hb >= 500 ? 4 : c.hb >= 300 ? 3 : 2);
             p.Set("fp", Detailing.DefaultPitch(d, Math.Min(c.tfTop, c.tfBot))); p.Set("feb", Detailing.DefaultEdge(d, Math.Min(c.tfTop, c.tfBot))); p.Set("fe1", Detailing.DefaultEdge(d));
-            p["ft"] = U.F(Thick(tf + 2)); p.Set("fB", Web ? c.ColFlangeInHi - c.ColFlangeInLo : bf);
+            p["ft"] = U.F(Thick(tf + 2)); p.Set("fB", Web ? BetweenFlanges(c) : bf);
             if (Web) p.Set("gap", 10);
             p.Set("kfp", Detailing.DefaultLeg(Thick(tf + 2), c.ColFaceTf));
             if (WeldedPl)
@@ -185,7 +189,7 @@ namespace Ook.Steel.BeamColumn
             Detailing.Pitch(L, "Gauge across the flange", g, d, true, Math.Min(ft, tf));
             if (n >= 2) Detailing.Pitch(L, "Pitch along the beam", fp, d, false, Math.Min(ft, tf));
             Detailing.ClearOfRoot(L, "Beam web", g / 2 - c.tw / 2 - c.r, d, nut);
-            if (Web) { fB = c.ColFlangeInHi - c.ColFlangeInLo; p.Set("fB", fB); }
+            if (Web) { fB = BetweenFlanges(c); p.Set("fB", fB); }
             else L.Add(Check.Rule(fB <= bf + 1e-6, Severity.Warning, $"Flange plate width {U.F(fB)} ≤ beam flange width {U.F(bf)}"));
             L.Add(Check.Rule(ft >= tf - 1e-6, Severity.Warning, $"Flange plate t = {U.F(ft)} ≥ beam flange t = {U.F(tf)}"));
             double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA), pc = c.BeamLineOnColA + sgn * webC;

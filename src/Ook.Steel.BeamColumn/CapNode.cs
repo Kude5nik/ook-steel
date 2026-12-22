@@ -226,7 +226,7 @@ namespace Ook.Steel.BeamColumn
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             CapParts.Slope(L, t.S.Max(s => Math.Abs(s.SlopeDeg)));
-            CapParts.ColumnLength(L, change);
+            CapParts.ColumnLength(L, t.C, change);
             foreach (var s in t.S.Where(s => !double.IsNaN(s.EndS)))
             {
                 double ext = Math.Min(s.EndA, s.EndA - EndU(t, s, p));   // a beam drawn to the column axis may always run on over the plate

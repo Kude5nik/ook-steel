@@ -90,6 +90,13 @@ namespace Ook.Steel.BeamColumn
 
         static ParamSet Copy(ParamSet p) => new ParamSet(p);
 
+        /// <summary>Distance between the flange centres of the two beams, top and bottom (sloped beams: in the plumb cut at the end plates).</summary>
+        static (double top, double bot) Apart(TwoSidedCtx t, ParamSet p)
+        {
+            var c1 = t.C1.Plumb(p.D("tp")); var c2 = t.C2.Plumb(p.D("tp")); double dz = U.Mm((c2.Pc - c1.Pc).DotProduct(c1.Up));
+            return (Math.Abs(dz + c2.yTop - c2.tfTop / 2 - c1.yTop + c1.tfTop / 2), Math.Abs(dz + c2.yBot + c2.tfBot / 2 - c1.yBot - c1.tfBot / 2));
+        }
+
         /// <summary>Values for side 2: the same, minus parts built once by side 1.</summary>
         protected virtual ParamSet Side2(TwoSidedCtx t, ParamSet p)
         {
@@ -98,12 +105,10 @@ namespace Ook.Steel.BeamColumn
             if (CommonBolts) { q.Set("noBolts", true); q.Set("gripAdd", 0); }
             else if (p.B("stiff"))
             {
-                // column stiffeners: one set when both beams have their flanges at the same levels
-                // sloped beams: levels in the plumb cut at the end plates
-                var c1 = t.C1.Plumb(p.D("tp")); var c2 = t.C2.Plumb(p.D("tp"));
-                double dTop = Math.Abs(U.Mm((c2.Pc - c1.Pc).DotProduct(c1.Up)) + c2.yTop - c1.yTop);
-                double dBot = Math.Abs(U.Mm((c2.Pc - c1.Pc).DotProduct(c1.Up)) + c2.yBot - c1.yBot);
-                if (dTop < 2 && dBot < 2) q.Set("stiff", false);
+                // column stiffeners: one for both beams where their flanges lie at one level
+                var (dTop, dBot) = Apart(t, p); double tst = p.D("tst");
+                q.Set("skipTop", dTop <= tst); q.Set("skipBot", dBot <= tst);
+                if (dTop <= tst && dBot <= tst) q.Set("stiff", false);
             }
             return q;
         }
@@ -117,7 +122,8 @@ namespace Ook.Steel.BeamColumn
         public ParamSet Defaults(Document doc, object ctx)
         {
             var t = (TwoSidedCtx)ctx;
-            var p = Inner.Defaults(doc, t.C1);
+            // common bolts: the plates suit the shallower beam (the beam tops are at one level)
+            var p = Inner.Defaults(doc, CommonBolts && t.C2.hb < t.C1.hb ? t.C2 : t.C1);
             Evaluate(ctx, p);
             return p;
         }
@@ -143,6 +149,13 @@ namespace Ook.Steel.BeamColumn
             bool shared = p.B("stiff") && !q.B("stiff"); // side 2 uses the stiffeners of side 1
             foreach (var c in L2.Where(c => c.Level != Severity.Info && c.Level != Severity.Ok && !seen.Contains(c.Text) && !(shared && c.Text.StartsWith("No column stiffeners"))))
                 L.Add(new Check(c.Level, "Opposite beam: " + c.Text));
+            if (!CommonBolts && p.B("stiff"))
+            {
+                var (dTop, dBot) = Apart(t, p); double tst = p.D("tst"), room = Math.Ceiling(tst + (p.B("welds") ? 2 * p.D("kfw") : 0) + 50);
+                foreach (var d in new[] { dTop, dBot }.Distinct())
+                    if (d > tst / 2 && d <= tst) L.Add(new Check(Severity.Warning, $"One column stiffener for both beams, flanges {U.F(Math.Round(d, 1))} mm apart: check the eccentricity"));
+                    else if (d > tst && d < room) L.Add(new Check(Severity.Warning, $"Column stiffeners of the two beams only {U.F(Math.Round(d, 1))} mm apart (< {U.F(room)}, no room to weld): use beams of one depth or a haunch"));
+            }
             if (CommonBolts)
             {
                 double dz = U.Mm((t.C2.Pc - t.C1.Pc).DotProduct(t.C1.Up)) + t.C2.yTop - t.C1.yTop;

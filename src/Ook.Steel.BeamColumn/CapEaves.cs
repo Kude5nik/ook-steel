@@ -117,7 +117,7 @@ namespace Ook.Steel.BeamColumn
             var (_, hi) = CapParts.Undersides(t, new[] { s }, tc);
             p["info_cap"] = $"{U.F(tc)} × {U.F(U1(t, s, tc) - U0(t, s, p))} × {U.F(t.CW + 2 * p.D("oy"))}";
             p["info_col"] = $"{(hi > t.Top ? "+" : "")}{U.F(Math.Round(hi - t.Top, 1))} mm";
-            CapParts.ColumnLength(L, hi - t.Top);
+            CapParts.ColumnLength(L, t.C, hi - t.Top);
             L.Add(Check.Rule(tc >= t.C.tfTop - 1e-6, Severity.Warning, $"Cap plate t = {U.F(tc)} ≥ beam flange t = {U.F(t.C.tfTop)} (it takes the flange force)"));
             L.Add(Check.Rule(Math.Min(p.D("ox"), p.D("oy")) >= kc + 3 - 1e-6, Severity.Error, $"Cap plate beyond the column {U.F(Math.Min(p.D("ox"), p.D("oy")))} ≥ weld leg + 3 = {U.F(kc + 3)}"));
             double room = t.C.tfTop + p.D("mx") - tc - kc - Math.Abs(s.M) * 30;
@@ -150,7 +150,7 @@ namespace Ook.Steel.BeamColumn
         {
             var L = base.Evaluate(ctx, p); var c = (BeamColumnCtx)ctx; var t = CapCtx.Of(c);
             double z = U.Mm((c.Pc - t.Cx).DotProduct(c.Up)) + c.yTop - TubeDiaphragm.InnerDepth(p.D("td"), c.tfTop);
-            CapParts.ColumnLength(L, z - t.Top);
+            CapParts.ColumnLength(L, t.C, z - t.Top);
             L.Add(new Check(Severity.Info, "The top diaphragm is the cap plate: the column ends under it"));
             return L;
         }

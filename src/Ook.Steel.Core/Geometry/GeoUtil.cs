@@ -58,6 +58,32 @@ namespace Ook.Steel.Core.Geometry
             return res;
         }
 
+        /// <summary>Planar faces that describe the section of a member. Some column families have a base or head plate inside: its narrow edges
+        /// (shorter than 60 mm along the axis) are left out when the member itself is longer.</summary>
+        public static List<FaceInfo> SectionFaces(Element e, XYZ axis)
+        {
+            var all = PlanarFaces(e); var plate = PlateEdges(e, axis, all);
+            return plate.Count == 0 ? all : all.Except(plate).ToList();
+        }
+        /// <summary>Narrow edges of the base or head plate inside a member family (see SectionFaces); empty for an ordinary member.</summary>
+        public static List<FaceInfo> PlateEdges(Element e, XYZ axis, List<FaceInfo> all = null)
+        {
+            var plate = (all ?? PlanarFaces(e)).Where(f => Math.Abs(f.Normal.DotProduct(axis)) < 0.02 && Along(f.Face, f.ToWorld, axis) < U.Ft(PlateEdge)).ToList();
+            if (plate.Count == 0) return plate;
+            var (mn, mx) = Extents(e, XYZ.Zero, axis, axis, axis);
+            return mx[0] - mn[0] < U.Ft(4 * PlateEdge) ? new List<FaceInfo>() : plate;
+        }
+        const double PlateEdge = 60;
+        /// <summary>Length of a face along a direction.</summary>
+        static double Along(Face f, Transform tr, XYZ axis)
+        {
+            double lo = double.MaxValue, hi = double.MinValue;
+            foreach (EdgeArray loop in f.EdgeLoops)
+                foreach (Edge ed in loop)
+                    foreach (var p in ed.Tessellate()) { double v = tr.OfPoint(p).DotProduct(axis); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+            return hi > lo ? hi - lo : 0;
+        }
+
         static void AddFaces(Solid s, Solid symbolSolid, Transform tr, List<FaceInfo> res)
         {
             foreach (Face f in s.Faces)
@@ -77,15 +103,17 @@ namespace Ook.Steel.Core.Geometry
 
         public static List<double> CylinderRadii(Element e, XYZ axis)
         {
-            var res = new List<double>();
+            var res = new List<(double r, double len)>();
             foreach (var s in Solids(e))
                 foreach (Face f in s.Faces)
                     if (f is CylindricalFace cf)
                     {
                         var ax = cf.Axis;
-                        if (ax != null && Math.Abs(ax.Normalize().DotProduct(axis)) > 0.99) res.Add(cf.get_Radius(0).GetLength());
+                        if (ax != null && Math.Abs(ax.Normalize().DotProduct(axis)) > 0.99) res.Add((cf.get_Radius(0).GetLength(), Along(f, Transform.Identity, axis)));
                     }
-            return res;
+            // holes in a base plate are not root radii
+            var longer = res.Where(x => x.len >= U.Ft(PlateEdge)).ToList();
+            return (longer.Count > 0 ? longer : res).Select(x => x.r).ToList();
         }
 
         /// <summary>Cylindrical faces coaxial with 'axis': radius and a point on the cylinder axis (world), largest first.</summary>

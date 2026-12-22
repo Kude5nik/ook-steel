@@ -103,7 +103,7 @@ namespace Ook.Steel.Core
                 bool bolt = f.Options.Count > 0 && f.Options.All(o => o.StartsWith("M") && o.Length > 1 && char.IsDigit(o[1]));
                 if (!bolt && !f.Options.All(o => U.TryParse(o, out _))) yield break;   // only thicknesses and bolt sizes
                 int i = f.Options.IndexOf(p.S(f.Key)); if (i < 0) yield break;
-                for (int s = 1; s <= (bolt ? 1 : 3); s++)
+                for (int s = 1; s <= 3; s++)
                     foreach (int j in new[] { i + s, i - s })
                         if (j >= 0 && j < f.Options.Count) yield return (f.Options[j], (bolt ? 2 : 0.4) * s);
                 yield break;
@@ -138,7 +138,7 @@ namespace Ook.Steel.Core
                     var moves = Moves(f, s.P).OrderBy(m => m.cost).ToList();
                     // a field matters only when a failing check follows it
                     bool matters = false;
-                    foreach (var probe in f.Kind == FieldKind.Choice ? moves.Take(2) : IsCount(f) || IsLeg(f) ? moves.Take(2) : moves.Where(m => m.cost >= 0).Skip(6).Take(2))
+                    foreach (var probe in f.Kind == FieldKind.Choice ? moves.Take(2) : IsCount(f) || IsLeg(f) ? moves.Take(2) : moves.Skip(6).Take(2).Concat(moves.Where(m => U.TryParse(m.v, out var w) && Math.Abs(Math.Abs(w - s.P.D(f.Key)) - 20) < 1e-6)))
                     {
                         var t = new ParamSet(s.P) { [f.Key] = probe.v };
                         var texts = new HashSet<string>(Eval(t, out _).Where(c => c.Level >= Severity.Warning).Select(c => c.Text));

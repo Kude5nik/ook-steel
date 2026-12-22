@@ -147,8 +147,9 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Change of the column length (mm, + longer): at most Pairs.ReachMm longer.</summary>
-        public static void ColumnLength(List<Check> L, double change)
+        public static void ColumnLength(List<Check> L, BeamColumnCtx c, double change)
         {
+            if (ColumnTop.OwnPlate(c)) L.Add(new Check(Severity.Warning, "The column family has a head plate of its own: switch it off in the column properties, or two plates lie on each other"));
             L.Add(Check.Rule(change <= Pairs.ReachMm + 1e-6, Severity.Error, $"Column lengthened by {U.F(Math.Max(0, change))} ≤ {U.F(Pairs.ReachMm)}"));
             if (Math.Abs(change) > 1) L.Add(new Check(Severity.Info, change > 0 ? $"The column is lengthened along its axis by {U.F(change)} mm" : $"The column is shortened by {U.F(-change)} mm"));
         }

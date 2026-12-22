@@ -110,7 +110,11 @@ namespace Ook.Steel.BeamColumn
             double e1 = Detailing.DefaultEdge(d), pitch = Detailing.DefaultPitch(d, Math.Min(a.T, c.tw));
             // a smaller angle when the pair is wider than the flat part of the column face
             double webC = BeamColumnAnalysis.WebCenterRight(c), pc = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * webC;
-            bool Fits(AngleSize s) => Math.Min(pc - c.tw / 2 - s.A - c.ColAMin, c.ColAMax - (pc + c.tw / 2 + s.A)) >= 0;
+            bool Fits(AngleSize s)
+            {
+                double r = c.tw / 2 + s.A + (Tube ? Detailing.DefaultLeg(s.T, c.ColFaceTf) : 0); // toe welds on a tube
+                return Math.Min(pc - r - c.ColAMin, c.ColAMax - (pc + r)) >= 0;
+            }
             if (!Fits(a))
             {
                 var smaller = AngleFamily.Equal.Where(s => s.A < a.A && s.A >= 50 && s.T <= Math.Min(a.T, 0.5 * d + 1e-9) && Fits(s)).OrderByDescending(s => s.A).ThenByDescending(s => s.T).FirstOrDefault();

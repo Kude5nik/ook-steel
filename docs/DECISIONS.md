@@ -222,5 +222,21 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 - Self Test checks the visibility of one bolt and one weld per family.
 - П2 stays: Pavel asked whether an end plate welded only to the web is usual. It is (SCI P358 4.1, 4.2).
 
-## Default sizes that pass every check (Pavel 2026-12-22 22:15 Kyiv: "пока не исправляй, просто запомни"; NOT started)
-- With Auto on, the numbers should be picked so that no check fails. Example: П2, I300 on 30К1, M20: p2 90 gives a plate 160 wide > flange 150; p2 80 passes. Wait for his go.
+## Fix batch of 10 items (Pavel's go 2026-12-22 23:18 Kyiv; v99)
+- AutoSize (Core/AutoSize.cs): defaults of a subtype are tuned by the smallest steps until its checks pass; only values with Auto on move. Used by the window, templates, mass placement and Self Test. Works through Fields and Evaluate only, so a new subtype needs nothing of its own. Time limit 2.5 s.
+- Plate height / width / angle length (FieldDef.Size): typed by hand within the shown range; bolt rows, pitch and edges go to Auto and are placed to suit.
+- "← Back" in the dimensions window; "Already used" on the card of the present subtype.
+- Cap plate tick (П nodes): on by default when the column ends within 250 mm of the beam top and no other column stands on it.
+- Section Colors: by part role (default) or the old rules by section and thickness. Role = shared parameter "Ook Part Role" written when a node is built; older nodes have none until rebuilt. Columns 180, beams 126 (slightly different greys per section), ribs and diaphragms 81/83/82, plates and angles 239/127/117, end plates and cap plates 166/193/176, welds 74/120/168. Not from Pavel: bolts 140, haunch and stub 152, cap plate of О6 dark (it touches the green end plate).
+- Bearing seat tick (off) in Ж1, Ж2, Ж5; Д1 and О6 have it too (shared code).
+- Angles: M12 L80x6, M16 L90x8, M20 L120x10, M24/27 L150x12, M30 L150x15; the largest that fits where these do not.
+- Weld material light grey (family cache v3). Ж3 erection plate at least 0.6h.
+
+## Pair test (Pavel 2026-12-22 23:14–23:18 Kyiv; Ook.Steel.BeamColumn/PairTest.cs)
+- "SelfTestPairs groups[;kinds][;img][;seat][;top]": usual column + beam sections on members of its own, every subtype with Auto sizes, everything rolled back. Groups I, box, round, limit, channel, multi, or one name.
+- Sections missing in Pavel's file are replaced by the nearest: 40К2 → 40К1, tube 150x8 → 200x10, 400x16 → 300x10, round 168 → 152x5, 273 → 325x8, 426 → 355.6x8.
+- Found and fixed: (1) a tube column family with a base or head plate inside was read as an I-section: faces shorter than 60 mm along the axis no longer count (GeoUtil.SectionFaces), a head plate gives a warning in the cap nodes; (2) М20 on 100 mm flanges in Ж4/ЖТ1: smaller bolt; (3) П/ПТ4 angle ignored the toe welds on a tube; (4) О4 on a narrow column: end plate bolts hit the flange bolt heads; (5) Д1 with beams of different depth: stiffeners lay in each other, now one stiffener where flanges are within its thickness; (6) Д2: plates sized by the shallower beam; (7) Ж5/О6 lowest row: room for the socket; (8) seat stiffener height follows the beam depth; (9) gauge limit of a stub splice used the tube wall.
+- Sizes cannot solve these, they stay as warnings: П1с long fin plate (z > tp/0.15), Ж4с web bolts between the column flanges, taper washers of channels.
+
+## Default sizes that pass every check (Pavel 2026-12-22 22:15 Kyiv: "пока не исправляй, просто запомни"; DONE in v99, see above)
+- With Auto on, the numbers should be picked so that no check fails. Example: П2, I300 on 30К1, M20: p2 90 gives a plate 160 wide > flange 150; p2 80 passes.

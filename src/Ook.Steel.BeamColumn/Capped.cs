@@ -90,7 +90,7 @@ namespace Ook.Steel.BeamColumn
             if (ColumnTop.Fixed(t.C.Column) is string why) L.Add(new Check(Severity.Error, why));
             L.Add(Check.Rule(p.D("capZ") >= need - 1e-6, Severity.Error, $"Cap plate {U.F(p.D("capZ"))} above the beam top ≥ {U.F(need)} (clear of the beam and the joint)"));
             L.Add(Check.Rule(o >= k + 3 - 1e-6, Severity.Error, $"Cap plate beyond the column {U.F(o)} ≥ weld leg + 3 = {U.F(k + 3)}"));
-            CapParts.ColumnLength(L, BeamTop(t, o) + p.D("capZ") - t.Top);
+            CapParts.ColumnLength(L, t.C, BeamTop(t, o) + p.D("capZ") - t.Top);
             if (p.B("welds")) CapParts.ColumnWeld(L, t, p.D("capK"), tc);
             return L;
         }

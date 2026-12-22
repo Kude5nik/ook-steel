@@ -36,6 +36,7 @@ namespace Ook.Steel.BeamColumn
 
         public override IList<(string name, Sketch sketch)> DimViews => DimSketches.StubSplice();
         protected override bool BoltsToColumn => false;
+        protected override double OtherT(BeamColumnCtx c, double tp) => tp;
         protected override double Grip(BeamColumnCtx c, ParamSet p) => 2 * p.D("tp");
         /// <summary>The beam end plate sits Ls + tp out from the column face (stub, then the stub end plate).</summary>
         protected override BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) =>

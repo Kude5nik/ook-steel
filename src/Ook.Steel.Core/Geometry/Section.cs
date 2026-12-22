@@ -150,7 +150,7 @@ namespace Ook.Steel.Core.Geometry
             var c1 = (cands[0] - axis * cands[0].DotProduct(axis)).Normalize();
             var c2 = axis.CrossProduct(c1).Normalize();
 
-            var faces = GeoUtil.PlanarFaces(e);
+            var faces = GeoUtil.SectionFaces(e, axis);
             if (faces.Count == 0) throw new OokException($"Could not read geometry of element {Ids.Value(e.Id)}.");
             double tol = U.Ft(0.5);
             var ch = ReadChannel(e, faces, origin, axis, c1, c2);

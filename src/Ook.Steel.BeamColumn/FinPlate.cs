@@ -158,7 +158,7 @@ namespace Ook.Steel.BeamColumn
             catch (OokException ex)
             {
                 var cyl = GeoUtil.Cylinders(col, c.Up);
-                if (cyl.Count == 0 || GeoUtil.PlanarFaces(col).Any(f => Math.Abs(f.Normal.DotProduct(c.Up)) < 0.01)) throw new OokException("Column: " + ex.Message);
+                if (cyl.Count == 0 || GeoUtil.SectionFaces(col, c.Up).Any(f => Math.Abs(f.Normal.DotProduct(c.Up)) < 0.01)) throw new OokException("Column: " + ex.Message);
                 c.Round = true;
                 c.ColRadius = U.Mm(cyl[0].r);
                 var inner = cyl.Where(x => x.r < cyl[0].r - U.Ft(0.5)).Select(x => x.r).DefaultIfEmpty(0).Max();

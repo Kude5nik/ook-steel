@@ -16,7 +16,7 @@ namespace Ook.Steel.BeamColumn
         const string Mode = "col.mode";
 
         // The checks ask for the column ends on every change in the window: kept per analysed joint until the plugin moves a column end.
-        class Ends { public int Stamp; public readonly Dictionary<string, double> H = new Dictionary<string, double>(); }
+        class Ends { public bool? Plate; public int Stamp; public readonly Dictionary<string, double> H = new Dictionary<string, double>(); }
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BeamColumnCtx, Ends> _ends = new System.Runtime.CompilerServices.ConditionalWeakTable<BeamColumnCtx, Ends>();
         static int _stamp;
         /// <summary>Height for an analysed joint, read from the geometry once.</summary>
@@ -27,6 +27,18 @@ namespace Ook.Steel.BeamColumn
             string k = $"{up.X:F6} {up.Y:F6} {up.Z:F6} {origin.DotProduct(up):F6}";
             if (!e.H.TryGetValue(k, out var h)) e.H[k] = h = Height(c.Column, up, origin);
             return h;
+        }
+
+        /// <summary>The column family brings its own plate at the top.</summary>
+        public static bool OwnPlate(BeamColumnCtx c)
+        {
+            var e = _ends.GetOrCreateValue(c);
+            if (e.Plate == null)
+            {
+                double top = Height(c.Column, c.Up, c.ColAxisPt);
+                e.Plate = GeoUtil.PlateEdges(c.Column, c.Up).Any(f => U.Mm((f.Origin - c.ColAxisPt).DotProduct(c.Up)) > top - 100);
+            }
+            return e.Plate.Value;
         }
 
         /// <summary>Highest point of the column along its axis, mm from the given point.</summary>
