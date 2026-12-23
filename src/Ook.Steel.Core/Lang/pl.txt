@@ -1479,3 +1479,6 @@ mm first (Edit Connection) => mm (Edit Connection)
 Its bolts through the column web would meet those of => Jego śruby przez środnik słupa trafiłyby na śruby węzła
 on the other side => z drugiej strony
 Take one connection for both beams (D2), or => Weź jedno połączenie dla obu belek (D2) albo
+Another beam ends at the side of this column at the same height: the eaves knee T6 is for one beam. Take R5 for this beam => Z boku słupa na tej samej wysokości dochodzi inna belka: naroże okapowe T6 jest dla jednej belki. Weź dla tej belki R5
+Its bolts through the column flange would meet the column stiffeners of => Jego śruby przez półkę słupa trafiłyby w żebra słupa węzła
+Its parts rise above the beam, into the cap plate of => Jego części wystają ponad belkę, w płytę górną węzła

@@ -201,6 +201,7 @@ namespace Ook.Steel.BeamColumn
             if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, tmin, true, d0);
             Detailing.Pitch(L, "p2", g, d, true, tmin, true, d0);
             Detailing.PinnedPlate(L, tp, d);
+            Between.Bolts(L, c, Between.FlangeRows(this, c, p), nut);
 
             // plate on the beam end, between the beam flanges
             double bfMin = Math.Min(U.Mm(c.Bm.Outer(c.Right)), U.Mm(c.Bm.Outer(-c.Right))) * 2;

@@ -1479,3 +1479,6 @@ mm first (Edit Connection) => mm (Edit Connection)
 Its bolts through the column web would meet those of => Ses boulons dans l'âme du poteau rencontreraient ceux de
 on the other side => de l'autre côté
 Take one connection for both beams (D2), or => Prenez un seul assemblage pour les deux poutres (D2) ou
+Another beam ends at the side of this column at the same height: the eaves knee T6 is for one beam. Take R5 for this beam => Une autre poutre arrive sur le côté de ce poteau à la même hauteur : l'angle de rive T6 est prévu pour une seule poutre. Prenez R5 pour cette poutre
+Its bolts through the column flange would meet the column stiffeners of => Ses boulons dans la semelle du poteau rencontreraient les raidisseurs du poteau de
+Its parts rise above the beam, into the cap plate of => Ses pièces dépassent la poutre et touchent la platine de tête de

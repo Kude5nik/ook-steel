@@ -185,6 +185,7 @@ namespace Ook.Steel.BeamColumn
             Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, d, t);
             if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, Math.Min(t, c.tw));
             BeamColumnAnalysis.BetweenBeamFlanges(L, c, top, H);
+            Between.Bolts(L, c, Between.FlangeRows(this, c, p), nut);
             Detailing.PinnedPlate(L, t, d);   // SCI P358: 8–10 mm cleats with M20 keep the joint pinned
             L.Add(Check.Rule(gap >= 10 - 1e-6, Severity.Warning, $"Gap beam end to column {U.F(gap)} ≥ 10 (SCI P358)"));
             // beam leg

@@ -66,6 +66,18 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(free >= 2 - 1e-6, free + r.Leg < 0 ? Severity.Error : Severity.Warning, $"Bolt heads clear the column stiffeners of the other beam and their welds: {U.F(Math.Round(free, 1))} ≥ 2"));
         }
 
+        /// <summary>Bolt rows of a pinned type through the flange of an I column, on the beam axes; other types: none (the rigid ones have their own list).</summary>
+        internal static IEnumerable<double> FlangeRows(IConnectionType t, BeamColumnCtx c, ParamSet p)
+        {
+            if (c.Box || c.Round || !c.ToFlange) yield break;
+            switch (t.Kind.Substring(t.Kind.IndexOf('.') + 1))
+            {
+                case "EndPlate": case "AngleCleats": for (int i = 0; i < p.I("rows"); i++) yield return c.yTop - p.D("top") - p.D("e1") - i * p.D("p1"); break;
+                case "EndPlateFull": for (int i = 0; i < p.I("rows"); i++) yield return c.yTop - p.D("e1") - i * p.D("p1"); break;
+                case "SeatAngles": yield return c.yBot - p.D("wsv"); if (p.B("top")) yield return c.yTop + p.D("wtv"); break;
+            }
+        }
+
         /// <summary>Column stiffeners of this connection against the beams that run up to the column web.</summary>
         internal static void Stiffeners(List<Check> L, BeamColumnCtx c, List<ColumnPlate> own)
         {
@@ -156,6 +168,12 @@ namespace Ook.Steel.BeamColumn
         static (double lo, double hi) Takes(IConnectionType t, BeamColumnCtx c0, ParamSet p)
         {
             var c = c0.Plumb(0); double z = Z(c, c.Pc), lo = z + c.yBot, hi = z + c.yTop; if (p == null) return (lo, hi);
+            if (Beside.AtWeb(t.Kind) && c0.SlopeDeg > 0.5)
+            {
+                // a sloped beam between the column flanges is lower or higher at their edges than at the web
+                double rise = -c0.O.DotProduct(c0.Up) / Math.Max(0.1, Math.Cos(c0.SlopeDeg * Math.PI / 180)) * U.Mm(c0.Col.WMax - c0.Col.WMin) / 2;
+                lo += Math.Min(0, rise); hi += Math.Max(0, rise);
+            }
             double A(string key) => AngleRules.Size(p, key)?.A ?? 0;
             switch (t.Kind.Substring(t.Kind.IndexOf('.') + 1))
             {
@@ -188,6 +206,7 @@ namespace Ook.Steel.BeamColumn
             var near = new Near { Capped = others.Any(o => o.p.B("cap") || Registry.OnTop.Contains(o.type.Kind) || o.type is CapEaves) };
             if (near.Capped && Registry.OnTop.Contains(type.Kind)) return ("Another connection already has a cap plate on this column.", null);
             if (ctx is CapCtx cap && AtSide(doc, cap) is string side) return (side, null);
+            if (type is CapEaves && ctx is BeamColumnCtx knee && AtKnee(doc, knee) is string other) return (other, null);
             var one = Each(ctx).FirstOrDefault();
             if (one == null || one.Over) return (null, null);
             others = others.Where(o => Each(o.ctx).All(c => !c.Over)).ToList();
@@ -196,13 +215,19 @@ namespace Ook.Steel.BeamColumn
                 var plates = PlatesOf(t, cx, p); near.Plates.AddRange(plates);
                 if (one.Box || one.Round) continue;
                 near.Beams.AddRange(BeamsOf(t, cx, p));
+                foreach (var b0 in Each(cx))
+                {
+                    var b = b0.Plumb(0); int d = BeamColumnAnalysis.BoltD(p); double zb = Z(b, b.Pc);
+                    foreach (var y in FlangeRows(t, b, p)) { double half = BeamColumnAnalysis.Dims(b, d).e / 2 + 2; foreach (int s in new[] { 1, -1 }) near.Beams.Add((zb + y - half, zb + y + half, s, Registry.Code(t.Kind))); }
+                }
                 // a fin plate that is only set moves clear of the stiffeners, one in the model stays where it is
                 if (p.B(Flow.InModel) && t.Kind == "BeamColumn.FinPlateWeb" && cx is BeamColumnCtx fc) { var (lo, hi) = FinPlate.TakesAtWeb(t, fc, p); near.Beams.Add((lo, hi, Side(fc), Registry.Code(t.Kind))); }
                 near.Beams.AddRange(plates.Where(r => r.OfBeam).Select(r => (r.Lo, r.Hi, r.Side, r.Code)));
             }
             if (IsFin(type.Kind)) near.MinGap = GapFor(one, others);
             double top = Z(one, one.Pc) + one.yTop;
-            near.NoCap = others.Where(o => Registry.IsRigid(o.type) && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600)).Select(o => Registry.Code(o.type.Kind)).FirstOrDefault();
+            bool High(IConnectionType t, object cx, ParamSet p, double level) => Each(cx).Any(c => { double hi = Takes(t, c, p).hi; return hi > level && hi < level + 600; });
+            near.NoCap = others.Where(o => Registry.IsRigid(o.type) && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600) || High(o.type, o.ctx, o.p, top + 10.5)).Select(o => Registry.Code(o.type.Kind)).FirstOrDefault();
             if (Registry.IsRigid(type) && others.FirstOrDefault(o => o.p.B(Flow.InModel) && o.p.B("cap") && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600)) is var capped && capped.type != null)
                 return ($"Its plates rise above the beam, into the cap plate of {Registry.Code(capped.type.Kind)}. Switch the cap plate off there first (Edit Connection)", null);
             void Set(Near n) { if (ctx is TwoSidedCtx tc) tc.Near = tc.C1.Near = tc.C2.Near = n; else foreach (var c in Each(ctx)) c.Near = n; }
@@ -214,6 +239,13 @@ namespace Ook.Steel.BeamColumn
                     if (Each(cx).FirstOrDefault() is BeamColumnCtx fc && GapFor(fc, me) > p.D("gap") + 1)
                         return ($"Its plates would meet the beam of {Registry.Code(t.Kind)}, which ends too close to the column. Give that beam a gap of {U.F(GapFor(fc, me))} mm first (Edit Connection)", null);
             }
+            if (others.Where(o => o.p.B(Flow.InModel) && o.p.B("cap")).ToList() is var caps && caps.Count > 0)
+            {
+                var sizes = type.Defaults(doc, ctx);
+                foreach (var o in caps)
+                    if (Each(o.ctx).Any(c => High(type, ctx, sizes, Z(c, c.Pc) + c.Plumb(0).yTop + o.p.D("capZ"))))
+                        return ($"Its parts rise above the beam, into the cap plate of {Registry.Code(o.type.Kind)}. Switch the cap plate off there first (Edit Connection)", null);
+            }
             if (one.Box || one.Round) return (IsFin(type.Kind) ? null : OnTube(type, ctx, type.Defaults(doc, ctx), near, others), null);
             var def = type.Defaults(doc, ctx); var mineAtWeb = BoltedToWeb(type, ctx, def).ToList();
             if (mineAtWeb.Count > 0)
@@ -221,6 +253,12 @@ namespace Ook.Steel.BeamColumn
                     if (BoltedToWeb(t, cx, p).Any(o => mineAtWeb.Any(m => m.side != o.side && m.lo < o.hi - 0.5 && m.hi > o.lo + 0.5)))
                         return ($"Its bolts through the column web would meet those of {Registry.Code(t.Kind)} on the other side. Take one connection for both beams (D2), or P1w for this beam", null);
             if (near.Plates.Count == 0 && near.Beams.Count == 0) return (null, null);
+            if (near.Plates.Count > 0 && ctx is BeamColumnCtx fl && FlangeRows(type, fl, def).Any())
+            {
+                bool Hits(ParamSet p) { var b = fl.Plumb(0); var l = new List<Check>(); Bolts(l, b, FlangeRows(type, b, p), BeamColumnAnalysis.Dims(b, BeamColumnAnalysis.BoltD(p)).e / 2); return l.Any(k => k.Level == Severity.Error); }
+                if (Hits(def) && Hits(AutoSize.Defaults(type, doc, ctx)))
+                    return ($"Its bolts through the column flange would meet the column stiffeners of {near.Plates[0].Code}. Take P1 for this beam", null);
+            }
             if (Beside.AtWeb(type.Kind))
             {
                 foreach (var b in BeamsOf(type, ctx, def))
@@ -243,19 +281,27 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>A beam can lie on the column only when no other beam runs into the side of the column up there: the column is cut down to the
         /// underside of the beam. Null: free.</summary>
-        static string AtSide(Document doc, CapCtx t)
+        static string AtSide(Document doc, CapCtx t) => t.S.Count > 0 && SideBeam(doc, t.C, new[] { t.C.Beam.Id, t.Beam2?.Id }, t.Cx, t.S.Min(s => s.Z0) - 40)
+            ? "Another beam ends at the side of this column at the same height: the column cannot be cut down under this beam" : null;
+
+        /// <summary>T6 takes the whole column top at the height of its beam: no room for a second beam there.</summary>
+        static string AtKnee(Document doc, BeamColumnCtx c) => SideBeam(doc, c, new[] { c.Beam.Id }, c.Pc, c.Plumb(0).yBot)
+            ? "Another beam ends at the side of this column at the same height: the eaves knee T6 is for one beam. Take R5 for this beam" : null;
+
+        /// <summary>Another beam ends at the side of the column with its top above 'under' (mm from the point 'zero').</summary>
+        static bool SideBeam(Document doc, BeamColumnCtx me, ElementId[] mine, XYZ zero, double under)
         {
-            var bb = t.C.Column.get_BoundingBox(null); if (bb == null || t.S.Count == 0) return null;
-            var mine = new[] { t.C.Beam.Id, t.Beam2?.Id }; double under = t.S.Min(s => s.Z0), pad = U.Ft(Pairs.ReachMm + 50), top = bb.Max.Z + U.Ft(1000);
+            var bb = me.Column.get_BoundingBox(null); if (bb == null) return false;
+            double pad = U.Ft(Pairs.ReachMm + 50), top = bb.Max.Z + U.Ft(1000);
             var box = new Outline(new XYZ(bb.Min.X - pad, bb.Min.Y - pad, bb.Min.Z), new XYZ(bb.Max.X + pad, bb.Max.Y + pad, top));
-            foreach (var b in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().WherePasses(new BoundingBoxIntersectsFilter(box)).Where(e => !mine.Contains(e.Id) && e.Id != t.C.Column.Id))
+            foreach (var b in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().WherePasses(new BoundingBoxIntersectsFilter(box)).Where(e => !mine.Contains(e.Id) && e.Id != me.Column.Id))
             {
                 BeamColumnCtx c;
-                try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { t.C.Column, b }); }
+                try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b }); }
                 catch (Exception) { continue; }   // does not end at the side of this column
-                if (U.Mm((c.Pc - t.Cx).DotProduct(t.Up)) + c.yTop > under - 40) return "Another beam ends at the side of this column at the same height: the column cannot be cut down under this beam";
+                if (U.Mm((c.Pc - zero).DotProduct(me.Up)) + c.yTop > under) return true;
             }
-            return null;
+            return false;
         }
 
         /// <summary>Tube columns: diaphragms project all round, so nothing else can end at the tube at their level.</summary>

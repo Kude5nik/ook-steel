@@ -130,6 +130,7 @@ namespace Ook.Steel.BeamColumn
             AngleRules.LegBolt(L, "Seat angle, leg under the beam", sa.B, ws, sa, d, nut);
             L.Add(Check.Rule(sa.B - gap >= 60, Severity.Warning, $"Bearing length of the beam on the seat {U.F(sa.B - gap)} ≥ 60"));
             L.Add(Check.Rule(sa.A >= sa.B, Severity.Warning, $"Seat angle: long leg on the column {U.F(sa.A)} ≥ {U.F(sa.B)}"));
+            Between.Bolts(L, c, Between.FlangeRows(this, c, p), nut);
             if (!Tube)
             {
                 AngleRules.LegBolt(L, "Seat angle, leg on the column", sa.A, wsv, sa, d, nut);
