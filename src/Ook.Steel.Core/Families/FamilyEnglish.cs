@@ -316,8 +316,10 @@ namespace Ook.Steel.Core.Families
                         if (BuiltIn(p) || p.StorageType == StorageType.ElementId) continue;
                         object v = p.StorageType == StorageType.Double ? (object)(ft.AsDouble(p) is double d ? Math.Round(d, 7) : 0) : p.StorageType == StorageType.Integer ? ft.AsInteger(p) ?? 0 : (object)(ft.AsString(p) ?? "");
                         string pn = p.Definition.Name; if (pn == ParamNames.BoltMass || pn == "МассаБолта") v = "start value";   // set by the plugin for every bolt
+                        // texts that only named the nut and the washer inside the bolt: Revit does not let the link be made again and nobody sees them there
+                        bool text = (ParamNames.English(pn) ?? pn) is string q0 && (q0 == "Nut Designation" || q0 == "Washer Designation");
                         bool bolt = pn == "Рзм.Длина" || pn == "Мрк.МаркаКонструкции" || pn == "Мтрл.КлассПрочности" ? fm.get_Parameter("ТолщинаКрепления") != null : pn == ParamNames.ShankLength || pn == "Inner Mark" || pn == ParamNames.BoltGrade;
-                        res[tn + (bolt ? Inner(pn, pn) : ParamNames.English(pn) ?? pn)] = $"{v}, {p.AssociatedParameters.Size} link(s), {(p.IsInstance ? "instance" : "type")}{(p.IsDeterminedByFormula ? ", formula" : "")}{(p.IsShared && !bolt ? ", " + p.GUID : "")}";
+                        res[tn + (bolt ? Inner(pn, pn) : ParamNames.English(pn) ?? pn)] = $"{v}, {(text ? "any" : p.AssociatedParameters.Size.ToString())} link(s), {(p.IsInstance ? "instance" : "type")}{(p.IsDeterminedByFormula ? ", formula" : "")}{(p.IsShared && !bolt ? ", " + p.GUID : "")}";
                     }
                     var solids = new FilteredElementCollector(fd).WherePasses(new LogicalOrFilter(new ElementClassFilter(typeof(GenericForm)), new ElementClassFilter(typeof(FamilyInstance)))).SelectMany(e => GeoUtil.Solids(e)).Where(s => s.Volume > 1e-9).ToList();
                     var pts = solids.SelectMany(s => s.Edges.Cast<Edge>().SelectMany(e => e.Tessellate())).ToList();
