@@ -1476,3 +1476,6 @@ Its plates would meet the beam of => Ses platines rencontreraient la poutre de
 which ends too close to the column => qui se termine trop près du poteau
 Give that beam a gap of => Donnez d'abord à cette poutre un jeu de
 mm first (Edit Connection) => mm (Edit Connection)
+Its bolts through the column web would meet those of => Ses boulons dans l'âme du poteau rencontreraient ceux de
+on the other side => de l'autre côté
+Take one connection for both beams (D2), or => Prenez un seul assemblage pour les deux poutres (D2) ou

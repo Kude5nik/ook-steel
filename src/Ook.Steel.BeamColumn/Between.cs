@@ -147,8 +147,38 @@ namespace Ook.Steel.BeamColumn
             foreach (var c0 in ctx is TwoSidedCtx tc ? new[] { tc.C1, tc.C2 } : new[] { ctx as BeamColumnCtx })
             {
                 if (c0 == null) continue;
-                var c = c0.Plumb(0); double z = Z(c, c.Pc), seat = p == null || t is EndPlate ? 0 : p.D("ts") + p.D("hs");
-                yield return (z + c.yBot - seat, z + c.yTop, Side(c), Registry.Code(t.Kind));
+                var (lo, hi) = Takes(t, c0, p);
+                yield return (lo, hi, Side(c0), Registry.Code(t.Kind));
+            }
+        }
+
+        /// <summary>Heights that a beam takes at the column with what stands above and below it: a seat, seat angles, an end plate deeper than the beam.</summary>
+        static (double lo, double hi) Takes(IConnectionType t, BeamColumnCtx c0, ParamSet p)
+        {
+            var c = c0.Plumb(0); double z = Z(c, c.Pc), lo = z + c.yBot, hi = z + c.yTop; if (p == null) return (lo, hi);
+            double A(string key) => AngleRules.Size(p, key)?.A ?? 0;
+            switch (t.Kind.Substring(t.Kind.IndexOf('.') + 1))
+            {
+                case "Seat": case "SeatTube": case "SeatWeb": return (lo - p.D("ts") - p.D("hs"), hi + (p.B("top") ? p.D("tt") : 0));
+                case "SeatAngles": case "SeatAnglesTube": case "SeatAnglesWeb": return (lo - A("seat"), hi + (p.B("top") ? A("topAngle") : 0));
+                case "EndPlateFull": case "EndPlateFullWeb": return (lo - p.D("ov"), hi + p.D("ov"));
+                default: return (lo, hi);
+            }
+        }
+
+        /// <summary>Heights of the plates and angles bolted through the column web; empty: the joint has no bolts there.</summary>
+        static IEnumerable<(double lo, double hi, int side)> BoltedToWeb(IConnectionType t, object ctx, ParamSet p)
+        {
+            foreach (var c0 in Each(ctx))
+            {
+                var c = c0.Plumb(0); double z = Z(c, c.Pc), top = z + c.yTop, bot = z + c.yBot; int side = 0;
+                switch (t.Kind.Substring(t.Kind.IndexOf('.') + 1))
+                {
+                    case "EndPlateWeb": case "AngleCleatsWeb": side = Side(c0); yield return (top - p.D("top") - p.D("H"), top - p.D("top"), side); break;
+                    case "EndPlateFullWeb": case "TwoSidedWebEndPlates": side = Side(c0); yield return (bot - p.D("ov"), top + p.D("ov"), side); break;
+                    case "SeatAnglesWeb":
+                        side = Side(c0); var (lo, hi) = Takes(t, c0, p); yield return (lo, bot, side); if (p.B("top")) yield return (top, hi, side); break;
+                }
             }
         }
 
@@ -184,22 +214,27 @@ namespace Ook.Steel.BeamColumn
                     if (Each(cx).FirstOrDefault() is BeamColumnCtx fc && GapFor(fc, me) > p.D("gap") + 1)
                         return ($"Its plates would meet the beam of {Registry.Code(t.Kind)}, which ends too close to the column. Give that beam a gap of {U.F(GapFor(fc, me))} mm first (Edit Connection)", null);
             }
-            if (one.Box || one.Round) return (IsFin(type.Kind) ? null : OnTube(type, ctx, type.Defaults(doc, ctx), near), null);
+            if (one.Box || one.Round) return (IsFin(type.Kind) ? null : OnTube(type, ctx, type.Defaults(doc, ctx), near, others), null);
+            var def = type.Defaults(doc, ctx); var mineAtWeb = BoltedToWeb(type, ctx, def).ToList();
+            if (mineAtWeb.Count > 0)
+                foreach (var (t, cx, p) in others)
+                    if (BoltedToWeb(t, cx, p).Any(o => mineAtWeb.Any(m => m.side != o.side && m.lo < o.hi - 0.5 && m.hi > o.lo + 0.5)))
+                        return ($"Its bolts through the column web would meet those of {Registry.Code(t.Kind)} on the other side. Take one connection for both beams (D2), or P1w for this beam", null);
             if (near.Plates.Count == 0 && near.Beams.Count == 0) return (null, null);
             if (Beside.AtWeb(type.Kind))
             {
-                foreach (var b in BeamsOf(type, ctx, type.Defaults(doc, ctx)))
+                foreach (var b in BeamsOf(type, ctx, def))
                     if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == b.side) && r.Hi > b.lo + 0.5 && r.Lo < b.hi - 0.5) is ColumnPlate r1)
                         return ($"The beam would run between the column flanges into the plates of {r1.Code}. Take P1w, or switch off the column stiffeners there", null);
                 return (null, null);
             }
-            var own = PlatesOf(type, ctx, type.Defaults(doc, ctx));
+            var own = PlatesOf(type, ctx, def);
             if (own.FirstOrDefault(r => r.OfBeam) is ColumnPlate mine)
             {
                 foreach (var a in own.Where(r => r.OfBeam))
                     if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == a.Side) && r.Hi > a.Lo + 0.5 && r.Lo < a.Hi - 0.5) is ColumnPlate r1)
                         return ($"Its flange plates would meet the column stiffeners of {r1.Code}. Switch the stiffeners off there to use this type", null);
-                return (null, null);
+                own = own.Where(r => !r.OfBeam).ToList();   // its stiffeners on the other side of the web
             }
             if (!(Meets(near, own) is string code)) return (null, null);
             near.NoStiff = true; Set(near);
@@ -224,13 +259,18 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Tube columns: diaphragms project all round, so nothing else can end at the tube at their level.</summary>
-        static string OnTube(IConnectionType type, object ctx, ParamSet p, Near near)
+        static string OnTube(IConnectionType type, object ctx, ParamSet p, Near near, IList<(IConnectionType type, object ctx, ParamSet p)> others)
         {
-            if (near.Plates.Count == 0) return null;
             var own = PlatesOf(type, ctx, p); string fin = Each(ctx).First().Round ? "P1" : "H1";
             double lo, hi;
             if (own.Count > 0) { lo = own.Min(r => r.Lo); hi = own.Max(r => r.Hi); }
-            else { var c = Each(ctx).First().Plumb(0); double z = Z(c, c.Pc); lo = z + c.yBot; hi = z + c.yTop; }
+            else (lo, hi) = Takes(type, Each(ctx).First(), p);
+            if (own.Count > 0)
+                foreach (var o in others.Where(o => !IsFin(o.type.Kind) && PlatesOf(o.type, o.ctx, o.p).Count == 0 && Each(o.ctx).Any()))
+                {
+                    var (l, h) = Takes(o.type, Each(o.ctx).First(), o.p);
+                    if (own.Any(r => r.Lo < h && r.Hi > l)) return $"Its plates would meet the beam of {Registry.Code(o.type.Kind)}. Take one connection for all beams, or {fin} for this beam";
+                }
             foreach (var g in near.Plates.GroupBy(r => r.Code))
                 if (own.Count > 0 ? g.Min(r => r.Lo) < hi && g.Max(r => r.Hi) > lo : g.Any(r => r.Lo < hi && r.Hi > lo))
                     return own.Count > 0 ? $"Its diaphragms would meet those of {g.Key}. Take one connection for all beams, or {fin} for this beam" : $"The beam would run into the diaphragms of {g.Key}. Take {fin} for this beam";

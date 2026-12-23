@@ -1502,3 +1502,6 @@ Its plates would meet the beam of => Его пластины упёрлись б
 which ends too close to the column => она заканчивается слишком близко к колонне
 Give that beam a gap of => Сначала задайте той балке зазор
 mm first (Edit Connection) => мм (Edit Connection)
+Its bolts through the column web would meet those of => Его болты через стенку колонны встретились бы с болтами узла
+on the other side => с другой стороны
+Take one connection for both beams (D2), or => Возьмите один узел на обе балки (D2) или

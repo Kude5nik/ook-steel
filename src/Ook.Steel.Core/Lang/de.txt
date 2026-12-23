@@ -1476,3 +1476,6 @@ Its plates would meet the beam of => Seine Bleche träfen auf den Träger von
 which ends too close to the column => der zu nah an der Stütze endet
 Give that beam a gap of => Zuerst jenem Träger einen Spalt geben von
 mm first (Edit Connection) => mm (Edit Connection)
+Its bolts through the column web would meet those of => Seine Schrauben durch den Stützensteg träfen auf die von
+on the other side => auf der anderen Seite
+Take one connection for both beams (D2), or => Einen Anschluss für beide Träger nehmen (D2) oder

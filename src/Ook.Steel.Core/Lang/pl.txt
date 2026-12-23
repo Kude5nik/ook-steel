@@ -1476,3 +1476,6 @@ Its plates would meet the beam of => Jego blachy trafiłyby na belkę węzła
 which ends too close to the column => która kończy się zbyt blisko słupa
 Give that beam a gap of => Najpierw ustaw tej belce odstęp
 mm first (Edit Connection) => mm (Edit Connection)
+Its bolts through the column web would meet those of => Jego śruby przez środnik słupa trafiłyby na śruby węzła
+on the other side => z drugiej strony
+Take one connection for both beams (D2), or => Weź jedno połączenie dla obu belek (D2) albo
