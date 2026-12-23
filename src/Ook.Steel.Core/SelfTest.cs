@@ -451,6 +451,60 @@ namespace Ook.Steel.Core
             return $"ext {ext(BuiltInParameter.START_EXTENSION)}/{ext(BuiltInParameter.END_EXTENSION)} line {Log.P(lc?.Curve.GetEndPoint(0))}-{Log.P(lc?.Curve.GetEndPoint(1))}{top}";
         }
 
+        /// <summary>Nodes for the developer commands when the model has none: one of each of these subtypes on its own beam. Runs inside a transaction
+        /// group of the caller, which is rolled back.</summary>
+        internal static List<ConnectionRecord> Samples(UIApplication ui, int max = 5)
+        {
+            var doc = ui.ActiveUIDocument.Document; var used = new HashSet<ElementId>(); IgnoreSelection = true;
+            try
+            {
+                var pairs = FindPairs(ui); var parts = Pairs.Parts(doc);
+                foreach (var k in new[] { "FinPlate", "AngleCleats", "ExtendedEndPlate", "FinPlateWeb", "SeatAngles", "FinPlateTube", "RoundStubSplice" })
+                    foreach (var (col, beam) in pairs)
+                    {
+                        if (used.Count >= max) return ConnectionStore.All(doc);
+                        if (used.Contains(beam.Id) || !Registry.Types.TryGetValue("BeamColumn." + k, out var type)) continue;
+                        var m = new List<Element> { col, beam };
+                        try
+                        {
+                            var ctx = type.Analyze(doc, m); var p = AutoSize.Defaults(type, doc, ctx);
+                            if (Check.Blocking(type.Evaluate(ctx, p), p) != null) continue;
+                            Flow.Run(doc, type, m, p, null, type.Title); used.Add(beam.Id); Log.Write($"SAMPLE {k} on {Pairs.Where(m)}"); break;
+                        }
+                        catch (OokException) { }
+                        catch (Exception ex) { Log.Write($"SAMPLE {k}: {ex}"); }
+                    }
+            }
+            finally { IgnoreSelection = false; }
+            return ConnectionStore.All(doc);
+        }
+
+        /// <summary>Developer command "RemoveTest": nodes are built on free beams and deleted the way the button in Connection Templates does it;
+        /// the parts have to be gone and the members as before. Rolled back.</summary>
+        internal static Result RemoveTest(UIApplication ui)
+        {
+            var doc = ui.ActiveUIDocument.Document; bool quiet = Flow.Quiet; Flow.Quiet = true;
+            using (new Unattended(ui))
+            using (var tg = new TransactionGroup(doc, "Ook delete test"))
+                try
+                {
+                    tg.Start(); var had = ConnectionStore.All(doc).Select(r => r.Id).ToList();
+                    var before = FindPairs(ui).SelectMany(p => new[] { p.col, p.beam }).GroupBy(e => e.Id).ToDictionary(g => g.Key, g => MemberState(g.First()));
+                    var recs = Samples(ui).Where(r => !had.Contains(r.Id)).ToList(); int all = recs.Count;
+                    var first = recs.Take(2).ToList(); var rest = recs.Skip(2).ToList();
+                    foreach (var part in new[] { first, rest })
+                    {
+                        var (done, failed) = Manager.RemoveRecords(doc, part); var left = ConnectionStore.All(doc);
+                        bool ok = done.Count == part.Count && failed.Count == 0 && !left.Any(r => done.Contains(r.Id)) && !part.SelectMany(r => r.Parts).Any(id => doc.GetElement(id) != null)
+                            && part.SelectMany(r => r.Members).Distinct().Where(id => !left.Any(r => r.Members.Contains(id))).All(id => !before.TryGetValue(id, out var was) || SameState(was, MemberState(doc.GetElement(id))));
+                        Log.Write($"REMOVE {(ok ? "PASS" : "FAIL")}: {done.Count} of {part.Count} deleted ({string.Join(", ", part.Select(r => r.Kind))}), {left.Count - had.Count} of {all} left; {string.Join("; ", failed)}");
+                    }
+                }
+                catch (Exception ex) { Log.Write("REMOVE FAIL: " + ex); }
+                finally { Flow.Quiet = quiet; Flow.Warnings.Clear(); tg.RollBack(); }
+            return Result.Succeeded;
+        }
+
         static List<(Element col, Element beam)> FindPairs(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document;

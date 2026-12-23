@@ -29,11 +29,11 @@ namespace Ook.Steel.Core.UI
         readonly TreeView _tree = new TreeView { MinWidth = 330 };
         readonly TextBlock _info = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Width = 230 };
         readonly Dictionary<string, Button> _btn = new Dictionary<string, Button>();
-        readonly CheckBox _onlySel; readonly Func<List<ScheduleOffer>> _schedules;
+        readonly CheckBox _onlySel; readonly Func<int> _selected; readonly Func<List<ScheduleOffer>> _schedules;
 
-        public ManagerWindow(Func<List<MgrGroup>> load, int selectedInModel, int connections, bool checkShown, Func<string, MgrRow, bool, bool> act, Func<List<ScheduleOffer>> schedules)
+        public ManagerWindow(Func<List<MgrGroup>> load, Func<int> selectedInModel, int connections, bool checkShown, Func<string, MgrRow, bool, bool> act, Func<List<ScheduleOffer>> schedules)
         {
-            _load = load; _act = act;
+            _load = load; _act = act; _selected = selectedInModel; int picked = _selected();
             Look.OwnByRevit(this);
             Title = Lang.T("Connection Templates"); FontFamily = Look.Font; Width = 680; Height = 560;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -56,8 +56,8 @@ namespace Ook.Steel.Core.UI
 
             _onlySel = new CheckBox
             {
-                Content = Lang.T("Only connections selected in the model") + " (" + selectedInModel + ")",
-                IsChecked = selectedInModel > 0, Visibility = selectedInModel > 0 ? Visibility.Visible : Visibility.Collapsed,
+                Content = OnlyText(picked),
+                IsChecked = picked > 0, Visibility = picked > 0 ? Visibility.Visible : Visibility.Collapsed,
                 Margin = new Thickness(0, 0, 0, 8)
             };
             _onlySel.Checked += (s, e) => Update(); _onlySel.Unchecked += (s, e) => Update();
@@ -72,7 +72,7 @@ namespace Ook.Steel.Core.UI
             right.Children.Add(Btn("detach", "Detach from template"));
             right.Children.Add(Btn("rename", "Rename template…"));
             right.Children.Add(Btn("delete", "Delete template"));
-            right.Children.Add(Btn("orphans", "Delete these connections"));
+            right.Children.Add(Btn("remove", "Delete connections…"));
             DockPanel.SetDock(right, Dock.Right);
             root.Children.Add(right);
             root.Children.Add(_tree);
@@ -106,6 +106,9 @@ namespace Ook.Steel.Core.UI
             return bar;
         }
 
+        static string OnlyText(int n) => Lang.T("Only connections selected in the model") + " (" + n + ")";
+        bool Only => _onlySel.IsChecked == true && _onlySel.Visibility == Visibility.Visible;
+
         void ScheduleMenu(Button at)
         {
             List<ScheduleOffer> offers;
@@ -124,10 +127,12 @@ namespace Ook.Steel.Core.UI
         {
             var row = (_tree.SelectedItem as TreeViewItem)?.Tag as MgrRow;
             bool closeIt;
-            try { closeIt = _act(key, row, _onlySel.IsChecked == true && _onlySel.Visibility == Visibility.Visible); }
+            try { closeIt = _act(key, row, Only); }
             catch (Exception ex) { if (!(ex is OokException)) Log.Write(ex.ToString()); Msg.Info(Lang.T(ex.Message), null, this); return; }
             if (closeIt) { DialogResult = true; return; }
             Look.KeepModal(this);
+            int n = _selected(); _onlySel.Content = OnlyText(n); // selected connections may have been deleted
+            if (n == 0) { _onlySel.IsChecked = false; _onlySel.Visibility = Visibility.Collapsed; }
             Fill(row);
         }
 
@@ -171,10 +176,11 @@ namespace Ook.Steel.Core.UI
             _btn["detach"].IsEnabled = any && r.IsTemplate;
             _btn["rename"].IsEnabled = r != null && r.IsTemplate;
             _btn["delete"].IsEnabled = r != null && r.IsTemplate && r.Count == 0;
-            _btn["orphans"].Visibility = r != null && r.Orphans ? Visibility.Visible : Visibility.Collapsed;
+            _btn["remove"].IsEnabled = any || r == null && Only;   // no line picked: all connections selected in the model
             foreach (var k in new[] { "select", "edit", "replace", "detach", "rename", "delete" })
                 _btn[k].Visibility = r != null && r.Orphans && k != "select" ? Visibility.Collapsed : Visibility.Visible;
-            _info.Text = r == null ? Lang.T("Select a line on the left.")
+            _info.Text = r == null && Only ? Lang.T("Select a line on the left, or delete all connections selected in the model.")
+                : r == null ? Lang.T("Select a line on the left.")
                 : r.Orphans ? Lang.T("A beam or column of these connections was deleted. Their plates, bolts and welds are still in the model.")
                 : r.IsTemplate ? (r.Count == 0 ? Lang.T("No connection uses this template yet. It is offered when you place a connection.") : Lang.T("Edit the template to rebuild all its connections at once."))
                 : Lang.T("Connections without a template. Each one is edited on its own (Edit Connection).");

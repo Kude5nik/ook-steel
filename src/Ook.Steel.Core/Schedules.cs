@@ -91,8 +91,9 @@ namespace Ook.Steel.Core
             return res;
         }
 
-        /// <summary>Width of the columns on a sheet, mm. TO CHECK against Pavel's schedules (ScheduleProbe writes their widths).</summary>
-        const double WMark = 15, WStandard = 60, WName = 65, WSize = 20, WLength = 20, WClass = 15, WCount = 10, WMass = 15, WNote = 20;
+        /// <summary>Width of the columns on a sheet, mm, from Pavel's schedules (ScheduleProbe, 2026-12-23): bolts 15/60/65/10/15/20, profiles
+        /// 15/60/34/31/10/15/20, both 185 mm as the title block.</summary>
+        const double WMark = 15, WStandard = 60, WName = 34, WJoined = 65, WSize = 20, WLength = 31, WClass = 15, WCount = 10, WMass = 15, WTotal = 20, WNote = 20;
 
         /// <summary>New schedule in the form mark, standard, name, length, count, mass each, total mass, note. Welds, and angles by metres, have the total
         /// length instead of the count. The parts are found by "Ook Size", which only parts of the plugin have, so other plates, beams and bolts of the
@@ -126,9 +127,9 @@ namespace Ook.Steel.Core
                 {
                     if (name == null || second == null) throw new OokException("no field");
                     var data = new[] { name, second }.Select(f => { var c = TableCellCombinedParameterData.Create(); c.ParamId = f.ParameterId; c.CategoryId = d.CategoryId; c.Separator = f == name ? "x" : ""; return c; }).ToList();
-                    var r = d.InsertCombinedParameterField(data, "Name", d.GetFieldCount()); r.ColumnHeading = "Name"; r.SheetColumnWidth = U.Ft(WName);
+                    var r = d.InsertCombinedParameterField(data, "Name", d.GetFieldCount()); r.ColumnHeading = "Name"; r.SheetColumnWidth = U.Ft(kind == Bolts ? WJoined : WName);
                 }
-                catch (Exception ex) { Log.Write($"Schedule {title}: joined name: {ex.Message}"); Add(name, "Name", WName); }
+                catch (Exception ex) { Log.Write($"Schedule {title}: joined name: {ex.Message}"); Add(name, "Name", kind == Bolts ? WJoined : WName); }
             }
 
             var sort = new List<ScheduleField>(); bool total = kind == Welds || kind == Angles && metres;
@@ -150,7 +151,7 @@ namespace Ook.Steel.Core
             if (kind != Plates) sort.Insert(kind == Welds ? 1 : 0, size);
             if (kind == Welds) Metres(Add(Find(ShopParams.LengthGuid), "Total length, m", WLength));
             if (!total) { Total(Add(all.FirstOrDefault(f => f.FieldType == ScheduleFieldType.Count), "Count", WCount)); Add(Find(ShopParams.MassGuid), "Mass each", WMass); }
-            Total(Add(Find(ShopParams.TotalGuid), "Total mass", WMass));
+            Total(Add(Find(ShopParams.TotalGuid), "Total mass", WTotal));
             Add(Own(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS), "Note", WNote);
 
             void Filter(ScheduleFilterType how, string text) => d.AddFilter(text == null ? new ScheduleFilter(size.FieldId, how) : new ScheduleFilter(size.FieldId, how, text));
@@ -230,13 +231,15 @@ namespace Ook.Steel.Core
         /// plugin, writes the cells to the log and rolls everything back.</summary>
         public static Result Test(UIApplication ui)
         {
-            var doc = ui.ActiveUIDocument.Document; var recs = ConnectionStore.All(doc);
+            var doc = ui.ActiveUIDocument.Document; var recs = ConnectionStore.All(doc); bool quiet = Flow.Quiet; Flow.Quiet = true;
+            using (new Unattended(ui))
             using (var tg = new TransactionGroup(doc, "Ook schedules test"))
             {
                 tg.Start();
                 try
                 {
-                    foreach (var was in Enumerable.Reverse(recs).Where(r => r.Members.All(m => doc.GetElement(m) != null)).GroupBy(r => r.Kind).Select(g => g.First()).Take(4).ToList())
+                    if (recs.Count == 0) SelfTest.Samples(ui);
+                    else foreach (var was in Enumerable.Reverse(recs).Where(r => r.Members.All(m => doc.GetElement(m) != null)).GroupBy(r => r.Kind).Select(g => g.First()).Take(4).ToList())
                         try { Flow.Run(doc, Registry.Types[was.Kind], was.Members.Select(doc.GetElement).ToList(), new ParamSet(was.Params), was, "rebuild"); } catch (Exception ex) { Log.Write("SCHEDTEST not rebuilt: " + ex.Message); }
                     recs = ConnectionStore.All(doc);
                     using (var t = new Transaction(doc, "values")) { SelfTest.Quiet(t); t.Start(); foreach (var r in recs) ShopParams.Fill(doc, r); t.Commit(); }
@@ -249,7 +252,7 @@ namespace Ook.Steel.Core
                     foreach (var o in Offers(doc)) Log.Write($"SCHEDTEST menu after renaming: {o.Key} | {o.Label} | {o.Enabled}");
                 }
                 catch (Exception ex) { Log.Write("SCHEDTEST failed: " + ex); }
-                finally { tg.RollBack(); }
+                finally { Flow.Quiet = quiet; Flow.Warnings.Clear(); tg.RollBack(); }
             }
             return Result.Succeeded;
         }

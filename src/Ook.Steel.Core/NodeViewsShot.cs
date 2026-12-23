@@ -16,13 +16,16 @@ namespace Ook.Steel.Core
         {
             var doc = ui.ActiveUIDocument.Document; int n = int.TryParse(arg.Split(' ')[0], out var q) ? q : 1; bool rebuild = arg.Contains("rebuild");
             var dir = Path.Combine(Path.GetDirectoryName(Log.PathName), "nodeviews"); Directory.CreateDirectory(dir);
-            var recs = ConnectionStore.All(doc).Where(r => r.Members.All(m => doc.GetElement(m) != null)).ToList(); recs.Reverse();
+            List<ConnectionRecord> Recs() => ConnectionStore.All(doc).Where(r => r.Members.All(m => doc.GetElement(m) != null)).Reverse().ToList();
+            bool quiet = Flow.Quiet; Flow.Quiet = true;
+            using (new Unattended(ui))
             using (var tg = new TransactionGroup(doc, "Ook pictures"))
             {
                 tg.Start();
                 try
                 {
                     Families.WeldLineFamily.Ensure(doc, 10); NodeAnnotations.Ensure(doc); ShopParams.Ensure(doc); int k = 0;
+                    var recs = Recs(); if (recs.Count == 0) { SelfTest.Samples(ui, n); recs = Recs(); rebuild = false; }
                     foreach (var was in recs.Take(n))
                     {
                         var rec = was;
@@ -47,7 +50,7 @@ namespace Ook.Steel.Core
                     }
                 }
                 catch (Exception ex) { Log.Write("SHOT failed: " + ex); }
-                finally { tg.RollBack(); }
+                finally { Flow.Quiet = quiet; Flow.Warnings.Clear(); tg.RollBack(); }
             }
         }
     }

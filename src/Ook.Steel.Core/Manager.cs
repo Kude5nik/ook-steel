@@ -29,7 +29,7 @@ namespace Ook.Steel.Core
                 }
                 ManagerWindow w = null;
                 var all = ConnectionStore.All(doc);
-                w = new ManagerWindow(() => Load(doc), sel.Count, all.Count, Status.Shown(doc, doc.ActiveView, all), (a, row, only) => Act(uidoc, w, a, row, only ? sel : null), () => Schedules.Offers(doc));
+                w = new ManagerWindow(() => Load(doc), () => sel.Count, all.Count, Status.Shown(doc, doc.ActiveView, all), (a, row, only) => Act(uidoc, w, a, row, only ? sel : null), () => Schedules.Offers(doc));
                 w.ShowDialog();
                 return Result.Succeeded;
             }
@@ -101,6 +101,7 @@ namespace Ook.Steel.Core
                     return true;
                 }
             }
+            if (a == "remove") { RemoveMany(doc, w, row, only); return false; }
             if (row == null) return false;
             var recs = Records(doc, row, only);
             var tpl = row.IsTemplate ? Templates.Find(doc, row.Kind, row.Template) : null;
@@ -144,25 +145,60 @@ namespace Ook.Steel.Core
                         throw new OokException("The template is used by connections. Replace or detach them first.");
                     using (var t = new Transaction(doc, "Ook: delete template")) { t.Start(); Templates.Delete(doc, tpl); t.Commit(); }
                     return false;
-                case "orphans":
-                {
-                    if (TaskDialog.Show("Ook", Lang.T("Delete the plates, bolts and welds of these connections?") + " (" + recs.Count + ")",
-                        TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No) != TaskDialogResult.Yes) return false;
-                    using (var t = new Transaction(doc, "Ook: delete connections"))
-                    {
-                        Flow.Begin(t);
-                        foreach (var r in recs)
-                        {
-                            try { if (Registry.Types.TryGetValue(r.Kind, out var ty)) ty.Restore(doc, r); } catch (Exception ex) { Log.Write("Restore: " + ex.Message); }
-                            Flow.DeleteParts(doc, r);
-                        }
-                        Flow.Commit(t);
-                    }
-                    Neighbours.Refresh(doc); Flow.Warnings.Clear();
-                    return false;
-                }
             }
             return false;
+        }
+
+        /// <summary>Deletes the connections of a tree line, or (no line picked) all that are selected in the model: plates, bolts and welds go, the beams
+        /// and columns come back to their state before them. One undo step; a connection that Revit refuses to delete stays and is listed.</summary>
+        static void RemoveMany(Document doc, ManagerWindow w, MgrRow row, HashSet<string> only)
+        {
+            if (row == null && only == null) return;
+            var recs = row != null ? Records(doc, row, only) : ConnectionStore.All(doc).Where(r => only.Contains(r.Id)).ToList();
+            if (recs.Count == 0) throw new OokException("None of the selected connections is in this line.");
+            var td = new TaskDialog("Ook")
+            {
+                MainInstruction = Lang.T("Delete connections") + ": " + recs.Count,
+                MainContent = Lang.T("Their plates, bolts and welds are deleted. Beams and columns stay and get back the shape they had before. Undo: Ctrl+Z"),
+                CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No, DefaultButton = TaskDialogResult.No
+            };
+            if (td.Show() != TaskDialogResult.Yes) return;
+            var (done, failed) = RemoveRecords(doc, recs);
+            only?.ExceptWith(done);
+            if (failed.Count > 0) Msg.Info(Lang.T("Deleted") + ": " + done.Count + " / " + recs.Count + "\n\n" + string.Join("\n", failed.Distinct().Take(30)), null, w);
+        }
+
+        /// <summary>Deletes connections without a question; the ids that are gone, and why the others stay.</summary>
+        internal static (List<string> done, List<string> failed) RemoveRecords(Document doc, List<ConnectionRecord> recs)
+        {
+            var done = new List<string>(); var failed = new List<string>();
+            using (var tg = new TransactionGroup(doc, "Ook: delete connections"))
+            {
+                tg.Start();
+                foreach (var r in recs)
+                {
+                    bool orphan = IsOrphan(doc, r); string where = orphan ? r.Kind : Pairs.Where(r.Members.Select(doc.GetElement).ToList());
+                    try
+                    {
+                        using (var t = new Transaction(doc, "Ook: delete connection"))
+                        {
+                            Flow.Begin(t);
+                            try { if (Registry.Types.TryGetValue(r.Kind, out var ty)) ty.Restore(doc, r); }
+                            catch (Exception ex) when (orphan) { Log.Write("Restore: " + ex.Message); }   // a deleted member cannot come back
+                            Flow.DeleteParts(doc, r);
+                            Flow.Commit(t);
+                        }
+                        done.Add(r.Id);
+                    }
+                    catch (Exception ex) { Log.Write("Delete " + r.Id + ": " + ex); failed.Add(where + ": " + Lang.T(ex.Message)); }
+                }
+                failed.AddRange(Neighbours.Refresh(doc).Select(x => Lang.T(x)));   // neighbours that used their stiffeners get their own
+                Flow.RefreshWelds(doc);
+                Flow.Warnings.Clear();
+                tg.Assimilate();
+            }
+            Log.Write($"Deleted {done.Count} / {recs.Count} connections" + (failed.Count > 0 ? ": " + string.Join("; ", failed) : ""));
+            return (done, failed);
         }
 
         /// <summary>Opens the template in the dimensions window (checks shown on its first connection), then rebuilds all its connections.</summary>

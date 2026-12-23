@@ -96,6 +96,19 @@ namespace Ook.Steel.Core.Families
                     // that asks for them and a weld does not
                     if (res == "Bolts") foreach (var (g, n) in new[] { (FamilyService.StandardGuid, ParamNames.Standard), (FamilyService.NameGuid, ParamNames.ProfileName) })
                     {
+                        // a nested family keeps the definition under its old name, and Revit would give the new parameter that name
+                        if (SharedParameterElement.Lookup(fd, g) is SharedParameterElement old && old.Name != n)
+                        {
+                            var held = new FilteredElementCollector(fd).OfClass(typeof(Family)).Cast<Family>().Where(f => Elements(fd, f).Any(e => e.get_Parameter(g) != null)).Select(f => f.Name).ToList();
+                            string was = old.Name; if (held.Count > 0) throw new OokException($"'{was}' is still in {string.Join(", ", held)}");
+                            var kept = Snapshot(fd); int gone = 0;
+                            // the snapshot ends on the last type and is rolled back: without a type set anew its sizes would go into another type
+                            Do(fd, "current type", () => fd.FamilyManager.CurrentType = fd.FamilyManager.Types.Cast<FamilyType>().First(t => t.Name == "M24"));
+                            Do(fd, "current type", () => fd.FamilyManager.CurrentType = fd.FamilyManager.Types.Cast<FamilyType>().First(t => t.Name == "M20"));
+                            Do(fd, "drop old definition", () => gone = fd.Delete(old.Id).Count);
+                            Line($"Bolts: definition '{was}' removed, {gone} element(s)");
+                            if (!Same("Bolts without " + was, kept, Snapshot(fd))) throw new OokException($"the bolt changed without '{was}'");
+                        }
                         WithDefinition(ui.Application, n, SpecTypeId.String.Text, g, def => Do(fd, "schedule text", () => fd.FamilyManager.AddParameter(def, GroupTypeId.IdentityData, false)));
                         var made = fd.FamilyManager.get_Parameter(g); if (made?.Definition.Name != n) throw new OokException($"schedule text '{n}' is '{made?.Definition.Name}'"); Line($"Bolts: shared parameter '{n}' added");
                     }
@@ -139,7 +152,7 @@ namespace Ook.Steel.Core.Families
             foreach (var p in fm.Parameters.Cast<FamilyParameter>().Where(p => ParamNames.HasCyrillic(p.Definition.Name) && !BuiltIn(p)).ToList())
             {
                 string old = p.Definition.Name, en = ParamNames.English(old); bool shared = p.IsShared, inst = p.IsInstance;
-                if (nested && shared && keepNested) continue;
+                if (nested && shared && keepNested) { en = InnerText(p); if (en == null) continue; }
                 if (en == null) { Line($"{fd.Title}: LEFT parameter '{old}'"); continue; }
                 if (!shared) Do(fd, "rename", () => fm.RenameParameter(p, en));
                 else if (nested) Do(fd, "rename", () => fm.ReplaceParameter(p, en, p.Definition.GetGroupTypeId(), inst));
@@ -165,6 +178,10 @@ namespace Ook.Steel.Core.Families
             var cat = fd.OwnerFamily.FamilyCategory;
             if (cat != null) foreach (Category c in cat.SubCategories) if (Ids.Value(c.Id) > 0 && ParamNames.HasCyrillic(c.Name)) Line($"{fd.Title}: LEFT subcategory '{c.Name}'");
         }
+
+        /// <summary>The two texts of schedules: the host bolt has its own, so inside its nested families they become ordinary parameters.</summary>
+        static string InnerText(FamilyParameter p) => p.IsShared ? InnerText(p.GUID) : null;
+        static string InnerText(Guid g) => g == FamilyService.StandardGuid ? "Inner Standard" : g == FamilyService.NameGuid ? "Inner Name" : null;
 
         /// <summary>Names inside the bolt family that must not look like the schedule parameters of the project.</summary>
         static string Inner(string old, string en) => old == "Рзм.Длина" ? ParamNames.ShankLength : old == "Мрк.МаркаКонструкции" ? "Inner Mark" : old == "Мтрл.КлассПрочности" ? ParamNames.BoltGrade : en;
@@ -212,8 +229,9 @@ namespace Ook.Steel.Core.Families
                 foreach (Parameter p in e.Parameters)
                 {
                     if (p.Definition is InternalDefinition d && d.BuiltInParameter != BuiltInParameter.INVALID) continue;
-                    bool guid = shared && p.IsShared; string en = ParamNames.English(p.Definition.Name);
-                    if (!guid && !ParamNames.HasCyrillic(p.Definition.Name)) continue;
+                    bool guid = shared && p.IsShared; string en = guid && InnerText(p.GUID) is string t ? t : ParamNames.English(p.Definition.Name);
+                    if (guid && en == InnerText(p.GUID)) guid = false;    // found by its new name
+                    if (!guid && !ParamNames.HasCyrillic(p.Definition.Name) && en == p.Definition.Name) continue;
                     keep.Add(new Link { Id = e.Id, Name = en ?? p.Definition.Name, Guid = guid ? p.GUID : (Guid?)null, Assoc = Assoc(fm, p),
                         Val = p.IsReadOnly ? null : p.StorageType == StorageType.Double ? p.AsDouble() : p.StorageType == StorageType.Integer ? p.AsInteger() : p.StorageType == StorageType.String ? p.AsString() : (object)null });
                 }
