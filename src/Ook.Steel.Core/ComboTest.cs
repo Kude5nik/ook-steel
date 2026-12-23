@@ -122,7 +122,7 @@ namespace Ook.Steel.Core
         static List<IConnectionType> Offered(Document doc, int i, Flow.Pick[] picks, List<Dictionary<IConnectionType, object>> ctxs, List<IList<Element>> sets, List<(IConnectionType, object, ParamSet)> built, bool best)
         {
             var why = new Dictionary<IConnectionType, string>(); var notes = new Dictionary<IConnectionType, string>();
-            foreach (var kv in ctxs[i]) Flow.TellBeside(doc, kv.Key, kv.Value, Flow.Others(picks, ctxs, Flow.BeamsOf(kv.Key, kv.Value, sets[i]), built), why, notes);
+            foreach (var kv in ctxs[i]) { Flow.TellBeside(doc, kv.Key, kv.Value, Flow.Others(picks, ctxs, Flow.BeamsOf(kv.Key, kv.Value, sets[i]), built), why, notes); Flow.TellTakesOver(kv.Key, kv.Value, sets[i], picks, notes); }
             var fits = ctxs[i].Keys.Where(t => !why.ContainsKey(t)).ToList();
             if (!best) return fits;
             var rec = Registry.Recommend?.Invoke(fits.Where(t => !notes.ContainsKey(t)).ToList(), t => ctxs[i][t]) ?? new Dictionary<string, string>();
@@ -157,7 +157,8 @@ namespace Ook.Steel.Core
                         var type = best ? list.FirstOrDefault(t => !full.Contains(pre + ">" + Code(t))) ?? list[0] : list.OrderByDescending(New).First();
                         foreach (var x in set) if (pairs.Add($"{turned}{x.Item1}{x.Item2}|{i}{Code(type)}")) fresh++;
                         pairs.Add($"{i}{Code(type)}");
-                        picks[i] = Choose(doc, type, ctxs[i][type], sets[i]); names.Add(Code(type)); set.Add((i, Code(type)));
+                        picks[i] = Choose(doc, type, ctxs[i][type], sets[i]); for (int k = 0; k < i; k++) if (picks[k] != null && picks[k].Beams.Intersect(picks[i].Beams).Any()) picks[k] = null; // as in the window: the type for several beams takes over
+                        names.Add(Code(type)); set.Add((i, Code(type)));
                         if (best) { counts[pre] = list.Count; }
                     }
                     string what = string.Join(" + ", names) + (turned ? " (other order)" : ""); leaves++;
@@ -176,7 +177,7 @@ namespace Ook.Steel.Core
                     else idle = 0;
                     using (var tg = new TransactionGroup(doc, "Ook combo"))
                     {
-                        tg.Start(); Flow.FitBeside(doc, picks, ctxs, none);
+                        tg.Start(); Flow.Warnings.Clear(); Flow.FitBeside(doc, picks, ctxs, none);
                         var todo = Enumerable.Range(0, sets.Count).Where(i => picks[i] != null).Select(i => (sets[i], picks[i])).ToList(); var was = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id));
                         var (wrong, _, failed) = Flow.BuildEach(doc, todo);
                         var text = Judge(doc, was, wrong.Values.SelectMany(x => x).ToList(), best, out bool good);
@@ -189,13 +190,13 @@ namespace Ook.Steel.Core
                 foreach (bool rigid in new[] { false, true })
                     using (var tg = new TransactionGroup(doc, "Ook combo"))
                     {
-                        tg.Start(); var names = new List<string>(); var errs = new List<string>(); var was = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); bool stuck = false;
+                        tg.Start(); Flow.Warnings.Clear(); var names = new List<string>(); var errs = new List<string>(); var was = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); bool stuck = false;
                         for (int i = 0; i < sets.Count && !over(); i++)
                         {
                             if (ConnectionStore.All(doc).Any(r => !was.Contains(r.Id) && r.Members[0] == sets[i][0].Id && r.Members.Contains(sets[i][1].Id))) continue;
                             var m = new List<IList<Element>> { sets[i].Select(e => doc.GetElement(e.Id)).ToList() }; var cx = Analyse(doc, m); var list = Offered(doc, 0, new Flow.Pick[1], cx, m, Flow.Built(doc, sets[i][0].Id), true);
                             if (list.Count == 0) { names.Add("-"); stuck = true; continue; }
-                            var type = (rigid ? list.FirstOrDefault(Registry.IsRigid) : null) ?? list[0]; names.Add(Code(type));
+                            Flow.Warnings.Clear(); var type = (rigid ? list.FirstOrDefault(Registry.IsRigid) : null) ?? list[0]; names.Add(Code(type));
                             var (wrong, _, _) = Flow.BuildEach(doc, new List<(IList<Element>, Flow.Pick)> { (m[0], Choose(doc, type, cx[0][type], m[0])) }); errs.AddRange(wrong.Values.SelectMany(x => x));
                         }
                         var text = Judge(doc, was, errs, true, out bool good); Tell(good && !stuck, "one by one " + string.Join(", ", names) + (turned ? " (other order)" : ""), text + (stuck ? "; a beam has no type left" : "")); tg.RollBack();

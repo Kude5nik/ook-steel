@@ -581,7 +581,7 @@ namespace Ook.Steel.Core
                                 {
                                     if (picks.Any(p => p != null && p.Beams.Contains(keys[i]))) continue;
                                     var why = new Dictionary<IConnectionType, string>(); var notes = new Dictionary<IConnectionType, string>();
-                                    foreach (var kv in ctxs[i]) Flow.TellBeside(doc, kv.Key, kv.Value, Flow.Others(picks, ctxs, Flow.BeamsOf(kv.Key, kv.Value, sets[i]), built), why, notes);
+                                    foreach (var kv in ctxs[i]) { Flow.TellBeside(doc, kv.Key, kv.Value, Flow.Others(picks, ctxs, Flow.BeamsOf(kv.Key, kv.Value, sets[i]), built), why, notes); Flow.TellTakesOver(kv.Key, kv.Value, sets[i], picks, notes); }
                                     var fits = ctxs[i].Keys.Where(t => !why.ContainsKey(t)).ToList(); if (fits.Count == 0) continue;
                                     var best = Registry.Recommend?.Invoke(fits.Where(t => !notes.ContainsKey(t)).ToList(), t => ctxs[i][t]) ?? new Dictionary<string, string>();
                                     Log.Write($"EACH   beam {Ids.Value(sets[i][1].Id)}: recommended {string.Join(", ", best.Keys.Select(Registry.Code))}; greyed {string.Join(", ", why.Keys.Select(t => Registry.Code(t.Kind)))}; with a change {string.Join(", ", notes.Keys.Select(t => Registry.Code(t.Kind)))}");

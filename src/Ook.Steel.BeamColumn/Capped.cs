@@ -13,7 +13,7 @@ namespace Ook.Steel.BeamColumn
     /// thickness, or lengthened when the plate would run into the beam.</summary>
     public class Capped : IConnectionType, IDimViews, IMemberViews
     {
-        protected readonly IConnectionType Inner;
+        internal readonly IConnectionType Inner;
         public Capped(IConnectionType inner) { Inner = inner; }
         public string Kind => Inner.Kind;
         public string Title => Inner.Title;

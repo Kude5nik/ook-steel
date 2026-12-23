@@ -63,6 +63,7 @@ namespace Ook.Steel.Core
             public string GetName() => "Ook command file";
             public void Execute(UIApplication app)
             {
+                if (app.ActiveUIDocument == null) return; // the file waits for a model to be opened
                 string[] cmds;
                 try { cmds = File.ReadAllLines(Path).Select(l => l.Trim()).Where(l => l.Length > 0).ToArray(); File.Delete(Path); }
                 catch (Exception ex) { Log.Write("Command file: " + ex.Message); return; }

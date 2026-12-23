@@ -919,6 +919,13 @@ namespace Ook.Steel.BeamColumn
             return (over.Min(q => topIn - V(q)), over.Min(q => V(q) - botIn));
         }
 
+        /// <summary>P1w with these values: the heights its plate and welds take between the column flanges.</summary>
+        internal static (double lo, double hi) TakesAtWeb(IConnectionType t, BeamColumnCtx c, ParamSet p)
+        {
+            if (!((t is Capped k ? k.Inner : t) is FinPlate f)) return (0, 0);
+            var (lo, hi) = AtColumn(c, f.Geom(c, p)); double w = (p.B("welds") ? p.D("kf") : 0) + 2; return (lo - w, hi + w);
+        }
+
         /// <summary>P1w: lowest and highest point of the plate between the column flanges, mm along the column.</summary>
         static (double lo, double hi) AtColumn(BeamColumnCtx c, Geo g)
         {

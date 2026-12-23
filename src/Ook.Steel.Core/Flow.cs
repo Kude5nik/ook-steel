@@ -377,6 +377,9 @@ namespace Ook.Steel.Core
         /// <summary>One connection of CreateEach: what is built for a beam, with the ticks and values to start from when it is opened again.</summary>
         internal sealed class Pick { public IConnectionType Type; public ParamSet P; public ConnTemplate Rule; public List<string> Beams; public bool Set; }
 
+        /// <summary>Marks the values of a connection that stands in the model: unlike one that is only set, it does not adapt to a new one beside it.</summary>
+        public const string InModel = "~model";
+
         /// <summary>Connections already built at this column, as the types beside them need them.</summary>
         internal static List<(IConnectionType type, object ctx, ParamSet p)> Built(Document doc, ElementId column, string except = null)
         {
@@ -385,7 +388,7 @@ namespace Ook.Steel.Core
                 try
                 {
                     var m = r.Members.Select(doc.GetElement).ToList();
-                    if (m.All(e => e != null) && Registry.Types.TryGetValue(r.Kind, out var t)) res.Add((t, t.Analyze(doc, m), r.Params));
+                    if (m.All(e => e != null) && Registry.Types.TryGetValue(r.Kind, out var t)) res.Add((t, t.Analyze(doc, m), new ParamSet(r.Params) { [InModel] = "1" }));
                 }
                 catch (OokException) { }
                 catch (Exception ex) { Log.Write("Beside " + r.Id + ": " + ex.Message); }
@@ -402,6 +405,13 @@ namespace Ook.Steel.Core
                 if (hard != null) reasons[t] = hard; else if (soft != null) notes[t] = soft;
             }
             catch (Exception ex) { Log.Write($"Beside {t.Kind}: {ex}"); }
+        }
+
+        /// <summary>CreateEach: a type for several beams replaces what is already set for one of them. It stays possible, but it is not recommended and says so.</summary>
+        internal static void TellTakesOver(IConnectionType type, object ctx, IList<Element> pair, IEnumerable<Pick> picks, IDictionary<IConnectionType, string> notes)
+        {
+            var mine = new HashSet<string>(BeamsOf(type, ctx, pair));
+            if (picks.Any(p => p != null && p.Set && p.Beams.Any(mine.Contains)) && !notes.ContainsKey(type)) notes[type] = "Also takes a beam that is already set and replaces its connection.";
         }
 
         /// <summary>CreateEach: the connections beside pick k: those built in the model and the other picks that do not share a beam with it.</summary>
@@ -481,6 +491,7 @@ namespace Ook.Steel.Core
                 // what the beams set so far have between the column flanges decides which types can stand beside them (Pavel 2026-12-23)
                 var why = new Dictionary<IConnectionType, string>(reasons[i]); var notes = new Dictionary<IConnectionType, string>();
                 foreach (var kv in ctxs[i]) TellBeside(doc, kv.Key, kv.Value, Others(picks, ctxs, BeamsOf(kv.Key, kv.Value, sets[i]).Concat(new[] { keys[i] }), built), why, notes);
+                foreach (var kv in ctxs[i]) TellTakesOver(kv.Key, kv.Value, sets[i], picks, notes);
                 var before = Enumerable.Range(0, i).Reverse().Select(k => picks[k]).FirstOrDefault(p => p != null && p.Set && ctxs[i].ContainsKey(p.Type) && !why.ContainsKey(p.Type));   // the last beam whose type fits this one too
                 var win = new SubtypeWindow(title, list, why, null, t => ctxs[i].TryGetValue(t, out var cx) ? cx : null, null, (picks[i] ?? before)?.Type.Kind, notes);
                 win.Title = step + " · " + win.Title;
