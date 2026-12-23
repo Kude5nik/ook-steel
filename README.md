@@ -9,7 +9,7 @@ Only detailing is checked. The strength of a connection depends on the forces in
 ## Install
 
 1. Install [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases), version 6.5.5 or newer.
-2. In Revit open **pyRevit → Extensions**. In the part for adding your own extension paste the Git URL `https://github.com/SemkoPaulo/OokSteel.git` and press the add and install button.
+2. In Revit open the tab **pyRevit** and click the title **pyRevit ▾** under the first panel: more buttons open. Press **Extensions**, paste `https://github.com/SemkoPaulo/OokSteel.git` into **Git URL** and press **Add and install**.
 3. Revit loads the buttons. They are on the **Ook** tab.
 
 Without Git, or with an older pyRevit: [download the ZIP](https://github.com/SemkoPaulo/OokSteel/archive/refs/heads/main.zip), unblock it (right click → Properties → Unblock) and unpack it. Rename the folder `OokSteel-main` to `OokSteel.extension`, move it into `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories) and restart Revit.
@@ -20,7 +20,7 @@ If a new Revit version is installed later, run the pyRevit installer once more s
 
 ## Update
 
-- **Installed by Git URL:** press **pyRevit → Update**, then restart Revit.
+- **Installed by Git URL:** on the tab **pyRevit** click the title **pyRevit ▾** and press **Update**, then restart Revit.
 - **Installed from the ZIP:** close Revit, delete the old folder `OokSteel.extension` and put the new one in its place. Do not copy the new one over the old one: buttons that no longer exist would stay on the ribbon.
 
 Your connections and templates are stored in the project, so nothing is lost. The version is written at the top of the sizes window.
