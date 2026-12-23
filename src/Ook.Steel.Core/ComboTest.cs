@@ -63,7 +63,16 @@ namespace Ook.Steel.Core
                         {
                             if (Over()) { Say("NOT DONE " + p.Name); continue; }
                             Say("--- " + p.Name);
-                            if (!sizes) { Combos(doc, p.G, mode, "", Say, Over, win, time, ref pass, ref fail); continue; }
+                            // the families are loaded once per place: every rolled back build loaded them anew, 1800 times in 80 minutes, until Revit closed (2026-12-23)
+                            using (var fam = new TransactionGroup(doc, "Ook families"))
+                            {
+                                fam.Start(); Families.FamilyService.PrepareStandard(doc, true); Families.CutterFamily.Ensure(doc);
+                                Place1(p, ref pass, ref fail); fam.RollBack();
+                            }
+                        }
+                    void Place1(Place p, ref int pass1, ref int fail1)
+                        {
+                            if (!sizes) { Combos(doc, p.G, mode, "", Say, Over, win, time, ref pass1, ref fail1); return; }
                             int no = 0;
                             foreach (var (name, change) in Sizes(doc, p.G))
                             {
@@ -73,7 +82,7 @@ namespace Ook.Steel.Core
                                 {
                                     tg.Start(); bool ok;
                                     using (var t = new Transaction(doc, "sizes")) { SelfTest.Quiet(t); t.Start(); try { change(); ok = t.Commit() == TransactionStatus.Committed; } catch (Exception ex) { ok = false; Say($"SKIP {name}: {ex.Message}"); if (t.HasStarted() && !t.HasEnded()) t.RollBack(); } }
-                                    if (ok) Combos(doc, p.G.Select(x => (doc.GetElement(x.col.Id), doc.GetElement(x.beam.Id))).ToList(), mode, name + ": ", Say, Over, win, time, ref pass, ref fail);
+                                    if (ok) Combos(doc, p.G.Select(x => (doc.GetElement(x.col.Id), doc.GetElement(x.beam.Id))).ToList(), mode, name + ": ", Say, Over, win, time, ref pass1, ref fail1);
                                     tg.RollBack();
                                 }
                             }
