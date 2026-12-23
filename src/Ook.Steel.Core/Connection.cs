@@ -167,6 +167,13 @@ namespace Ook.Steel.Core
         public static bool IsRigid(IConnectionType t) => t.Description.StartsWith("Rigid");
         /// <summary>Set by a category: subtypes to recommend among those that fit (ctxOf: their geometry), with the reason.</summary>
         public static System.Func<IEnumerable<IConnectionType>, System.Func<IConnectionType, object>, Dictionary<string, string>> Recommend;
+        /// <summary>Set by a category: subtypes that are less usual in Europe (a grey line on the card, listed after the usual ones).</summary>
+        public static readonly HashSet<string> Rare = new HashSet<string>();
+        /// <summary>Set by a category: what to do when a connection (first) overlaps a neighbouring one; pairs: "part / part" of the two.</summary>
+        public static System.Func<Storage.ConnectionRecord, Storage.ConnectionRecord, IEnumerable<string>, List<string>> Advice;
+        /// <summary>Set by a category: a subtype for several beams that can take the members together with connections already beside them:
+        /// (that subtype, the connections it replaces, all members); null when there is none.</summary>
+        public static System.Func<Document, IConnectionType, IList<Element>, (IConnectionType type, List<Storage.ConnectionRecord> others, List<Element> members)?> Join;
         /// <summary>Line on a subtype card: "Slope up to 30°; your beam: 5° up from the column".</summary>
         public static string SlopeText(string kind, object ctx)
         {

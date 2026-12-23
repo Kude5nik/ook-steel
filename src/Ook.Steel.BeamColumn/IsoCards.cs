@@ -109,6 +109,7 @@ namespace Ook.Steel.BeamColumn
                 case "EndPlateWeb": return EndPlate(New(v, true, ic).Column(), false);
                 case "EndPlateFull": return EndPlate(New(v, false, ic).Column(), true);
                 case "EndPlateFullWeb": return EndPlate(New(v, true, ic).Column(), true);
+                case "EndPlateTube": return EndPlate(New(v, false, sq).Column(), false);   // H6, blind bolts: a proposal (v108), no subtype yet
                 case "Seat": return Seat(New(v).Column(-460, 330));
                 case "SeatTube": return Seat(New(v, false, sq).Column(-460, 330));
                 case "SeatWeb": return Seat(New(v, true, ic).Column(-480, 390, -410, 300));

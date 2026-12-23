@@ -107,7 +107,7 @@ namespace Ook.Steel.Core.UI
             try { best = Registry.Recommend?.Invoke(types.Where(x => (reasons == null || !reasons.ContainsKey(x)) && (usedKind == null || x.Kind != usedKind)).ToList(), x => ctxOf?.Invoke(x)); }
             catch (Exception ex) { Log.Write("Recommend: " + ex); }
             var cards = new List<(IConnectionType t, Button card, int group)>();
-            foreach (var t in types)
+            foreach (var t in types.OrderBy(x => Registry.Rare.Contains(x.Kind) ? 1 : 0))   // the usual European types first (Pavel 2026-12-23)
             {
                 bool used = usedKind != null && t.Kind == usedKind, isLast = !used && LastSubtype.Is(t.Kind);
                 string why = null; reasons?.TryGetValue(t, out why);
@@ -129,6 +129,8 @@ namespace Ook.Steel.Core.UI
                     rt.Inlines.Add(new System.Windows.Documents.Run(Lang.T(pick)));
                     sp.Children.Add(rt);
                 }
+                else if (Registry.Rare.Contains(t.Kind))
+                    sp.Children.Add(new TextBlock { Text = Lang.T("Less usual in Europe"), Foreground = Brushes.Gray, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (isLast)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Last used"), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (why == null && counts != null && counts.TryGetValue(t, out var cnt))

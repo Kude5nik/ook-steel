@@ -154,6 +154,7 @@ namespace Ook.Steel.Core
                         }
                         t.Commit();
                     }
+                    Neighbours.Refresh(doc);
                     return false;
                 }
             }
@@ -260,6 +261,7 @@ namespace Ook.Steel.Core
                     }
                 }
                 finally { Flow.Batch = false; }
+                Neighbours.Refresh(doc); // stiffeners of the replaced connections used by others
                 WeldSymbols.Refresh(doc, doc.ActiveView);
                 tg.Assimilate();
             }

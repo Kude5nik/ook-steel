@@ -63,7 +63,8 @@ namespace Ook.Steel.Core
         /// because students often do not know that the whole connection is one undo step.</summary>
         static void ShowWarnings(IConnectionType type, bool rebuilt)
         {
-            if (Batch) BatchNotes.AddRange(Warnings);
+            if (Batch) { BatchNotes.AddRange(Warnings); BatchNotes.AddRange(Neighbours.LastAdvice); }
+            else if (!Quiet && Neighbours.LastOverlaps.Count > 0) _overlapNotes = Warnings.ToList(); // Finish asks what to do
             else if (!Quiet)
             {
                 var head = (Registry.Code(type.Kind) is string code ? code + " · " : "") + Lang.T(type.Title) + ": " + Lang.T(rebuilt ? "connection rebuilt" : "connection created");
@@ -73,6 +74,81 @@ namespace Ook.Steel.Core
             }
             if (!Quiet) Warnings.Clear(); // the self test (Quiet) reads them after each build
         }
+        static List<string> _overlapNotes = new List<string>();
+
+        /// <summary>After one connection: if it overlaps a neighbouring one, says what is wrong and what to do (Pavel 2026-12-23), and does
+        /// what the user picks: another type, no connection, or it stays with a red status.</summary>
+        static Result Finish(Document doc, ConnectionRecord rec, IList<Element> members, bool rebuilt, Highlight mark)
+        {
+            if (rec == null || Quiet || Neighbours.LastOverlaps.Count == 0) return Result.Succeeded;
+            var answer = Neighbours.Ask(Neighbours.LastOverlaps, Neighbours.LastAdvice, _overlapNotes, rebuilt);
+            var own = rec.Members.Select(doc.GetElement).ToList();
+            // the connection is already built and is undone with Ctrl+Z: cancelling the next window leaves it as it is
+            if (answer == Neighbours.Answer.Another) Replace(doc, rec, own, new List<ConnectionRecord>(), mark);
+            else if (answer == Neighbours.Answer.Remove) Remove(doc, Registry.Types[rec.Kind], rec);
+            return Result.Succeeded;
+        }
+
+        /// <summary>Deletes a connection: the members go back to their state before it; neighbours that used its stiffeners get their own.</summary>
+        static void Remove(Document doc, IConnectionType type, ConnectionRecord rec)
+        {
+            using (var tg = new TransactionGroup(doc, "Ook: delete connection"))
+            {
+                tg.Start();
+                using (var t = new Transaction(doc, "Ook: delete connection")) { t.Start(); type.Restore(doc, rec); DeleteParts(doc, rec); t.Commit(); }
+                var failed = Neighbours.Refresh(doc);
+                RefreshWelds(doc);
+                tg.Assimilate();
+                Warnings.Clear();
+                if (failed.Count > 0 && !Quiet) Msg.Info(Lang.T(string.Join("\n", failed)));
+            }
+        }
+
+        /// <summary>The members already have, or neighbour, single connections that one subtype for several beams could replace: asks
+        /// whether to build that one instead. null: go on with the chosen subtype.</summary>
+        static Result? Join(Document doc, IConnectionType type, List<Element> members, Highlight mark)
+        {
+            if (Registry.Join == null) return null;
+            var found = Registry.Join(doc, type, members);
+            if (found == null) return null;
+            var (better, others, all) = found.Value;
+            string code = Registry.Code(better.Kind) ?? "", old = string.Join(", ", others.Select(r => Registry.Code(r.Kind) + " (" + string.Join(" + ", r.Members.Skip(1).Select(m => Lang.T("beam") + " " + Ids.Value(m))) + ")"));
+            var td = new TaskDialog("Ook")
+            {
+                MainInstruction = Lang.T("One connection for all beams here") + ": " + code + " · " + Lang.T(better.Title),
+                MainContent = Lang.T("There is already a connection beside this one") + ": " + old + ".\n" + Lang.T("A single connection for all the beams shares its plates and stiffeners, so nothing is doubled."),
+                CommonButtons = TaskDialogCommonButtons.Cancel
+            };
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Replace them with one connection") + " " + code, Lang.T("The sizes are set in the next window. Until you press Create nothing changes."));
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Build this one separately") + ": " + (Registry.Code(type.Kind) ?? ""));
+            var a = td.Show();
+            if (a == TaskDialogResult.CommandLink2) return null;
+            if (a != TaskDialogResult.CommandLink1) return Result.Cancelled;
+            using (var tg = new TransactionGroup(doc, "Ook: " + better.Title))
+            {
+                tg.Start();
+                try
+                {
+                    using (var t = new Transaction(doc, "Ook: remove old connection"))
+                    { t.Start(); foreach (var r in others) { Registry.Types[r.Kind].Restore(doc, r); DeleteParts(doc, r); } t.Commit(); }
+                    var ctx = better.Analyze(doc, all);
+                    var host = MakeHost(doc, better, ctx);
+                    mark.Show(better, ctx, all);
+                    var pw = new ParamWindow(better, better.Fields(doc, ctx), host.Defaults(), v => better.Evaluate(ctx, v), false, host, ctx: ctx);
+                    if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) { tg.RollBack(); return Result.Cancelled; }
+                    mark.Clear();
+                    var p = pw.Values; var tpl = host.List.FirstOrDefault(x => x.Name == p.S(Templates.Key));
+                    if (tpl == null || pw.DiffersFromTemplate(tpl)) p.Remove(Templates.Key);
+                    var rec = Run(doc, better, all, p, null, better.Title);
+                    using (var t = new Transaction(doc, "Ook: node views")) { t.Start(); foreach (var r in others) if (NodeViews.HasViews(doc, r.Id)) NodeViews.Handover(doc, r.Id, rec.Id); t.Commit(); }
+                    Neighbours.Refresh(doc);
+                    tg.Assimilate();
+                    return Finish(doc, rec, all, false, mark);
+                }
+                catch { if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack(); throw; }
+            }
+        }
+
         /// <summary>Members first (pre-selection or picking), then only the subtypes that fit them are offered
         /// (the others are greyed out with the reason), then the dimensions window.</summary>
         /// <param name="finder">Finds member sets in a box selection (mass placement); null = one connection at a time.</param>
@@ -132,6 +208,7 @@ namespace Ook.Steel.Core
                     var win = new SubtypeWindow(title, list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null);
                     if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
                     var type = win.Selected;
+                    if (Join(doc, type, members, mark) is Result joined) return joined;
                     var ctx = ctxs[type];
                     var host = MakeHost(doc, type, ctx);
                     mark.Show(type, ctx, members);
@@ -139,7 +216,7 @@ namespace Ook.Steel.Core
                     if (pw.ShowDialog() == true && pw.Result == ParamResult.Back) { mark.Show(members); continue; }
                     if (pw.Result != ParamResult.Ok) return Result.Cancelled;
                     mark.Clear();
-                    return Commit(doc, type, members, pw, host, null);
+                    return Commit(doc, type, members, pw, host, null, mark);
                 }
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
@@ -153,12 +230,14 @@ namespace Ook.Steel.Core
         /// <summary>True during mass placement (box selection): subtypes that join several places into one connection
         /// (beams on several sides of a tube) accept only one place per group.</summary>
         public static bool Mass;
+        /// <summary>Mass placement: how many beams each subtype takes (by kind), for the recommendations.</summary>
+        public static readonly Dictionary<string, int> Covered = new Dictionary<string, int>();
 
         static Result CreateMany(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already, Highlight mark)
         {
             Mass = true;
             try { return CreateManyInner(doc, title, list, sets, already, mark); }
-            finally { Mass = false; }
+            finally { Mass = false; Covered.Clear(); }
         }
 
         static Result CreateManyInner(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already, Highlight mark)
@@ -166,7 +245,7 @@ namespace Ook.Steel.Core
             // which subtype fits which place
             var ctxs = new Dictionary<IConnectionType, Dictionary<int, object>>();
             var reasons = new Dictionary<IConnectionType, string>();
-            var counts = new Dictionary<IConnectionType, string>();
+            var counts = new Dictionary<IConnectionType, string>(); Covered.Clear();
             foreach (var t in list)
             {
                 var fit = new Dictionary<int, object>(); string why = null;
@@ -178,7 +257,13 @@ namespace Ook.Steel.Core
                 }
                 ctxs[t] = fit;
                 if (fit.Count == 0) reasons[t] = why;
-                else counts[t] = Lang.T("Fits") + ": " + fit.Count + " / " + sets.Count;
+                else
+                {
+                    // one connection may take several beams: beams are counted, so the types can be compared (Pavel 2026-12-23)
+                    var beams = new HashSet<string>(fit.SelectMany(kv => t is IAllMembers a ? a.AllMembers(kv.Value).Skip(1).Select(b => Pairs.Key(sets[kv.Key][0].Id, b.Id)) : new[] { Pairs.Key(sets[kv.Key][0].Id, sets[kv.Key][1].Id) }));
+                    Covered[t.Kind] = beams.Count;
+                    counts[t] = Lang.T("Connections") + ": " + fit.Count + " · " + Lang.T("beams") + ": " + beams.Count + " / " + sets.Count;
+                }
             }
             if (reasons.Count == list.Count)
                 throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
@@ -300,7 +385,9 @@ namespace Ook.Steel.Core
                     var rec = new ConnectionRecord { Id = old?.Id ?? Guid.NewGuid().ToString("N"), Kind = type.Kind, Params = p, Members = members.Select(m => m.Id).ToList() };
                     if (old != null) rec.State = old.State; // keep original member state from the first build
                     Place.WorkPlanes.Clear();
+                    Neighbours.Begin(doc, rec);
                     var main = type.Build(doc, ctx, p, rec);
+                    Neighbours.End(rec);
                     if (Place.WorkPlanes.Count > 0) rec.State[WorkPlanesKey] = string.Join(",", Place.WorkPlanes.Select(Ids.Value));
                     else rec.State.Remove(WorkPlanesKey);
                     try { Warnings.AddRange(BoltHoles.Cut(doc, rec)); } catch (Exception ex) { Log.Write("Bolt holes: " + ex); Warnings.Add("Bolt holes were not made: " + ex.Message); }
@@ -320,6 +407,7 @@ namespace Ook.Steel.Core
                     try { Status.Recolor(doc, result); } catch (Exception ex) { Log.Write("Status colours: " + ex); }
                 if (!Quiet)
                     try { NodeViews.RefreshWelds(doc, result.Id); } catch (Exception ex) { Log.Write("Node views: " + ex); }
+                if (old != null) Neighbours.Refresh(doc); // connections that used its stiffeners
                 if (!Quiet && !Batch) WeldSymbols.Refresh(doc, doc.ActiveView);
                 tg.Assimilate();
             }
@@ -343,11 +431,11 @@ namespace Ook.Steel.Core
 
         /// <summary>Builds the connection from the window. If it uses a template and the values were changed, asks whether the
         /// change is for this connection only (it leaves the template) or for the template (all its connections are rebuilt).</summary>
-        static Result Commit(Document doc, IConnectionType type, IList<Element> members, ParamWindow pw, TemplateHost host, ConnectionRecord old)
+        static Result Commit(Document doc, IConnectionType type, IList<Element> members, ParamWindow pw, TemplateHost host, ConnectionRecord old, Highlight mark)
         {
             var p = pw.Values;
             var t = host.List.FirstOrDefault(x => x.Name == p.S(Templates.Key));
-            if (t == null || !pw.DiffersFromTemplate(t)) { Run(doc, type, members, p, old, type.Title); return Result.Succeeded; }
+            if (t == null || !pw.DiffersFromTemplate(t)) return Finish(doc, Run(doc, type, members, p, old, type.Title), members, old != null, mark);
 
             int others = ConnectionStore.All(doc).Count(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name && r.Id != old?.Id);
             var td = new TaskDialog("Ook")
@@ -363,21 +451,23 @@ namespace Ook.Steel.Core
             if (answer == TaskDialogResult.CommandLink2)
             {
                 p.Remove(Templates.Key);
-                Run(doc, type, members, p, old, type.Title);
-                return Result.Succeeded;
+                return Finish(doc, Run(doc, type, members, p, old, type.Title), members, old != null, mark);
             }
             if (answer != TaskDialogResult.CommandLink1) return Result.Cancelled;
 
             t.Values = pw.TemplateValues(); t.Auto = pw.AutoKeys;
+            ConnectionRecord rec;
             using (var tg = new TransactionGroup(doc, "Ook: template " + t.Name))
             {
                 tg.Start();
                 host.Save(t);
-                var rec = Run(doc, type, members, p, old, type.Title);
+                rec = Run(doc, type, members, p, old, type.Title);
+                var overlaps = Neighbours.LastOverlaps.ToList(); var advice = Neighbours.LastAdvice.ToList();
                 RebuildTemplate(doc, t, rec?.Id);
+                Neighbours.LastOverlaps.Clear(); Neighbours.LastOverlaps.AddRange(overlaps); Neighbours.LastAdvice.Clear(); Neighbours.LastAdvice.AddRange(advice);
                 tg.Assimilate();
             }
-            return Result.Succeeded;
+            return Finish(doc, rec, members, old != null, mark);
         }
 
         /// <summary>Rebuilds every connection of a template with its current values (members keep their own Auto values).
@@ -479,8 +569,7 @@ namespace Ook.Steel.Core
                 mark.Clear();
                 if (pw.Result == ParamResult.Delete)
                 {
-                    using (var t = new Transaction(doc, "Ook: delete connection"))
-                    { t.Start(); type.Restore(doc, rec); DeleteParts(doc, rec); t.Commit(); }
+                    Remove(doc, type, rec);
                     return Result.Succeeded;
                 }
                 if (pw.Result == ParamResult.Ok && pw.ApplyToSame)
@@ -492,7 +581,7 @@ namespace Ook.Steel.Core
                     RebuildMany(doc, type, same, p);
                     return Result.Succeeded;
                 }
-                if (pw.Result == ParamResult.Ok) return Commit(doc, type, members, pw, host, rec);
+                if (pw.Result == ParamResult.Ok) return Commit(doc, type, members, pw, host, rec, mark);
                 return Result.Succeeded;
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }

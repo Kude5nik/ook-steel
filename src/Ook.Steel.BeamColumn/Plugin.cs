@@ -79,6 +79,11 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.RoundExternalRingMulti"] = "C1m", ["BeamColumn.RoundThroughDiaphragmsMulti"] = "C2m", ["BeamColumn.RoundStubSpliceMulti"] = "C3m" })
                 Registry.Codes[kv.Key] = kv.Value;
             Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Recommend = Recommend.Of;
+            Registry.Join = Beside.Join; Registry.Advice = Beside.Advice;
+            // seats, site welding and flange plates are more usual in the US, rings and through diaphragms in Japan (docs/DECISIONS.md, v108)
+            foreach (var k in new[] { "Seat", "SeatWeb", "SeatTube", "SeatAngles", "SeatAnglesWeb", "SeatAnglesTube", "FlangePlates", "FlangePlatesWelded", "Welded",
+                "TubeExternalDiaphragms", "TubeThroughDiaphragms", "RoundExternalRing", "RoundThroughDiaphragms",
+                "TubeExternalDiaphragmsMulti", "TubeThroughDiaphragmsMulti", "RoundExternalRingMulti", "RoundThroughDiaphragmsMulti" }) Registry.Rare.Add("BeamColumn." + k);
             // the standard pictures are drawn ahead, so that the subtype window opens at once
             System.Threading.Tasks.Task.Run(() => { foreach (var t in Types) Registry.Picture(t); });
             Loader.Commands["BeamColumn"] = ui => Flow.Create(ui, "Beam to Column", Types, Pairs.ColumnBeam);

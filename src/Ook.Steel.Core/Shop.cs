@@ -439,6 +439,7 @@ namespace Ook.Steel.Core
                 rec.State[PartsKey] = rec.Parts.Count.ToString();
                 checks.AddRange(notes.Select(n => new Check(Classify(n), n)));
                 var extra = new List<Check>();
+                try { extra.AddRange(Neighbours.AfterBuild(doc, rec)); } catch (Exception ex) { Log.Write("Neighbours: " + ex); }
                 try { extra.AddRange(Erection.Check(doc, rec)); } catch (Exception ex) { Log.Write("Erection checks: " + ex); }
                 try
                 {
@@ -473,6 +474,7 @@ namespace Ook.Steel.Core
             catch (OokException ex) { res.Add(new Check(Severity.Error, "The members no longer fit this connection: " + ex.Message)); }
             catch (Exception ex) { Log.Write("Recheck: " + ex); res.Add(new Check(Severity.Error, "Check failed: " + ex.Message)); }
             foreach (var n in r.State.S(BuildKey).Split(new[] { " ¦ " }, StringSplitOptions.RemoveEmptyEntries)) res.Add(new Check(Classify(n), n));
+            try { res.AddRange(Neighbours.Check(doc, r)); } catch (Exception ex) { Log.Write("Neighbours: " + ex); }
             try { res.AddRange(Erection.Check(doc, r)); } catch (Exception ex) { Log.Write("Erection checks: " + ex); }
             try { res.AddRange(Marks.Assign(doc, r)); } catch (Exception ex) { Log.Write("Marks: " + ex); }
             return res;

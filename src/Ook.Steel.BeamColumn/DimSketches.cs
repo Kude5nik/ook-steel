@@ -92,9 +92,10 @@ namespace Ook.Steel.BeamColumn
             var rows = new List<double>();
             if (!flush) rows.Add(bt - 15);
             rows.Add(bt + 8 + 15); rows.Add(bb - 8 - 15);
-            if (!flush && !haunch) rows.Add(bb + 15);
             if (haunch) { rows.Add(bb + 15); rows.Add(pb - 6 - 22); }
-            var f = BeamSection(Sketch.Plain(), 165, bt, bb, 120).Rect(110, pt, 110, pb - pt, Sketch.Plate, true);
+            bool low = !flush && !haunch;   // the part under the beam can be switched off
+            var f = BeamSection(Sketch.Plain(), 165, bt, bb, 120).Rect(110, pt, 110, (low ? bb : pb) - pt, Sketch.Plate, true);
+            if (low) f.Repeat("below", bb + 14, bb + 16, 1, false, (s, y) => Bolts(s.Rect(110, bb, 110, pb - bb, Sketch.Plate, true), new[] { 135.0, 195 }, new[] { y }));
             if (haunch) f.Rect(105, pb - 14, 120, 8, Sketch.Plate, true).Rect(161, bb, 8, pb - 14 - bb, Sketch.Plate, true);
             Bolts(f, new[] { 135.0, 195 }, rows.ToArray());
             int inner = flush ? 0 : 1;
@@ -109,10 +110,11 @@ namespace Ook.Steel.BeamColumn
             double st = haunch ? 30 : 50, sb = haunch ? 120 : 170;
             var t = Sketch.Plain().Mem(0, 0, 50, 220, col).MemLine(10, 0, 10, 220, col).MemLine(40, 0, 40, 220, col)
                 .Mem(60, st, 270, sb - st, bm).MemLine(60, st + 8, 330, st + 8, bm).MemLine(60, sb - 8, 330, sb - 8, bm)
-                .Rect(50, pt, 10, pb - pt, Sketch.Plate, true)
+                .Rect(50, pt, 10, (low ? bb : pb) - pt, Sketch.Plate, true)
                 .Rect(10, st, 30, 8, Sketch.Plate, true).Weld(60, st, 6, -6).Weld(60, sb, 6, 6);
             if (haunch) t.Tri(60, sb, 60, pb - 14, 230, sb, Sketch.Plate).Rect(10, pb - 14, 30, 8, Sketch.Plate, true).DimH(60, 230, 214, "Lh", "Lh", sb);
             else t.Rect(10, sb - 8, 30, 8, Sketch.Plate, true);
+            if (low) t.Repeat("below", bb + 14, bb + 16, 1, false, (s, y) => s.Rect(50, bb, 10, pb - bb, Sketch.Plate, true).BoltH(40, 60, y, 3.5));
             foreach (var y in rows) t.BoltH(40, 60, y, 3.5);   // head on the inner face of the near column flange
             t.Repeat("mid", rows[inner], rows[inner + 1], 0, false, (s, y) => s.BoltH(40, 60, y, 3.5));
             t.DimH(50, 60, haunch ? 12 : 16, "tp", "tp", pt).Tag(30, st, 80, st - 26, "tst", "ts")

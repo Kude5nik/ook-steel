@@ -63,6 +63,11 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Lower end of the column, mm from the beam line at the column face (up is positive).</summary>
         protected static double ColumnEnd(BeamColumnCtx c) => -ColumnTop.Height(c, -c.Up, c.ColAxisPt) - U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up));
 
+        /// <summary>The tick "Bolt row below the beam" (Pavel 2026-12-23): R1 and D1 can have the plate extended at the top only.</summary>
+        protected virtual bool CanDropLower => !Flush && GetType() == typeof(ExtendedEndPlate);
+        /// <summary>Connections built before the tick existed have the row.</summary>
+        static bool Lower(ParamSet p) => !p.ContainsKey("below") || p.B("below");
+
         /// <summary>The tick "Bearing seat" (Pavel 2026-12-22): the end plate stands on a plate welded to the column, as in P6.</summary>
         bool CanSeat => BoltsToColumn && ColumnStiffening;
 
@@ -89,6 +94,7 @@ namespace Ook.Steel.BeamColumn
             int mid = span > 300 ? (int)Math.Ceiling(span / Math.Min(250, Detailing.MaxPitch(d, Math.Min(tp, OtherT(c, tp))))) - 1 : 0;
             if (Flush) ex = U.Ceil5(kff); // plate just deep enough for the outer flange welds
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("mx", mx); p.Set("ex", ex); p.Set("e2", e2); p.Set("mid", mid);
+            if (CanDropLower) p.Set("below", true);
             p["tp"] = U.F(tp);
             p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("welds", true); p.Set("kff", kff); p.Set("kfw", kfw); p["weldType"] = "Shop";
@@ -129,6 +135,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Welds", "kfw", "Weld leg, beam web and stiffeners") { Sym = "kf2" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             };
+            if (CanDropLower) L.Insert(L.FindIndex(f => f.Key == "mid") + 1, new FieldDef("Bolts", "below", "Bolt row below the beam (plate extended at the bottom)", FieldKind.Bool));
             if (CanSeat)
             {
                 L.InsertRange(L.FindIndex(f => f.Group == "Welds"), new[]
@@ -150,7 +157,7 @@ namespace Ook.Steel.BeamColumn
 
         // ---- hooks for subtypes built on this one (R5 haunch) ----
         /// <summary>Bottom edge of the end plate, relative to the beam location line (mm).</summary>
-        protected virtual double PlateBottom(BeamColumnCtx c, ParamSet p) => c.yBot - p.D("ext");
+        protected virtual double PlateBottom(BeamColumnCtx c, ParamSet p) => c.yBot - (Lower(p) ? p.D("ext") : U.Ceil5(Math.Max(5, p.D("kff"))));
         /// <summary>All bolt rows (mm, top to bottom; NaN = none).</summary>
         protected virtual List<double> BoltRows(BeamColumnCtx c, ParamSet p) => Rows(c, p);
         /// <summary>Half width of a gap around the web centre in the weld under the bottom flange (a haunch web there).</summary>
@@ -198,6 +205,7 @@ namespace Ook.Steel.BeamColumn
             for (int i = 1; i <= mid; i++) rows.Add(r2 - (r2 - r3) * i / (mid + 1));
             rows.Add(r3); rows.Add(c.yBot - mx);
             if (p.B("flush")) { rows.RemoveAt(rows.Count - 1); rows.RemoveAt(0); rows.Insert(0, double.NaN); rows.Add(double.NaN); }
+            else if (!Lower(p)) rows[rows.Count - 1] = double.NaN;
             return rows;
         }
 
@@ -227,6 +235,7 @@ namespace Ook.Steel.BeamColumn
             double tmin = Math.Min(tp, OtherT(c, tp));
             if (Flush) L.Add(Check.Rule(!welds || ex >= kff - 1e-6, Severity.Error, $"Plate beyond the beam flanges {U.F(ex)} ≥ flange weld leg {U.F(kff)}"));
             else { Detailing.EdgeMin(L, "Plate edge beyond the outer rows", ex, d); Detailing.EdgeMax(L, "Plate edge beyond the outer rows", ex, d, tp); }
+            if (CanDropLower && !Lower(p)) L.Add(new Check(Severity.Info, "Plate extended at the top only: for a moment that always pulls the top flange. If it can turn round (wind, earthquake), keep the bolt row below the beam"));
             Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, d, tp);
             Detailing.Pitch(L, "Gauge p2", g, d, true, tmin);
             var rows = Rows(c, p);
@@ -416,8 +425,11 @@ namespace Ook.Steel.BeamColumn
                     var hostPt = c.Pc + Up * U.Ft(yFace);
                     var o = basePt + Up * (hostPt - basePt).DotProduct(Up);
                     var fs = new LocalFrame { O = o, U = col.D, V = Wd, N = n };
+                    // a neighbouring connection may have the stiffener here already: one for both (Pavel 2026-12-23)
+                    double nOff = -(tf / 2 + tst / 2) + outMm;
+                    if (Neighbours.UseShared(doc, c.Column.Id, fs.P(len / 2, w / 2, 0) + n * U.Ft(nOff + tst / 2), fs.U, fs.V, n, len, w, tst, welds ? kf : 0)) continue;
                     FamilyInstance st;
-                    try { st = Place.Plate(doc, hostless ? null : host ?? c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), -(tf / 2 + tst / 2) + outMm).As(PartRole.Rib); }
+                    try { st = Place.Plate(doc, hostless ? null : host ?? c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), nOff).As(PartRole.Rib); }
                     catch (Exception ex) { Log.Write("Stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                     rec.Parts.Add(st.Id);
                     bool coped = FitToRoot(doc, st, (FamilyInstance)c.Column, Wd, w, r, "column");

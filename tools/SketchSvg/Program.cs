@@ -13,7 +13,7 @@ if (args.Length > 1 && args[1] == "dims")
 else if (args.Length > 1 && args[1] == "sizes")
 {
     // every dimension picture with sizes on it: labels must not touch (exit code 1 otherwise)
-    var test = new System.Collections.Generic.Dictionary<string, string> { ["bolt"] = "M20", ["fbolt"] = "M20", ["rows"] = "4", ["mid"] = "2", ["frows"] = "3", ["ns"] = "2" };
+    var test = new System.Collections.Generic.Dictionary<string, string> { ["bolt"] = "M20", ["fbolt"] = "M20", ["rows"] = "4", ["mid"] = "2", ["below"] = "1", ["frows"] = "3", ["ns"] = "2" };
     string Val(string k) => test.TryGetValue(k, out var v) ? v : k.StartsWith("k") ? "10" : k.StartsWith("t") ? "12" : "147.5";
     int bad = 0;
     foreach (var (n, v, sk0) in DimSheet.All())
@@ -55,6 +55,7 @@ else if (args.Length > 1 && args[1] == "caps") {
     foreach (var (v, sk) in Ook.Steel.BeamColumn.CapSketches.DimsEaves(Ook.Steel.BeamColumn.DimSketches.ExtendedEndPlate(true, true))) Add(new[] { ("d", "T6 " + v, sk) });
     var top = Ook.Steel.BeamColumn.CapSketches.DimsTop(); Add(new[] { ("d", top.Item1, top.Item2) });
 }
+else if (args.Length > 1 && args[1] == "h6") Add(new[] { ("H6", "H6", Ook.Steel.BeamColumn.IsoCards.Card("EndPlateTube")) });
 else if (args.Length > 1 && args[1] == "iso") Add(IsoSheet.All);
 else if (args.Length > 1 && args[1] == "isov") Add(IsoSheet.Variants);
 else if (args.Length > 1 && args[1] == "slopes") Add(SlopeProposals.All);

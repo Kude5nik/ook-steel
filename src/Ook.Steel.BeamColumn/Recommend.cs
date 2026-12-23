@@ -16,13 +16,15 @@ namespace Ook.Steel.BeamColumn
         {
             var res = new Dictionary<string, string>(); var all = fits.ToDictionary(t => t.Kind.Substring(t.Kind.IndexOf('.') + 1));
             BeamColumnCtx C(string kind) => all.TryGetValue(kind, out var t) ? ctxOf(t) as BeamColumnCtx : null;
+            int Takes(string kind) => Flow.Covered.TryGetValue("BeamColumn." + kind, out var n) ? n : 0;   // mass placement only
             void First(params (string kind, bool ok, string why)[] list)
             {
                 foreach (var (kind, ok, why) in list)
                     if (ok && all.TryGetValue(kind, out var t)) { res[t.Kind] = why; return; }
             }
             const string tube = "welded to the tube in the shop, no bolts into the closed section", shop = "all welds to the tube are made in the shop, only bolts on site",
-                bolted = "welds in the shop, only bolts on site", cap = "the beam lies on the cap plate, few parts and easy erection";
+                bolted = "welds in the shop, only bolts on site", many = "one connection for all beams at this level, welds to the tube in the shop",
+                cap = "the beam lies on the cap plate, few parts and easy erection";
             double depth = C("FinPlate")?.hb ?? 0; bool round = C("FinPlate")?.Round == true;
             var box = C("FinPlateTube") ?? C("FinPlateThrough"); double slim = box == null ? 0 : box.ColFaceB / box.ColFaceTf;
             First(   // pinned
@@ -34,9 +36,11 @@ namespace Ook.Steel.BeamColumn
                 ("FinPlateTube", true, tube),
                 ("CapThrough", true, cap), ("CapTwoEnds", true, cap), ("CapEnd", true, cap));
             First(   // rigid
+                // beams on both flanges: one connection for the two, unless it takes fewer of the selected beams
+                ("TwoSidedExtended", Takes("TwoSidedExtended") >= Takes("ExtendedEndPlate"), "one connection for both beams, common column stiffeners"),
                 ("ExtendedEndPlate", true, bolted), ("TwoSidedExtended", true, bolted),
                 ("FlangePlatesWeb", true, "the usual rigid joint to a column web"),
-                ("TubeStubSpliceMulti", true, shop), ("RoundStubSpliceMulti", true, shop), ("TubeStubSplice", true, shop), ("RoundStubSplice", true, shop),
+                ("TubeStubSpliceMulti", true, many), ("RoundStubSpliceMulti", true, many), ("TubeStubSplice", true, shop), ("RoundStubSplice", true, shop),
                 ("CapRigid", true, "bolts on both sides of the column carry the moment"));
             return res;
         }

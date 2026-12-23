@@ -3,9 +3,9 @@
 Revit 2022–2027 plugins that build steel connections. Owner: Pavel (talk to him in Russian, his time zone is Europe/Kiev).
 This file replaces the long chat history. Update it whenever Pavel decides something.
 
-## Current state (2026-12-23, v107; update this section first)
-- Newest build v107, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v107/OokSteel-v107.zip`. `main` is far behind; merge only when Pavel asks.
-- On HOME-PC: v101. v102–v107 never ran in Revit. Revit 2023–2027 never ran any build.
+## Current state (2026-12-23, v108; update this section first)
+- Newest build v108, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v108/OokSteel-v108.zip`. `main` is far behind; merge only when Pavel asks.
+- On HOME-PC: v101. v102–v108 never ran in Revit. Revit 2023–2027 never ran any build.
 - 46 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
 - To do when the PC is on: (0) `FamilyEnglish`, see "v105"; (1) install the newest build for all six versions WITH the button folders (bundle.yaml changed: English titles, no help link); (2) short test in Revit 2022: the list under "v104", then node views of the S3m (weld symbols: on the joint line, one element per weld, hidden bodies), weld families from the embedded base, the line family, Fix and Build anyway, cards; (3) take the built `OOK_WeldLine *.rfa` from `%AppData%\Ook\SteelConnections\v3\<Revit version>` and embed them, so that no PC needs a detail template; (4) old test files of ours in dlls\2022 (`ook-probe.rfa`, `Bolts (EN ISO 4014)*.rfa`, `ook-pairs`) can go, after a look.
 - Later, only on Pavel's word: lock nut, next category, logos, YouTube links (About.Videos, F1), English names of the embedded families (they and their parameters are Russian), publishing (see "v104").
@@ -342,5 +342,16 @@ Review for Revit 2023–2027, WITHOUT Revit (he asked 10:31; tests in 2024, 2026
 - New check (warning) on the taper angle ≤ 45° for S1, S1m, C1, C1m; the default takes more bolt rows (up to 4) when the angle is over 45°.
 - To test in Revit: S1, S1m (2 beams in line, 2 at a corner, 4), S2, S3, S2m, S3m: corners cut on the right side, hole made, bolts hosted, no overlap.
 
-Several connections at one place (asked by Pavel 10:57, analysis, proposals NOT approved yet):
+Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10 Kyiv, see v108):
 - Today only equal member pairs, D1/D2, caps and the S/C "m" types know about other connections. R1 built twice on opposite flanges makes the column stiffeners twice in the same place. A beam on the column web (P2w, P7w) can meet the stiffeners of a flange beam. Bolts are checked against everything after the build, plates are not.
+
+## v108 (2026-12-23): neighbouring connections, European order (Pavel 11:10 Kyiv: all 7 points agreed; NOT tested in Revit)
+- `Core/Neighbours.cs`. Shared column stiffeners: `ExtendedEndPlate.Stiffeners` asks `UseShared` before each plate. Same place on the column and flange levels no more than one thickness apart: no second plate, the new connection keeps a claim (State "shared"). Thinner than needed, eccentric, or too close to weld: a warning.
+- The connection that built a stiffener owns it. When it is deleted, replaced or rebuilt, `Refresh` rebuilds those whose claims are lost (called in Flow.Run for a rebuild, Remove, Join, Manager). While a connection is rebuilt it does not take stiffeners from neighbours that wait for it, so claims never point both ways.
+- Overlaps: beams, plates, angles and bolts against those of other connections that share a member, solid intersection > 1000 mm³; welds and the column are left out. An error in the status, and a message in the Revit language (problem, advice, three choices: another type, remove, keep and correct by hand as the last resort). Many at once: in the report.
+- `BeamColumn/Beside.cs`: `Join` offers one connection for all beams when single ones stand beside it (R1 → D1, P2w → D2, S/C 1–3 → m, 2–4 beams, round tube at any angle, three at 120°, also to add a beam to an existing D/m connection); `Advice` holds the texts. D1 is recommended before R1 when both flanges have beams.
+- Cards in mass placement: "Connections: 1 · beams: 4 / 4". D1/D2 accept one place per pair there (they were offered twice).
+- `Registry.Rare`: seats P3/P5/H3/H5, R3, R4, R7, diaphragms S1/S2/C1/C2: after the usual types, grey line "Less usual in Europe" (not on a recommended card). Partly my engineering judgement; steelconstruction.info (SCI) has no such list. R6, S3, C3 stay usual: SCI describes shop-welded stubs with a bolted splice.
+- R1, D1: tick "Bolt row below the beam" (key "below", on by default; connections without the key have the row).
+- H6, end plate to a square tube with blind bolts: only a picture (IsoCards "EndPlateTube"), waits for Pavel's yes. SCI sizes for Hollo-Bolt: plate 180×10 gauge 90, or 200×12 gauge 110; pitch 80, e1 = e2 = 45.
+- To test in Revit: R1 on both flanges one after another (4 stiffeners, not 8); delete the first (the second gets its own); edit the first with another thickness; different beam depths; P2w beside R1 at one level (message, "another type" → P1w); R1 opposite R1 → offer D1; three S3/C3 one by one, C at 120°; box selection of a column with 4 beams; tick "below" off.

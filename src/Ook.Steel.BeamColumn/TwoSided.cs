@@ -47,6 +47,7 @@ namespace Ook.Steel.BeamColumn
             if (c2.N.DotProduct(c1.N) > -0.99) throw new OokException("The second beam is not on the opposite face of the column.");
             if (members.Count == 2 && Pairs.Connected(doc).Contains(Pairs.Key(members[0].Id, b2.Id)))
                 throw new OokException("The opposite beam " + Ids.Value(b2.Id) + " already has a connection: delete it first.");
+            if (members.Count == 2 && Flow.Mass && Ids.Value(b2.Id) < Ids.Value(members[1].Id)) throw new OokException("Built together with beam " + Ids.Value(b2.Id) + " (one connection for both beams).");
             return new TwoSidedCtx { C1 = c1, C2 = c2, Beam2 = b2 };
         }
 
