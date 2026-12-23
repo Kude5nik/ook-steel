@@ -74,7 +74,8 @@ namespace Ook.Steel.BeamColumn
             p["fbolt"] = "M" + d; p.Set("fg", g); p.Set("frows", c.hb >= 500 ? 4 : c.hb >= 300 ? 3 : 2);
             p.Set("fp", Detailing.DefaultPitch(d, Math.Min(c.tfTop, c.tfBot))); p.Set("feb", Detailing.DefaultEdge(d, Math.Min(c.tfTop, c.tfBot))); p.Set("fe1", Detailing.DefaultEdge(d));
             p["ft"] = U.F(Thick(tf + 2)); p.Set("fB", Web ? BetweenFlanges(c) : Math.Round(bf, 1));
-            if (Web) p.Set("gap", 10);
+            // to the column web the beam ends outside the column flanges, like P1w: all bolts can be tightened (Pavel's 250 mm plate, 2026-12-23;
+            // before: 10 mm, and the plugin itself moved it to about 120 only sometimes)
             p.Set("kfp", Detailing.DefaultLeg(Thick(tf + 2), c.ColFaceTf));
             if (WeldedPl)
             {

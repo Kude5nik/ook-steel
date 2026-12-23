@@ -1433,3 +1433,4 @@ The other connections keep their type and sizes. => Pozostałe węzły zachowuj�
 Go through all beams again => Przejdź wszystkie belki od nowa
 Each window opens with the values you have set. => Każde okno otworzy się z Twoimi wartościami.
 These beams stay as they were => Te belki pozostają bez zmian
+Press Enter or go to another field to check the size => Naciśnij Enter lub przejdź do innego pola, aby sprawdzić wymiar

@@ -1433,3 +1433,4 @@ The other connections keep their type and sizes. => Les autres assemblages garde
 Go through all beams again => Reprendre toutes les poutres
 Each window opens with the values you have set. => Chaque fenêtre s'ouvre avec vos valeurs.
 These beams stay as they were => Ces poutres restent inchangées
+Press Enter or go to another field to check the size => Appuyez sur Entrée ou passez à un autre champ pour vérifier la dimension

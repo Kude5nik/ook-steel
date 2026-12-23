@@ -265,7 +265,11 @@ namespace Ook.Steel.Core.UI
         /// <summary>Allowed range under a plate size field; the note after a typed size was brought back into it.</summary>
         readonly Dictionary<string, TextBlock> _ranges = new Dictionary<string, TextBlock>();
         readonly Dictionary<string, (double lo, double hi, string loWhy, string hiWhy)> _limits = new Dictionary<string, (double, double, string, string)>();
-        readonly System.Windows.Threading.DispatcherTimer _typing = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        /// <summary>A number is being typed: it is taken over and checked when the user leaves the field or presses Enter, never in the
+        /// middle of it (Pavel 2026-12-23: "1" of "100" was already an error).</summary>
+        bool _pending;
+        /// <summary>The size was moved into its range by the very click on the main button: the user sees it first, the next click builds.</summary>
+        bool _held;
         readonly System.Windows.Threading.DispatcherTimer _limiting = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) };
         string _typed;
         /// <summary>Pale blue behind the main sizes.</summary>
@@ -281,9 +285,8 @@ namespace Ook.Steel.Core.UI
         {
             _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0; _edit = edit; _tplEdit = templateNote != null;
             _size = new AutoSize(fields, evaluate);
-            _typing.Tick += (s, e) => { _typing.Stop(); Solve(); };
             _limiting.Tick += (s, e) => { _limiting.Stop(); ShowLimits(); };
-            Closed += (s, e) => { _typing.Stop(); _limiting.Stop(); };
+            Closed += (s, e) => _limiting.Stop();
             Look.OwnByRevit(this);
             bool tplEdit = templateNote != null; // editing a template itself (Connection Manager)
             Title = tplEdit ? Lang.T("Template") + " " + Values.S(Templates.Key) + " · " + Lang.T(type.Title) :
@@ -311,11 +314,11 @@ namespace Ook.Steel.Core.UI
                 buttons.Children.Add(rep);
             }
             _ok = new Button { Content = host?.OkText ?? (tplEdit ? Lang.T("Save and rebuild") : Lang.T(replacing ? "Replace connection" : edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : "")), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
-            _ok.Click += (s, e) => { if (_typing.IsEnabled) { _typing.Stop(); Solve(); } if (Limit(null) || !_ok.IsEnabled) return; Read(); Values.Remove(Check.ForceKey); Result = ParamResult.Ok; DialogResult = true; };
+            _ok.Click += (s, e) => { if (_held) { _held = false; return; } Take(); if (Limit(null) || !_ok.IsEnabled) return; Read(); Values.Remove(Check.ForceKey); Result = ParamResult.Ok; DialogResult = true; };
             // only a norm is not met: the user decides (Pavel 2026-12-23); the connection keeps its red status
             _anyway = new Button { Content = Lang.T("Build anyway"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed,
                 ToolTip = Lang.T("Only norm requirements are not met. The connection is built and keeps the red status.") };
-            _anyway.Click += (s, e) => { if (_typing.IsEnabled) { _typing.Stop(); Solve(); } if (Limit(null) || _anyway.Visibility != Visibility.Visible) return; Read(); Values.Set(Check.ForceKey, true); Result = ParamResult.Ok; DialogResult = true; };
+            _anyway.Click += (s, e) => { if (_held) { _held = false; return; } Take(); if (Limit(null) || _anyway.Visibility != Visibility.Visible) return; Read(); Values.Set(Check.ForceKey, true); Result = ParamResult.Ok; DialogResult = true; };
             var cancel = new Button { Content = Lang.T("Cancel"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
             buttons.Children.Add(_anyway); buttons.Children.Add(_ok); buttons.Children.Add(cancel);
             root.Children.Add(buttons);
@@ -456,7 +459,9 @@ namespace Ook.Steel.Core.UI
                     default:
                         var tb = new TextBox { Text = U.TryParse(val, out var d) ? U.F(d) : val, Margin = new Thickness(0, 2, 0, 2), Padding = new Thickness(2) };
                         tb.TextChanged += (s, e) => UserChanged(key, true); input = tb;
-                        if (f.Inner != null) tb.LostKeyboardFocus += (s, e) => { if (_typing.IsEnabled) { _typing.Stop(); Solve(); } Limit(key); };
+                        tb.LostKeyboardFocus += (s, e) => { _held = false; Take(); if (f.Inner != null && Limit(key)) _held = e.NewFocus == _ok || e.NewFocus == _anyway; };
+                        // the first Enter takes the number over, the next one presses the main button
+                        tb.PreviewKeyDown += (s, e) => { if (e.Key != System.Windows.Input.Key.Enter || !_pending) return; e.Handled = true; Take(); if (f.Inner != null) Limit(key); tb.SelectAll(); };
                         break;
                 }
                 _inputs[f.Key] = input;
@@ -624,14 +629,20 @@ namespace Ook.Steel.Core.UI
             SetAuto(key, false);
             _typed = typing ? key : null; _fixNote.Visibility = Visibility.Collapsed;
             if (_ranges.TryGetValue(key, out var r)) r.Foreground = Brushes.DimGray;
-            _typing.Stop();
-            if (typing) { if (_host == null) Refresh(); else _typing.Start(); } else Solve();
+            if (!typing) { Solve(); return; }
+            _pending = true;
+            // nothing is judged until the number is complete; the main button takes it over itself
+            _sum.Inlines.Clear(); _sum.Inlines.Add(new System.Windows.Documents.Run(Lang.T("Press Enter or go to another field to check the size")) { Foreground = Brushes.DimGray });
+            _checksBox.Visibility = _anyway.Visibility = Visibility.Collapsed; _ok.IsEnabled = true;
         }
+
+        /// <summary>Takes over the number that was typed: fits the Auto values to it and checks everything.</summary>
+        void Take() { if (_pending) Solve(); }
 
         /// <summary>Button beside a failed check: moves the nearest sizes until it passes and says what was changed.</summary>
         void Fix(string text)
         {
-            _typing.Stop(); Read(); ParamSet q = null;
+            _pending = false; Read(); ParamSet q = null;
             Mouse(true);
             if (_conflicts.TryGetValue(text, out var plate))
             {
@@ -677,6 +688,7 @@ namespace Ook.Steel.Core.UI
         /// <summary>Fits every Auto value to the ones set by hand and to the checks.</summary>
         void Solve()
         {
+            _pending = false;
             if (_host == null) { Refresh(); return; }
             Read();
             if (_typed == null || !(_inputs[_typed] is TextBox tb) || U.TryParse(tb.Text, out _))

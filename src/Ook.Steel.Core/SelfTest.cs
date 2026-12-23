@@ -575,6 +575,43 @@ namespace Ook.Steel.Core
             return Result.Succeeded;
         }
 
+        /// <summary>Developer command "SizeTest": plate sizes typed by hand, every subtype on up to 8 member pairs. The lower and upper end of the
+        /// range and a size between them must come out exactly as typed, without new failed checks, and twice the same. Nothing is built.</summary>
+        internal static Result SizeTest(UIApplication ui)
+        {
+            var doc = ui.ActiveUIDocument.Document; int ok = 0, bad = 0; IgnoreSelection = true; var time = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var seen = new HashSet<string>();
+                foreach (var (col, beam) in FindPairs(ui))
+                    foreach (var type in Registry.Types.Values)
+                    {
+                        if (time.Elapsed.TotalSeconds > 150) { Log.Write("SIZE stopped after 150 s"); goto end; }
+                        object ctx; try { ctx = type.Analyze(doc, new List<Element> { col, beam }); } catch (OokException) { continue; }
+                        if (!seen.Add(type.Kind + "|" + (beam as FamilyInstance)?.Symbol.Id + "|" + (col as FamilyInstance)?.Symbol.Id) || seen.Count(x => x.StartsWith(type.Kind + "|", StringComparison.Ordinal)) > 2) continue;
+                        var fields = type.Fields(doc, ctx); var def = AutoSize.Defaults(type, doc, ctx); int Bad(ParamSet p) => type.Evaluate(ctx, new ParamSet(p)).Count(c => c.Level >= Severity.Warning);
+                        var a = new AutoSize(fields, v => type.Evaluate(ctx, v)); var auto = new HashSet<string>(fields.Where(f => f.Kind == FieldKind.Number).Select(f => f.Key));
+                        foreach (var f in fields.Where(f => f.Inner != null))
+                        {
+                            var (lo, hi, _, _) = a.Range(def, f, auto); var free = new HashSet<string>(auto); free.Remove(f.Key);
+                            foreach (double v in new[] { lo, Math.Round((lo + hi) / 10) * 5, hi }.Distinct())
+                            {
+                                ParamSet Go() { var w = new ParamSet(def); w.Set(f.Key, v); var r = a.Solve(def, w, free); type.Evaluate(ctx, r); return r; }
+                                var p = Go(); var q = Go();
+                                bool good = Math.Abs(p.D(f.Key) - v) <= 1 && Bad(p) <= Bad(def) && fields.All(x => p.S(x.Key) == q.S(x.Key));
+                                if (good) ok++; else { bad++; Log.Write($"SIZE FAIL {Registry.Code(type.Kind)} {Pairs.Where(new List<Element> { col, beam })}: {f.Label} {U.F(v)} of {U.F(lo)}…{U.F(hi)} → {p.S(f.Key)}, failed checks {Bad(def)} → {Bad(p)}: " + string.Join(" | ", type.Evaluate(ctx, new ParamSet(p)).Where(c => c.Level >= Severity.Warning).Select(c => c.Text))); }
+                            }
+                            if (type.Kind == "BeamColumn.FlangePlatesWeb") Log.Write($"SIZE {Registry.Code(type.Kind)} {f.Label}: default {def.S(f.Key)}, range {U.F(lo)}…{U.F(hi)}, gap {def.S("gap")}, failed checks {Bad(def)}");
+                        }
+                    }
+            }
+            catch (Exception ex) { Log.Write("SIZE FAIL: " + ex); }
+            finally { IgnoreSelection = false; }
+        end:
+            Log.Write($"SIZE result: {ok} right, {bad} wrong, {time.Elapsed.TotalSeconds:0} s");
+            return Result.Succeeded;
+        }
+
         static List<(Element col, Element beam)> FindPairs(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document;

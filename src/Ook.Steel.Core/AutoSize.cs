@@ -68,6 +68,14 @@ namespace Ook.Steel.Core
                 if (q == null) continue;
                 p = q;
                 foreach (var k in f.Inner) locked.Add(k);
+                // other values that are part of this size too (the gap to the column in a plate width): moved for the sake of a check
+                // they would change the size that was typed (Pavel 2026-12-23: 145 typed, 252 came out)
+                double s0 = Size(p, f);
+                foreach (var g in _fields.Where(x => x.Kind == FieldKind.Number && x.Inner == null && free.Contains(x.Key) && !locked.Contains(x.Key)))
+                {
+                    var t = new ParamSet(p); t.Set(g.Key, IsCount(g) ? p.D(g.Key) + 1 : p.D(g.Key) + 10);
+                    if (Math.Abs(Size(t, f) - s0) > 0.6) locked.Add(g.Key);
+                }
             }
             free.ExceptWith(locked);
             return Tune(p, free);

@@ -1459,3 +1459,4 @@ The other connections keep their type and sizes. => Остальные узлы 
 Go through all beams again => Пройти все балки заново
 Each window opens with the values you have set. => Каждое окно откроется с вашими значениями.
 These beams stay as they were => Эти балки остались как были
+Press Enter or go to another field to check the size => Нажмите Enter или перейдите в другое поле, чтобы проверить размер
