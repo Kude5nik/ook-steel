@@ -484,3 +484,11 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - Never rewrite the history of that repository: pyRevit → Update pulls, a forced push breaks the update for everybody.
 - To check on a real PC: pyRevit → Extensions with the Git URL, then Update after the next version. On HOME-PC the hand-copied `OokSteel.extension` must go first, else the plugin is there twice.
 - The GitHub account was renamed from Kude5nik to SemkoPaulo (Pavel 2026-12-23 20:12 Kyiv). Old links redirect only while nobody takes the old name.
+
+### v121, second part (Pavel 2026-12-23 20:57 and 20:58 Kyiv, after a friend tried it in Revit 2025; coded, not run in Revit yet)
+- The plugin installs and builds nodes in Revit 2025.4 with a Russian interface.
+- **Families are upgraded once per Revit version** (critical for Pavel). The embedded files are saved in 2022, so a newer Revit upgraded them for every new project and weld size. `FamilyCache.Prepare` (Loader, before the first command) upgrades all of them together into `%AppData%\Ook\SteelConnections\families\<year>`; the file name holds a check sum, so only a changed file is upgraded again. New embedded files must be added to `FamilyCache.Files`. Test: `FamilyCacheTest`.
+- **3D node view**: always a new view, never a copy of the open one (Revit refuses to copy a view with displaced elements); graphics are taken through a temporary view template. `NodeViewsShot` tests it with a displaced view.
+- **Hidden lines** are on (All) in new sections; the user can switch them off in the view properties.
+- **Bolt end beyond the nut**: at least 2 thread pitches by the length formula; EN 1090-2 8.2.2 asks for 1 pitch, DSTU B V.2.6-200 for one full thread. Drawn as calculated, no change.
+- To do: README steps with the Russian names of the pyRevit buttons (read them from pyRevitCore.extension on HOME-PC).
