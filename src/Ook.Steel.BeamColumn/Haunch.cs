@@ -47,7 +47,7 @@ namespace Ook.Steel.BeamColumn
             var rows = Rows(c, p);
             double r4 = c.yBot - p.D("mx"), rH = c.yBot - p.D("hH") + p.D("mxH");
             int midH = Math.Max(0, p.I("midH"));
-            for (int i = 1; i <= midH; i++) rows.Add(r4 - (r4 - rH) * i / (midH + 1));
+            for (int i = 1; i <= midH; i++) rows.Add(Whole(c, r4 - (r4 - rH) * i / (midH + 1)));
             rows.Add(rH);
             return rows;
         }

@@ -139,7 +139,7 @@ namespace Ook.Steel.Core
             var crop = f.V.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE); if (crop != null && !crop.IsReadOnly) crop.Set(0);
 
             var bolts = parts.OfType<FamilyInstance>().Where(Probe.IsBolt).ToList();
-            var chains = new List<Chain>(); int noRef = 0;
+            var chains = new List<Chain>(); int noRef = 0, hidden = 0;
             foreach (var part in parts.OfType<FamilyInstance>().Where(p => Probe.IsPlate(p) || p.Location is LocationCurve && !Probe.IsBolt(p) && !Probe.IsWeld(p)))
             {
                 var faces = GeoUtil.PlanarFaces(part); if (faces.Count == 0) continue;
@@ -150,6 +150,7 @@ namespace Ook.Steel.Core
                     if (!faces.Any(q => GeoUtil.Parallel(q.Normal, axis))) continue;
                     var own = g.Where(b => Goes(b, axis, part)).ToList(); if (own.Count == 0) continue;
                     bool front = GeoUtil.Parallel(axis, f.Look);
+                    if (front && own.All(b => Behind(f, b, members))) { hidden++; continue; }                          // the column stands before it: nothing to see here
                     // seen from its edge: only when no other view shows it from the front
                     if (!front && (Math.Abs(axis.DotProduct(f.Look)) > 0.01 || elsewhere.Any(l => GeoUtil.Parallel(l, axis)))) continue;
                     foreach (bool vertical in new[] { true, false })
@@ -173,6 +174,7 @@ namespace Ook.Steel.Core
             }
             Gaps(f, members, chains);
             NoBoltAxes = noRef > 0;
+            if (hidden > 0) Log.Write($"Dimensions in '{f.V.Name}': {hidden} part(s) hidden behind a member are left out");
             if (noRef > 0) Log.Write($"Dimensions in '{f.V.Name}': {noRef} bolt(s) without a centre reference");
 
             // rows outside the crop: a chain takes the nearest row of its side that is free along its length
@@ -240,6 +242,21 @@ namespace Ook.Steel.Core
                 foreach (var s in GeoUtil.Solids(part))
                     try { if (s.IntersectWithCurve(ln, new SolidCurveIntersectionOptions()) is SolidCurveIntersection x && x.SegmentCount > 0 && x.GetCurveSegment(0).Length > U.Ft(2)) return true; } catch { }
             }
+            return false;
+        }
+
+        /// <summary>A beam or a column that the bolt does not go through stands between it and the cutting plane of the view: the bolt is not seen.</summary>
+        static bool Behind(Frame f, FamilyInstance b, List<Element> members)
+        {
+            var p = ((LocationPoint)b.Location).Point; double depth = (p - f.V.Origin).DotProduct(f.Look); if (depth < U.Ft(2)) return false;
+            var t = b.GetTransform(); double own = (ParamNames.Get(b, ParamNames.Grip)?.AsDouble() ?? 0) + U.Ft(1);
+            // beside the bolt hole, away from its own package
+            var o = p + f.X * U.Ft((FamilyService.TypeLength(b.Symbol, "d") is double d ? U.Mm(d) : 20) * 0.5 + 6);
+            double near = depth - own; if (near < U.Ft(2)) return false;
+            var ln = Line.CreateBound(o - f.Look * depth, o - f.Look * own);
+            foreach (var m in members)
+                foreach (var s in GeoUtil.Solids(m))
+                    try { if (s.IntersectWithCurve(ln, new SolidCurveIntersectionOptions()) is SolidCurveIntersection x && x.SegmentCount > 0) return true; } catch (Autodesk.Revit.Exceptions.ApplicationException) { }
             return false;
         }
 

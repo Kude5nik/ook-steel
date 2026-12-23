@@ -132,7 +132,7 @@ namespace Ook.Steel.BeamColumn
                 L[2].Label = "Plate thickness (diaphragms)";
             }
             var keep = new HashSet<string> { "bolt", "rows", "p1", "e1", "eb", "e2", "info_boltL", "tp", "top", "side", "gap", "info_H", "info_W", "kf" };
-            foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key))) { if (f.Key != "gap") f.Group = "Web fin plate"; L.Add(f); }
+            foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key)).OrderBy(f => f.Key == "gap" ? 0 : 1)) { if (f.Key != "gap") f.Group = "Web fin plate"; L.Add(f); }
             if (!TubeCol)
             {
                 L.Add(new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool));

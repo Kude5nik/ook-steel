@@ -35,7 +35,7 @@ namespace Ook.Steel.Core.UI
         {
             _load = load; _act = act; _selected = selectedInModel; int picked = _selected();
             Look.OwnByRevit(this);
-            Title = Lang.T("Connection Templates"); FontFamily = Look.Font; Width = 680; Height = 560;
+            Title = Lang.T("Connection Templates"); FontFamily = Look.Font; Width = 780; Height = 580;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var root = new DockPanel { Margin = new Thickness(12) };

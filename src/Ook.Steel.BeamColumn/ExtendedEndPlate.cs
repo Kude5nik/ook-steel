@@ -196,13 +196,20 @@ namespace Ook.Steel.BeamColumn
         /// <summary>false: no column stiffeners or web reinforcement (S3: through diaphragms of a tube column instead).</summary>
         protected virtual bool ColumnStiffening => true;
 
+        /// <summary>Whole millimetres from the bottom flange, and with it from the lower plate edge, so that the plate is drilled to whole numbers. Flange
+        /// thicknesses like 10.7 mm and sloped beams give fractions; the row moves away from its flange, less than 1 mm.</summary>
+        protected static double Whole(BeamColumnCtx c, double y, int away = 0)
+        {
+            double r = y - c.yBot; return c.yBot + (away > 0 ? Math.Ceiling(r - 1e-6) : away < 0 ? Math.Floor(r + 1e-6) : Math.Round(r));
+        }
+
         /// <summary>Bolt row heights relative to the beam location line (mm), top to bottom.</summary>
         protected static List<double> Rows(BeamColumnCtx c, ParamSet p)
         {
             double mx = p.D("mx"); int mid = Math.Max(0, p.I("mid"));
-            double r2 = c.yTop - c.tfTop - mx, r3 = c.yBot + c.tfBot + mx;
-            var rows = new List<double> { c.yTop + mx, r2 };
-            for (int i = 1; i <= mid; i++) rows.Add(r2 - (r2 - r3) * i / (mid + 1));
+            double r2 = Whole(c, c.yTop - c.tfTop - mx, -1), r3 = Whole(c, c.yBot + c.tfBot + mx, 1);
+            var rows = new List<double> { Whole(c, c.yTop + mx, 1), r2 };
+            for (int i = 1; i <= mid; i++) rows.Add(Whole(c, r2 - (r2 - r3) * i / (mid + 1)));
             rows.Add(r3); rows.Add(c.yBot - mx);
             if (p.B("flush")) { rows.RemoveAt(rows.Count - 1); rows.RemoveAt(0); rows.Insert(0, double.NaN); rows.Add(double.NaN); }
             else if (!Lower(p)) rows[rows.Count - 1] = double.NaN;
