@@ -51,13 +51,7 @@ namespace Ook.Steel.Core.Families
             try
             {
                 var path = CachePath(dMm);
-                if (!File.Exists(path)) Build(doc.Application, path, dMm / 2);
-                using (var t = new Transaction(doc, "Load ring weld family"))
-                {
-                    t.Start();
-                    if (!doc.LoadFamily(path, out f)) f = Find(doc, dMm);
-                    t.Commit();
-                }
+                f = FamilyService.LoadBuilt(doc, path, "Load ring weld family", () => Find(doc, dMm), () => Build(doc.Application, path, dMm / 2));
             }
             catch (Exception ex) { Log.Write("Ring weld family " + Name(dMm) + ": " + ex); }
             if (f == null) Log.Write("Ring weld family " + Name(dMm) + " not available: straight weld segments are used");
@@ -133,7 +127,7 @@ namespace Ook.Steel.Core.Families
                     fm.NewType("Site");
                     fm.Set(pRad, U.Ft(rMm)); fm.Set(pMat, matId); fm.Set(pSite, 1);
                     DetailLevels.Set(fd);
-                    t.Commit();
+                    if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the family.");
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 fd.SaveAs(path, new SaveAsOptions { OverwriteExistingFile = true });

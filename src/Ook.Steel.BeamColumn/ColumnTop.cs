@@ -136,7 +136,7 @@ namespace Ook.Steel.BeamColumn
 
         static void Hand(ConnectionRecord from, ConnectionRecord to)
         {
-            foreach (var k in from.State.Keys.Where(k => k.StartsWith("col.")).ToList()) { to.State[k] = from.State[k]; from.State.Remove(k); }
+            foreach (var k in from.State.Keys.Where(k => k.StartsWith("col.", StringComparison.Ordinal)).ToList()) { to.State[k] = from.State[k]; from.State.Remove(k); }
         }
 
         public static void Lengthen(Document doc, BeamColumnCtx c, ConnectionRecord rec, double more)
@@ -275,7 +275,7 @@ namespace Ook.Steel.BeamColumn
                 lc.Curve = end == 0 ? Line.CreateBound(q, lc.Curve.GetEndPoint(1)) : Line.CreateBound(lc.Curve.GetEndPoint(0), q);
             }
             if (rec.State.B("col.join") && !StructuralFramingUtils.IsJoinAllowedAtEnd(col, end) && !HeldFree(doc, col.Id, rec.Id)) StructuralFramingUtils.AllowJoinAtEnd(col, end);
-            foreach (var k in rec.State.Keys.Where(k => k.StartsWith("col.")).ToList()) rec.State.Remove(k); // the next build stores it again
+            foreach (var k in rec.State.Keys.Where(k => k.StartsWith("col.", StringComparison.Ordinal)).ToList()) rec.State.Remove(k); // the next build stores it again
             doc.Regenerate();
         }
 

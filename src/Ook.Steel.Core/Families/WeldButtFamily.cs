@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -54,11 +53,7 @@ namespace Ook.Steel.Core.Families
             try
             {
                 var path = CachePath(size);
-                if (!File.Exists(path)) Build(doc.Application, path, g, t);
-                using (var tr = new Transaction(doc, "Load butt weld family"))
-                {
-                    tr.Start(); doc.LoadFamily(path, out _); tr.Commit();
-                }
+                FamilyService.LoadBuilt(doc, path, "Load butt weld family", () => FamilyService.Find(doc, new[] { Name(size) }), () => Build(doc.Application, path, g, t));
             }
             catch (Exception ex) { Log.Write("Butt weld family " + Name(size) + ": " + ex); }
         }
@@ -97,7 +92,7 @@ namespace Ook.Steel.Core.Families
                     fm.NewType("Site");
                     fm.Set(pGap, z); fm.Set(pThk, y); fm.Set(pMat, matId); fm.Set(pSite, 1);
                     DetailLevels.Set(fd);
-                    t.Commit();
+                    if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the family.");
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 fd.SaveAs(path, new SaveAsOptions { OverwriteExistingFile = true });

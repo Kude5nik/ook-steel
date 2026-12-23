@@ -93,7 +93,7 @@ namespace Ook.Steel.Core
             foreach (var raw in text.Split('\n'))
             {
                 var line = raw.TrimEnd('\r');
-                if (line.TrimStart().StartsWith("#") || line.Trim().Length == 0) continue;
+                if (line.TrimStart().StartsWith("#", StringComparison.Ordinal) || line.Trim().Length == 0) continue;
                 int i = line.IndexOf(" => ", StringComparison.Ordinal);
                 if (i <= 0) continue;
                 var en = line.Substring(0, i).Trim().Replace("\\n", "\n");

@@ -52,6 +52,40 @@ namespace Ook.Steel.Core.Families
             return path;
         }
 
+        /// <summary>A copy of a family inside the plugin that is opened to build another one; copies left by earlier Revit sessions are removed.</summary>
+        internal static string ExtractBase(string res, string prefix)
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "OokSteel");
+            if (Directory.Exists(dir))
+                foreach (var old in Directory.GetFiles(dir, prefix + "*.rfa").Where(x => File.GetLastWriteTimeUtc(x) < DateTime.UtcNow.AddDays(-2)))
+                    try { File.Delete(old); } catch (Exception ex) { Log.Write("Old file not removed: " + ex.Message); }
+            return ExtractResource(res, prefix + System.Diagnostics.Process.GetCurrentProcess().Id + ".rfa");
+        }
+
+        /// <summary>Loads a family that the plugin builds itself and keeps in 'path' for the next projects; built first when there is none.
+        /// A kept file that Revit cannot load (damaged by a power cut while it was saved) is built once more. OUTSIDE a transaction.</summary>
+        internal static Family LoadBuilt(Document doc, string path, string title, Func<Family> find, Action build)
+        {
+            while (true)
+            {
+                bool kept = File.Exists(path);
+                if (!kept) build();
+                try
+                {
+                    Family f;
+                    using (var t = new Transaction(doc, title))
+                    {
+                        t.Start(); if (!doc.LoadFamily(path, out f)) f = find();
+                        if (t.Commit() != TransactionStatus.Committed) f = null;
+                    }
+                    if (f != null || !kept) return f;
+                    Log.Write("Family not loaded, it is built again: " + path);
+                }
+                catch (Exception ex) when (kept) { Log.Write("Family not loaded, it is built again: " + path + ": " + ex.Message); }
+                File.Delete(path);  // the second round builds the file, so it always ends
+            }
+        }
+
         /// <summary>Must be called inside a transaction.</summary>
         public static Family EnsurePlate(Document doc)
         {

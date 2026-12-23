@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core;
-using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
 using Ook.Steel.Core.UI;

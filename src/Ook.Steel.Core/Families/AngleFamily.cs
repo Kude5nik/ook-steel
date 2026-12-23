@@ -90,7 +90,7 @@ namespace Ook.Steel.Core.Families
         }
 
         static string Text(FamilySymbol s, string name) => ParamNames.Get(s, name)?.AsString() ?? "";
-        static bool IsEn(FamilySymbol s) => Text(s, ParamNames.Standard).Contains("10056") || s.Name.EndsWith(" EN") || s.Name.EndsWith(" EN_ook");
+        static bool IsEn(FamilySymbol s) => Text(s, ParamNames.Standard).Contains("10056") || s.Name.EndsWith(" EN", StringComparison.Ordinal) || s.Name.EndsWith(" EN_ook", StringComparison.Ordinal);
 
         /// <summary>Family type of this size (matched by the type dimensions b/t or bh/bw/t); duplicated from a type of the same
         /// family with the dimensions set when the family has no such type. Inside a transaction.</summary>

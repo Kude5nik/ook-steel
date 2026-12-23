@@ -1436,3 +1436,4 @@ All that the project does not have yet => Все, которых в проект
 The project already has schedules for all parts. => В проекте уже есть спецификации для всех деталей.
 Schedules added => Добавлены спецификации
 They are ordinary Revit schedules: rename them, change columns, standards and names as you like. => Это обычные спецификации Revit: переименовывайте их, меняйте столбцы, стандарты и названия как удобно.
+Revit did not accept the family. => Revit не принял семейство.

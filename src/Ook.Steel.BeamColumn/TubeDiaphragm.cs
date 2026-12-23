@@ -33,7 +33,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Round tube: angle round the tube (0 = tangent point, see TubeWeldArc) of the front point at r across the beam.</summary>
         public static double AngleAt(BeamColumnCtx c, double r) => Math.Asin(Math.Max(-1, Math.Min(1, (c.BeamLineOnColA + S(c) * r) / c.ColRadius)));
         /// <summary>Angle in (−π, π].</summary>
-        public static double Wrap(double a) { while (a > Math.PI) a -= 2 * Math.PI; while (a <= -Math.PI) a += 2 * Math.PI; return a; }
+        public static double Wrap(double a) => a - 2 * Math.PI * Math.Ceiling((a - Math.PI) / (2 * Math.PI));
         /// <summary>Tube outer faces across the beam (along c.Right, from the beam location line), mm.</summary>
         public static (double lo, double hi) Across(BeamColumnCtx c)
         {

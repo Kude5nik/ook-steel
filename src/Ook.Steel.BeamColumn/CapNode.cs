@@ -92,7 +92,7 @@ namespace Ook.Steel.BeamColumn
             if (ext > 5) Flow.Warnings.Add($"Beam {Ids.Value(s.C.Beam.Id)} lengthened along its axis over the column: {U.F(ext)} mm");
             if (j == 0) { BeamColumnAnalysis.MoveBeamEnd(doc, s.C, U.Ft(ext), rec); return; }
             var r2 = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Members = new List<ElementId> { t.C.Column.Id, t.Beam2.Id } };
-            foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith("b2."))) r2.State[kv.Key.Substring(3)] = kv.Value;
+            foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith("b2.", StringComparison.Ordinal))) r2.State[kv.Key.Substring(3)] = kv.Value;
             BeamColumnAnalysis.MoveBeamEnd(doc, s.C, U.Ft(ext), r2);
             foreach (var kv in r2.State) rec.State["b2." + kv.Key] = kv.Value;
             if (!rec.Members.Contains(t.Beam2.Id)) rec.Members.Add(t.Beam2.Id);
@@ -104,7 +104,7 @@ namespace Ook.Steel.BeamColumn
             if (rec.Members.Count > 2)
             {
                 var r2 = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Members = new List<ElementId> { rec.Members[0], rec.Members[2] } };
-                foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith("b2."))) r2.State[kv.Key.Substring(3)] = kv.Value;
+                foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith("b2.", StringComparison.Ordinal))) r2.State[kv.Key.Substring(3)] = kv.Value;
                 BeamColumnAnalysis.RestoreBeam(doc, r2);
             }
             ColumnTop.Restore(doc, rec);

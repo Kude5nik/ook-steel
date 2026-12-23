@@ -6,7 +6,6 @@ using Ook.Steel.Core;
 using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
-using Ook.Steel.Core.UI;
 using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
@@ -298,13 +297,13 @@ namespace Ook.Steel.BeamColumn
                 ParamSet qj;
                 try { qj = Inner.Defaults(doc, cj); } catch (Exception) { continue; }
                 foreach (var kv in qj)
-                    if (kv.Key.StartsWith("kf") && p.ContainsKey(kv.Key) && U.TryParse(kv.Value, out var v) && v < p.D(kv.Key)) p[kv.Key] = kv.Value;
+                    if (kv.Key.StartsWith("kf", StringComparison.Ordinal) && p.ContainsKey(kv.Key) && U.TryParse(kv.Value, out var v) && v < p.D(kv.Key)) p[kv.Key] = kv.Value;
             }
             if (t.Dy.Any(d => d > 0))
             {
                 // beams of different depth: the fin plate / stub values must fit the shallowest beam
                 var cMin = t.C.OrderBy(c => c.hb).First();
-                if (cMin != t.C1) foreach (var kv in Inner.Defaults(doc, cMin)) if (kv.Key != "pr" && kv.Key != "hr" && !kv.Key.StartsWith("kf")) p[kv.Key] = kv.Value;
+                if (cMin != t.C1) foreach (var kv in Inner.Defaults(doc, cMin)) if (kv.Key != "pr" && kv.Key != "hr" && !kv.Key.StartsWith("kf", StringComparison.Ordinal)) p[kv.Key] = kv.Value;
                 p.Set("dHmax", 150); p.Set("hA", 25);
                 if (Stub)
                 {
@@ -575,7 +574,7 @@ namespace Ook.Steel.BeamColumn
                 var q = ForBeam(t, p, j);
                 string pre = "b" + (j + 1) + ".";
                 var rj = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Params = q, Members = new List<ElementId> { t.C1.Column.Id, t.Beams[j].Id } };
-                foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith(pre))) rj.State[kv.Key.Substring(pre.Length)] = kv.Value; // rebuild: original state of the beam
+                foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith(pre, StringComparison.Ordinal))) rj.State[kv.Key.Substring(pre.Length)] = kv.Value; // rebuild: original state of the beam
                 Inner.Build(doc, t.C[j], q, rj);
                 rec.Parts.AddRange(rj.Parts);
                 foreach (var kv in rj.State) rec.State[pre + kv.Key] = kv.Value;
@@ -598,7 +597,7 @@ namespace Ook.Steel.BeamColumn
                 string pre = "b" + (j + 1) + ".";
                 var rj = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Params = q, Members = new List<ElementId> { t.C1.Column.Id, t.Beams[j].Id } };
                 // the beam is trimmed already: its original state goes in, so it is not stored again
-                foreach (var kv in rec.State) if (j == 0) rj.State[kv.Key] = kv.Value; else if (kv.Key.StartsWith(pre)) rj.State[kv.Key.Substring(pre.Length)] = kv.Value;
+                foreach (var kv in rec.State) if (j == 0) rj.State[kv.Key] = kv.Value; else if (kv.Key.StartsWith(pre, StringComparison.Ordinal)) rj.State[kv.Key.Substring(pre.Length)] = kv.Value;
                 int nw = Flow.Warnings.Count;
                 ((WeldedBeam)Inner).BuildFin(doc, t.C[j], q, rj);
                 for (int k = Flow.Warnings.Count - 1; k >= nw; k--) if (Flow.Warnings.IndexOf(Flow.Warnings[k]) < k) Flow.Warnings.RemoveAt(k);   // the same note as from the first plate
@@ -809,7 +808,7 @@ namespace Ook.Steel.BeamColumn
             {
                 string pre = "b" + i + ".";
                 var ri = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Members = new List<ElementId> { rec.Members[0], rec.Members[i] } };
-                foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith(pre))) ri.State[kv.Key.Substring(pre.Length)] = kv.Value;
+                foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith(pre, StringComparison.Ordinal))) ri.State[kv.Key.Substring(pre.Length)] = kv.Value;
                 Inner.Restore(doc, ri);
             }
         }

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Autodesk.Revit.ApplicationServices;
@@ -46,18 +45,20 @@ namespace Ook.Steel.Core.Families
                 if (FamilyService.Find(doc, new[] { name }) != null) continue;
                 try
                 {
-                    string path = null;
-                    if (FamilyService.HasResource(name + ".rfa")) path = FamilyService.ExtractResource(name + ".rfa", name + ".rfa");
-                    else if (File.Exists(CachePath(name))) path = CachePath(name);
-                    else if (!_failed)
+                    if (FamilyService.HasResource(name + ".rfa"))
+                    {
+                        var path = FamilyService.ExtractResource(name + ".rfa", name + ".rfa");
+                        using (var t = new Transaction(doc, "Load weld symbols")) { t.Start(); doc.LoadFamily(path, out _); t.Commit(); }
+                        continue;
+                    }
+                    if (_failed && !File.Exists(CachePath(name))) return;
+                    var f = FamilyService.LoadBuilt(doc, CachePath(name), "Load weld symbols", () => FamilyService.Find(doc, new[] { name }), () =>
                     {
                         var tpl = Template(doc.Application);
                         try { if (tpl == null) throw new OokException("no line based detail template"); Build(doc.Application, tpl, CachePath(name), scale, site); }
                         catch (Exception ex) { Log.Write("Weld symbols: " + ex.Message + " The base in the plugin is used."); Build(doc.Application, null, CachePath(name), scale, site); }
-                        path = CachePath(name);
-                    }
-                    if (path == null) return;
-                    using (var t = new Transaction(doc, "Load weld symbols")) { t.Start(); doc.LoadFamily(path, out _); t.Commit(); }
+                    });
+                    if (f == null) throw new OokException("Revit did not load the family.");
                 }
                 catch (Exception ex) { _failed = true; Log.Write("Weld symbol family " + name + ", groups are used: " + ex); return; }
             }
@@ -105,7 +106,7 @@ namespace Ook.Steel.Core.Families
         /// <summary>A line based detail family without its drawing: the break line family of the plugin, for computers without family templates.</summary>
         static Document Base(Application app)
         {
-            var fd = app.OpenDocumentFile(FamilyService.ExtractResource("BreakLine.rfa", "OOK_LineBase_" + System.Diagnostics.Process.GetCurrentProcess().Id + ".rfa"));
+            var fd = app.OpenDocumentFile(FamilyService.ExtractBase("BreakLine.rfa", "OOK_LineBase_"));
             using (var t = new Transaction(fd, "Empty base"))
             {
                 SelfTest.Quiet(t); t.Start();

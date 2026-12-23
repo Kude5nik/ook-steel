@@ -34,7 +34,7 @@ namespace Ook.Steel.Colors
                 List<ColorRow> RowsOf(ColorMode m)
                 {
                     var targets = ColorService.AllTargets(doc, m);
-                    if (m == (now ?? m)) { var keys = new HashSet<string>(targets.Select(t => t.Key)); orphans = map.Values.Where(v => !keys.Contains(v.Key) && !PartRole.All.Contains(v.Key.StartsWith("R|") ? v.Key.Substring(2) : "")).ToList(); }
+                    if (m == (now ?? m)) { var keys = new HashSet<string>(targets.Select(t => t.Key)); orphans = map.Values.Where(v => !keys.Contains(v.Key) && !PartRole.All.Contains(v.Key.StartsWith("R|", StringComparison.Ordinal) ? v.Key.Substring(2) : "")).ToList(); }
                     // another mode: the model is coloured anew, every placed part gets the colour of that mode
                     if (now != null && m != now) return targets.Select(t => new ColorRow { Target = t, Action = t.Count > 0 ? RowAction.Palette : RowAction.None }).ToList();
                     return targets.Select(t => new ColorRow { Target = t, Current = map.TryGetValue(t.Key, out var e) ? e.Color : (Rgb?)null,

@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
-using Ook.Steel.Core.Geometry;
 
 namespace Ook.Steel.Core.Families
 {

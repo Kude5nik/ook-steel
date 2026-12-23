@@ -1410,3 +1410,4 @@ All that the project does not have yet => Toutes celles qui manquent au projet
 The project already has schedules for all parts. => Le projet a déjà des nomenclatures pour toutes les pièces.
 Schedules added => Nomenclatures ajoutées
 They are ordinary Revit schedules: rename them, change columns, standards and names as you like. => Ce sont des nomenclatures Revit ordinaires : renommez-les, modifiez colonnes, normes et noms librement.
+Revit did not accept the family. => Revit n’a pas accepté la famille.

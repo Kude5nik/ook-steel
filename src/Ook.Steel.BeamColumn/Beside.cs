@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core;
-using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
 
 namespace Ook.Steel.BeamColumn
@@ -13,7 +12,7 @@ namespace Ook.Steel.BeamColumn
     static class Beside
     {
         const string Cat = "BeamColumn.";
-        static string Short(string kind) => kind.StartsWith(Cat) ? kind.Substring(Cat.Length) : kind;
+        static string Short(string kind) => kind.StartsWith(Cat, StringComparison.Ordinal) ? kind.Substring(Cat.Length) : kind;
 
         /// <summary>The subtype for several beams made of the same joints; null when there is none.</summary>
         static string ForMany(string kind)
@@ -60,7 +59,7 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Joints between the column flanges: the beam runs up to the web.</summary>
         static readonly HashSet<string> Web = new HashSet<string> { "EndPlateWeb", "EndPlateFullWeb", "SeatWeb", "SeatAnglesWeb", "AngleCleatsWeb", "TwoSidedWebEndPlates" };
-        static bool Diaphragms(string k) => k.StartsWith("Tube") || k.StartsWith("Round");
+        static bool Diaphragms(string k) => k.StartsWith("Tube", StringComparison.Ordinal) || k.StartsWith("Round", StringComparison.Ordinal);
 
         /// <summary>What to do, the best way first; correcting by hand is the last one.</summary>
         public static List<string> Advice(ConnectionRecord mine, ConnectionRecord other, IEnumerable<string> pairs)

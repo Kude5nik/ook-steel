@@ -63,7 +63,7 @@ namespace Ook.Steel.Core.Families
                     if (File.Exists(dst)) File.Delete(dst);
                     fd = ui.Application.OpenDocumentFile(FamilyService.ExtractResource(res + ".rfa", "src_" + res + ".rfa"));
                     // names and standards are typed in the project, not made by a formula (Pavel 2026-12-23)
-                    if (res == "Plate" || res.StartsWith("Angle")) Do(fd, "free texts", () =>
+                    if (res == "Plate" || res.StartsWith("Angle", StringComparison.Ordinal)) Do(fd, "free texts", () =>
                     {
                         foreach (var n in new[] { ParamNames.Standard, ParamNames.ProfileName, ParamNames.Profile, ParamNames.Description })
                             if (ParamNames.Get(fd.FamilyManager, n) is FamilyParameter q && q.IsDeterminedByFormula) { Line($"{res}: formula of '{n}' removed: {q.Formula}"); fd.FamilyManager.SetFormula(q, null); }
@@ -75,7 +75,7 @@ namespace Ook.Steel.Core.Families
                         Do(fd, "type", () => fd.FamilyManager.CurrentType = fd.FamilyManager.Types.Cast<FamilyType>().First(t => t.Name == n));
                         Do(fd, "start values", () => { foreach (var (q, v) in new[] { (ParamNames.Grip, U.Ft(50)), (ParamNames.BoltLength, U.Ft(150)), (ParamNames.BoltMass, 0.0) }) fd.FamilyManager.Set(ParamNames.Get(fd.FamilyManager, q), v); });
                     }
-                    if (res.StartsWith("Angle")) OneAngle(fd, res == "AngleEqual");
+                    if (res.StartsWith("Angle", StringComparison.Ordinal)) OneAngle(fd, res == "AngleEqual");
                     var before = Snapshot(fd);
                     Convert(ui.Application, fd, false, keepNested);
                     bool ok = res != "Bolts" || FamilyProbe.SetSizes(fd, Line);

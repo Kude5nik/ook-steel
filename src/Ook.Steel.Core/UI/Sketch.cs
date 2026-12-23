@@ -526,16 +526,6 @@ namespace Ook.Steel.Core.UI
             return new Viewbox { Child = c, Width = width, Height = width * H / W, Stretch = Stretch.Uniform };
         }
 
-        public BitmapSource ToBitmap(int px)
-        {
-            var el = ToElement(px);
-            var host = new Border { Width = px, Height = px, Child = el, Background = Brushes.Transparent };
-            host.Measure(new Size(px, px)); host.Arrange(new Rect(0, 0, px, px)); host.UpdateLayout();
-            var bmp = new RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32);
-            bmp.Render(host);
-            bmp.Freeze();
-            return bmp;
-        }
 #endif
 
         // ---- member backgrounds (pale, one colour per section kind) ----

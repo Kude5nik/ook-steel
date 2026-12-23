@@ -38,13 +38,7 @@ namespace Ook.Steel.Core.Families
             var f = FamilyService.Find(doc, new[] { FamilyService.WeldName });
             if (f != null) return f;
             var path = CachePath;
-            if (!File.Exists(path)) Build(doc.Application, path);
-            using (var t = new Transaction(doc, "Load weld family"))
-            {
-                t.Start();
-                if (!doc.LoadFamily(path, out f)) f = FamilyService.Find(doc, new[] { FamilyService.WeldName });
-                t.Commit();
-            }
+            f = FamilyService.LoadBuilt(doc, path, "Load weld family", () => FamilyService.Find(doc, new[] { FamilyService.WeldName }), () => Build(doc.Application, path));
             if (f == null) throw new OokException("Could not load the weld family from " + path);
             return f;
         }
@@ -65,7 +59,7 @@ namespace Ook.Steel.Core.Families
             Document fd = null;
             try
             {
-                var path = FamilyService.ExtractResource("WeldBase.rfa", "OOK_Base_" + System.Diagnostics.Process.GetCurrentProcess().Id + ".rfa");
+                var path = FamilyService.ExtractBase("WeldBase.rfa", "OOK_Base_");
                 fd = app.OpenDocumentFile(path);
                 using (var t = new Transaction(fd, "Empty base"))
                 {
@@ -159,12 +153,12 @@ namespace Ook.Steel.Core.Families
                         fm.SetFormula(pv, k == MinLeg ? "Leg < " + (k + 1) : k == MaxLeg ? "Leg > " + (k - 1) : "Leg = " + k);
                     }
                     // types
-                                        if (fm.CurrentType.Name != "Shop") fm.RenameCurrentType("Shop");
+                    if (fm.CurrentType.Name != "Shop") fm.RenameCurrentType("Shop");
                     fm.Set(pLen, U.Ft(100)); fm.Set(pLeg, 6); fm.Set(pMat, matId); fm.Set(pSite, 0);
                     fm.NewType("Site");
                     fm.Set(pMat, matId); fm.Set(pSite, 1);
                     DetailLevels.Set(fd);
-                    t.Commit();
+                    if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the family.");
                 }
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 var tmp = Path.Combine(Path.GetDirectoryName(path), FamilyService.WeldName + ".rfa");

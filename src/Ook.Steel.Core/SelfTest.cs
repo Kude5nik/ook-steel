@@ -274,7 +274,7 @@ namespace Ook.Steel.Core
         public static HashSet<string> Nodes;
         static bool Wanted(string kind, bool extra)
         {
-            if (Nodes == null) return extra || Only == null || kind.StartsWith(Only);
+            if (Nodes == null) return extra || Only == null || kind.StartsWith(Only, StringComparison.Ordinal);
             var k = kind.Substring(kind.IndexOf('.') + 1);
             return Nodes.Contains(k + "+") || !extra && Nodes.Contains(k);
         }

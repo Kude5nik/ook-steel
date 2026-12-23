@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core.Storage;
-using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.Core
 {
@@ -27,7 +26,7 @@ namespace Ook.Steel.Core
             return null;
         }
         /// <summary>A rule written as the requirement ("a ≥ b"). When it fails, the first comparison sign is turned round
-        /// so the text states what was found: "Not met: a < b".</summary>
+        /// so the text states what was found: "Not met: a &lt; b".</summary>
         public static Check Rule(bool ok, Severity failLevel, string text) => new Check(ok ? Severity.Ok : failLevel, ok ? text : "Not met: " + Negate(text));
         public static string Negate(string text)
         {
@@ -72,7 +71,7 @@ namespace Ook.Steel.Core
         {
             IEnumerable<string> keys = Needs ?? new string[0];
             if (Parents.TryGetValue(Key, out var own)) keys = System.Linq.Enumerable.Concat(keys, own);
-            else if (Key.StartsWith("kf") || Key.StartsWith("weldType")) keys = System.Linq.Enumerable.Concat(keys, new[] { "welds" });
+            else if (Key.StartsWith("kf", System.StringComparison.Ordinal) || Key.StartsWith("weldType", System.StringComparison.Ordinal)) keys = System.Linq.Enumerable.Concat(keys, new[] { "welds" });
             foreach (var k in keys)
                 foreach (var f in fields)
                     if (f.Key == k && (f.Kind == FieldKind.Bool && !p.B(k) || f.Kind == FieldKind.Choice && p.S(k) == "None")) return false;
@@ -173,7 +172,7 @@ namespace Ook.Steel.Core
             return ctx != null && t is IMemberViews mv ? mv.PreviewFor(ctx) : t.Preview;
         }
         /// <summary>Rigid or pinned: every description begins with the word.</summary>
-        public static bool IsRigid(IConnectionType t) => t.Description.StartsWith("Rigid");
+        public static bool IsRigid(IConnectionType t) => t.Description.StartsWith("Rigid", System.StringComparison.Ordinal);
         /// <summary>Set by a category: subtypes to recommend among those that fit (ctxOf: their geometry), with the reason.</summary>
         public static System.Func<IEnumerable<IConnectionType>, System.Func<IConnectionType, object>, Dictionary<string, string>> Recommend;
         /// <summary>Set by a category: subtypes that are less usual in Europe (a grey line on the card, listed after the usual ones).</summary>

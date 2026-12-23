@@ -599,7 +599,7 @@ namespace Ook.Steel.Core
         static ElementId _solid;
         static ElementId Solid(Document doc)
         {
-            if (_solid != null && doc.GetElement(_solid) is FillPatternElement) return _solid;
+            if (_solid != null && doc.GetElement(_solid) is FillPatternElement was && was.GetFillPattern().IsSolidFill) return _solid;   // the id may be of another project
             var fp = new FilteredElementCollector(doc).OfClass(typeof(FillPatternElement)).Cast<FillPatternElement>()
                 .FirstOrDefault(p => p.GetFillPattern().IsSolidFill && p.GetFillPattern().Target == FillPatternTarget.Drafting);
             _solid = fp?.Id;

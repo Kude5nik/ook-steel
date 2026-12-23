@@ -4,7 +4,6 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core;
 using Ook.Steel.Core.Storage;
-using Ook.Steel.Core.UI;
 using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
@@ -70,7 +69,8 @@ namespace Ook.Steel.BeamColumn
                     if (da > 300 || dz > 300) continue;
                     if (da + dz < bd) { bd = da + dz; best = b; }
                 }
-                catch (Exception) { }
+                catch (OokException) { }
+                catch (Exception ex) { Log.Write("Opposite beam " + Ids.Value(b.Id) + ": " + ex.Message); }
             }
             return best;
         }
@@ -149,7 +149,7 @@ namespace Ook.Steel.BeamColumn
             p["info_beam2"] = $"{BeamColumnAnalysis.TypeName(t.Beam2)}: h={U.F(c2.hb)}, tf={U.F(c2.tfTop)}, tw={U.F(c2.tw)}";
             var seen = new HashSet<string>(L.Select(c => c.Text));
             bool shared = p.B("stiff") && !q.B("stiff"); // side 2 uses the stiffeners of side 1
-            foreach (var c in L2.Where(c => c.Level != Severity.Info && c.Level != Severity.Ok && !seen.Contains(c.Text) && !(shared && c.Text.StartsWith("No column stiffeners"))))
+            foreach (var c in L2.Where(c => c.Level != Severity.Info && c.Level != Severity.Ok && !seen.Contains(c.Text) && !(shared && c.Text.StartsWith("No column stiffeners", StringComparison.Ordinal))))
                 L.Add(c.With("Opposite beam: "));
             if (!CommonBolts && p.B("stiff"))
             {
@@ -179,7 +179,7 @@ namespace Ook.Steel.BeamColumn
             var q = Side2(t, p);
             Inner.Evaluate(t.C2, q);
             var rec2 = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Params = q, Members = new List<ElementId> { t.C1.Column.Id, t.Beam2.Id } };
-            foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith("b2."))) rec2.State[kv.Key.Substring(3)] = kv.Value; // rebuild: original state of beam 2
+            foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith("b2.", StringComparison.Ordinal))) rec2.State[kv.Key.Substring(3)] = kv.Value; // rebuild: original state of beam 2
             Inner.Build(doc, t.C2, q, rec2);
             rec.Parts.AddRange(rec2.Parts);
             foreach (var kv in rec2.State) rec.State["b2." + kv.Key] = kv.Value;
@@ -192,7 +192,7 @@ namespace Ook.Steel.BeamColumn
             Inner.Restore(doc, rec);
             if (rec.Members.Count < 3) return;
             var rec2 = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Members = new List<ElementId> { rec.Members[0], rec.Members[2] } };
-            foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith("b2."))) rec2.State[kv.Key.Substring(3)] = kv.Value;
+            foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith("b2.", StringComparison.Ordinal))) rec2.State[kv.Key.Substring(3)] = kv.Value;
             Inner.Restore(doc, rec2);
         }
     }

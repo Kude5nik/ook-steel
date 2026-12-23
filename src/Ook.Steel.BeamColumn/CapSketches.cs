@@ -233,21 +233,6 @@ public static class CapSketches
         foreach (var y in new[] { 72, 86, 100 }) s.BoltH(Sx + 7.5, Sx - 2.5, y, 3);
         return s;
     }
-    // Option "cap plate on the column top" for the existing side subtypes, shown on P1.
-    public static Sketch SideCapped(double m)
-    {
-        const double c0 = 30; double bt = T2 + 4;
-        var s = SideColumn(c0 + 6, c0 + 6, MemberKind.ColumnI).Rect(A - 5, c0, F - A + 10, 6, P, true).Weld(A, c0 + 6, -4, 4).Weld(F, c0 + 6, 4, 4);
-        Shear(s, F + 10, 212, bt, bt + 80, m, false);
-        s.MemLine(F + 10, bt + 7 - m * 10, 212, bt + 7 - m * (212 - F), MemberKind.BeamI).MemLine(F + 10, bt + 73 - m * 10, 212, bt + 73 - m * (212 - F), MemberKind.BeamI);
-        Shear(s, F, F + 46, bt + 14, bt + 66, m, true).Solid(F, bt + 14, 3, 52, I);
-        foreach (var y in new[] { 25, 40, 55 }) s.Dot(F + 31, bt + y - m * 31, 4, B);
-        s.Mem(Sx - 36, c0 + 6, 72, 200, MemberKind.ColumnI).Rect(Sx - 41, c0, 82, 6, P, true).Weld(Sx - 36, c0 + 6, -4, 4).Weld(Sx + 36, c0 + 6, 4, 4);
-        BeamSectionAt(s, bt, bt + 80).Rect(Sx + 2.5, bt + 14, 5, 52, P, true);
-        foreach (var y in new[] { 25, 40, 55 }) s.BoltH(Sx + 7.5, Sx - 2.5, bt + y, 3);
-        return s;
-    }
-
     // ---------------- dimension sketches ----------------
     /// <summary>T1–T5 (n = 1…5): side view, section across the beam; T1–T3 also the sloped case.</summary>
     public static IList<(string, Sketch)> Dims(int n, MemberKind k)

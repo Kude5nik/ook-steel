@@ -11,7 +11,7 @@ namespace Ook.Steel.Core.Families
     public static class BlindBolt
     {
         const string Prefix = "Blind bolt M";
-        public static bool Is(FamilySymbol s) => s != null && s.Name.StartsWith(Prefix);
+        public static bool Is(FamilySymbol s) => s != null && s.Name.StartsWith(Prefix, StringComparison.Ordinal);
         public static string TypeName(int d) => $"{Prefix}{d} (Hollo-Bolt or similar)";
 
         public class Size
@@ -100,7 +100,7 @@ namespace Ook.Steel.Core.Families
             foreach (var (name, blind) in new[] { ("Bolt Standard", "Blind bolt, Hollo-Bolt or similar"), ("Nut Standard", "-") })
                 try
                 {
-                    var p = ParamNames.Get(fm, name); if (p == null || !p.IsDeterminedByFormula || !p.Formula.StartsWith("\"")) continue;
+                    var p = ParamNames.Get(fm, name); if (p == null || !p.IsDeterminedByFormula || !p.Formula.StartsWith("\"", StringComparison.Ordinal)) continue;
                     var was = p.Formula; Do(fd, "standard", () => fm.SetFormula(p, $"if({ParamNames.ShowNut}, {was}, \"{blind}\")"));
                 }
                 catch (Exception ex) { Line(name + ": " + ex.Message); }

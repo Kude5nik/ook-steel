@@ -6,7 +6,6 @@ using Ook.Steel.Core;
 using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
-using Ook.Steel.Core.UI;
 using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
@@ -100,7 +99,7 @@ namespace Ook.Steel.BeamColumn
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = (BeamColumnCtx)ctx; var L = new List<Check>();
-            int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
+            int d = BeamColumnAnalysis.BoltD(p);
             var sa = AngleRules.Size(p, "seat"); var ta = AngleRules.Size(p, "topAngle");
             bool top = p.B("top"), stiff = p.B("stiff"), welds = p.B("welds");
             double gap = p.D("gap"), Ls = p.D("Ls"), g = p.D("g"), gc = Tube ? g : p.D("gc"), ws = p.D("ws"), wsv = p.D("wsv"), wt = p.D("wt"), wtv = p.D("wtv"),

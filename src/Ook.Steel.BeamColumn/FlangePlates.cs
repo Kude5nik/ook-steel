@@ -6,7 +6,6 @@ using Ook.Steel.Core;
 using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
-using Ook.Steel.Core.UI;
 using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn

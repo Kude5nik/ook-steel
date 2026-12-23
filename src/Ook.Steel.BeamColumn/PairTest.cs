@@ -189,7 +189,7 @@ namespace Ook.Steel.BeamColumn
                                 if (t.Commit() != TransactionStatus.Committed) { Say($"SKIP {c.Name}: Revit refused the members"); continue; }
                             }
                             Say($"=== {c.Name}: column {BeamColumnAnalysis.TypeName(members[0])}, beam(s) {string.Join(" + ", members.Skip(1).Select(BeamColumnAnalysis.TypeName))}");
-                            foreach (var type in Registry.Types.Values.Where(x => x.Kind.StartsWith("BeamColumn.") && (x is IAllMembers && !x.Kind.StartsWith("BeamColumn.Cap")) == c.Multi))
+                            foreach (var type in Registry.Types.Values.Where(x => x.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal) && (x is IAllMembers && !x.Kind.StartsWith("BeamColumn.Cap", StringComparison.Ordinal)) == c.Multi))
                             {
                                 string kind = type.Kind.Substring(11), code = Registry.Code(type.Kind);
                                 if (kinds.Count > 0 && !kinds.Contains(kind)) continue;
@@ -204,7 +204,7 @@ namespace Ook.Steel.BeamColumn
                                     {
                                         why = ex.Message;
                                         // caps: a copy of the column with the beam on its top
-                                        if (kind.StartsWith("Cap") && !c.Web && !c.Channel && type is ISelfTestSetup st)
+                                        if (kind.StartsWith("Cap", StringComparison.Ordinal) && !c.Web && !c.Channel && type is ISelfTestSetup st)
                                         {
                                             IList<Element> mm; SelfTest.RunNo++;
                                             using (var t = new Transaction(doc, "cap members")) { SelfTest.Quiet(t); t.Start(); mm = st.TestMembers(doc, m); if (mm == null || t.Commit() != TransactionStatus.Committed) { mm = null; if (t.HasStarted() && !t.HasEnded()) t.RollBack(); } }

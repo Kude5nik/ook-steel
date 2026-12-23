@@ -40,7 +40,7 @@ namespace Ook.Steel.Colors
                         ColorService.Save(doc, map, mode);
                         var again = ColorService.Load(doc);
                         if (again.Count != map.Count) errs.Add($"storage: saved {map.Count}, loaded {again.Count}");
-                        var colors = map.Values.Where(v => v.Key.StartsWith("T|")).GroupBy(v => v.Color.Packed).Where(g => g.Count() > 1).ToList();
+                        var colors = map.Values.Where(v => v.Key.StartsWith("T|", StringComparison.Ordinal)).GroupBy(v => v.Color.Packed).Where(g => g.Count() > 1).ToList();
                         if (colors.Count > 0) errs.Add("duplicate colours: " + string.Join("; ", colors.Select(g => string.Join(",", g.Select(v => v.Key)))));
 
                         foreach (var x in targets)

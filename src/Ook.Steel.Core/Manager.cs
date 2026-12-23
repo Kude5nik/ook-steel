@@ -85,7 +85,7 @@ namespace Ook.Steel.Core
         static bool Act(Autodesk.Revit.UI.UIDocument uidoc, ManagerWindow w, string a, MgrRow row, HashSet<string> only)
         {
             var doc = uidoc.Document;
-            if (a.StartsWith("schedule:")) { Schedules.Make(uidoc, a.Substring(9), w); return false; }
+            if (a.StartsWith("schedule:", StringComparison.Ordinal)) { Schedules.Make(uidoc, a.Substring(9), w); return false; }
             switch (a)
             {
                 case "check": Status.Command(uidoc); return true;
@@ -150,15 +150,15 @@ namespace Ook.Steel.Core
                         TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No) != TaskDialogResult.Yes) return false;
                     using (var t = new Transaction(doc, "Ook: delete connections"))
                     {
-                        t.Start();
+                        Flow.Begin(t);
                         foreach (var r in recs)
                         {
                             try { if (Registry.Types.TryGetValue(r.Kind, out var ty)) ty.Restore(doc, r); } catch (Exception ex) { Log.Write("Restore: " + ex.Message); }
                             Flow.DeleteParts(doc, r);
                         }
-                        t.Commit();
+                        Flow.Commit(t);
                     }
-                    Neighbours.Refresh(doc);
+                    Neighbours.Refresh(doc); Flow.Warnings.Clear();
                     return false;
                 }
             }
@@ -195,7 +195,7 @@ namespace Ook.Steel.Core
         {
             string cat = row.Kind.Split('.')[0] + ".";
             var targets = new List<(IConnectionType type, ConnTemplate tpl)>();
-            foreach (var ty in Registry.Types.Values.Where(x => x.Kind.StartsWith(cat)))
+            foreach (var ty in Registry.Types.Values.Where(x => x.Kind.StartsWith(cat, StringComparison.Ordinal)))
             {
                 targets.Add((ty, null));
                 foreach (var t in Templates.Of(doc, ty.Kind)) targets.Add((ty, t));
@@ -304,7 +304,7 @@ namespace Ook.Steel.Core
                 if (k == "kind") cur.Kind = val;
                 else if (k == "name") cur.Name = val;
                 else if (k == "auto") cur.Auto = new HashSet<string>(val.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
-                else if (k.StartsWith("v.")) cur.Values[k.Substring(2)] = val;
+                else if (k.StartsWith("v.", StringComparison.Ordinal)) cur.Values[k.Substring(2)] = val;
             }
             return res;
         }

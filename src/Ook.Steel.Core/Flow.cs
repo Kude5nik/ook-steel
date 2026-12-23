@@ -738,7 +738,7 @@ namespace Ook.Steel.Core
         static Result Replace(Document doc, ConnectionRecord rec, List<Element> members, List<ConnectionRecord> same, Highlight mark)
         {
             string cat = rec.Kind.Split('.')[0] + ".";
-            var list = Registry.Types.Values.Where(x => x.Kind.StartsWith(cat)).ToList();
+            var list = Registry.Types.Values.Where(x => x.Kind.StartsWith(cat, StringComparison.Ordinal)).ToList();
             var ctxs = new Dictionary<IConnectionType, object>(); var reasons = new Dictionary<IConnectionType, string>();
             FitsInstead(doc, rec, members, list.Where(x => x.Kind != rec.Kind).ToList(), ctxs, reasons);
             if (ctxs.Count == 0) throw new OokException("No other connection type fits these members.");

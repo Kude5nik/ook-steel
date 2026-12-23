@@ -103,8 +103,6 @@ namespace Ook.Steel.Core
             }
             finally { _known = null; }
         }
-        /// <summary>1000 per error, 1 per warning.</summary>
-        public int Violations(ParamSet p) => Bad(Eval(p, out _));
         double Size(ParamSet p, FieldDef f) { Eval(p, out var a); return a.D(f.Key); }
         static void Recentre(ParamSet p, FieldDef f, double before, double after) =>
             p.Set(f.Centre, Math.Round((p.D(f.Centre) - (after - before) / 2) * 2) / 2);
@@ -114,7 +112,7 @@ namespace Ook.Steel.Core
         class State { public ParamSet P; public int Bad; public double Cost; public List<Check> Checks; }
 
         static bool IsCount(FieldDef f) => f.Kind == FieldKind.Number && f.Unit == "";
-        static bool IsLeg(FieldDef f) => f.Key.StartsWith("kf");
+        static bool IsLeg(FieldDef f) => f.Key.StartsWith("kf", StringComparison.Ordinal);
         /// <summary>Distance between bolts (EN letters p1, p2): kept in 5 mm steps, never 33.33 (Pavel 2026-12-23).</summary>
         static bool IsPitch(FieldDef f) => f.Kind == FieldKind.Number && (f.Sym == "p1" || f.Sym == "p2");
         static bool On5(double v) => Math.Abs(v / 5 - Math.Round(v / 5)) < 1e-6;
@@ -127,7 +125,7 @@ namespace Ook.Steel.Core
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             if (f.Kind == FieldKind.Choice)
             {
-                bool bolt = f.Options.Count > 0 && f.Options.All(o => o.StartsWith("M") && o.Length > 1 && char.IsDigit(o[1]));
+                bool bolt = f.Options.Count > 0 && f.Options.All(o => o.StartsWith("M", StringComparison.Ordinal) && o.Length > 1 && char.IsDigit(o[1]));
                 if (!bolt && !f.Options.All(o => U.TryParse(o, out _))) yield break;   // only thicknesses and bolt sizes
                 int i = f.Options.IndexOf(p.S(f.Key)); if (i < 0) yield break;
                 for (int s = 1; s <= 3; s++)

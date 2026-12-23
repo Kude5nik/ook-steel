@@ -294,7 +294,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Beam directions in the picture: turned so that one beam goes to the right and as many as possible are on the viewer's side.</summary>
         static double[] Yaws(IsoView v, string kind)
         {
-            if (!kind.EndsWith("Multi")) return new[] { 0.0 };
+            if (!kind.EndsWith("Multi", StringComparison.Ordinal)) return new[] { 0.0 };
             var y = v.Yaws; if (y == null || y.Length < 2) return new[] { 0.0, -90, 180 };
             double N(double a) { a %= 360; if (a > 180.01) a -= 360; if (a <= -180 + 0.01) a += 360; return a; }
             return y.Select(r => y.Select(a => N(a - r)).ToArray())

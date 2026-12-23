@@ -3,10 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core;
-using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
-using Ook.Steel.Core.UI;
 using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
@@ -135,7 +133,7 @@ namespace Ook.Steel.BeamColumn
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = (BeamColumnCtx)ctx; var L = new List<Check>();
-            int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
+            int d = BeamColumnAnalysis.BoltD(p);
             double g = p.D("g"), eb = p.D("eb"), gap = p.D("gap"), ts = p.D("ts"), a = p.D("a"), bs = p.D("bs"),
                    tst = p.D("tst"), hs = p.D("hs"), tt = p.D("tt"), et = p.D("et"), kf = p.D("kf");
             bool top = p.B("top"), welds = p.B("welds");
