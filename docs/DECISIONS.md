@@ -4,7 +4,11 @@ Revit 2022–2027 plugins that build steel connections. Owner: Pavel (talk to hi
 This file replaces the long chat history. Update it whenever Pavel decides something.
 
 ## Current state (2026-12-23, v114 coded; update this section first)
-- v114 is coded and builds for Revit 2022–2027, branch `claude/project-thread-kfhpal`; NOT finished: needs one run in Revit 2022 and the tests under "v114". `main` is far behind; merge only when Pavel asks.
+- v114 and the code audit are done and build for Revit 2022–2027, branch `claude/project-thread-kfhpal` (start new work from it); NOT tested in Revit, NOT installed. `main` is far behind; merge only when Pavel asks.
+- NEXT: when Pavel writes that his PC is on with Revit 2022 and the test file "ТЕСТ ФАЙЛ ДЛЯ 22", run the list "Left, in this order" at the end of "v114", then the weld family check of "Code audit", install, report. Test numbers a1–a6 are used, go on with a7; the last command (a6, `FamilyEnglish Bolts`) never ran and its `ook-command.txt` may still lie on his PC.
+- No new nodes or categories for now, only what exists; the lock nut stays in the bolt family, switched off (Pavel 2026-12-23 15:35 Kyiv).
+- Proposed order after the test (Pavel has not confirmed every point): he tries v114 on a real project; short checks in 2024 and 2026; install on somebody else's PC; release in a separate public repository; one YouTube video. Release only on his word.
+- Helper scripts: `/mnt/project-files/code/tools/` (lang.py = missing translations, run from the repository root; spell.py = spell check, needs spylls and the npm dictionary-* packages in /tmp/sp; nt.sh = reads a test from the log).
 - On HOME-PC: v113 for Revit 2023–2027, an unfinished v114 test DLL for 2022. v113 files: `/mnt/project-files/code/deploy/v113/`.
 - 47 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
 - Later, only on Pavel's word: lock nut, next category, logos, YouTube links (About.Videos, F1), publishing (see "v104").
