@@ -182,6 +182,9 @@ namespace Ook.Steel.Core
         /// <summary>Set by a category: a subtype for several beams that can take the members together with connections already beside them:
         /// (that subtype, the connections it replaces, all members); null when there is none.</summary>
         public static System.Func<Document, IConnectionType, IList<Element>, (IConnectionType type, List<Storage.ConnectionRecord> others, List<Element> members)?> Join;
+        /// <summary>Set by a category: tells a subtype (its geometry ctx) which connections stand beside it at the same column, set in the windows or
+        /// built already, so that its sizes keep clear of them. hard: it cannot stand beside them; soft: only with a change that its defaults make.</summary>
+        public static System.Func<Document, IConnectionType, object, IList<(IConnectionType type, object ctx, ParamSet p)>, (string hard, string soft)> Beside;
         /// <summary>Line on a subtype card: "Slope up to 30°; your beam: 5° up from the column".</summary>
         public static string SlopeText(string kind, object ctx)
         {

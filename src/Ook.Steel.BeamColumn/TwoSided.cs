@@ -16,6 +16,8 @@ namespace Ook.Steel.BeamColumn
     {
         public BeamColumnCtx C1, C2;
         public Element Beam2;
+        /// <summary>Set from outside: the other connections at this column (Between.cs).</summary>
+        public Near Near;
     }
 
     public abstract class TwoSided : IConnectionType, IDimViews, ISelfTestSetup, IAllMembers
@@ -47,6 +49,7 @@ namespace Ook.Steel.BeamColumn
             if (members.Count == 2 && Pairs.Connected(doc).Contains(Pairs.Key(members[0].Id, b2.Id)))
                 throw new OokException("The opposite beam " + Ids.Value(b2.Id) + " already has a connection: delete it first.");
             if (members.Count == 2 && Flow.Mass && Ids.Value(b2.Id) < Ids.Value(members[1].Id)) throw new OokException("Built together with beam " + Ids.Value(b2.Id) + " (one connection for both beams).");
+            if (!CommonBolts) c1.DeepH = c2.DeepH = Math.Max(c1.hb, c2.hb);
             return new TwoSidedCtx { C1 = c1, C2 = c2, Beam2 = b2 };
         }
 
@@ -114,6 +117,13 @@ namespace Ook.Steel.BeamColumn
             return q;
         }
 
+        /// <summary>Column stiffeners built with the first and with the second beam.</summary>
+        internal (List<ColumnPlate> one, List<ColumnPlate> two) Plates(TwoSidedCtx t, ParamSet p)
+        {
+            if (!(Inner is ExtendedEndPlate e) || !p.B("stiff")) return (new List<ColumnPlate>(), new List<ColumnPlate>());
+            return (e.ColumnPlates(t.C1, p), e.ColumnPlates(t.C2, Side2(t, p)));
+        }
+
         protected virtual ParamSet Side1(TwoSidedCtx t, ParamSet p)
         {
             if (CommonBolts) p.Set("gripAdd", p.D("tp"));
@@ -123,8 +133,10 @@ namespace Ook.Steel.BeamColumn
         public ParamSet Defaults(Document doc, object ctx)
         {
             var t = (TwoSidedCtx)ctx;
+            t.C1.Near = t.C2.Near = t.Near;
             // common bolts: the plates suit the shallower beam (the beam tops are at one level)
-            var p = Inner.Defaults(doc, CommonBolts && t.C2.hb < t.C1.hb ? t.C2 : t.C1);
+            // own bolts (D1): plate width, thicknesses and rows suit the larger beam, whichever of the two was picked first
+            var p = Inner.Defaults(doc, (CommonBolts ? t.C2.hb < t.C1.hb : t.C2.hb * U.Mm(t.C2.Bm.B) > t.C1.hb * U.Mm(t.C1.Bm.B)) ? t.C2 : t.C1);
             Evaluate(ctx, p);
             return p;
         }
@@ -140,6 +152,9 @@ namespace Ook.Steel.BeamColumn
         {
             var t = (TwoSidedCtx)ctx;
             Side1(t, p);
+            // the bolts of each side clear the stiffeners of the other one, not only their own (Pavel 2026-12-23: beams 600 and 400)
+            var sides = Plates(t, p);
+            t.C1.Near = Near.With(t.Near, sides.two); t.C2.Near = Near.With(t.Near, sides.one);
             var L = Inner.Evaluate(t.C1, p);
             if (CommonBolts) BuiltUp.Note(L, t.C1); // D1: the inner R1 has it already
             var q = Side2(t, p);

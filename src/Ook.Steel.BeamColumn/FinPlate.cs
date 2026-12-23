@@ -68,6 +68,10 @@ namespace Ook.Steel.BeamColumn
         public double Haunch;
         /// <summary>One-sided rigid tube subtypes: other beams framing into the tube at the same level (found in Analyze).</summary>
         public List<ElementId> SameLevel = new List<ElementId>();
+        /// <summary>What the other connections at this column have between its flanges (Between.cs); null: nothing known.</summary>
+        public Near Near;
+        /// <summary>D1: depth of the deeper of the two beams (mm); the shallower one takes fewer middle bolt rows. 0: one beam.</summary>
+        public double DeepH;
 
         /// <summary>For a sloped beam whose end is cut parallel to the column face: the beam as seen in that vertical cut plane.
         /// Depths are vertical (h/cos θ etc.), V = column axis, O = -N, Pc = beam axis height at the plane atMm from the face.
@@ -784,7 +788,7 @@ namespace Ook.Steel.BeamColumn
             double H = 2 * e + (n - 1) * pitch;
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", Detailing.DefaultEdge(d, c.tw));
             p.Set("e2", Math.Max(e, Math.Min(100 - 10 - e, Math.Floor(Detailing.MaxEdge(d, tp) / 5) * 5)));   // plate at least 100 wide (gap 10 + eb + e2) while the edge distance stays within its upper limit
-            p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
+            p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); if (c.Near != null) p.Set("gap", Math.Max(p.D("gap"), c.Near.MinGap)); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColWallT)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
             Fit(c, p);
@@ -915,10 +919,35 @@ namespace Ook.Steel.BeamColumn
             return (over.Min(q => topIn - V(q)), over.Min(q => V(q) - botIn));
         }
 
+        /// <summary>P1w: lowest and highest point of the plate between the column flanges, mm along the column.</summary>
+        static (double lo, double hi) AtColumn(BeamColumnCtx c, Geo g)
+        {
+            double reach = c.Box || c.Round ? Between.Plates(c).Select(r => r.Out).DefaultIfEmpty(0).Max() : c.ColOutstand;
+            double z0 = Between.Z(c, g.Low(g.X0, 0)), z1 = Between.Z(c, g.Low(g.X0 + reach / Math.Max(0.1, g.Ux.DotProduct(c.N)), 0));
+            return (Math.Min(z0, z1), Math.Max(z0, z1) + g.He);
+        }
+        /// <summary>Gap that the plate needs to a column stiffener of a neighbouring connection: both welds.</summary>
+        static double Gap(ColumnPlate r, ParamSet p) => r.Leg + (p.B("welds") ? p.D("kf") : 0) + 2;
+
+        /// <summary>P1w beside column stiffeners of another connection: the largest free height between them within the beam depth.</summary>
+        static (double, double)? Room(BeamColumnCtx c, ParamSet p)
+        {
+            var ribs = Between.Plates(c); if (ribs.Count == 0) return null;
+            double z = Between.Z(c, c.Pc), lo = z + c.yBot, hi = z + c.yTop, from = lo; var best = (lo, lo);
+            void Take(double a, double b) { if (b - a > best.Item2 - best.Item1) best = (a, b); }
+            foreach (var r in ribs.OrderBy(r => r.Z)) { Take(from, Math.Min(hi, r.Lo - Gap(r, p))); from = Math.Max(from, r.Hi + Gap(r, p)); }
+            Take(from, hi);
+            return best;
+        }
+
         /// <summary>Margins for the default position: a channel also needs its bolt heads clear of the flange roots inside.</summary>
-        static (double top, double bot) FitMargins(BeamColumnCtx c, Geo g, ParamSet p)
+        (double top, double bot) FitMargins(BeamColumnCtx c, Geo g, ParamSet p)
         {
             var (t, b) = Margins(c, g);
+            if (t != double.MaxValue && Room(c, p) is ValueTuple<double, double> room)
+            {
+                var (lo, hi) = AtColumn(c, g); t = Math.Min(t, room.Item2 - hi); b = Math.Min(b, lo - room.Item1);
+            }
             if (!c.Channel || t == double.MaxValue) return (t, b);
             double V(XYZ q) => U.Mm((q - c.Pc).DotProduct(c.V));
             double head = BeamColumnAnalysis.Dims(c, BoltD(p)).e / 2;
@@ -1012,6 +1041,16 @@ namespace Ook.Steel.BeamColumn
                 L.Add(new Check(Severity.Info, c.Round
                     ? $"Plate end on the tube: gap up to {U.F(g.Bevel)} at one side of the plate (fill with the weld or shape the end)"
                     : $"Plate end to be cut at {U.F(c.SkewDeg)}° to fit the column face (square cut leaves a gap up to {U.F(g.Bevel)})"));
+
+            var ribs = Between.Plates(c);
+            if (ribs.Count > 0)
+            {
+                var (lo, hi) = AtColumn(c, g);
+                double Free(ColumnPlate r) => Math.Max(lo - r.Hi, r.Lo - hi);
+                var near = ribs.OrderBy(r => Free(r) - Gap(r, p)).First(); double free = Free(near);
+                L.Add(Check.Rule(free >= Gap(near, p) - 1e-6, free < 0 ? Severity.Error : Severity.Warning, $"Plate clears the column stiffeners beside it: free {U.F(free)} ≥ {U.F(Gap(near, p))}"));
+            }
+            if (c.Near != null && c.Near.MinGap > 0) L.Add(Check.Rule(gap >= c.Near.MinGap - 1e-6, Severity.Error, $"Beam end clears the connections beside it: {U.F(gap)} ≥ {U.F(c.Near.MinGap)}"));
 
             if (Web)
             {

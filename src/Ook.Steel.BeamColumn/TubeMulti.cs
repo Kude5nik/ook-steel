@@ -173,6 +173,17 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Inner (upper) face of the bottom diaphragm of a level, mm from the beam line.</summary>
         double LevelInner(TubeMultiCtx t, ParamSet p, (double lvl, List<int> beams) l) => t.BotMin + l.lvl + TubeDiaphragm.InnerDepth(p.D("td"), LevelTf(t, p, l.beams));
 
+        /// <summary>The diaphragms, for the connections beside this one.</summary>
+        internal List<ColumnPlate> ColumnPlates(TubeMultiCtx t, ParamSet p)
+        {
+            var c = t.C1; double td = p.D(External ? "ft" : "td"), leg = p.B("welds") ? p.D(External ? "kfp" : "kfd") : 0, z = Between.Z(c, c.Pc);
+            double At(double yFace, double tf, int up) => z + yFace + up * (External ? td / 2 : -tf / 2);
+            var l = new List<ColumnPlate> { new ColumnPlate { Z = At(c.yTop, Stub ? p.D("tfs") : c.tfTop, 1) } };
+            foreach (var v in Levels(t, p)) l.Add(new ColumnPlate { Z = At(t.BotMin + v.lvl, LevelTf(t, p, v.beams), -1) });
+            foreach (var r in l) { r.T = td; r.Leg = leg; r.Out = p.D(External ? "hr" : "pr"); }
+            return l;
+        }
+
         /// <summary>Web fin plates below the middle diaphragms (Pavel 2026-12-22): a middle diaphragm of a shallower beam stops the common fin
         /// plate of a deeper beam high up, so the deeper beam gets one more plate in every zone between two bottom diaphragms.
         /// Values for each plate (null: no room for two bolts).</summary>
@@ -244,7 +255,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Two convex quadrilaterals overlap (separating axis test).</summary>
-        static bool Overlap((double x, double y)[] p, (double x, double y)[] q)
+        internal static bool Overlap((double x, double y)[] p, (double x, double y)[] q)
         {
             foreach (var poly in new[] { p, q })
                 for (int i = 0; i < poly.Length; i++)

@@ -60,7 +60,7 @@ namespace Ook.Steel.BeamColumn
             double tc = 12, kf = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT)), o = Math.Max(15, kf + 5);
             p["capT"] = U.F(tc); p.Set("capO", o); p.Set("capK", kf);
             p.Set("capZ", Math.Round(Math.Max(U.Ceil5(Above(p) + kf + 5), t.Top - tc - BeamTop(t, o)), 1));
-            p.Set("cap", AtColumnTop(doc, t) && BeamTop(t, o) + p.D("capZ") - t.Top <= Pairs.ReachMm);
+            p.Set("cap", ((BeamColumnCtx)ctx).Near?.Capped != true && ((BeamColumnCtx)ctx).Near?.NoCap == null && AtColumnTop(doc, t) && BeamTop(t, o) + p.D("capZ") - t.Top <= Pairs.ReachMm);
             return p;
         }
 
@@ -85,6 +85,9 @@ namespace Ook.Steel.BeamColumn
             if (!p.B("cap")) return L;
             var t = CapCtx.Of((BeamColumnCtx)ctx); double tc = p.D("capT"), o = p.D("capO"), k = p.B("welds") ? p.D("capK") : 0, need = Above(p) + k + 2;
             if (ColumnTop.Fixed(t.C.Column) is string why) L.Add(new Check(Severity.Error, why));
+            var near = ((BeamColumnCtx)ctx).Near;
+            if (near?.Capped == true) L.Add(new Check(Severity.Error, "Another connection already has a cap plate on this column."));
+            else if (near?.NoCap != null) L.Add(new Check(Severity.Warning, $"The cap plate may meet the plates of {near.NoCap}, which rise above the beam: switch it off here"));
             L.Add(Check.Rule(p.D("capZ") >= need - 1e-6, Severity.Error, $"Cap plate {U.F(p.D("capZ"))} above the beam top ≥ {U.F(need)} (clear of the beam and the joint)"));
             L.Add(Check.Rule(o >= k + 3 - 1e-6, Severity.Error, $"Cap plate beyond the column {U.F(o)} ≥ weld leg + 3 = {U.F(k + 3)}"));
             CapParts.ColumnLength(L, t.C, BeamTop(t, o) + p.D("capZ") - t.Top);

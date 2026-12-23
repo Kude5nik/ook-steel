@@ -1443,3 +1443,25 @@ Dimensions: open a view, then press Dimensions on the ribbon. => Maße: Ansicht 
 Dimension type => Bemaßungstyp
 The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Die Schaltfläche Dimensions verwendet ab jetzt diesen Typ. Typ ändern: Pfeil unter der Schaltfläche. Maße entfernen: Connection Templates → „Maße hinzufügen“.
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Die Schrauben dieses Knotens stammen aus einer älteren Version und können nicht bemaßt werden. Den Knoten mit Edit Connection öffnen, OK drücken und die Maße erneut hinzufügen.
+
+# ---- v121 ----
+Plate clears the column stiffeners beside it: free => Blech frei von den Stützensteifen daneben: Abstand
+Bolt heads clear the column stiffeners of the other beam and their welds => Schraubenköpfe frei von den Stützensteifen des anderen Trägers und deren Nähten
+The column stiffeners meet => Die Stützensteifen treffen auf
+switch them off here, or take P1w for that beam => hier abschalten oder für jenen Träger P1w nehmen
+The beam would run between the column flanges into the plates of => Der Träger liefe zwischen den Stützenflanschen in die Bleche von
+Take P1w, or switch off the column stiffeners there => P1w nehmen oder dort die Stützensteifen abschalten
+Its flange plates would meet the column stiffeners of => Die Laschen träfen auf die Stützensteifen von
+Switch the stiffeners off there to use this type => Für diesen Typ dort die Steifen abschalten
+Built without column stiffeners, they would meet => Ohne Stützensteifen gebaut, sie träfen auf
+check the column web and flange by calculation => Stützensteg und -flansch rechnerisch prüfen
+at the column web => am Stützensteg
+Beam end clears the connections beside it => Trägerende frei von den Anschlüssen daneben
+Its diaphragms would meet those of => Die Diaphragmen träfen auf die von
+Take one connection for all beams, or => Einen Anschluss für alle Träger nehmen oder
+The beam would run into the diaphragms of => Der Träger liefe in die Diaphragmen von
+for this beam => für diesen Träger
+Take H1 for this beam => H1 für diesen Träger nehmen
+Take P1 for this beam => P1 für diesen Träger nehmen
+The cap plate may meet the plates of => Die Kopfplatte kann auf die Bleche treffen von
+which rise above the beam: switch it off here => sie ragen über den Träger: hier abschalten

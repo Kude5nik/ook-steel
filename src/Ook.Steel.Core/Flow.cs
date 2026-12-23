@@ -207,9 +207,11 @@ namespace Ook.Steel.Core
                 if (ctxs.Count == 0)
                     throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
                 mark.Show(members);
+                var built = Built(doc, members[0].Id); var notes = new Dictionary<IConnectionType, string>();
+                foreach (var t in ctxs.Keys.ToList()) TellBeside(doc, t, ctxs[t], built, reasons, notes);
                 while (true)
                 {
-                    var win = new SubtypeWindow(title, list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null);
+                    var win = new SubtypeWindow(title, list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null, notes: notes);
                     if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
                     var type = win.Selected;
                     if (Join(doc, type, members, mark) is Result joined) return joined;
@@ -375,6 +377,62 @@ namespace Ook.Steel.Core
         /// <summary>One connection of CreateEach: what is built for a beam, with the ticks and values to start from when it is opened again.</summary>
         internal sealed class Pick { public IConnectionType Type; public ParamSet P; public ConnTemplate Rule; public List<string> Beams; public bool Set; }
 
+        /// <summary>Connections already built at this column, as the types beside them need them.</summary>
+        internal static List<(IConnectionType type, object ctx, ParamSet p)> Built(Document doc, ElementId column, string except = null)
+        {
+            var res = new List<(IConnectionType, object, ParamSet)>(); if (Registry.Beside == null) return res;
+            foreach (var r in ConnectionStore.All(doc).Where(r => r.Id != except && r.Members.Count > 1 && r.Members[0] == column))
+                try
+                {
+                    var m = r.Members.Select(doc.GetElement).ToList();
+                    if (m.All(e => e != null) && Registry.Types.TryGetValue(r.Kind, out var t)) res.Add((t, t.Analyze(doc, m), r.Params));
+                }
+                catch (OokException) { }
+                catch (Exception ex) { Log.Write("Beside " + r.Id + ": " + ex.Message); }
+            return res;
+        }
+
+        /// <summary>Tells a type about the connections beside it; what comes of it goes to the reasons (greyed card) or the notes.</summary>
+        internal static void TellBeside(Document doc, IConnectionType t, object ctx, IList<(IConnectionType type, object ctx, ParamSet p)> others, IDictionary<IConnectionType, string> reasons, IDictionary<IConnectionType, string> notes)
+        {
+            if (Registry.Beside == null) return;
+            try
+            {
+                var (hard, soft) = Registry.Beside(doc, t, ctx, others);
+                if (hard != null) reasons[t] = hard; else if (soft != null) notes[t] = soft;
+            }
+            catch (Exception ex) { Log.Write($"Beside {t.Kind}: {ex}"); }
+        }
+
+        /// <summary>CreateEach: the connections beside pick k: those built in the model and the other picks that do not share a beam with it.</summary>
+        internal static List<(IConnectionType type, object ctx, ParamSet p)> Others(IList<Pick> picks, IList<Dictionary<IConnectionType, object>> ctxs, IEnumerable<string> beams, IEnumerable<(IConnectionType, object, ParamSet)> built)
+        {
+            var mine = new HashSet<string>(beams);
+            return built.Concat(Enumerable.Range(0, picks.Count).Where(k => picks[k] != null && picks[k].Set && ctxs[k].ContainsKey(picks[k].Type) && !picks[k].Beams.Any(mine.Contains)).Select(k => (picks[k].Type, ctxs[k][picks[k].Type], picks[k].P))).ToList();
+        }
+
+        /// <summary>CreateEach, all types are chosen: a connection set before the others does not know them yet. Where its sizes do not keep clear of
+        /// them, its Auto values are fitted once more; typed values stay.</summary>
+        internal static void FitBeside(Document doc, IList<Pick> picks, IList<Dictionary<IConnectionType, object>> ctxs, IList<(IConnectionType, object, ParamSet)> built)
+        {
+            for (int k = 0; k < picks.Count; k++)
+            {
+                var pick = picks[k]; if (pick == null || !pick.Set || !ctxs[k].TryGetValue(pick.Type, out var ctx)) continue;
+                HashSet<string> Failed() => new HashSet<string>(pick.Type.Evaluate(ctx, new ParamSet(pick.P)).Where(c => c.Level >= Severity.Warning).Select(c => c.Text));
+                var was = pick.Type.Defaults(doc, ctx);
+                var before = Failed(); var no = new Dictionary<IConnectionType, string>();
+                TellBeside(doc, pick.Type, ctx, Others(picks, ctxs, pick.Beams, built), no, no);
+                var now = Failed(); if (now.All(before.Contains)) continue;
+                // ticks that nobody has touched follow the defaults
+                var fresh = pick.Type.Defaults(doc, ctx);
+                foreach (var f in pick.Type.Fields(doc, ctx).Where(f => f.Kind == FieldKind.Bool && was.S(f.Key) != fresh.S(f.Key) && pick.P.S(f.Key) == was.S(f.Key))) pick.Rule.Values[f.Key] = fresh[f.Key];
+                var p = AutoSize.Resolve(pick.Rule, pick.Type, doc, ctx);
+                foreach (var key in new[] { Templates.Key, Check.ForceKey }) if (pick.P.ContainsKey(key)) p[key] = pick.P[key]; else p.Remove(key);
+                Log.Write($"Beside others, {Registry.Code(pick.Type.Kind)}: " + string.Join("; ", p.Where(kv => pick.P.S(kv.Key) != kv.Value).Select(kv => $"{kv.Key} {pick.P.S(kv.Key)}→{kv.Value}")) + " for " + string.Join("; ", now.Except(before)));
+                pick.P = p;
+            }
+        }
+
         /// <summary>One column with 2 to 4 beams (Pavel 2026-12-23): type and sizes are set beam after beam, then everything is built together
         /// as one undo step and checked for overlaps. When one connection can take all the beams (S1m, C1m, D1…), it is offered first.</summary>
         static Result CreateEach(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, Highlight mark)
@@ -412,6 +470,7 @@ namespace Ook.Steel.Core
                 }
             }
 
+            var built = Built(doc, sets[0][0].Id);
             bool Taken(int k) => picks.Any(p => p != null && p.Set && p.Beams.Contains(keys[k]));
             while (true)
             {
@@ -419,8 +478,11 @@ namespace Ook.Steel.Core
                 if (Taken(i) || ctxs[i].Count == 0) break;
                 string step = Lang.T("Beam") + " " + (i + 1) + " / " + n;
                 mark.Show(sets[i]);
-                var before = Enumerable.Range(0, i).Reverse().Select(k => picks[k]).FirstOrDefault(p => p != null && p.Set && ctxs[i].ContainsKey(p.Type));   // the last beam whose type fits this one too
-                var win = new SubtypeWindow(title, list, reasons[i], null, t => ctxs[i].TryGetValue(t, out var cx) ? cx : null, null, (picks[i] ?? before)?.Type.Kind);
+                // what the beams set so far have between the column flanges decides which types can stand beside them (Pavel 2026-12-23)
+                var why = new Dictionary<IConnectionType, string>(reasons[i]); var notes = new Dictionary<IConnectionType, string>();
+                foreach (var kv in ctxs[i]) TellBeside(doc, kv.Key, kv.Value, Others(picks, ctxs, BeamsOf(kv.Key, kv.Value, sets[i]).Concat(new[] { keys[i] }), built), why, notes);
+                var before = Enumerable.Range(0, i).Reverse().Select(k => picks[k]).FirstOrDefault(p => p != null && p.Set && ctxs[i].ContainsKey(p.Type) && !why.ContainsKey(p.Type));   // the last beam whose type fits this one too
+                var win = new SubtypeWindow(title, list, why, null, t => ctxs[i].TryGetValue(t, out var cx) ? cx : null, null, (picks[i] ?? before)?.Type.Kind, notes);
                 win.Title = step + " · " + win.Title;
                 if (win.ShowDialog() != true || win.Selected == null)
                 {
@@ -456,6 +518,7 @@ namespace Ook.Steel.Core
             }
 
             mark.Clear();
+            FitBeside(doc, picks, ctxs, built);
             var order = Enumerable.Range(0, n).Where(k => picks[k] != null && picks[k].Set).ToList(); string msg;
             using (var tg = new TransactionGroup(doc, "Ook: " + title + " ×" + order.Count))
             {
@@ -518,7 +581,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>Column + beam keys of the beams a connection takes: a subtype for several beams finds the others itself.</summary>
-        static IEnumerable<string> BeamsOf(IConnectionType type, object ctx, IList<Element> pair) =>
+        internal static IEnumerable<string> BeamsOf(IConnectionType type, object ctx, IList<Element> pair) =>
             type is IAllMembers a ? a.AllMembers(ctx).Skip(1).Select(b => Pairs.Key(pair[0].Id, b.Id)) : new[] { Pairs.Key(pair[0].Id, pair[1].Id) };
 
         /// <summary>Members of the user's own model groups: with one copy of the group Revit allows the change, with more it refuses.</summary>
@@ -888,8 +951,10 @@ namespace Ook.Steel.Core
             var ctxs = new Dictionary<IConnectionType, object>(); var reasons = new Dictionary<IConnectionType, string>();
             FitsInstead(doc, rec, members, list.Where(x => x.Kind != rec.Kind).ToList(), ctxs, reasons);
             if (ctxs.Count == 0) throw new OokException("No other connection type fits these members.");
+            var beside = Built(doc, rec.Members[0], rec.Id); var notes = new Dictionary<IConnectionType, string>();
+            foreach (var t in ctxs.Keys.ToList()) TellBeside(doc, t, ctxs[t], beside, reasons, notes);
         choose:
-            var win = new SubtypeWindow(Lang.T("Replace connection") + " " + (Registry.Code(rec.Kind) ?? Lang.T(Registry.Types[rec.Kind].Title)), list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null, rec.Kind);
+            var win = new SubtypeWindow(Lang.T("Replace connection") + " " + (Registry.Code(rec.Kind) ?? Lang.T(Registry.Types[rec.Kind].Title)), list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null, rec.Kind, notes: notes);
             if (win.ShowDialog() != true || win.Selected == null) return Result.Cancelled;
             var type = win.Selected; var ctx = ctxs[type];
             var host = MakeHost(doc, type, ctx);

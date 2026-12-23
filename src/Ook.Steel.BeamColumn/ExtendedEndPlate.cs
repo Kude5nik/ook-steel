@@ -92,11 +92,12 @@ namespace Ook.Steel.BeamColumn
             double e2 = Math.Floor((B - g) / 2);
             double span = (c.yTop - c.tfTop - mx) - (c.yBot + c.tfBot + mx);
             int mid = span > 300 ? (int)Math.Ceiling(span / Math.Min(250, Detailing.MaxPitch(d, Math.Min(tp, OtherT(c, tp))))) - 1 : 0;
+            if (BoltsToColumn && !(c.Box || c.Round) && c.Near != null && c.Near.Plates.Count > 0) (mx, mid) = ClearRows(c, d, mx, mid, dims.e / 2, Math.Min(tp, OtherT(c, tp)));
             if (Flush) ex = U.Ceil5(kff); // plate just deep enough for the outer flange welds
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("mx", mx); p.Set("ex", ex); p.Set("e2", e2); p.Set("mid", mid);
             if (CanDropLower) p.Set("below", true);
             p["tp"] = U.F(tp);
-            p.Set("stiff", true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
+            p.Set("stiff", c.Near?.NoStiff != true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("welds", true); p.Set("kff", kff); p.Set("kfw", kfw); p["weldType"] = "Shop";
             p["webRf"] = "None"; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
             if (CanSeat)
@@ -189,6 +190,13 @@ namespace Ook.Steel.BeamColumn
             if (BottomFlangeStiffener && !p.B("skipBot")) l.Add((c.yBot, c.tfBot, -c.V));
             return l;
         }
+        /// <summary>The column stiffeners that Build makes, for the connections beside this one.</summary>
+        internal virtual List<ColumnPlate> ColumnPlates(BeamColumnCtx ctx, ParamSet p)
+        {
+            if (!ColumnStiffening || !p.B("stiff") || !TopFlangeStiffener) return new List<ColumnPlate>();
+            var c = AtColumn(View(ctx, p.D("tp")));
+            return StiffLevels(c, p).Select(l => Between.Plate(c, l.Item1, l.Item2, l.Item3, p.D("tst"), p.B("welds") ? p.D("kfw") : 0)).ToList();
+        }
         /// <summary>The beam as the end plate sees it (R6: the face moved out to the stub end).</summary>
         protected virtual BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) => c;
         /// <summary>The beam (or stub) at the column face, for the column stiffeners.</summary>
@@ -203,10 +211,32 @@ namespace Ook.Steel.BeamColumn
             double r = y - c.yBot; return c.yBot + (away > 0 ? Math.Ceiling(r - 1e-6) : away < 0 ? Math.Floor(r + 1e-6) : Math.Round(r));
         }
 
+        /// <summary>Beside column stiffeners of another connection: the nearest rows whose bolt heads clear them, first by one middle row more or less.</summary>
+        (double mx, int mid) ClearRows(BeamColumnCtx c, int d, double mx, int mid, double nut, double tmin)
+        {
+            double inner = c.hb - c.tfTop - c.tfBot, least = 2.4 * Detailing.D0(d), most = mid > 0 ? Detailing.MaxPitch(d, tmin) : 300;
+            foreach (var (add, n) in Enumerable.Range(0, 7).SelectMany(i => new[] { 0, -1, 1 }.Select(k => (add: 5 * i, n: mid + k))).Where(x => x.n >= 0).OrderBy(x => x.add + 12 * Math.Abs(x.n - mid)))
+            {
+                double x = mx + add, pitch = (inner - 2 * x) / (n + 1); if (pitch < least || pitch > most) continue;
+                var p = new ParamSet(); p.Set("mx", x); p.Set("mid", n); p.Set("flush", Flush); var L = new List<Check>();
+                Between.Bolts(L, c, Rows(c, p).Where(y => !double.IsNaN(y)), nut);
+                if (L.All(k => k.Level < Severity.Warning)) return (x, n);
+            }
+            return (mx, mid);
+        }
+
+        /// <summary>Middle bolt rows of this beam. D1 with beams of different depth: the number typed is for the deeper one, the other gets about the same pitch.</summary>
+        static int Mid(BeamColumnCtx c, ParamSet p)
+        {
+            int mid = Math.Max(0, p.I("mid")); if (mid == 0 || c.DeepH <= c.hb / c.PlumbK + 1) return mid;
+            double off = c.tfTop + c.tfBot + 2 * p.D("mx"), pitch = (c.DeepH * c.PlumbK - off) / (mid + 1);
+            return pitch <= 0 ? mid : Math.Max(0, Math.Min(mid, (int)Math.Round((c.hb - off) / pitch) - 1));
+        }
+
         /// <summary>Bolt row heights relative to the beam location line (mm), top to bottom.</summary>
         protected static List<double> Rows(BeamColumnCtx c, ParamSet p)
         {
-            double mx = p.D("mx"); int mid = Math.Max(0, p.I("mid"));
+            double mx = p.D("mx"); int mid = Mid(c, p);
             double r2 = Whole(c, c.yTop - c.tfTop - mx, -1), r3 = Whole(c, c.yBot + c.tfBot + mx, 1);
             var rows = new List<double> { Whole(c, c.yTop + mx, 1), r2 };
             for (int i = 1; i <= mid; i++) rows.Add(Whole(c, r2 - (r2 - r3) * i / (mid + 1)));
@@ -223,7 +253,7 @@ namespace Ook.Steel.BeamColumn
             Sloped.Note(L, (BeamColumnCtx)ctx); p.Set("sloped", Sloped.Is((BeamColumnCtx)ctx));
             int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
             double g = p.D("g"), mx = p.D("mx"), ex = p.D("ex"), e2 = p.D("e2"), tp = p.D("tp"), tst = p.D("tst"), kff = p.D("kff"), kfw = p.D("kfw");
-            int mid = p.I("mid"); bool welds = p.B("welds"), stiff = p.B("stiff");
+            int mid = p.I("mid") < 0 ? -1 : Mid(c, p); bool welds = p.B("welds"), stiff = p.B("stiff");
             p.Set("flush", Flush);
             double ext = Flush ? ex : mx + ex, B = g + 2 * e2;
             p.Set("ext", ext);
@@ -248,7 +278,7 @@ namespace Ook.Steel.BeamColumn
             var rows = Rows(c, p);
             if (mid > 0) Detailing.Pitch(L, "Middle rows pitch", rows[1] - rows[2], d, false, tmin);
             else if (rows[1] - rows[2] > 2.2 * d0)
-                L.Add(Check.Rule(rows[1] - rows[2] <= 300, Severity.Info, $"Inner rows {U.F(rows[1] - rows[2])} apart: add middle rows for a deep beam"));
+                L.Add(Check.Rule(rows[1] - rows[2] <= 300, Severity.Warning, $"Inner rows {U.F(rows[1] - rows[2])} apart: add middle rows for a deep beam"));
             L.Add(Check.Rule(rows[1] - rows[2] >= 2.2 * d0 - 1e-6, Severity.Error, $"Inner bolt rows fit between the beam flanges: {U.F(rows[1] - rows[2])} ≥ 2.2·d0 = {U.F(2.2 * d0)}").NormIf(rows[1] - rows[2] >= 2 * d));
             L.Add(Check.Rule(tp >= 0.8 * d - 1e-9, Severity.Warning, $"End plate t = {U.F(tp)} ≥ 0.8·d = {U.F(0.8 * d)} (thin plates need a calculation)"));
 
@@ -288,6 +318,8 @@ namespace Ook.Steel.BeamColumn
                 L.Add(new Check(Severity.Info, "The seat takes the shear, the bolts take the moment: lower edge of the end plate planed and tight on the seat; seat welds by calculation"));
             }
 
+            if (BoltsToColumn && !(c.Box || c.Round)) Between.Bolts(L, c, BoltRows(c, p).Where(y => !double.IsNaN(y)), nut);
+            if (ColumnStiffening) Between.Stiffeners(L, c, ColumnPlates((BeamColumnCtx)ctx, p));
             if (!ColumnStiffening) { }
             else if (stiff)
             {

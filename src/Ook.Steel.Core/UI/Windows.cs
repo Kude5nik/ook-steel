@@ -88,9 +88,10 @@ namespace Ook.Steel.Core.UI
         /// <param name="ctxOf">Geometry context of a subtype that fits: its picture shows the picked beam section (channel).</param>
         /// <param name="usedKind">Replacing a connection: the subtype it has now, shown with a label and not offered.</param>
         /// <param name="sameKind">Several beams at one column: the subtype of the previous beam, shown first.</param>
+        /// <param name="notes">Subtypes that fit beside the other connections only with a change: a line on the card, never recommended.</param>
         /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
         public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null,
-            Func<IConnectionType, object> ctxOf = null, string usedKind = null, string sameKind = null)
+            Func<IConnectionType, object> ctxOf = null, string usedKind = null, string sameKind = null, IDictionary<IConnectionType, string> notes = null)
         {
             Look.OwnByRevit(this);
             Title = Lang.T(title); FontFamily = Look.Font;
@@ -105,7 +106,7 @@ namespace Ook.Steel.Core.UI
             var groups = new[] { "Recommended", "Other suitable types", "Not suitable for these members" }.Select(g => (title: g, wrap: new WrapPanel { Margin = new Thickness(6, 0, 6, 0) })).ToArray();
             Button last = null;
             Dictionary<string, string> best = null;
-            try { best = Registry.Recommend?.Invoke(types.Where(x => (reasons == null || !reasons.ContainsKey(x)) && (usedKind == null || x.Kind != usedKind)).ToList(), x => ctxOf?.Invoke(x)); }
+            try { best = Registry.Recommend?.Invoke(types.Where(x => (reasons == null || !reasons.ContainsKey(x)) && (usedKind == null || x.Kind != usedKind) && notes?.ContainsKey(x) != true).ToList(), x => ctxOf?.Invoke(x)); }
             catch (Exception ex) { Log.Write("Recommend: " + ex); }
             var cards = new List<(IConnectionType t, Button card, int group)>();
             foreach (var t in types.OrderBy(x => Registry.Rare.Contains(x.Kind) ? 1 : 0))   // the usual European types first (Pavel 2026-12-23)
@@ -134,6 +135,8 @@ namespace Ook.Steel.Core.UI
                     sp.Children.Add(new TextBlock { Text = Lang.T("Less usual in Europe"), Foreground = Brushes.Gray, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (isLast)
                     sp.Children.Add(new TextBlock { Text = Lang.T(sameKind != null ? "Already chosen for another beam" : "Last used"), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
+                if (why == null && notes != null && notes.TryGetValue(t, out var note))
+                    sp.Children.Add(new TextBlock { Text = Lang.T(note), Foreground = new SolidColorBrush(Color.FromRgb(0xa8, 0x5a, 0x00)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (why == null && counts != null && counts.TryGetValue(t, out var cnt))
                     sp.Children.Add(new TextBlock { Text = cnt, Foreground = new SolidColorBrush(Color.FromRgb(0x2a, 0x7a, 0x3a)), FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
                 if (why != null && !used)

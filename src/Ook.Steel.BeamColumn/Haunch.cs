@@ -54,6 +54,14 @@ namespace Ook.Steel.BeamColumn
 
         protected override double UnderFlangeGap(BeamColumnCtx c, ParamSet p) => p.D("twH") / 2 + (p.B("welds") ? p.D("kfw") : 0);
         protected override bool BottomFlangeStiffener => false;
+        internal override List<ColumnPlate> ColumnPlates(BeamColumnCtx ctx, ParamSet p)
+        {
+            var l = base.ColumnPlates(ctx, p);
+            if (!p.B("stiff") || !p.ContainsKey("hH")) return l;
+            var c = ctx.Plumb(p.D("tp")); var (zC, _, _) = Geo(ctx, c, p); double tf = p.D("tfH");
+            l.Add(Between.Plate(c, zC - tf, tf, -c.V, p.D("tst"), p.B("welds") ? p.D("kfw") : 0));
+            return l;
+        }
         protected override BeamColumnCtx ForColumnWeb(BeamColumnCtx c, ParamSet p) =>
             p.ContainsKey("hH") ? c.WithBottom(c.yBot - p.D("hH") - p.D("tfH"), p.D("tfH")) : c;
 

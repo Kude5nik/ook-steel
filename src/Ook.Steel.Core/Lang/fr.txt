@@ -1443,3 +1443,25 @@ Dimensions: open a view, then press Dimensions on the ribbon. => Cotes : ouvrez 
 Dimension type => Type de cote
 The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Le bouton Dimensions utilisera désormais ce type. Pour le changer : la flèche sous le bouton. Pour enlever les cotes : Connection Templates → « Ajouter des cotes ».
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Les boulons de cet assemblage viennent d'une ancienne version et ne peuvent pas être cotés. Ouvrez l'assemblage avec Edit Connection, appuyez sur OK, puis ajoutez de nouveau les cotes.
+
+# ---- v121 ----
+Plate clears the column stiffeners beside it: free => Platine dégagée des raidisseurs de poteau voisins : marge
+Bolt heads clear the column stiffeners of the other beam and their welds => Têtes de boulons dégagées des raidisseurs de poteau de l'autre poutre et de leurs soudures
+The column stiffeners meet => Les raidisseurs du poteau rencontrent
+switch them off here, or take P1w for that beam => désactivez-les ici ou prenez P1w pour cette poutre
+The beam would run between the column flanges into the plates of => La poutre entrerait entre les semelles du poteau dans les platines de
+Take P1w, or switch off the column stiffeners there => Prenez P1w ou désactivez-y les raidisseurs du poteau
+Its flange plates would meet the column stiffeners of => Ses couvre-joints rencontreraient les raidisseurs du poteau de
+Switch the stiffeners off there to use this type => Pour ce type, désactivez-y les raidisseurs
+Built without column stiffeners, they would meet => Construit sans raidisseurs de poteau, ils rencontreraient
+check the column web and flange by calculation => vérifiez l'âme et la semelle du poteau par le calcul
+at the column web => à l'âme du poteau
+Beam end clears the connections beside it => Bout de poutre dégagé des assemblages voisins
+Its diaphragms would meet those of => Ses diaphragmes rencontreraient ceux de
+Take one connection for all beams, or => Prenez un seul assemblage pour toutes les poutres ou
+The beam would run into the diaphragms of => La poutre entrerait dans les diaphragmes de
+for this beam => pour cette poutre
+Take H1 for this beam => Prenez H1 pour cette poutre
+Take P1 for this beam => Prenez P1 pour cette poutre
+The cap plate may meet the plates of => La platine de tête peut rencontrer les platines de
+which rise above the beam: switch it off here => elles dépassent la poutre : désactivez-la ici

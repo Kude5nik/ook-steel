@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Ook.Steel.Core;
+using Ook.Steel.Core.Storage;
+
+namespace Ook.Steel.BeamColumn
+{
+    /// <summary>A plate across the space between the column flanges (stiffener, flange plate of R4w), heights in mm along the column.</summary>
+    public class ColumnPlate
+    {
+        public double Z, T, Leg;
+        /// <summary>Tube column: projection of the diaphragm beyond the tube, mm (I column: 0).</summary>
+        public double Out;
+        /// <summary>Side of the column web along Col.W: +1, -1, 0 = both.</summary>
+        public int Side;
+        /// <summary>Flange plate of a beam at the column web, not a stiffener.</summary>
+        public bool OfBeam;
+        public string Code = "D1";
+        public double Lo => Z - T / 2;
+        public double Hi => Z + T / 2;
+    }
+
+    /// <summary>What other connections at the same column have between its flanges.</summary>
+    public class Near
+    {
+        public List<ColumnPlate> Plates = new List<ColumnPlate>();
+        /// <summary>Heights taken by beams that run up to the column web.</summary>
+        public List<(double lo, double hi, int side, string code)> Beams = new List<(double, double, int, string)>();
+        /// <summary>The column stiffeners of this connection would meet them: its defaults leave them out.</summary>
+        public bool NoStiff;
+        /// <summary>Another connection has a cap plate on this column.</summary>
+        public bool Capped;
+        /// <summary>P1, H1: the beam ends at least this far from the column face, clear of diaphragms and beams beside it; 0: free.</summary>
+        public double MinGap;
+        /// <summary>A rigid connection stands beside the beam: its plates rise above the beam top, no cap plate by default. The code of that connection.</summary>
+        public string NoCap;
+
+        internal static Near With(Near n, List<ColumnPlate> more) => new Near
+        { Plates = (n?.Plates ?? new List<ColumnPlate>()).Concat(more).ToList(), Beams = n?.Beams ?? new List<(double, double, int, string)>(), NoStiff = n?.NoStiff == true, Capped = n?.Capped == true };
+    }
+
+    /// <summary>Connections on the flanges and at the web of one I column share the space between its flanges (Pavel 2026-12-23: the recommended types
+    /// of three beams did not fit together). Every type is told what the others have there: it is greyed when it cannot stand beside them, and its
+    /// sizes and defaults keep clear of them.</summary>
+    static class Between
+    {
+        /// <summary>Height of a point along the column, mm; the same zero for all beams of a column.</summary>
+        internal static double Z(BeamColumnCtx c, XYZ q) => U.Mm((q - c.ColAxisPt).DotProduct(c.Up));
+        internal static int Side(BeamColumnCtx c) => c.N.DotProduct(c.Col.W) > 0 ? 1 : -1;
+
+        /// <summary>A plate centred on a beam flange (yFace: its outer face, tf: its thickness, n: outward). tf = -t: a plate on the outer face.</summary>
+        internal static ColumnPlate Plate(BeamColumnCtx c, double yFace, double tf, XYZ n, double t, double leg, int side = 0, bool ofBeam = false) => new ColumnPlate
+        { Z = Z(c, c.Pc) + yFace - Math.Sign(n.DotProduct(c.V)) * tf / 2, T = t, Leg = leg, Side = side, OfBeam = ofBeam };
+
+        /// <summary>Plates of the neighbours on this beam's side of the column web.</summary>
+        internal static List<ColumnPlate> Plates(BeamColumnCtx c) => c.Near == null ? new List<ColumnPlate>() : c.Box || c.Round ? c.Near.Plates : c.Col == null || c.ToFlange ? new List<ColumnPlate>() : c.Near.Plates.Where(r => r.Side == 0 || r.Side == Side(c)).ToList();
+
+        /// <summary>Bolts through the column flange: heads inside clear the stiffeners of the other beams.</summary>
+        internal static void Bolts(List<Check> L, BeamColumnCtx c, IEnumerable<double> rows, double nut)
+        {
+            var ys = rows.ToList(); if (c.Near == null || c.Near.Plates.Count == 0 || ys.Count == 0) return;
+            double z = Z(c, c.Pc);
+            var (free, r) = c.Near.Plates.Select(q => (ys.Min(y => Math.Abs(z + y - q.Z)) - q.T / 2 - nut - q.Leg, q)).OrderBy(x => x.Item1).First();
+            L.Add(Check.Rule(free >= 2 - 1e-6, free + r.Leg < 0 ? Severity.Error : Severity.Warning, $"Bolt heads clear the column stiffeners of the other beam and their welds: {U.F(Math.Round(free, 1))} ≥ 2"));
+        }
+
+        /// <summary>Column stiffeners of this connection against the beams that run up to the column web.</summary>
+        internal static void Stiffeners(List<Check> L, BeamColumnCtx c, List<ColumnPlate> own)
+        {
+            if (Meets(c.Near, own) is string code) L.Add(new Check(Severity.Error, $"The column stiffeners meet {code} at the column web: switch them off here, or take P1w for that beam"));
+        }
+
+        static string Meets(Near near, List<ColumnPlate> own) => near == null ? null :
+            near.Beams.Where(b => own.Any(r => (r.Side == 0 || b.side == r.Side) && r.Hi > b.lo + 0.5 && r.Lo < b.hi - 0.5)).Select(b => b.code).FirstOrDefault();
+
+        static List<ColumnPlate> PlatesOf(IConnectionType t, object ctx, ParamSet p)
+        {
+            var l = new List<ColumnPlate>(); var c = ctx as BeamColumnCtx;
+            if (t is TwoSided two && ctx is TwoSidedCtx tc) { var (one, other) = two.Plates(tc, p); l.AddRange(one); l.AddRange(other); }
+            else if (t is TubeMulti many && ctx is TubeMultiCtx mc) l = many.ColumnPlates(mc, p);
+            else if (c != null && (c.Box || c.Round))
+            {
+                double leg = p.B("welds") ? p.D(t is FlangePlates ? "kfp" : "kfd") : 0;
+                if (t is FlangePlates) l = Pair(c, -p.D("ft"), -p.D("ft"), p.D("ft"), leg, p.D("hr"));
+                else if (t is WeldedBeam || t is StubSpliceTube) l = Pair(c, c.tfTop, c.tfBot, p.D("td"), leg, p.D("pr"));
+            }
+            else if (c?.Col != null) l = t is ExtendedEndPlate e ? e.ColumnPlates(c, p) : t is FlangePlates f ? f.ColumnPlates(c, p) : t is WeldedBeam w ? w.ColumnPlates(c, p) : l;
+            foreach (var r in l) r.Code = Registry.Code(t.Kind);
+            return l;
+        }
+        static List<ColumnPlate> Pair(BeamColumnCtx c, double tfTop, double tfBot, double t, double leg, double beyond)
+        {
+            var l = new List<ColumnPlate> { Plate(c, c.yTop, tfTop, c.V, t, leg), Plate(c, c.yBot, tfBot, -c.V, t, leg) };
+            foreach (var r in l) r.Out = beyond;
+            return l;
+        }
+
+        /// <summary>The beams of a connection, each as its own geometry.</summary>
+        static IEnumerable<BeamColumnCtx> Each(object ctx) => ctx is TwoSidedCtx tc ? new[] { tc.C1, tc.C2 } : ctx is TubeMultiCtx mc ? mc.C.ToArray() : ctx is BeamColumnCtx c ? new[] { c } : new BeamColumnCtx[0];
+        static bool IsFin(string kind) => kind.StartsWith("BeamColumn.FinPlate", StringComparison.Ordinal);
+
+        /// <summary>Plan view, mm: a rectangle from u0 to u1 along the beam from the column face, v0 to v1 across it.</summary>
+        static (double x, double y)[] Quad(BeamColumnCtx c, double u0, double u1, double v0, double v1)
+        {
+            var o = c.Pc - c.ColAxisPt; var x = XYZ.BasisX; if (Math.Abs(c.Up.X) > 0.9) x = XYZ.BasisY;
+            x = (x - c.Up * x.DotProduct(c.Up)).Normalize(); var y = c.Up.CrossProduct(x);
+            (double, double) P(double u, double v) { var q = o - c.Oh * U.Ft(u) + c.Right * U.Ft(v); return (U.Mm(q.DotProduct(x)), U.Mm(q.DotProduct(y))); }
+            return new[] { P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1) };
+        }
+
+        /// <summary>P1, H1: the shortest distance of the beam end from the column at which it meets neither the diaphragms nor the beams of the others.</summary>
+        static double GapFor(BeamColumnCtx c, IList<(IConnectionType type, object ctx, ParamSet p)> others)
+        {
+            double z = Z(c, c.Pc), k = Math.Max(0.1, Math.Cos(c.SlopeDeg * Math.PI / 180)), rise = c.O.DotProduct(c.Up) / k;
+            // heights of this beam over the first 300 mm from the column
+            double lo = z + c.yBot / k + Math.Min(0, -rise * 300), hi = z + c.yTop / k + Math.Max(0, -rise * 300);
+            var zones = new List<(double x, double y)[]>();
+            foreach (var (t, cx, p) in others)
+            {
+                foreach (var o in Each(cx).Where(o => !o.Over))
+                {
+                    double ko = Math.Max(0.1, Math.Cos(o.SlopeDeg * Math.PI / 180)), zo = Z(o, o.Pc);
+                    if (zo + o.yBot / ko > hi || zo + o.yTop / ko < lo) continue;
+                    double half = Math.Max(U.Mm(o.Bm.B), IsFin(t.Kind) ? 0 : p.D("B")) / 2 + 5, mid = BeamColumnAnalysis.WebCenterRight(o);
+                    zones.Add(Quad(o, IsFin(t.Kind) ? p.D("gap") : 0, 2000, mid - half, mid + half));
+                }
+                if (!(c.Box || c.Round)) continue;
+                var first = Each(cx).FirstOrDefault(); if (first == null) continue;
+                foreach (var r in PlatesOf(t, cx, p).Where(r => r.Lo < hi && r.Hi > lo))
+                {
+                    var (a, b) = TubeDiaphragm.Across(first);
+                    zones.Add(Quad(first, -first.ColDepthN - r.Out - 10, r.Out + 10, a - r.Out - 10, b + r.Out + 10));
+                }
+            }
+            double w = U.Mm(c.Bm.B) / 2, m = BeamColumnAnalysis.WebCenterRight(c);
+            for (double g = 10; g <= 400; g += 5)
+                if (!zones.Any(q => TubeMulti.Overlap(q, Quad(c, g, 2000, m - w, m + w)))) return g > 10 ? g : 0;
+            return 0;   // no gap helps: the message after the build tells
+        }
+
+        /// <summary>Heights that beams running up to the column web take, with a seat below them.</summary>
+        static IEnumerable<(double lo, double hi, int side, string code)> BeamsOf(IConnectionType t, object ctx, ParamSet p)
+        {
+            if (!Beside.AtWeb(t.Kind)) yield break;
+            foreach (var c0 in ctx is TwoSidedCtx tc ? new[] { tc.C1, tc.C2 } : new[] { ctx as BeamColumnCtx })
+            {
+                if (c0 == null) continue;
+                var c = c0.Plumb(0); double z = Z(c, c.Pc), seat = p == null || t is EndPlate ? 0 : p.D("ts") + p.D("hs");
+                yield return (z + c.yBot - seat, z + c.yTop, Side(c), Registry.Code(t.Kind));
+            }
+        }
+
+        /// <summary>Registry.Beside: hands the neighbours to the geometry of a type and says whether it can stand beside them.</summary>
+        public static (string hard, string soft) Tell(Document doc, IConnectionType type, object ctx, IList<(IConnectionType type, object ctx, ParamSet p)> others)
+        {
+            var near = new Near { Capped = others.Any(o => o.p.B("cap") || Registry.OnTop.Contains(o.type.Kind) || o.type is CapEaves) };
+            if (near.Capped && Registry.OnTop.Contains(type.Kind)) return ("Another connection already has a cap plate on this column.", null);
+            var one = Each(ctx).FirstOrDefault();
+            if (one == null || one.Over) return (null, null);
+            others = others.Where(o => Each(o.ctx).All(c => !c.Over)).ToList();
+            foreach (var (t, cx, p) in others)
+            {
+                var plates = PlatesOf(t, cx, p); near.Plates.AddRange(plates);
+                if (one.Box || one.Round) continue;
+                near.Beams.AddRange(BeamsOf(t, cx, p));
+                near.Beams.AddRange(plates.Where(r => r.OfBeam).Select(r => (r.Lo, r.Hi, r.Side, r.Code)));
+            }
+            if (IsFin(type.Kind)) near.MinGap = GapFor(one, others);
+            double top = Z(one, one.Pc) + one.yTop;
+            near.NoCap = others.Where(o => Registry.IsRigid(o.type) && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600)).Select(o => Registry.Code(o.type.Kind)).FirstOrDefault();
+            void Set(Near n) { if (ctx is TwoSidedCtx tc) tc.Near = tc.C1.Near = tc.C2.Near = n; else foreach (var c in Each(ctx)) c.Near = n; }
+            Set(near);
+            if (one.Box || one.Round) return (IsFin(type.Kind) ? null : OnTube(type, ctx, type.Defaults(doc, ctx), near), null);
+            if (near.Plates.Count == 0 && near.Beams.Count == 0) return (null, null);
+            if (Beside.AtWeb(type.Kind))
+            {
+                foreach (var b in BeamsOf(type, ctx, type.Defaults(doc, ctx)))
+                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == b.side) && r.Hi > b.lo + 0.5 && r.Lo < b.hi - 0.5) is ColumnPlate r1)
+                        return ($"The beam would run between the column flanges into the plates of {r1.Code}. Take P1w, or switch off the column stiffeners there", null);
+                return (null, null);
+            }
+            var own = PlatesOf(type, ctx, type.Defaults(doc, ctx));
+            if (own.FirstOrDefault(r => r.OfBeam) is ColumnPlate mine)
+            {
+                foreach (var a in own.Where(r => r.OfBeam))
+                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == a.Side) && r.Hi > a.Lo + 0.5 && r.Lo < a.Hi - 0.5) is ColumnPlate r1)
+                        return ($"Its flange plates would meet the column stiffeners of {r1.Code}. Switch the stiffeners off there to use this type", null);
+                return (null, null);
+            }
+            if (!(Meets(near, own) is string code)) return (null, null);
+            near.NoStiff = true; Set(near);
+            return (null, $"Built without column stiffeners, they would meet {code}: check the column web and flange by calculation");
+        }
+
+        /// <summary>Tube columns: diaphragms project all round, so nothing else can end at the tube at their level.</summary>
+        static string OnTube(IConnectionType type, object ctx, ParamSet p, Near near)
+        {
+            if (near.Plates.Count == 0) return null;
+            var own = PlatesOf(type, ctx, p); string fin = Each(ctx).First().Round ? "P1" : "H1";
+            double lo, hi;
+            if (own.Count > 0) { lo = own.Min(r => r.Lo); hi = own.Max(r => r.Hi); }
+            else { var c = Each(ctx).First().Plumb(0); double z = Z(c, c.Pc); lo = z + c.yBot; hi = z + c.yTop; }
+            foreach (var g in near.Plates.GroupBy(r => r.Code))
+                if (own.Count > 0 ? g.Min(r => r.Lo) < hi && g.Max(r => r.Hi) > lo : g.Any(r => r.Lo < hi && r.Hi > lo))
+                    return own.Count > 0 ? $"Its diaphragms would meet those of {g.Key}. Take one connection for all beams, or {fin} for this beam" : $"The beam would run into the diaphragms of {g.Key}. Take {fin} for this beam";
+            return null;
+        }
+    }
+}

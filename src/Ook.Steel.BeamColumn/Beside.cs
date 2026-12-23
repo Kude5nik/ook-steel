@@ -59,6 +59,7 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Joints between the column flanges: the beam runs up to the web.</summary>
         static readonly HashSet<string> Web = new HashSet<string> { "EndPlateWeb", "EndPlateFullWeb", "SeatWeb", "SeatAnglesWeb", "AngleCleatsWeb", "TwoSidedWebEndPlates" };
+        internal static bool AtWeb(string kind) => Web.Contains(Short(kind));
         static bool Diaphragms(string k) => k.StartsWith("Tube", StringComparison.Ordinal) || k.StartsWith("Round", StringComparison.Ordinal);
 
         /// <summary>What to do, the best way first; correcting by hand is the last one.</summary>

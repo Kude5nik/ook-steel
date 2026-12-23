@@ -1443,3 +1443,25 @@ Dimensions: open a view, then press Dimensions on the ribbon. => Wymiary: otwór
 Dimension type => Typ wymiaru
 The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Przycisk Dimensions będzie odtąd używał tego typu. Zmiana typu: strzałka pod przyciskiem. Usunięcie wymiarów: Connection Templates → „Dodaj wymiary”.
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Śruby tego węzła pochodzą ze starszej wersji i nie można ich zwymiarować. Otwórz węzeł przez Edit Connection, naciśnij OK, a potem dodaj wymiary ponownie.
+
+# ---- v121 ----
+Plate clears the column stiffeners beside it: free => Blacha poza sąsiednimi żebrami słupa: zapas
+Bolt heads clear the column stiffeners of the other beam and their welds => Łby śrub poza żebrami słupa drugiej belki i ich spoinami
+The column stiffeners meet => Żebra słupa trafiają na węzeł
+switch them off here, or take P1w for that beam => wyłącz je tutaj lub weź P1w dla tamtej belki
+The beam would run between the column flanges into the plates of => Belka weszłaby między pasy słupa w blachy węzła
+Take P1w, or switch off the column stiffeners there => Weź P1w lub wyłącz tam żebra słupa
+Its flange plates would meet the column stiffeners of => Nakładki trafiłyby na żebra słupa węzła
+Switch the stiffeners off there to use this type => Aby użyć tego typu, wyłącz tam żebra
+Built without column stiffeners, they would meet => Budowany bez żeber słupa, trafiłyby na węzeł
+check the column web and flange by calculation => sprawdź środnik i pas słupa obliczeniowo
+at the column web => przy środniku słupa
+Beam end clears the connections beside it => Koniec belki poza sąsiednimi węzłami
+Its diaphragms would meet those of => Przepony trafiłyby na przepony węzła
+Take one connection for all beams, or => Weź jeden węzeł dla wszystkich belek lub
+The beam would run into the diaphragms of => Belka weszłaby w przepony węzła
+for this beam => dla tej belki
+Take H1 for this beam => Weź H1 dla tej belki
+Take P1 for this beam => Weź P1 dla tej belki
+The cap plate may meet the plates of => Blacha głowicowa może trafić na blachy węzła
+which rise above the beam: switch it off here => wystają ponad belkę: wyłącz ją tutaj

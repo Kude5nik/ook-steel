@@ -1469,3 +1469,25 @@ Dimensions: open a view, then press Dimensions on the ribbon. => Размеры:
 Dimension type => Тип размера
 The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Кнопка Dimensions дальше сразу ставит размеры этого типа. Сменить тип: стрелка под кнопкой. Убрать размеры: Connection Templates → «Добавить размеры».
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Размеры болтов этого узла поставить нельзя: он построен старой версией. Откройте узел через Edit Connection, нажмите ОК, затем добавьте размеры ещё раз.
+
+# ---- v121 ----
+Plate clears the column stiffeners beside it: free => Пластина не задевает рёбра колонны рядом: запас
+Bolt heads clear the column stiffeners of the other beam and their welds => Головки болтов не задевают рёбра колонны другой балки и их швы
+The column stiffeners meet => Рёбра колонны встречаются с узлом
+switch them off here, or take P1w for that beam => отключите их здесь или возьмите P1w для той балки
+The beam would run between the column flanges into the plates of => Балка вошла бы между полками колонны в пластины узла
+Take P1w, or switch off the column stiffeners there => Возьмите P1w или отключите рёбра колонны в том узле
+Its flange plates would meet the column stiffeners of => Накладки этого узла встретились бы с рёбрами колонны узла
+Switch the stiffeners off there to use this type => Чтобы взять этот тип, отключите рёбра в том узле
+Built without column stiffeners, they would meet => Строится без рёбер колонны, они встретились бы с узлом
+check the column web and flange by calculation => проверьте стенку и полку колонны расчётом
+at the column web => у стенки колонны
+Beam end clears the connections beside it => Торец балки не задевает соседние узлы
+Its diaphragms would meet those of => Диафрагмы этого узла встретились бы с диафрагмами узла
+Take one connection for all beams, or => Возьмите один узел на все балки или
+The beam would run into the diaphragms of => Балка вошла бы в диафрагмы узла
+for this beam => для этой балки
+Take H1 for this beam => Возьмите H1 для этой балки
+Take P1 for this beam => Возьмите P1 для этой балки
+The cap plate may meet the plates of => Верхняя плита может встретиться с пластинами узла
+which rise above the beam: switch it off here => они выше балки: отключите плиту здесь
