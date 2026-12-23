@@ -297,6 +297,7 @@ namespace Ook.Steel.Core
             Line($"Self test: {pairs.Count} column-beam pair(s), {Registry.Types.Count} connection type(s)");
             int step = 0, steps = pairs.Count * types.Count;
             Flow.Quiet = true;
+            using (new Unattended(ui))
             using (var progress = new UI.ProgressWindow(steps, "Ook self test"))
             using (var tg = new TransactionGroup(doc, "Ook self test"))
             {
@@ -392,7 +393,7 @@ namespace Ook.Steel.Core
                                     {
                                         t.Start();
                                         foreach (var v in views) { int k = WeldSymbols.Update(doc, v, symErr); drawn += k; if (k > 0) nv++; }
-                                        t.Commit();
+                                        if (t.Commit() != TransactionStatus.Committed) errs.Add("weld symbols: rolled back by Revit, see the log");
                                     }
                                     Log.Write($"TEST   weld symbols {name}: {drawn} weld(s) drawn in {nv} of {views.Count} views");
                                     errs.AddRange(symErr.Select(x => "weld symbols: " + x));

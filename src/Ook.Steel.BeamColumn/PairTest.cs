@@ -107,6 +107,7 @@ namespace Ook.Steel.BeamColumn
             if (File.Exists(stopFile)) File.Delete(stopFile);
             if (img) { Directory.CreateDirectory(dir); foreach (var f in Directory.GetFiles(dir, "*.png")) File.Delete(f); }
             Flow.Quiet = true; SelfTest.RunNo++;
+            using (new Unattended(ui))
             using (var progress = new ProgressWindow(100, "Ook self test"))
             using (var tg = new TransactionGroup(doc, "Ook pair test"))
             {
