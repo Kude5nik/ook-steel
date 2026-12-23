@@ -1323,3 +1323,23 @@ Plate extended at the top only: for a moment that always pulls the top flange. I
 end plate => platine d'about
 bolt => boulon
 angle => cornière
+# v109: H6, blind bolts
+Short end plate to square tube, blind bolts => Platine d'about courte sur tube carré, boulons aveugles
+Pinned. Partial depth plate welded to the beam web, bolted to the tube wall with special blind bolts (Hollo-Bolt type), tightened from outside. => Articulé. Platine sur une partie de la hauteur, soudée à l'âme de la poutre et boulonnée à la paroi du tube avec des boulons aveugles spéciaux (type Hollo-Bolt), serrés de l'extérieur.
+Special blind bolts are needed (Hollo-Bolt type), hole => Boulons aveugles spéciaux nécessaires (type Hollo-Bolt), trou
+an ordinary bolt cannot be tightened inside the tube. The model shows them without nuts => un boulon ordinaire ne peut pas être serré dans le tube. Le modèle les montre sans écrous
+There is no blind bolt => Il n'existe pas de boulon aveugle
+use M10, M12, M16 or M20. => utilisez M10, M12, M16 ou M20.
+Clamped thickness => Épaisseur serrée
+Hollo-Bolt data => données Hollo-Bolt
+under the bolt collar => sous la collerette du boulon
+Bolt end inside the tube: => Extrémité du boulon dans le tube :
+and pull-out of the blind bolts are not checked: check them by calculation => et l'arrachement des boulons aveugles ne sont pas vérifiés : à vérifier par calcul
+Plate within the tube width => Platine dans la largeur du tube
+Bolt to the inner side of the tube wall: => Du boulon à la face intérieure de la paroi du tube :
+the sleeve opens inside => la douille s'ouvre à l'intérieur
+Bolt collar clears the web => La collerette du boulon dégage l'âme
+Bolt collar clears the web weld => La collerette du boulon dégage la soudure d'âme
+Erection: bolt end clashes with => Montage : l'extrémité du boulon heurte
+The nut of the blind bolts could not be hidden in this project: switch it off in the bolt family => L'écrou des boulons aveugles n'a pas pu être masqué dans ce projet : désactivez-le dans la famille du boulon
+The ends of the blind bolts meet inside the tube: move the plate of one connection up or down by half a bolt pitch, or take H1 for one of the beams. => Les extrémités des boulons aveugles se rencontrent dans le tube : décalez la platine d'un assemblage d'un demi-pas vers le haut ou le bas, ou prenez H1 pour l'une des poutres.

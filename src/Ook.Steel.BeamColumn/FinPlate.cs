@@ -261,7 +261,7 @@ namespace Ook.Steel.BeamColumn
             var bf = FamilyService.Find(doc, FamilyService.HoleBolts);
             c.BoltSizes = FamilyService.BoltSizes(doc);
             if (bf != null)
-                foreach (var s in FamilyService.Symbols(bf))
+                foreach (var s in FamilyService.Symbols(bf).Where(x => !BlindBolt.Is(x)))
                 {
                     var d = FamilyService.TypeLength(s, "d"); if (!d.HasValue) continue;
                     int dm = (int)Math.Round(U.Mm(d.Value));

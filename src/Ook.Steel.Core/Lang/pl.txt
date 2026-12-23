@@ -1323,3 +1323,23 @@ Plate extended at the top only: for a moment that always pulls the top flange. I
 end plate => blacha czołowa
 bolt => śruba
 angle => kątownik
+# v109: H6, blind bolts
+Short end plate to square tube, blind bolts => Krótka blacha czołowa do rury kwadratowej, śruby jednostronne
+Pinned. Partial depth plate welded to the beam web, bolted to the tube wall with special blind bolts (Hollo-Bolt type), tightened from outside. => Przegub. Blacha na części wysokości, przyspawana do środnika belki i przykręcona do ścianki rury specjalnymi śrubami jednostronnymi (typu Hollo-Bolt), dokręcanymi z zewnątrz.
+Special blind bolts are needed (Hollo-Bolt type), hole => Potrzebne są specjalne śruby jednostronne (typu Hollo-Bolt), otwór
+an ordinary bolt cannot be tightened inside the tube. The model shows them without nuts => zwykłej śruby nie da się dokręcić wewnątrz rury. Model pokazuje je bez nakrętek
+There is no blind bolt => Nie ma śruby jednostronnej
+use M10, M12, M16 or M20. => użyj M10, M12, M16 lub M20.
+Clamped thickness => Grubość skręcanego pakietu
+Hollo-Bolt data => dane Hollo-Bolt
+under the bolt collar => pod kołnierzem śruby
+Bolt end inside the tube: => Koniec śruby wewnątrz rury:
+and pull-out of the blind bolts are not checked: check them by calculation => i wyrwanie śrub jednostronnych nie są sprawdzane: sprawdź obliczeniowo
+Plate within the tube width => Blacha w szerokości rury
+Bolt to the inner side of the tube wall: => Od śruby do wewnętrznej strony ścianki rury:
+the sleeve opens inside => tuleja rozchyla się wewnątrz
+Bolt collar clears the web => Kołnierz śruby nie koliduje ze środnikiem
+Bolt collar clears the web weld => Kołnierz śruby nie koliduje ze spoiną środnika
+Erection: bolt end clashes with => Montaż: koniec śruby koliduje z
+The nut of the blind bolts could not be hidden in this project: switch it off in the bolt family => Nie udało się ukryć nakrętki śrub jednostronnych w tym projekcie: wyłącz ją w rodzinie śruby
+The ends of the blind bolts meet inside the tube: move the plate of one connection up or down by half a bolt pitch, or take H1 for one of the beams. => Końce śrub jednostronnych spotykają się wewnątrz rury: przesuń blachę jednego połączenia w górę lub w dół o pół rozstawu śrub albo użyj H1 dla jednej z belek.

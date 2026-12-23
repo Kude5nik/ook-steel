@@ -1349,3 +1349,23 @@ Plate extended at the top only: for a moment that always pulls the top flange. I
 end plate => торцевая пластина
 bolt => болт
 angle => уголок
+# v109: H6, blind bolts
+Short end plate to square tube, blind bolts => Короткий фланец к квадратной трубе, односторонние болты
+Pinned. Partial depth plate welded to the beam web, bolted to the tube wall with special blind bolts (Hollo-Bolt type), tightened from outside. => Шарнир. Пластина на часть высоты приварена к стенке балки и крепится к стенке трубы специальными односторонними болтами (типа Hollo-Bolt), затяжка снаружи.
+Special blind bolts are needed (Hollo-Bolt type), hole => Нужны специальные односторонние болты (типа Hollo-Bolt), отверстие
+an ordinary bolt cannot be tightened inside the tube. The model shows them without nuts => обычный болт внутри трубы не затянуть. В модели они показаны без гаек
+There is no blind bolt => Нет одностороннего болта
+use M10, M12, M16 or M20. => возьмите M10, M12, M16 или M20.
+Clamped thickness => Толщина пакета
+Hollo-Bolt data => данные Hollo-Bolt
+under the bolt collar => под буртиком болта
+Bolt end inside the tube: => Конец болта внутри трубы:
+and pull-out of the blind bolts are not checked: check them by calculation => и вырыв односторонних болтов не проверяются: проверьте расчётом
+Plate within the tube width => Пластина в пределах ширины трубы
+Bolt to the inner side of the tube wall: => От болта до внутренней грани стенки трубы:
+the sleeve opens inside => гильза раскрывается внутри
+Bolt collar clears the web => Буртик болта не задевает стенку
+Bolt collar clears the web weld => Буртик болта не задевает шов стенки
+Erection: bolt end clashes with => Монтаж: конец болта задевает
+The nut of the blind bolts could not be hidden in this project: switch it off in the bolt family => Не удалось скрыть гайку односторонних болтов в этом проекте: отключите её в семействе болта
+The ends of the blind bolts meet inside the tube: move the plate of one connection up or down by half a bolt pitch, or take H1 for one of the beams. => Концы односторонних болтов встречаются внутри трубы: сдвиньте пластину одного узла вверх или вниз на полшага болтов или возьмите H1 для одной из балок.

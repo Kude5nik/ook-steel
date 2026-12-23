@@ -242,16 +242,18 @@ namespace Ook.Steel.Core.Geometry
 
         /// <summary>Bolt set hosted on a plate face with outward normal n at point p; shank goes into the face.
         /// Family FamilyService.BoltFamily: washer and nut sit on the host face, the second washer and the head at depth "Grip"
-        /// (= clamped package thickness); "Bolt Length" is the real bolt length. The holes are cut after the build (BoltHoles).</summary>
-        public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double gripMm, double nominalMm)
+        /// (= clamped package thickness); "Bolt Length" is the real bolt length. The holes are cut after the build (BoltHoles).
+        /// blind: a bolt type without the nut; the host face is then the inner side of the tube wall, the normal n points into the tube.</summary>
+        public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double gripMm, double nominalMm, bool blind = false)
         {
-            var sym = FamilyService.BoltType(doc, dMm);
+            var sym = blind ? BlindBolt.Type(doc, dMm) : FamilyService.BoltType(doc, dMm);
             var face = GeoUtil.FaceAt(plate, n, p, Core.U.Ft(2)) ?? throw new OokException("Plate face for bolts not found.");
             var loc = p - n * (p - face.Origin).DotProduct(n);
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, refDir, sym);
             var pg = ParamNames.Get(fi, ParamNames.Grip); var pl = ParamNames.Get(fi, ParamNames.BoltLength);
             if (pg == null || pl == null) throw new OokException("The bolt family in the project is not the one of the plugin: " + sym.FamilyName);
             pg.Set(Core.U.Ft(gripMm)); pl.Set(Core.U.Ft(nominalMm));
+            if (blind) foreach (var off in new[] { ParamNames.WasherNut, ParamNames.LockNut }) { var q = ParamNames.Get(fi, off); if (q != null && !q.IsReadOnly) q.Set(0); }
             double Ty(string s) => Core.U.Mm(FamilyService.TypeLength(sym, s) ?? 0);
             // bolt mass (kg) for schedules: head and shank, steel 7850 kg/m³
             ParamNames.Get(fi, ParamNames.BoltMass)?.Set((0.866 * Ty("s") * Ty("s") * Ty("k") + Math.PI / 4 * dMm * dMm * nominalMm) * 7.85e-6);

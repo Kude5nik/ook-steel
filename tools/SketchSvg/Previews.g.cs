@@ -17,6 +17,9 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
   ("EndPlateToFlange","Short end plate to column flange",Sketch.ColumnBeam(118).Solid(110, 86, 8, 48, Sketch.Plate).Rect(110, 86, 8, 48, Sketch.Plate)
             .Solid(118, 86, 3, 48, Sketch.Ink)
             .BoltH(118, 101, 96, 3.5).BoltH(118, 101, 110, 3.5).BoltH(118, 101, 124, 3.5)),
+  ("EndPlateToTube","Short end plate to square tube, blind bolts",Sketch.SquareTubeBeam(118).Solid(110, 86, 8, 48, Sketch.Plate).Rect(110, 86, 8, 48, Sketch.Plate)
+            .Solid(118, 86, 3, 48, Sketch.Ink)
+            .BoltH(118, 101, 96, 3.5).BoltH(118, 101, 110, 3.5).BoltH(118, 101, 124, 3.5)),
   ("EndPlateToWeb","Short end plate to column web",Sketch.ColumnWebBeam(85).Solid(77, 86, 8, 48, Sketch.Plate).Rect(77, 86, 8, 48, Sketch.Plate)
             .BoltH(85, 73, 96, 3.5).BoltH(85, 73, 110, 3.5).BoltH(85, 73, 124, 3.5)),
   ("EndPlateFullDepthToWeb","Full depth end plate to column web",Sketch.ColumnWebBeam(85)

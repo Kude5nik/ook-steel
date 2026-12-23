@@ -10,7 +10,7 @@ static class DimSheet
     {
         var sets = new List<(string, IList<(string name, Sketch sketch)>)> {
             ("P1", DimSketches.FinPlate(false)), ("P1w", DimSketches.FinPlate(true)), ("H1", DimSketches.FinPlate(false, 1)), ("H2", DimSketches.FinPlate(false, 2)),
-            ("P2", DimSketches.EndPlate(false, false)), ("P2w", DimSketches.EndPlate(true, false)), ("P7", DimSketches.EndPlate(false, true)), ("P7w", DimSketches.EndPlate(true, true)),
+            ("P2", DimSketches.EndPlate(false, false)), ("P2w", DimSketches.EndPlate(true, false)), ("H6", DimSketches.EndPlate(false, false, false, true)), ("P7", DimSketches.EndPlate(false, true)), ("P7w", DimSketches.EndPlate(true, true)),
             ("P3", DimSketches.Seat(false)), ("P3w", DimSketches.Seat(true)), ("H3", DimSketches.Seat(false, true)), ("P6", DimSketches.BearingSeat()),
             ("P4", DimSketches.AngleCleats(false, false)), ("P4w", DimSketches.AngleCleats(true, false)), ("H4", DimSketches.AngleCleats(false, true)),
             ("P5", DimSketches.SeatAngles(false, false)), ("P5w", DimSketches.SeatAngles(true, false)), ("H5", DimSketches.SeatAngles(false, true)),

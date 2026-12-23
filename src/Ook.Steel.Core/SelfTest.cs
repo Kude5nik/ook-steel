@@ -307,6 +307,7 @@ namespace Ook.Steel.Core
                     try
                     {
                         Families.FamilyService.PrepareStandard(doc, true);
+                        if (types.Any(x => x.Kind == "BeamColumn.EndPlateTube")) Families.BlindBolt.Prepare(doc);
                         Line("Families ready");
                     }
                     catch (Exception ex) { fail++; Line("FAIL family preparation: " + ex.Message); }

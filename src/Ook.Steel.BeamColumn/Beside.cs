@@ -81,6 +81,8 @@ namespace Ook.Steel.BeamColumn
                 res.Add("Beams of different depth: bring the lower stiffeners to one level with the haunch of R5, or switch the stiffeners of one connection off and check the column by calculation.");
             if (parts.Any(p => p.Contains("beam / beam")))
                 res.Add("The beams themselves meet: shorten one of them, or give it a joint that ends farther from the column (P1w, R6, S3m, C3m).");
+            if ((a == "EndPlateTube" || b == "EndPlateTube") && parts.Any(p => p.Contains("bolt / bolt")))
+                res.Add("The ends of the blind bolts meet inside the tube: move the plate of one connection up or down by half a bolt pitch, or take H1 for one of the beams.");
             res.Add("Change the sizes of one of the connections (Edit Connection): plate height and width, bolt rows, thickness.");
             res.Add("If no other type fits, keep the connection and correct the parts by hand.");
             return res;

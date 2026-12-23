@@ -13,7 +13,7 @@ namespace Ook.Steel.Core.Families
     {
         public const string PlateLength = "Plate Length", PlateWidth = "Plate Width", Standard = "Standard", ProfileName = "Profile Name", Profile = "Profile",
             Description = "Profile Description", MassPerMetre = "Mass per Metre", Grip = "Grip", BoltLength = "Bolt Length", BoltMass = "Bolt Mass",
-            NutMass = "Nut Mass", WasherMass = "Washer Mass", LockNut = "Lock Nut", WasherHead = "Washer under Head", WasherNut = "Washer under Nut", HoleDiameter = "Hole Diameter";
+            NutMass = "Nut Mass", WasherMass = "Washer Mass", LockNut = "Lock Nut", WasherHead = "Washer under Head", WasherNut = "Washer under Nut", ShowNut = "Show Nut", HoleDiameter = "Hole Diameter";
 
         /// <summary>Old name → English name.</summary>
         static readonly Dictionary<string, string> Map = new Dictionary<string, string>

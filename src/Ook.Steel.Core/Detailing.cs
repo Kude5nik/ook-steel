@@ -25,11 +25,11 @@ namespace Ook.Steel.Core
 
         /// <summary>Largest distance to an edge by the stricter norm: min(4t + 40; 4·d0; 8t).</summary>
         public static double MaxEdge(int d, double t) => Math.Min(4 * t + 40, MaxEdgeDbn(d, t));
-        static double MaxEdgeDbn(int d, double t) => Math.Min(4 * D0(d), 8 * t);
+        static double MaxEdgeDbn(int d, double t, double hole = 0) => Math.Min(4 * (hole > 0 ? hole : D0(d)), 8 * t);
 
         /// <summary>Largest pitch by the stricter norm: min(14t; 200; 8·d0; 12t).</summary>
         public static double MaxPitch(int d, double t) => Math.Min(Math.Min(14 * t, 200), MaxPitchDbn(d, t));
-        static double MaxPitchDbn(int d, double t) => Math.Min(8 * D0(d), 12 * t);
+        static double MaxPitchDbn(int d, double t, double hole = 0) => Math.Min(8 * (hole > 0 ? hole : D0(d)), 12 * t);
 
         /// <summary>Default edge distance and pitch, reduced on a thin part (thickness t) to the upper limits,
         /// never below 1.5·d0 / 2.4·d0.</summary>
@@ -39,28 +39,29 @@ namespace Ook.Steel.Core
             Math.Min(DefaultPitch(d), Math.Max(U.Ceil5(2.4 * D0(d)), Math.Floor(MaxPitch(d, t) / 5) * 5));
 
         /// <summary>End or edge distance in a plate/flange: error below 1.2·d0 (EN), warning below dbn·d0 (Cut or Rolled).</summary>
-        public static void EdgeMin(List<Check> L, string what, double e, int d, double dbn = Cut)
+        public static void EdgeMin(List<Check> L, string what, double e, int d, double dbn = Cut, double hole = 0)
         {
-            bool en = e >= 1.2 * D0(d) - 1e-6;
-            if (!en || dbn <= 1.2) L.Add(Check.Rule(en, Severity.Error, $"{what} = {U.F(e)} ≥ 1.2·d0 = {U.F(1.2 * D0(d))} (EN 1993-1-8 Tab. 3.3)").NormIf(e >= D0(d) / 2 + 2));
-            else L.Add(Check.Rule(e >= dbn * D0(d) - 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≥ {U.F(dbn)}·d0 = {U.F(dbn * D0(d))}" + Dbn));
+            double d0 = hole > 0 ? hole : D0(d);   // hole: other than the normal one (blind bolts)
+            bool en = e >= 1.2 * d0 - 1e-6;
+            if (!en || dbn <= 1.2) L.Add(Check.Rule(en, Severity.Error, $"{what} = {U.F(e)} ≥ 1.2·d0 = {U.F(1.2 * d0)} (EN 1993-1-8 Tab. 3.3)").NormIf(e >= d0 / 2 + 2));
+            else L.Add(Check.Rule(e >= dbn * d0 - 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≥ {U.F(dbn)}·d0 = {U.F(dbn * d0)}" + Dbn));
         }
 
         /// <summary>Edge distance upper limit (warning): 4t + 40 (EN), min(4·d0; 8t) (DBN).</summary>
-        public static void EdgeMax(List<Check> L, string what, double e, int d, double t)
+        public static void EdgeMax(List<Check> L, string what, double e, int d, double t, double hole = 0)
         {
-            double en = 4 * t + 40, dbn = MaxEdgeDbn(d, t);
+            double en = 4 * t + 40, dbn = MaxEdgeDbn(d, t, hole);
             if (e > en + 1e-6 || en <= dbn) L.Add(Check.Rule(e <= en + 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≤ 4t + 40 = {U.F(en)}"));
             else L.Add(Check.Rule(e <= dbn + 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≤ min(4·d0; 8t) = {U.F(dbn)}" + Dbn));
         }
 
         /// <summary>Pitch in the force direction (p1, factor 2.2) or across it (p2, factor 2.4), plus the upper limit
         /// min(14t; 200) (EN), min(8·d0; 12t) (DBN; dbnMax: false where the bolts are in two separate parts).</summary>
-        public static void Pitch(List<Check> L, string what, double p, int d, bool across, double tmin, bool dbnMax = true)
+        public static void Pitch(List<Check> L, string what, double p, int d, bool across, double tmin, bool dbnMax = true, double hole = 0)
         {
-            double f = across ? 2.4 : 2.2;
-            L.Add(Check.Rule(p >= f * D0(d) - 1e-6, Severity.Error, $"{what} = {U.F(p)} ≥ {U.F(f)}·d0 = {U.F(f * D0(d))}").NormIf(p >= 2 * d));   // closer: the nuts touch
-            double en = Math.Min(14 * tmin, 200), dbn = MaxPitchDbn(d, tmin);
+            double f = across ? 2.4 : 2.2, d0 = hole > 0 ? hole : D0(d);
+            L.Add(Check.Rule(p >= f * d0 - 1e-6, Severity.Error, $"{what} = {U.F(p)} ≥ {U.F(f)}·d0 = {U.F(f * d0)}").NormIf(p >= Math.Max(2 * d, hole > 0 ? hole + 5 : 0)));   // closer: the nuts touch
+            double en = Math.Min(14 * tmin, 200), dbn = MaxPitchDbn(d, tmin, hole);
             if (!dbnMax || p > en + 1e-6 || en <= dbn) L.Add(Check.Rule(p <= en + 1e-6, Severity.Warning, $"{what} ≤ min(14t; 200) = {U.F(en)}"));
             else L.Add(Check.Rule(p <= dbn + 1e-6, Severity.Warning, $"{what} ≤ min(8·d0; 12t) = {U.F(dbn)}" + Dbn));
         }

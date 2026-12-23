@@ -1323,3 +1323,23 @@ Plate extended at the top only: for a moment that always pulls the top flange. I
 end plate => Stirnplatte
 bolt => Schraube
 angle => Winkel
+# v109: H6, blind bolts
+Short end plate to square tube, blind bolts => Kurze Stirnplatte an Quadratrohr, Blindschrauben
+Pinned. Partial depth plate welded to the beam web, bolted to the tube wall with special blind bolts (Hollo-Bolt type), tightened from outside. => Gelenkig. Platte über einen Teil der Höhe, an den Trägersteg geschweißt und mit speziellen Blindschrauben (Typ Hollo-Bolt) von außen an der Rohrwand verschraubt.
+Special blind bolts are needed (Hollo-Bolt type), hole => Spezielle Blindschrauben nötig (Typ Hollo-Bolt), Loch
+an ordinary bolt cannot be tightened inside the tube. The model shows them without nuts => eine gewöhnliche Schraube lässt sich im Rohr nicht anziehen. Das Modell zeigt sie ohne Muttern
+There is no blind bolt => Es gibt keine Blindschraube
+use M10, M12, M16 or M20. => M10, M12, M16 oder M20 verwenden.
+Clamped thickness => Klemmdicke
+Hollo-Bolt data => Angaben Hollo-Bolt
+under the bolt collar => unter dem Schraubenkragen
+Bolt end inside the tube: => Schraubenende im Rohr:
+and pull-out of the blind bolts are not checked: check them by calculation => und Ausreißen der Blindschrauben werden nicht geprüft: rechnerisch nachweisen
+Plate within the tube width => Platte innerhalb der Rohrbreite
+Bolt to the inner side of the tube wall: => Schraube bis zur Innenseite der Rohrwand:
+the sleeve opens inside => die Hülse spreizt sich innen
+Bolt collar clears the web => Schraubenkragen frei vom Steg
+Bolt collar clears the web weld => Schraubenkragen frei von der Stegnaht
+Erection: bolt end clashes with => Montage: Schraubenende kollidiert mit
+The nut of the blind bolts could not be hidden in this project: switch it off in the bolt family => Die Mutter der Blindschrauben konnte in diesem Projekt nicht ausgeblendet werden: in der Schraubenfamilie ausschalten
+The ends of the blind bolts meet inside the tube: move the plate of one connection up or down by half a bolt pitch, or take H1 for one of the beams. => Die Enden der Blindschrauben treffen sich im Rohr: die Platte einer Verbindung um einen halben Schraubenabstand nach oben oder unten verschieben oder H1 für einen der Träger nehmen.

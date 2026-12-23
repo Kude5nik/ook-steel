@@ -267,12 +267,13 @@ namespace Ook.Steel.Core
             else head = -lo >= hi ? -1 : +1;
             double nutExt = head < 0 ? hi : -lo;              // nut, washer and bolt tail beyond the host face
             double headExt = (head < 0 ? -lo : hi) - grip;    // head beyond the far face of the package
+            bool blind = BlindBolt.Is(sym); // no nut: the end inside the tube needs room only for itself
             string bolt = "M" + d;
             var exclude = new List<ElementId> { fi.Id };
             double c = WrenchRadius(s);
             foreach (var (end, z0, dir, ext, rClash) in new[]
             {
-                ("nut", 1.0, -head, nutExt, Math.Max(e, d2) / 2),
+                (blind ? "end" : "nut", 1.0, -head, nutExt, blind ? 0.6 * TypeMm(sym, ParamNames.HoleDiameter) : Math.Max(e, d2) / 2),
                 ("head", grip + 1.0, head, headExt, Math.Max(e, ParamNames.Get(fi, ParamNames.WasherHead)?.AsInteger() == 1 ? d2 : 0) / 2)
             })
             {
@@ -282,6 +283,7 @@ namespace Ook.Steel.Core
                 var clash = Probe.Hits(doc, Probe.Cylinder(p0, a, rClash - 0.5, ext - 1.0), exclude);
                 foreach (var h in clash)
                     add(Severity.Error, $"Erection: bolt {end} clashes with {Name(doc, rec, h)} ({bolt}");
+                if (end == "end") continue;
                 var room = Probe.Hits(doc, Probe.Cylinder(p0, a, Math.Max(c, rClash + 3), ext - 1.0 + WrenchDepth(d)), exclude)
                     .Where(h => !clash.Any(x => x.Id == h.Id));
                 foreach (var h in room)

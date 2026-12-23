@@ -19,7 +19,26 @@ namespace Ook.Steel.BeamColumn
         /// <summary>P7: full depth end plate (SCI P358): plate as deep as the beam, welded to the web and both flanges,
         /// bolt rows only between the flanges.</summary>
         protected readonly bool Full;
-        protected EndPlate(bool web, bool full = false) { Web = web; Full = full; }
+        /// <summary>H6: on the wall of a square tube, with blind bolts put in and tightened from outside.</summary>
+        protected readonly bool Tube;
+        protected EndPlate(bool web, bool full = false, bool tube = false) { Web = web; Full = full; Tube = tube; }
+
+        double Hole(int d) => Tube && BlindBolt.Sizes.TryGetValue(d, out var z) ? z.Hole : Detailing.D0(d);
+        /// <summary>Width of the bolt on the plate (nut corners; blind bolt: the collar), nut and washer height.</summary>
+        (double e, double m, double h) Dims(BeamColumnCtx c, int d) => Tube && BlindBolt.Sizes.TryGetValue(d, out var z) ? (z.Collar, 0, z.CollarH) : BeamColumnAnalysis.Dims(c, d);
+        double Length(BeamColumnCtx c, int d, double grip) => Tube && BlindBolt.Sizes.ContainsKey(d) ? BlindBolt.Length(d, grip) : BeamColumnAnalysis.BoltLength(c, d, grip);
+        /// <summary>H6: least gauge, collars clear of the web weld.</summary>
+        double LeastGauge(BeamColumnCtx c, int d, double kf) => Math.Max(U.Ceil5(2 * (c.tw / 2 + kf + Dims(c, d).e / 2 + 2)), U.Ceil5(2.4 * Hole(d)));
+        /// <summary>H6: largest blind bolt with room for two rows on the beam web and two lines on the tube wall.</summary>
+        int DefaultBlind(BeamColumnCtx c)
+        {
+            foreach (var d in BlindBolt.Sizes.Keys.Where(x => x <= (c.hb <= 160 ? 12 : 20)).OrderByDescending(x => x))
+            {
+                var z = BlindBolt.Sizes[d]; double g = LeastGauge(c, d, 6), e = U.Ceil5(1.5 * z.Hole);
+                if (2 * e + U.Ceil5(2.4 * z.Hole) <= c.hb - c.tfTop - c.tfBot - 2 * c.r && g + 2 * Math.Max(e, z.Side + c.ColFaceTf) <= c.ColFaceB) return d;
+            }
+            return 10;
+        }
         public abstract string Kind { get; }
         public abstract string Title { get; }
         public abstract string Description { get; }
@@ -30,6 +49,7 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members, true);
+            if (Tube) { BeamColumnAnalysis.Require(c, false, MaxSlope, 0.5, false, Title, null, true); return c; }
             BeamColumnAnalysis.Require(c, Web, MaxSlope, 0.5, false, Full ? "Full depth end plate to column flange" : "Short end plate to column flange",
                 Full ? "Full depth end plate to column web" : "Short end plate to column web");
             return c;
@@ -37,7 +57,7 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Largest beam slope (degrees); D2 (common bolts): horizontal beams only.</summary>
         public double MaxSlope { get; set; } = Sloped.Max;
-        public bool ChannelBeams => true;
+        public bool ChannelBeams => !Tube;
         public Sketch PreviewFor(object ctx) => ctx is BeamColumnCtx c && c.Channel ? ChannelSketches.End(ChannelSketches.ColOf(Web, false, false), Full) : Preview;
         public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => ctx is BeamColumnCtx c && c.Channel ? DimSketches.EndPlate(Web, Full, true) : DimViews;
 
@@ -72,15 +92,17 @@ namespace Ook.Steel.BeamColumn
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = ((BeamColumnCtx)ctx).Plumb(10); var p = new ParamSet();
-            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, BeamColumnAnalysis.ClearWeb(c));
-            double d0 = d + BeamColumnAnalysis.HoleClearance(d);
-            var dims = BeamColumnAnalysis.Dims(c, d);
+            int d = Tube ? DefaultBlind(c) : BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, BeamColumnAnalysis.ClearWeb(c));
+            double d0 = Hole(d);
+            var dims = Dims(c, d);
             double tp = BeamColumnAnalysis.Thicknesses.Where(t => t <= 0.5 * d + 1e-9).DefaultIfEmpty(6).Max();
             double e1 = Detailing.DefaultEdge(d), pitch = Detailing.DefaultPitch(d, Math.Min(tp, c.ColFaceTf)), e2 = U.Ceil5(1.5 * d0);
+            if (Tube) { e1 = U.Ceil5(1.5 * d0); pitch = U.Ceil5(2.4 * d0); }
             double kf = Full ? Detailing.DefaultLeg(Math.Min(tp, c.tw), Math.Max(tp, Math.Max(c.tfTop, c.tfBot))) : Detailing.DefaultLeg(tp, c.tw); // P7: the same leg on the flanges
             // gauge: nut clear of the web weld on the plate side, head clear of the column web and root radius
-            double half = Math.Max(c.tw / 2 + kf + dims.e / 2 + 2, Web ? 0 : ColWebZone(c) + dims.e / 2 + 2);
+            double half = Math.Max(c.tw / 2 + kf + dims.e / 2 + 2, Web || Tube ? 0 : ColWebZone(c) + dims.e / 2 + 2);
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0))); // SCI P358: gauge 90…140
+            if (Tube) g = Math.Max(LeastGauge(c, d, kf), Math.Min(90, Math.Floor((c.ColFaceB - 2 * c.ColFaceTf - 2 * BlindBolt.Sizes[d].Side) / 5) * 5));
             // channel: the beam web is off the plate centre, the nuts stay clear of it on both sides
             double ctr = Centre(c, g, kf, dims.e / 2), offC = Math.Abs(ctr - BeamColumnAnalysis.WebCenterRight(c));
             if (offC > 0) g = Math.Max(g, U.Ceil5(2 * (offC + c.tw / 2 + kf + dims.e / 2 + 2) - 0.01));
@@ -103,7 +125,7 @@ namespace Ook.Steel.BeamColumn
                     else break;
                 // plate at least 0.6·h (torsional restraint, SCI P358) where a wider pitch gives it
                 double pw = U.Ceil5((0.6 * c.hb - 2 * e1) / (n - 1));
-                if (pw > pitch && pw <= Detailing.MaxPitch(d, Math.Min(tp, c.ColFaceTf)) && 2 * e1 + (n - 1) * pw <= clear) pitch = pw;
+                if (pw > pitch && pw <= Detailing.MaxPitch(d, Tube ? tp : Math.Min(tp, c.ColFaceTf)) && 2 * e1 + (n - 1) * pw <= clear) pitch = pw;
             }
             double H = 2 * e1 + (n - 1) * pitch;
             if (Full && c.Channel) e2 = Math.Max(e2, Math.Ceiling(Reach(c, ctr) - g / 2 - 1e-9));
@@ -122,7 +144,7 @@ namespace Ook.Steel.BeamColumn
             return new List<FieldDef>
             {
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
-                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c), Sym = "d" },
+                new FieldDef("Bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = Tube ? BlindBolt.Sizes.Keys.Select(x => "M" + x).ToList() : BeamColumnAnalysis.SizeOptions(c), Sym = "d" },
                 new FieldDef("Bolts", "rows", "Number of bolt rows (2 bolts each)", FieldKind.Number, "") { Sym = "n" },
                 new FieldDef("Bolts", "p1", "Pitch (vertical)") { Sym = "p1" },
                 Full ? new FieldDef("Bolts", "e1", "Top row below the beam top (centred)", FieldKind.Info) : new FieldDef("Bolts", "e1", "Bolt to plate edge (vertical)") { Sym = "e1" },
@@ -139,23 +161,23 @@ namespace Ook.Steel.BeamColumn
             }.Where(f => f != null).ToList();
         }
 
-        public IList<(string name, Sketch sketch)> DimViews => DimSketches.EndPlate(Web, Full);
+        public IList<(string name, Sketch sketch)> DimViews => DimSketches.EndPlate(Web, Full, false, Tube);
 
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp")); var L = new List<Check>();
             if (c.PlumbCut) L.Add(new Check(Severity.Info, $"Sloped beam {U.F(((BeamColumnCtx)ctx).SlopeDeg)}°: beam end cut parallel to the column face; depths measured vertically in that cut"));
             Sloped.Note(L, (BeamColumnCtx)ctx); p.Set("sloped", c.PlumbCut);
-            int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
+            int d = BeamColumnAnalysis.BoltD(p); double d0 = Hole(d);
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), kf = p.D("kf");
             double ov = Overhang(p); // P7: plate edge beyond the beam; connections made before v86 have none and stay as they are
             if (Full) { top = -ov; p.Set("top", top); p.Set("ov", ov); e1 = Math.Round((c.hb - (n - 1) * p1) / 2, 1); p.Set("e1", e1); }
             double H = Full ? Math.Ceiling(c.hb + 2 * ov - 0.01) : 2 * e1 + (n - 1) * p1, B = g + 2 * e2; // whole mm (full depth: under 1 mm below the beam)
-            var dims = BeamColumnAnalysis.Dims(c, d);
+            var dims = Dims(c, d);
             double nut = dims.e / 2, ctr = Centre(c, g, p.B("welds") ? kf : 0, nut);
             double grip = tp + c.ColFaceTf + p.D("gripAdd"); // D2: the bolts also clamp the end plate of the opposite beam
-            double boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
-            p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
+            double boltL = Length(c, d, grip);
+            p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}" + (Tube ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "");
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
             p["info_H"] = U.F(H);
             p["info_W"] = U.F(B);
@@ -164,8 +186,9 @@ namespace Ook.Steel.BeamColumn
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
             L.Add(Check.Rule(n >= 1, Severity.Error, $"At least 1 bolt row, 2 bolts (now {n} rows)"));
-            double tmin = Math.Min(tp, c.ColFaceTf);
-            if (!Full) { Detailing.EdgeMin(L, "e1", e1, d); Detailing.EdgeMax(L, "e1", e1, d, tp); }
+            double tmin = Tube ? tp : Math.Min(tp, c.ColFaceTf); // the wall of a closed section cannot open between the bolts
+            if (Tube) BlindBolts(L, c, d, tp, grip, boltL);
+            if (!Full) { Detailing.EdgeMin(L, "e1", e1, d, Detailing.Cut, d0); Detailing.EdgeMax(L, "e1", e1, d, tp, d0); }
             else
             {
                 // sloped beam: a flange turns toward the nuts beside it
@@ -173,9 +196,9 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(clr - d0 / 2 >= 0, Severity.Error, $"Bolt holes clear the beam flanges{(p.B("welds") ? " and welds" : "")}: {U.F(clr - d0 / 2)} ≥ 0"));
                 L.Add(Check.Rule(clr >= nut + 2, Severity.Warning, $"Nuts clear the beam flanges{(p.B("welds") ? " and welds" : "")} (spanner): {U.F(clr)} ≥ {U.F(nut + 2)}"));
             }
-            Detailing.EdgeMin(L, "e2", e2, d); Detailing.EdgeMax(L, "e2", e2, d, tp);
-            if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, tmin);
-            Detailing.Pitch(L, "p2", g, d, true, tmin);
+            Detailing.EdgeMin(L, "e2", e2, d, Detailing.Cut, d0); Detailing.EdgeMax(L, "e2", e2, d, tp, d0);
+            if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, tmin, true, d0);
+            Detailing.Pitch(L, "p2", g, d, true, tmin, true, d0);
             Detailing.PinnedPlate(L, tp, d);
 
             // plate on the beam end, between the beam flanges
@@ -192,15 +215,25 @@ namespace Ook.Steel.BeamColumn
             }
             double webC = BeamColumnAnalysis.WebCenterRight(c), webFree = g / 2 - Math.Abs(ctr - webC) - c.tw / 2 - (p.B("welds") ? kf : 0);
             if (c.Channel) L.Add(Check.Rule(webFree >= d0 / 2 - 1e-6, Severity.Error, $"Bolt holes clear the beam web{(p.B("welds") ? " weld" : "")}: {U.F(webFree)} ≥ {U.F(d0 / 2)}"));
-            L.Add(Check.Rule(webFree >= nut + 2 - 1e-6, Severity.Warning, $"Nut clears the web{(p.B("welds") ? " weld" : "")}: {U.F(webFree)} ≥ {U.F(nut + 2)}"));
+            L.Add(Check.Rule(webFree >= nut + 2 - 1e-6, Severity.Warning, $"{(Tube ? "Bolt collar" : "Nut")} clears the web{(p.B("welds") ? " weld" : "")}: {U.F(webFree)} ≥ {U.F(nut + 2)}"));
             BeamColumnAnalysis.ChannelNote(L, c);
 
             // plate on the column
             double sgn = c.Right.DotProduct(c.ColA);
             double pc = c.BeamLineOnColA + sgn * ctr;                  // plate centre along ColA
             double lo = pc - B / 2, hi = pc + B / 2;
-            BeamColumnAnalysis.OnColumnFace(L, c, Web, "Plate", lo, hi, true);
-            if (!Web)
+            if (Tube)
+            {
+                double half = c.ColFaceB / 2, mid = (c.ColAMin + c.ColAMax) / 2, free = half - Math.Max(hi - mid, mid - lo);
+                L.Add(Check.Rule(free >= -1e-6, Severity.Warning, $"Plate within the tube width {U.F(c.ColFaceB)}: free edge {U.F(free)} ≥ 0"));
+                if (BlindBolt.Sizes.TryGetValue(d, out var z))
+                {
+                    double side = half - Math.Abs(pc - mid) - g / 2 - c.ColFaceTf;
+                    L.Add(Check.Rule(side >= z.Side - 1e-6, Severity.Error, $"Bolt to the inner side of the tube wall: {U.F(side)} ≥ {U.F(z.Side)} (the sleeve opens inside, Hollo-Bolt data)"));
+                }
+            }
+            else BeamColumnAnalysis.OnColumnFace(L, c, Web, "Plate", lo, hi, true);
+            if (!Web && !Tube)
             {
                 double wc = ColWebC(c);
                 double holeFree = Math.Min(Math.Abs(pc - g / 2 - wc), Math.Abs(pc + g / 2 - wc)) - ColWebZone(c);
@@ -208,7 +241,7 @@ namespace Ook.Steel.BeamColumn
                 double edgeCol = Math.Min(pc - g / 2 - c.ColAMin, c.ColAMax - (pc + g / 2));
                 Detailing.EdgeMin(L, "Column flange edge distance", edgeCol, d, Detailing.Rolled);
             }
-            else
+            else if (Web)
             {
                 BeamColumnAnalysis.BeamBetweenColumnFlanges(L, c, tp);
                 double headRoom = Math.Min(pc - g / 2 - c.ColFlangeInLo, c.ColFlangeInHi - (pc + g / 2)) - c.ColR;
@@ -226,7 +259,21 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p) => Sloped.Prepare(doc, p);
+        /// <summary>H6: rules of the blind bolt and of the tube wall.</summary>
+        static void BlindBolts(List<Check> L, BeamColumnCtx c, int d, double tp, double grip, double boltL)
+        {
+            if (!BlindBolt.Sizes.TryGetValue(d, out var z)) { L.Add(new Check(Severity.Error, $"There is no blind bolt M{d}: use M10, M12, M16 or M20.")); return; }
+            L.Add(new Check(Severity.Warning, $"Special blind bolts are needed (Hollo-Bolt type), hole Ø{U.F(z.Hole)}: an ordinary bolt cannot be tightened inside the tube. The model shows them without nuts"));
+            double max = z.Lengths.Last().GripMax;
+            L.Add(Check.Rule(grip >= z.GripMin - 1e-6 && grip <= max + 1e-6, Severity.Error, $"Clamped thickness {U.F(grip)} within {U.F(z.GripMin)}…{U.F(max)} (Hollo-Bolt data)"));
+            if (z.Outer > 0) L.Add(Check.Rule(tp >= z.Outer - 1e-6, Severity.Warning, $"Plate t = {U.F(tp)} ≥ {U.F(z.Outer)} under the bolt collar (Hollo-Bolt data)"));
+            double inside = c.ColDepthN - 2 * c.ColFaceTf, tail = boltL - grip;
+            L.Add(Check.Rule(inside >= tail + 5, Severity.Error, $"Bolt end inside the tube: {U.F(tail)} + 5 ≤ {U.F(inside)}"));
+            L.Add(Check.Rule(c.ColFaceB <= 35 * c.ColFaceTf + 1e-6, Severity.Warning, $"Tube wall slenderness b0/t0 = {U.F(c.ColFaceB / c.ColFaceTf)} ≤ 35 (EN 1993-1-8 7.5, range of validity; a slender wall bends locally)"));
+            L.Add(new Check(Severity.Info, $"Local bending of the tube wall (t0 = {U.F(c.ColFaceTf)}) and pull-out of the blind bolts are not checked: check them by calculation"));
+        }
+
+        public void Prepare(Document doc, ParamSet p) { Sloped.Prepare(doc, p); if (Tube) BlindBolt.Prepare(doc); }
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
@@ -243,7 +290,7 @@ namespace Ook.Steel.BeamColumn
             var N = -c.O;                                  // plate thickness from the column face toward the beam
             var Uv = c.Right;
             double webC = BeamColumnAnalysis.WebCenterRight(c);
-            double ctr = Centre(c, g, p.B("welds") ? p.D("kf") : 0, BeamColumnAnalysis.Dims(c, d).e / 2), uw = B / 2 + webC - ctr; // beam web on the plate
+            double ctr = Centre(c, g, p.B("welds") ? p.D("kf") : 0, Dims(c, d).e / 2), uw = B / 2 + webC - ctr; // beam web on the plate
             double yPlateBot = c.yTop - top - H;
             var f = new LocalFrame { O = c.Pc + c.V * U.Ft(yPlateBot) + Uv * U.Ft(ctr - B / 2), U = Uv, V = c.V, N = N };
             Log.Write($"End plate frame O={Log.P(f.O)} U={f.U} V={f.V} N={f.N}");
@@ -255,6 +302,12 @@ namespace Ook.Steel.BeamColumn
             for (int i = 0; i < n && !p.B("noBolts"); i++) // D2: the opposite plate shares the bolts of the first one
                 foreach (var s in new[] { -1, 1 })
                 {
+                    if (Tube)
+                    {
+                        // head on the plate, the shank ends inside the tube: placed from the inner side of the wall
+                        rec.Parts.Add(Place.Bolt(doc, c.Column, f.P(B / 2 + s * g / 2, hT - e1 - i * p1, -c.ColFaceTf), -N, c.V, d, p.D("grip"), p.D("boltL"), true).Id);
+                        continue;
+                    }
                     var pt = f.P(B / 2 + s * g / 2, hT - e1 - i * p1, tp);
                     rec.Parts.Add(Place.Bolt(doc, plate, pt, N, c.V, d, p.D("grip"), p.D("boltL")).Id);
                 }
@@ -322,6 +375,18 @@ namespace Ook.Steel.BeamColumn
         public override string Title => "Short end plate to column flange";
         public override string Description => "Pinned. Partial depth plate welded to the beam web, bolted to the column flange.";
         public override Sketch Preview => Sketch.ColumnBeam(118).Solid(110, 86, 8, 48, Sketch.Plate).Rect(110, 86, 8, 48, Sketch.Plate)
+            .Solid(118, 86, 3, 48, Sketch.Ink)
+            .BoltH(118, 101, 96, 3.5).BoltH(118, 101, 110, 3.5).BoltH(118, 101, 124, 3.5);
+    }
+
+    /// <summary>H6: short end plate on the wall of a square/rectangular tube, blind bolts (pinned; Pavel 2026-12-23).</summary>
+    public class EndPlateToTube : EndPlate
+    {
+        public EndPlateToTube() : base(false, false, true) { }
+        public override string Kind => "BeamColumn.EndPlateTube";
+        public override string Title => "Short end plate to square tube, blind bolts";
+        public override string Description => "Pinned. Partial depth plate welded to the beam web, bolted to the tube wall with special blind bolts (Hollo-Bolt type), tightened from outside.";
+        public override Sketch Preview => Sketch.SquareTubeBeam(118).Solid(110, 86, 8, 48, Sketch.Plate).Rect(110, 86, 8, 48, Sketch.Plate)
             .Solid(118, 86, 3, 48, Sketch.Ink)
             .BoltH(118, 101, 96, 3.5).BoltH(118, 101, 110, 3.5).BoltH(118, 101, 124, 3.5);
     }

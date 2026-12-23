@@ -112,7 +112,7 @@ namespace Ook.Steel.Core.Families
 
         public static FamilySymbol BoltType(Document doc, int dMm)
         {
-            var s = Symbols(EnsureBolts(doc)).FirstOrDefault(x => SymD(x) == dMm) ?? throw new OokException($"Bolt family has no type for M{dMm}.");
+            var s = Symbols(EnsureBolts(doc)).FirstOrDefault(x => SymD(x) == dMm && !BlindBolt.Is(x)) ?? throw new OokException($"Bolt family has no type for M{dMm}.");
             if (!s.IsActive) s.Activate();
             return s;
         }

@@ -3,10 +3,10 @@
 Revit 2022–2027 plugins that build steel connections. Owner: Pavel (talk to him in Russian, his time zone is Europe/Kiev).
 This file replaces the long chat history. Update it whenever Pavel decides something.
 
-## Current state (2026-12-23, v108; update this section first)
-- Newest build v108, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v108/OokSteel-v108.zip`. `main` is far behind; merge only when Pavel asks.
-- On HOME-PC: v101. v102–v108 never ran in Revit. Revit 2023–2027 never ran any build.
-- 46 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
+## Current state (2026-12-23, v109; update this section first)
+- Newest build v109, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v109/OokSteel-v109.zip`. `main` is far behind; merge only when Pavel asks.
+- On HOME-PC: v101. v102–v109 never ran in Revit. Revit 2023–2027 never ran any build.
+- 47 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
 - To do when the PC is on: (0) `FamilyEnglish`, see "v105"; (1) install the newest build for all six versions WITH the button folders (bundle.yaml changed: English titles, no help link); (2) short test in Revit 2022: the list under "v104", then node views of the S3m (weld symbols: on the joint line, one element per weld, hidden bodies), weld families from the embedded base, the line family, Fix and Build anyway, cards; (3) take the built `OOK_WeldLine *.rfa` from `%AppData%\Ook\SteelConnections\v3\<Revit version>` and embed them, so that no PC needs a detail template; (4) old test files of ours in dlls\2022 (`ook-probe.rfa`, `Bolts (EN ISO 4014)*.rfa`, `ook-pairs`) can go, after a look.
 - Later, only on Pavel's word: lock nut, next category, logos, YouTube links (About.Videos, F1), English names of the embedded families (they and their parameters are Russian), publishing (see "v104").
 
@@ -353,5 +353,14 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - Cards in mass placement: "Connections: 1 · beams: 4 / 4". D1/D2 accept one place per pair there (they were offered twice).
 - `Registry.Rare`: seats P3/P5/H3/H5, R3, R4, R7, diaphragms S1/S2/C1/C2: after the usual types, grey line "Less usual in Europe" (not on a recommended card). Partly my engineering judgement; steelconstruction.info (SCI) has no such list. R6, S3, C3 stay usual: SCI describes shop-welded stubs with a bolted splice.
 - R1, D1: tick "Bolt row below the beam" (key "below", on by default; connections without the key have the row).
-- H6, end plate to a square tube with blind bolts: only a picture (IsoCards "EndPlateTube"), waits for Pavel's yes. SCI sizes for Hollo-Bolt: plate 180×10 gauge 90, or 200×12 gauge 110; pitch 80, e1 = e2 = 45.
+- H6, end plate to a square tube with blind bolts: built in v109. SCI sizes for Hollo-Bolt: plate 180×10 gauge 90, or 200×12 gauge 110; pitch 80, e1 = e2 = 45.
 - To test in Revit: R1 on both flanges one after another (4 stiffeners, not 8); delete the first (the second gets its own); edit the first with another thickness; different beam depths; P2w beside R1 at one level (message, "another type" → P1w); R1 opposite R1 → offer D1; three S3/C3 one by one, C at 120°; box selection of a column with 4 beams; tick "below" off.
+
+## v109 (2026-12-23): H6, end plate to a square tube with blind bolts (Pavel 11:26 Kyiv; NOT tested in Revit)
+- Pavel: no bolt family of its own; hide the nut, a type of the ordinary bolt, a warning that a special Hollo-Bolt type bolt is needed, and the same in the notes or the schedule.
+- `Core/Families/BlindBolt.cs`. Types "Blind bolt M20 (Hollo-Bolt or similar)" for M10, M12, M16, M20, duplicated from the ordinary ones. The first H6 in a project adds the type parameter "Show Nut" to the bolt family (EditFamily, linked to the visibility of the main nut, on for ordinary types). If that fails: the node is built with the nut shown and a note. `FamilyEnglish` adds the same switch to the embedded family.
+- For schedules: Bolt Designation "Blind bolt M20, Hollo-Bolt or similar", Nut / Washer Designation "-", nut and washer mass 0, Bolt Standard by formula, Strength Class 8.8, Description and Type Comments with the hole and "do not replace with an ordinary bolt". Bolt Mass is the head and shank only.
+- The washer under the head has the collar size of the Hollo-Bolt; the sleeve is not modelled. The bolt is hosted on the inner side of the tube wall with the head outside.
+- Sizes: Lindapter data sheet, type HB (hole 18/20/26/33, collar, clamping ranges, lengths, distance to the inner side of the wall, outer plate at least 8 mm for M16 and M20). Edge and pitch checks use this hole, not d + 2. Upper limits use the plate thickness only. Horizontal in plan, sloped up to the limit of P2, no channels.
+- Erection check: no wrench room asked at the end inside the tube. Bolts of beams on neighbouring faces can meet inside: overlap message with advice (half a pitch up or down, or H1).
+- To test in Revit: nut hidden and head outside; ordinary bolts of other nodes keep their nuts; holes in plate and near wall only; the type texts in a schedule; edit and delete; two H6 on neighbouring faces; a sloped beam; the warning in the window.

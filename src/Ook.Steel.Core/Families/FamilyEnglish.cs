@@ -57,6 +57,7 @@ namespace Ook.Steel.Core.Families
                             fd.FamilyManager.Set(ParamNames.Get(fd.FamilyManager, ParamNames.Description), "Hot-rolled steel plate");
                         }
                     });
+                    if (res == "Bolts") BlindBolt.AddSwitch(fd);
                     if (!ok) { bad++; Line(res + " NOT saved"); continue; }
                     fd.SaveAs(dst, new SaveAsOptions { OverwriteExistingFile = true, MaximumBackups = 1, Compact = true });
                     Line($"{res} saved: {dst}");
