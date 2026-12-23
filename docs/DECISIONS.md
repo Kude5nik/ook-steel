@@ -5,7 +5,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Current state (2026-12-23 18:20 Kyiv; update this section first)
 - Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
-- v119 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 Kyiv evening), `/mnt/project-files/code/deploy/v119/`: v118 + schedules and the ribbon button Dimensions (see "v119"). Run in 2022 only.
+- v120 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 20:05 Kyiv), `/mnt/project-files/code/deploy/v120/`: v119 + weld schedule widths and the arrow under Dimensions (see "v120"). Run in 2022 only.
+- v119, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 Kyiv evening), `/mnt/project-files/code/deploy/v119/`: v118 + schedules and the ribbon button Dimensions (see "v119"). Run in 2022 only.
 - v118, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:15 Kyiv), `/mnt/project-files/code/deploy/v118/`: v117 + dimensions per view (see "v118"). Run in 2022 only.
 - v117, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:00 Kyiv), `/mnt/project-files/code/deploy/v117/`: v116 + clean updates (see "v117"). Run in 2022 only.
 - v116 = v115 + window fix, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 18:47 Kyiv), `/mnt/project-files/code/deploy/v116/`: v115 + dimensions window (see "v116"). Run in 2022 only.
@@ -463,3 +464,8 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - Empty row between headings and data = the tick "Blank row before data" (schedule Properties → Appearance). It is NOT in the Revit API and is on in every new schedule. `ScheduleBase.cs`: the plugin carries `Resources/Schedules.rvt` (Revit 2022, 428 KB) with one schedule per category that has the tick off, copies it and adds the fields. Without the file the schedule is made the ordinary way, with the empty row. The file is made by the command `ScheduleBaseMake` in a model that has such schedules (it takes the tick from them, nothing else), then copied to Resources.
 - The title of an added schedule is typed text: after renaming the schedule the title on the sheet is changed by hand.
 - Ribbon button "Dimensions" (Steel Tools, after Node Views): the first run asks for the dimension type, afterwards the open view is dimensioned at once with the last one. The choice is kept per Windows user by type NAME (`last-dimension-types.txt`, newest first); a project without any of these types is asked again. The menu "Add dimensions" in Connection Templates stays: it changes the type (also for the button) and removes the dimensions.
+
+## v120: weld schedule widths, choice of the dimension type on the ribbon (Pavel 2026-12-23 19:54 Kyiv)
+- Weld schedule columns, mm, his numbers: mark 15, standard 60, name 65, size 10, total length 15, total mass 20.
+- "Dimensions" is a split button (`Dimensions.splitpushbutton`): the button dimensions the open view, the arrow under it holds "Dimension Type". Choosing a type stores it for the button and dimensions the open view at once when it was made with Node Views. The old folder `Dimensions.pushbutton` of v119 is in `Installation.Retired`.
+- The list no longer shows the dimension families themselves ("Linear Dimension Style"), which Revit returns as types.

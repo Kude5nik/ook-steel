@@ -480,10 +480,13 @@ namespace Ook.Steel.Core
         const string OldBolts = "The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again.";
 
         /// <summary>The open view, when it is a section made by the tool (also one that the user renamed).</summary>
+        static Made Opened(Document doc)
+        {
+            var sc = Schema.Lookup(SchemaGuid); return doc.ActiveView is ViewSection v && sc != null ? Read(v, sc) : null;
+        }
         static Made Open(Document doc)
         {
-            var sc = Schema.Lookup(SchemaGuid); var m = doc.ActiveView is ViewSection v && sc != null ? Read(v, sc) : null;
-            return m ?? throw new OokException("Dimensions are added to the open view. Open a view made with Node Views (not the 3D one) and press the button again.");
+            return Opened(doc) ?? throw new OokException("Dimensions are added to the open view. Open a view made with Node Views (not the 3D one) and press the button again.");
         }
 
         /// <summary>Menu "Add dimensions" in Connection Templates (Pavel 2026-12-23): the dimension types of the project, the present one first.</summary>
@@ -521,11 +524,32 @@ namespace Ook.Steel.Core
                 var key = LastDimType.Of(types)?.UniqueId;
                 if (key == null)
                 {
-                    var w = new DimensionTypeWindow(DimensionOffers(doc).Where(o => o.Key != "").ToList());
-                    if (w.ShowDialog() != true) return Result.Cancelled;
-                    key = w.Key;
+                    key = AskType(doc, types); if (key == null) return Result.Cancelled;
                 }
                 SetDimensions(doc, key, null);
+                return Result.Succeeded;
+            }
+            catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); return Result.Failed; }
+        }
+
+        static string AskType(Document doc, List<DimensionType> types)
+        {
+            var w = new DimensionTypeWindow(types.Select(t => new ScheduleOffer { Key = t.UniqueId, Label = t.Name, Enabled = true }).ToList(), LastDimType.Of(types)?.UniqueId ?? doc.GetElement(NodeAnnotations.DefaultType(doc))?.UniqueId);
+            return w.ShowDialog() == true ? w.Key : null;
+        }
+
+        /// <summary>Arrow under "Dimensions", line "Dimension Type" (Pavel 2026-12-23): another type for the button; the open view gets it at once when
+        /// it is a section made by the tool.</summary>
+        public static Result DimensionTypeCommand(UIApplication uiapp)
+        {
+            var doc = uiapp.ActiveUIDocument.Document;
+            try
+            {
+                var types = NodeAnnotations.Types(doc); if (types.Count == 0) throw new OokException("The project has no linear dimension type.");
+                var key = AskType(doc, types); if (key == null) return Result.Cancelled;
+                LastDimType.Set(doc.GetElement(key).Name);
+                if (Opened(doc) != null) SetDimensions(doc, key, null);
                 return Result.Succeeded;
             }
             catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }

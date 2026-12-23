@@ -1,0 +1,8 @@
+title: "Dimension Type"
+tooltip:
+  en_us: "Chooses the dimension type of the project that the button Dimensions uses. If a view made with Node Views is open, it is dimensioned with this type at once."
+  ru: "Выбор типа размера из проекта для кнопки Dimensions. Если открыт вид, созданный кнопкой Node Views, размеры этого типа ставятся на нём сразу."
+  de_de: "Wählt den Bemaßungstyp des Projekts für die Schaltfläche Dimensions. Ist eine mit Node Views erstellte Ansicht offen, wird sie sofort damit bemaßt."
+  fr_fr: "Choisit le type de cote du projet pour le bouton Dimensions. Si une vue créée avec Node Views est ouverte, elle est cotée aussitôt avec ce type."
+  pl: "Wybiera typ wymiaru z projektu dla przycisku Dimensions. Jeśli otwarty jest widok utworzony przez Node Views, zostanie od razu zwymiarowany tym typem."
+author: "Instagram: @semko_paulo"

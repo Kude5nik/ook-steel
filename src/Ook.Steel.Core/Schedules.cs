@@ -93,7 +93,7 @@ namespace Ook.Steel.Core
 
         /// <summary>Width of the columns on a sheet, mm, from Pavel's schedules (ScheduleProbe, 2026-12-23): bolts 15/60/65/10/15/20, profiles
         /// 15/60/34/31/10/15/20. Every schedule is 185 mm wide like the title block; the total mass is the last column, as in his.</summary>
-        const double WMark = 15, WStandard = 60, WName = 34, WLength = 31, WCount = 10, WMass = 15, WTotal = 20, WClass = 15, WBolt = 50, WAngle = 55, WAngleTotal = 35, WWeld = 45, WSize = 20, WWeldTotal = 25;
+        const double WMark = 15, WStandard = 60, WName = 34, WLength = 31, WCount = 10, WMass = 15, WTotal = 20, WClass = 15, WBolt = 50, WAngle = 55, WAngleTotal = 35, WWeld = 65, WSize = 10, WWeldTotal = 15;
 
         /// <summary>New schedule in the form mark, standard, name, length, count, mass each, total mass. Welds, and angles by metres, have the total
         /// length instead of the count. The parts are found by "Ook Size", which only parts of the plugin have, so other plates, beams and bolts of the

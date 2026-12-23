@@ -42,7 +42,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>The ribbon buttons: they work in a project only.</summary>
-        static readonly HashSet<string> InProject = new HashSet<string> { "BeamColumn", "Dimensions", "Edit", "Manager", "NodeViews", "SectionColors", "UpdateWelds" };
+        static readonly HashSet<string> InProject = new HashSet<string> { "BeamColumn", "Dimensions", "DimensionType", "Edit", "Manager", "NodeViews", "SectionColors", "UpdateWelds" };
 
         /// <summary>Commands with an argument after a space (developer tools, command file only).</summary>
         public static readonly Dictionary<string, Action<UIApplication, string>> ArgCommands = new Dictionary<string, Action<UIApplication, string>>();
@@ -66,7 +66,7 @@ namespace Ook.Steel.Core
             ArgCommands["FamilyEnglish"] = (ui, a) => Families.FamilyEnglish.Run(ui, a.Split(',')); ArgCommands["NodeViewsShot"] = NodeViewsShot.Run; ArgCommands["WeldLineTest"] = (ui, a) => Families.WeldLineFamily.Test(ui, int.Parse(a));
             Commands["UpdateWelds"] = WeldSymbols.Command;
             Commands["NodeViews"] = NodeViews.Command;
-            Commands["Dimensions"] = NodeViews.DimensionsCommand;
+            Commands["Dimensions"] = NodeViews.DimensionsCommand; Commands["DimensionType"] = NodeViews.DimensionTypeCommand;
             Commands["Manager"] = Manager.Run;
             Commands["Status"] = ui => Status.Command(ui.ActiveUIDocument);
             var asm = typeof(Loader).Assembly;

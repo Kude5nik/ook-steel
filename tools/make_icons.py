@@ -86,6 +86,12 @@ for x in (14,82): L(d,[(x,42),(x,8)],INK,4)
 L(d,[(4,22),(92,22)],INK,5)
 for x in (14,82): L(d,[(x-8,30),(x+8,14)],INK,7)
 save(im,'dimensions')
+# 5E Dimension type: list of dimension lines, the chosen one red
+im,d=new()
+for y,cl in ((20,PLT),(48,INK),(76,INK)):
+    L(d,[(8,y),(88,y)],cl,6)
+    for x in (20,76): L(d,[(x-8,y+9),(x+8,y-9)],cl,8)
+save(im,'dimension-type')
 # 6 Templates A: stacked cards, node on front
 im,d=new()
 R(d,[26,2,94,62],(235,238,245),3); R(d,[14,14,82,76],(235,238,245),3); R(d,[2,26,70,90],PAPER,3)

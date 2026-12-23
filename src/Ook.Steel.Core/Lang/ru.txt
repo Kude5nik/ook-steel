@@ -1467,5 +1467,5 @@ There is nothing to dimension in this view: no bolted plates or angles are seen 
 Dimensions are added to the open view. Open a view made with Node Views (not the 3D one) and press the button again. => Размеры ставятся на открытом виде. Откройте вид, созданный через Node Views (не 3D), и нажмите кнопку ещё раз.
 Dimensions: open a view, then press Dimensions on the ribbon. => Размеры: откройте вид, затем нажмите Dimensions на ленте.
 Dimension type => Тип размера
-The button will use this type from now on. To change it or to remove the dimensions: Connection Templates → Add dimensions. => Дальше кнопка будет сразу ставить размеры этого типа. Сменить тип или убрать размеры: Connection Templates → «Добавить размеры».
+The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Кнопка Dimensions дальше сразу ставит размеры этого типа. Сменить тип: стрелка под кнопкой. Убрать размеры: Connection Templates → «Добавить размеры».
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Размеры болтов этого узла поставить нельзя: он построен старой версией. Откройте узел через Edit Connection, нажмите ОК, затем добавьте размеры ещё раз.

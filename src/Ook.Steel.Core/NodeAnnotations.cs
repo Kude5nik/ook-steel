@@ -119,8 +119,12 @@ namespace Ook.Steel.Core
 
         // ---------- dimensions ----------
 
-        public static List<DimensionType> Types(Document doc) =>
-            new FilteredElementCollector(doc).OfClass(typeof(DimensionType)).Cast<DimensionType>().Where(t => t.StyleType == DimensionStyleType.Linear && !string.IsNullOrEmpty(t.Name)).OrderBy(t => t.Name).ToList();
+        public static List<DimensionType> Types(Document doc)
+        {
+            var all = new FilteredElementCollector(doc).OfClass(typeof(DimensionType)).Cast<DimensionType>().Where(t => t.StyleType == DimensionStyleType.Linear && !string.IsNullOrEmpty(t.Name)).OrderBy(t => t.Name).ToList();
+            // Revit also returns the families themselves ("Linear Dimension Style"), which the user does not know as types
+            var own = all.Where(t => t.Name != t.FamilyName).ToList(); return own.Count > 0 ? own : all;
+        }
         public static ElementId DefaultType(Document doc)
         {
             var id = doc.GetDefaultElementTypeId(ElementTypeGroup.LinearDimensionType);

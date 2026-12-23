@@ -13,7 +13,7 @@ namespace Ook.Steel.Core
     static class Installation
     {
         /// <summary>Buttons of earlier versions, relative to Ook.tab. Add a line whenever a button folder is removed or renamed.</summary>
-        static readonly string[] Retired = { @"Steel Tools.panel\Connection Status.pushbutton" };
+        static readonly string[] Retired = { @"Steel Tools.panel\Connection Status.pushbutton", @"Steel Tools.panel\Dimensions.pushbutton" };
         static readonly string[] ButtonFiles = { "bundle.yaml", "icon.png", "script.py" };
         const string SaidKey = "OokSteel.CopiesSaid";
 
