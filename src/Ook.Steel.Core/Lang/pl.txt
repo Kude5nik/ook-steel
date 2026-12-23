@@ -1465,3 +1465,4 @@ Take H1 for this beam => Weź H1 dla tej belki
 Take P1 for this beam => Weź P1 dla tej belki
 The cap plate may meet the plates of => Blacha głowicowa może trafić na blachy węzła
 which rise above the beam: switch it off here => wystają ponad belkę: wyłącz ją tutaj
+Preparing the families for this Revit version, once => Przygotowanie rodzin dla tej wersji Revit, jednorazowo

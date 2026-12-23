@@ -1465,3 +1465,4 @@ Take H1 for this beam => Prenez H1 pour cette poutre
 Take P1 for this beam => Prenez P1 pour cette poutre
 The cap plate may meet the plates of => La platine de tête peut rencontrer les platines de
 which rise above the beam: switch it off here => elles dépassent la poutre : désactivez-la ici
+Preparing the families for this Revit version, once => Préparation des familles pour cette version de Revit, une seule fois

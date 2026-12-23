@@ -59,6 +59,9 @@ namespace Ook.Steel.Core.Families
         /// <summary>For the self test: what is wrong with the visibility of a placed bolt or weld, or null.</summary>
         public static string Problem(FamilyInstance i, bool bolt) => bolt ? (Shown(i, ViewDetailLevel.Medium) ? null : "not shown at Medium") : Shown(i, ViewDetailLevel.Coarse) ? "shown at Coarse" : !Shown(i, ViewDetailLevel.Medium) ? "not shown at Medium" : null;
 
+        /// <summary>Families looked at in this Revit session ("project / family"): each is corrected at most once, whatever Revit then shows.</summary>
+        static readonly System.Collections.Generic.HashSet<string> _seen = new System.Collections.Generic.HashSet<string>();
+
         /// <summary>Corrects the weld families of the project that have placed instances. Outside a transaction.</summary>
         public static void Update(Document doc)
         {
@@ -70,6 +73,7 @@ namespace Ook.Steel.Core.Families
                 {
                     var f = i.Symbol.Family;
                     if (f.Name != FamilyService.WeldName && !WeldRingFamily.IsRing(f.Name) && !WeldButtFamily.IsButt(f.Name)) continue;
+                    if (!_seen.Add((string.IsNullOrEmpty(doc.PathName) ? doc.Title : doc.PathName) + "/" + f.Name)) continue;
                     if (!Shown(i, ViewDetailLevel.Fine) || !Shown(i, ViewDetailLevel.Coarse) || !f.IsEditable) continue;
                     string name = f.Name;
                     var fd = doc.EditFamily(f);

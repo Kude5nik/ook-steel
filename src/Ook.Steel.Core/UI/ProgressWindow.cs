@@ -15,7 +15,7 @@ namespace Ook.Steel.Core.UI
         Dispatcher _ui; Window _win; ProgressBar _bar; TextBlock _text;
         public bool StopRequested => _stop;
 
-        public ProgressWindow(int total, string caption)
+        public ProgressWindow(int total, string caption, bool canStop = true)
         {
             // texts are read on Revit's thread: the language table belongs to it
             string title = Lang.T(caption), stop = Lang.T("Stop now"), stopping = Lang.T("Stopping after the current connection…");
@@ -31,12 +31,12 @@ namespace Ook.Steel.Core.UI
                         void Ask() { _stop = true; b.IsEnabled = false; b.Content = stopping; }
                         b.Click += (s, e) => Ask();
                         var sp = new StackPanel { Margin = new Thickness(12) };
-                        sp.Children.Add(_text); sp.Children.Add(_bar); sp.Children.Add(b);
+                        sp.Children.Add(_text); sp.Children.Add(_bar); if (canStop) sp.Children.Add(b);
                         _win = new Window { Title = title, Content = sp, Width = 380, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Topmost = true,
                             ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, FontFamily = new System.Windows.Media.FontFamily("Segoe UI") };
                         _win.Left = SystemParameters.WorkArea.Right - 400; _win.Top = SystemParameters.WorkArea.Top + 20;
                         // closing the window by its cross also means Stop; it stays until the work has really ended
-                        _win.Closing += (s, e) => { if (!_closing) { e.Cancel = true; Ask(); } };
+                        _win.Closing += (s, e) => { if (!_closing) { e.Cancel = true; if (canStop) Ask(); } };
                         _win.Show();
                         _ui = Dispatcher.CurrentDispatcher;
                     }

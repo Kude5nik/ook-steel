@@ -350,17 +350,42 @@ namespace Ook.Steel.Core
             v.DetailLevel = ViewDetailLevel.Fine;
         }
 
+        /// <summary>For tests: stands for the open view.</summary>
+        internal static View TestFrom;
+
         static View3D New3D(Document doc)
         {
-            // a copy of the open 3D view keeps the user's colours and filters; without one, a new isometric view
-            if (doc.ActiveView is View3D a && !a.IsTemplate && !a.IsPerspective && a.CanViewBeDuplicated(ViewDuplicateOption.Duplicate))
-                return (View3D)doc.GetElement(a.Duplicate(ViewDuplicateOption.Duplicate));
+            // Always a new view: Revit cannot copy a 3D view with displaced elements (a friend of Pavel, 2026-12-23), and a copy also takes over
+            // what the user hid or isolated there. Colours, filters and the display style come from the open 3D view.
             var type = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().FirstOrDefault(t => t.ViewFamily == ViewFamily.ThreeDimensional)
                 ?? throw new OokException("The project has no 3D view type.");
             var v = View3D.CreateIsometric(doc, type.Id);
             v.ViewTemplateId = ElementId.InvalidElementId;
             v.DisplayStyle = DisplayStyle.ShadingWithEdges;
+            if ((TestFrom ?? doc.ActiveView) is View3D a && !a.IsTemplate && !a.IsPerspective) Graphics(doc, a, v);
             return v;
+        }
+
+        /// <summary>Gives a view the graphics of another one, through a view template that is deleted again. A failure is only logged.</summary>
+        static void Graphics(Document doc, View from, View to)
+        {
+            using (var st = new SubTransaction(doc))
+                try
+                {
+                    st.Start();
+                    var tpl = from.CreateViewTemplate();
+                    to.ApplyViewTemplateParameters(tpl); doc.Delete(tpl.Id);
+                    to.ViewTemplateId = ElementId.InvalidElementId;
+                    st.Commit();
+                }
+                catch (Exception ex) { Log.Write("Node views: graphics of the open view not taken: " + ex.Message); if (st.HasStarted() && !st.HasEnded()) st.RollBack(); }
+        }
+
+        /// <summary>Edges behind other parts as dashed lines (Pavel 2026-12-23). Only for new views: later the user decides in the view properties.</summary>
+        static void HiddenLines(View v)
+        {
+            try { using (var m = v.GetViewDisplayModel()) { m.ShowHiddenLines = ShowHiddenLinesValues.All; v.SetViewDisplayModel(m); } }
+            catch (Exception ex) { Log.Write("Node views: hidden lines: " + ex.Message); }
         }
 
         static void Fit3D(View3D v, Box b, bool isNew)
@@ -642,7 +667,7 @@ namespace Ook.Steel.Core
                     v = NewSection(doc, type, box, side);
                     v.ViewTemplateId = ElementId.InvalidElementId; // before the display style: a template would lock it
                     v.Name = name + " " + letter;
-                    v.DisplayStyle = DisplayStyle.HLR;
+                    v.DisplayStyle = DisplayStyle.HLR; HiddenLines(v);
                     res.Created.Add(v.Id);
                 }
                 Dress(v, o.Scale);

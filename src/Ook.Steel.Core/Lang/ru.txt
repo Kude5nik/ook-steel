@@ -1491,3 +1491,4 @@ Take H1 for this beam => Возьмите H1 для этой балки
 Take P1 for this beam => Возьмите P1 для этой балки
 The cap plate may meet the plates of => Верхняя плита может встретиться с пластинами узла
 which rise above the beam: switch it off here => они выше балки: отключите плиту здесь
+Preparing the families for this Revit version, once => Семейства готовятся для этой версии Revit, один раз

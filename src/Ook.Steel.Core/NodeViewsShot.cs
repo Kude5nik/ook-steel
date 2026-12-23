@@ -65,9 +65,20 @@ namespace Ook.Steel.Core
                         var rec = was;
                         if (rebuild) try { rec = Flow.Run(doc, Registry.Types[was.Kind], was.Members.Select(doc.GetElement).ToList(), new ParamSet(was.Params), was, "rebuild"); } catch (Exception ex) { Log.Write("SHOT not rebuilt: " + ex.Message); }
                         k++; var src = NodeViews.SourceOf(doc, rec.Parts.Select(doc.GetElement).Where(e => e != null), null);
-                        var o = new NodeViewOptions { Name = "OOK SHOT " + k, Scale = 10, Sides = new List<string> { "Front", "Right", "Top" }, View3D = false, Rotate = true, Dims = true, DimType = NodeAnnotations.DefaultType(doc) };
+                        var o = new NodeViewOptions { Name = "OOK SHOT " + k, Scale = 10, Sides = new List<string> { "Front", "Right", "Top" }, View3D = true, Rotate = true, Dims = true, DimType = NodeAnnotations.DefaultType(doc) };
                         NodeViews.Outcome res;
+                        using (var t = new Transaction(doc, "displaced view"))
+                        {
+                            // the open view is a 3D view with displaced elements, in shading: Revit cannot copy it
+                            SelfTest.Quiet(t); t.Start();
+                            var vt = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(x => x.ViewFamily == ViewFamily.ThreeDimensional);
+                            var from = View3D.CreateIsometric(doc, vt.Id); from.DisplayStyle = DisplayStyle.Shading; doc.Regenerate();
+                            var ids = rec.Members.Take(1).ToList();
+                            if (DisplacementElement.CanElementsBeDisplaced(from, ids)) DisplacementElement.Create(doc, ids, new XYZ(0, 0, 5), from, null); else Log.Write("SHOT: members cannot be displaced");
+                            NodeViews.TestFrom = from; t.Commit();
+                        }
                         using (var t = new Transaction(doc, "views")) { SelfTest.Quiet(t); t.Start(); ShopParams.Fill(doc, rec); res = NodeViews.Build(doc, src, o); Log.Write("SHOT " + rec.Kind + " " + rec.Id + ": " + t.Commit()); }
+                        if (doc.GetElement(res.BySide["3D"]) is View3D v3) Log.Write($"SHOT 3D {v3.Name}: {v3.DisplayStyle}, box {v3.IsSectionBoxActive}, template {Ids.Value(v3.ViewTemplateId)}");
                         foreach (var kv in res.BySide)
                         {
                             var opt = new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = Path.Combine(dir, k + "-" + kv.Key), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 1600 };
@@ -84,7 +95,7 @@ namespace Ook.Steel.Core
                     }
                 }
                 catch (Exception ex) { Log.Write("SHOT failed: " + ex); }
-                finally { Flow.Quiet = quiet; Flow.Warnings.Clear(); tg.RollBack(); }
+                finally { NodeViews.TestFrom = null; Flow.Quiet = quiet; Flow.Warnings.Clear(); tg.RollBack(); }
             }
         }
     }

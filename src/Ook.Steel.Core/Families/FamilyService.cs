@@ -39,17 +39,23 @@ namespace Ook.Steel.Core.Families
 
         public static bool HasResource(string res) => typeof(FamilyService).Assembly.GetManifestResourceInfo("Ook.Steel.Core." + res) != null;
 
+        /// <summary>A file inside the plugin as a file on disk under the name the family gets; upgraded to this Revit when FamilyCache has it.</summary>
         public static string ExtractResource(string res, string fileName)
         {
             var dir = Path.Combine(Path.GetTempPath(), "OokSteel");
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, fileName);
+            if (FamilyCache.Find(res) is string ready) File.Copy(ready, path, true); else CopyResource(res, path);
+            return path;
+        }
+
+        internal static void CopyResource(string res, string path)
+        {
             using (var s = typeof(FamilyService).Assembly.GetManifestResourceStream("Ook.Steel.Core." + res))
             {
                 if (s == null) throw new OokException("Embedded family not found: " + res);
                 using (var f = File.Create(path)) s.CopyTo(f);
             }
-            return path;
         }
 
         /// <summary>A copy of a family inside the plugin that is opened to build another one; copies left by earlier Revit sessions are removed.</summary>

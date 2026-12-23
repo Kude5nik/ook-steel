@@ -1465,3 +1465,4 @@ Take H1 for this beam => H1 für diesen Träger nehmen
 Take P1 for this beam => P1 für diesen Träger nehmen
 The cap plate may meet the plates of => Die Kopfplatte kann auf die Bleche treffen von
 which rise above the beam: switch it off here => sie ragen über den Träger: hier abschalten
+Preparing the families for this Revit version, once => Familien werden für diese Revit-Version vorbereitet, einmalig
