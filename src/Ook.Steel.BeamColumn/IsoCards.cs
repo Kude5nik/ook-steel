@@ -315,11 +315,18 @@ namespace Ook.Steel.BeamColumn
                 var oct = new[] { h, -w, h, w, w, h, -w, h, -h, w, -h, -w, -w, -h, w, -h };
                 bool turned = round && yaws.Length > 1 && yaws.Any(a => Math.Abs(a / 45 - Math.Round(a / 45)) > 0.02);
                 if (turned) { const int N = 24; oct = Enumerable.Range(0, N).SelectMany(i => { double q = 2 * Math.PI * i / N; return new[] { h * Math.Cos(q), h * Math.Sin(q) }; }).ToArray(); }
+                if (!round && yaws.Length == 1)
+                {
+                    // S1: one plate, the sides in one line from the ring to the flange plate, 53 mm off the tube corners
+                    double e = f - wa, L = la - f, rho = 75 / Math.Sqrt(2), k = (e * L + rho * Math.Sqrt(L * L + e * e - rho * rho)) / (L * L - rho * rho), xh = la - (h - wa) / k;
+                    s.At(0, 0, 0, yaws[0]).PlateXY(z0, z1, ink, new[] { la, -wa, la, wa, xh, h, -w, h, -h, w, -h, -w, -w, -h, xh, -h });
+                    continue;
+                }
                 s.PlateXY(z0, z1, ink, oct);
                 foreach (var a in yaws)
                 {
                     double x0 = turned ? h * 0.93 : h, q = turned ? 0.8 * w : w;
-                    s.At(0, 0, 0, a).PlateXY(z0, z1, ink, new[] { x0, -q, x0 + 70, -wa, x0 + 70, wa, x0, q }, new[] { x0 + 70, -wa, la, -wa, la, wa, x0 + 70, wa });
+                    s.At(0, 0, 0, a).PlateXY(z0, z1, ink, new[] { x0, -q, la, -wa, la, wa, x0, q });
                 }
             }
             if (!round) { s.At(); foreach (var q in new[] { 0.0, -90 }) s.At(0, 0, 0, q).WeldY(f, Top + 14, 11, 11, -f, f).WeldY(f, -Top - 14, 11, -11, -f, f); }
@@ -336,13 +343,13 @@ namespace Ook.Steel.BeamColumn
         static Sketch Through(bool round, bool stub, double[] yaws, double slope, bool cap = false)
         {
             const double t = 20, a = 25, g = 8, zt = Top - Tf / 2, zb = -Top + Tf / 2;
-            double f = round ? R : Hc / 2, o = f + a, k = round ? 95 : 0; var s = new Iso();
+            double f = round ? R : Hc / 2, o = f + a, k = round ? 95 : 25; var s = new Iso();
             Tube(s, round, stub ? -420 : -390, zb - t / 2); Tube(s, round, zb + t / 2, zt - t / 2); if (!cap) Tube(s, round, zt + t / 2, stub ? 420 : 390);
             s.At(); bool turned = round && yaws.Any(q => Math.Abs(q / 90 - Math.Round(q / 90)) > 0.02);
             foreach (var z in new[] { zb, zt })
             {
                 if (turned) { const int N = 24; s.PlateXY(z - t / 2, z + t / 2, Iso.Rib, Enumerable.Range(0, N).SelectMany(i => { double q = 2 * Math.PI * i / N; return new[] { o * Math.Cos(q), o * Math.Sin(q) }; }).ToArray()); }
-                else s.PlateXY(z - t / 2, z + t / 2, Iso.Rib, round ? new[] { o, -o + k, o, o - k, o - k, o, -o + k, o, -o, o - k, -o, -o + k, -o + k, -o, o - k, -o } : new[] { o, -o, o, o, -o, o, -o, -o });
+                else s.PlateXY(z - t / 2, z + t / 2, Iso.Rib, new[] { o, -o + k, o, o - k, o - k, o, -o + k, o, -o, o - k, -o, -o + k, -o + k, -o, o - k, -o });
                 if (!round)
                     foreach (var q in new[] { 0.0, -90 })
                     {

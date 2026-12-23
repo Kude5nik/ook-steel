@@ -22,7 +22,7 @@ namespace Ook.Steel.BeamColumn
         /// along both plate edges and across the plate end.</summary>
         protected readonly bool WeldedPl;
         /// <summary>S1: square/rectangular tube column. The flange plates are the front pieces of external diaphragms (rings round
-        /// the tube made of 4 plates, see TubeDiaphragm); web on the H1 fin plate; no column stiffeners.</summary>
+        /// the tube, one plate, see TubeDiaphragm); web on the H1 fin plate; no column stiffeners.</summary>
         protected readonly bool TubeCol;
         /// <summary>C1: round tube column (TubeCol too). The external diaphragm is one ring plate round the tube that runs on as
         /// the flange plate (TubeDiaphragm.RingRound); web on the P1 fin plate (it supports round columns).</summary>
@@ -88,6 +88,9 @@ namespace Ook.Steel.BeamColumn
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
             if (TubeCol) p.Set("hr", TubeDiaphragm.DefaultRing(c));
             Evaluate(ctx, p);
+            if (TubeCol)   // a narrow beam on a wide tube: more bolt rows make the plate longer and its taper flatter
+                for (double wc = BeamColumnAnalysis.WebCenterRight(c), h = p.D("fB") / 2; p.I("frows") < 4 && TubeDiaphragm.TaperAngle(c, p.D("hr"), p.D("fL"), wc - h, wc + h, false) > 45;)
+                { p.Set("frows", p.I("frows") + 1); Evaluate(ctx, p); }
             return p;
         }
 
@@ -202,17 +205,16 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(headIn >= 2 || finTopFree >= 0, Severity.Error, "Flange bolts clear the web fin plate"));
             if (TubeCol)
             {
-                if (RoundCol)
-                {
-                    double hr = p.D("hr"), wc = BeamColumnAnalysis.WebCenterRight(c);
-                    var (rlo, rhi) = TubeDiaphragm.RingRoundWidth(c, hr, wc - fB / 2, wc + fB / 2);
-                    double len = Lp + c.ColDepthN + hr;
-                    p["info_fplate"] = $"{U.F(ft)} × {U.F(len)} × {U.F(rhi - rlo)} (ring hr {U.F(hr)}), M{d} L={U.F(boltL)}";
-                    L.Add(Check.Rule(Lp >= hr + 50 - 1e-6, Lp < hr + 10 ? Severity.Error : Severity.Warning, // no arm left outside the ring
-                        $"Flange plate beyond the tube {U.F(Lp)} ≥ hr + 50 = {U.F(hr + 50)} (room for the taper from the ring)"));
-                    double mc = TubeDiaphragm.RoundCentre(c), rho = c.ColRadius + hr;
-                    L.Add(Check.Rule(wc - fB / 2 >= mc - rho - 1e-6 && wc + fB / 2 <= mc + rho + 1e-6, Severity.Warning, $"Flange plate width {U.F(fB)} within the ring width {U.F(2 * rho)} (otherwise no taper, the plate is wider than the ring)"));
-                }
+                double hr = p.D("hr"), wc = BeamColumnAnalysis.WebCenterRight(c), fLo = wc - fB / 2, fHi = wc + fB / 2;
+                var (rlo, rhi) = TubeDiaphragm.RingRoundWidth(c, hr, fLo, fHi);
+                double len = Lp + c.ColDepthN + hr;
+                p["info_fplate"] = $"{U.F(ft)} × {U.F(len)} × {U.F(rhi - rlo)} (ring hr {U.F(hr)}), M{d} L={U.F(boltL)}";
+                L.Add(Check.Rule(Lp >= hr + 50 - 1e-6, Lp < hr + 10 ? Severity.Error : Severity.Warning, // no arm left outside the ring
+                    $"Flange plate beyond the tube {U.F(Lp)} ≥ hr + 50 = {U.F(hr + 50)} (room for the taper from the ring)"));
+                var (a0, b0) = TubeDiaphragm.Across(c);
+                L.Add(Check.Rule(fLo >= a0 - hr - 1e-6 && fHi <= b0 + hr + 1e-6, Severity.Warning, $"Flange plate width {U.F(fB)} within the ring width {U.F(b0 - a0 + 2 * hr)} (otherwise no taper, the plate is wider than the ring)"));
+                double ang = TubeDiaphragm.TaperAngle(c, hr, Lp, fLo, fHi, c.Node != null);
+                L.Add(Check.Rule(ang <= 45 + 1e-6, Severity.Warning, $"Taper of the diaphragm to the flange plate {U.F(Math.Round(ang))}° ≤ 45° (better ≤ 30°, CIDECT Design Guide 9): a longer flange plate makes it flatter"));
                 TubeDiaphragm.ExternalChecks(L, c, p.D("hr"), ft, Math.Max(c.tfTop, c.tfBot), p.B("welds"), kfp);
                 if (p.B("welds") && kfp >= gap) L.Add(new Check(Severity.Info, $"Weld under the flange plates not modelled (leg {U.F(kfp)} ≥ gap {U.F(gap)})"));
                 return L;
@@ -250,15 +252,15 @@ namespace Ook.Steel.BeamColumn
                 var V = Web ? c.ColA : R;
                 double v0 = Web ? c.ColFlangeInLo - c.BeamLineOnColA : webC - fB / 2;                 // plate side edge from the beam line, along V
                 double vb = Web ? c.BeamLineOnColA + R.DotProduct(c.ColA) * webC - c.ColFlangeInLo : fB / 2; // beam web centre on the plate
-                double W = fB, tLo = 0, tHi = 0, hr = p.D("hr");
+                double W = fB, hr = p.D("hr");
                 bool topLevel = nrm.DotProduct(Up) > 0;
-                if (RoundCol && c.Node != null)
+                if (TubeCol && c.Node != null)
                 {
-                    // several beams (C1m): the central ring is made by TubeMulti; this beam gets its own arm from the ring edge,
+                    // several beams (S1m, C1m): the central ring is made by TubeMulti; this beam gets its own arm from the ring edge,
                     // butt welded to the ring in the shop; bolts on the ring side of the joint go through the ring
                     var ringC = topLevel ? c.Node.Top : c.Node.Bot;
                     FamilyInstance arm;
-                    try { arm = TubeDiaphragm.RoundArm(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes); }
+                    try { arm = TubeDiaphragm.Arm(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes); }
                     catch (Exception ex) { Log.Write("Diaphragm arm: " + ex); notes.Add("diaphragm arm: " + ex.Message); continue; }
                     rec.Parts.Add(arm.Id);
                     if (topLevel) c.Node.ArmTop = arm; else c.Node.ArmBot = arm;
@@ -272,20 +274,26 @@ namespace Ook.Steel.BeamColumn
                     }
                     continue;
                 }
-                if (RoundCol)
+                if (TubeCol)
                 {
                     // one ring plate round the tube running on as the flange plate (its frame f keeps x = 0 at the tube front)
                     var (rlo, rhi) = TubeDiaphragm.RingRoundWidth(c, hr, webC - fB / 2, webC + fB / 2);
                     v0 = rlo; vb = webC - rlo;
                     var fr = new LocalFrame { O = c.Pc + Up * U.Ft(y) + V * U.Ft(v0), U = Out, V = V, N = nrm };
                     FamilyInstance ring;
-                    try { ring = TubeDiaphragm.RingRound(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes); }
+                    try { ring = RoundCol ? TubeDiaphragm.RingRound(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes) : TubeDiaphragm.RingSquare(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes); }
                     catch (Exception ex) { Log.Write("Diaphragm ring: " + ex); notes.Add("diaphragm ring: " + ex.Message); continue; }
                     rec.Parts.Add(ring.Id);
                     for (int i = 0; i < n; i++)
                         foreach (var s in new[] { -1, 1 })
                             rec.Parts.Add(Place.Bolt(doc, ring, fr.P(gap + feb + i * fp, vb + s * g / 2, ft), nrm, Out, d, p.D("fgrip"), p.D("fboltL")).Id);
-                    if (welds)
+                    if (welds && !RoundCol)
+                    {
+                        TubeDiaphragm.RingWelds(doc, c, y + ft * nrm.DotProduct(Up), nrm, w => ring, kfp, true, null, rec, notes);
+                        // beam side face: the front weld only if it fits in the gap to the beam end
+                        TubeDiaphragm.RingWelds(doc, c, y, -nrm, w => w == 0 && kfp >= gap ? null : ring, kfp, true, null, rec, notes);
+                    }
+                    else if (welds)
                     {
                         double yOut = y + ft * nrm.DotProduct(Up);
                         TubeDiaphragm.RoundWelds(doc, c, yOut, nrm, ring, kfp, null, rec);
@@ -302,55 +310,11 @@ namespace Ook.Steel.BeamColumn
                     }
                     continue;
                 }
-                if (TubeCol)
-                {
-                    // front piece of the external diaphragm: as wide as the ring round the tube, tapering to fB at the far end
-                    (tLo, tHi) = TubeDiaphragm.Across(c);
-                    // several beams (S1m): on the axis without the corner squares the piece is as wide as the tube face
-                    double ext = c.Node == null || c.Node.Wide ? hr : 0;
-                    double a = Math.Min(tLo - ext, webC - fB / 2), b = Math.Max(tHi + ext, webC + fB / 2);
-                    v0 = a; vb = webC - a; W = b - a;
-                }
                 var o = c.Pc + Up * U.Ft(y) + V * U.Ft(v0);
                 var f = new LocalFrame { O = o, U = Out, V = V, N = nrm };
                 var plate = Place.Plate(doc, c.Beam, f, Lp, W, ft, f.P(WeldedPl ? gap + p.D("fLw") / 2 : gap + feb, vb, 0));
-                if (TubeCol) plate.As(PartRole.Rib);   // a diaphragm like the other pieces of the ring
                 rec.Parts.Add(plate.Id);
                 doc.Regenerate();
-                if (TubeCol)
-                {
-                    double xl = Lp - hr, eL = vb - fB / 2, eR = W - vb - fB / 2;
-                    try
-                    {
-                        if (xl >= 10 && eL >= 3) Place.Chamfer(doc, plate, f.P(Lp, 0, ft / 2), -Out, xl, eL);
-                        if (xl >= 10 && eR >= 3) Place.Chamfer(doc, plate, f.P(Lp, W, ft / 2), -Out, xl, eR);
-                    }
-                    catch (Exception ex) { Log.Write("Diaphragm taper: " + ex.Message); notes.Add("diaphragm taper: " + ex.Message); }
-                    if (c.Node != null) { if (topLevel) c.Node.ArmTop = plate; else c.Node.ArmBot = plate; }
-                }
-                if (TubeCol && c.Node == null)
-                {
-                    // back piece and the two side pieces of the ring, in the same plane
-                    double D = c.ColDepthN;
-                    Element back = null, sLo = null, sHi = null;
-                    Element Ring(double x0, double x1, double r0, double r1, string what)
-                    {
-                        try { var e = TubeDiaphragm.Plate(doc, c, x0, x1, r0, r1, y, nrm, ft); rec.Parts.Add(e.Id); return e; }
-                        catch (Exception ex) { Log.Write("Diaphragm " + what + ": " + ex); notes.Add("diaphragm " + what + ": " + ex.Message); return null; }
-                    }
-                    back = Ring(-D - hr, -D, tLo - hr, tHi + hr, "back piece");
-                    sLo = Ring(-D, 0, tLo - hr, tLo, "side piece");
-                    sHi = Ring(-D, 0, tHi, tHi + hr, "side piece");
-                    doc.Regenerate();
-                    if (welds)
-                    {
-                        Element Host(int w) => w == 0 ? plate : w == 1 ? back : w == 2 ? sLo : sHi;
-                        double yOut = y + ft * nrm.DotProduct(Up);
-                        TubeDiaphragm.RingWelds(doc, c, yOut, nrm, Host, kfp, false, null, rec, notes);
-                        // beam side face: the front weld only if it fits in the gap to the beam end
-                        TubeDiaphragm.RingWelds(doc, c, y, -nrm, w => w == 0 && kfp >= gap ? null : Host(w), kfp, false, null, rec, notes);
-                    }
-                }
                 bool coped = false;
                 if (Web && c.ColR > 0.5)
                     try { plate.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0); plate.AddCoping((FamilyInstance)c.Column); doc.Regenerate(); coped = true; }
@@ -359,7 +323,7 @@ namespace Ook.Steel.BeamColumn
                 for (int i = 0; i < n; i++)
                     foreach (var s in new[] { -1, 1 })
                         rec.Parts.Add(Place.Bolt(doc, plate, f.P(gap + feb + i * fp, vb + s * g / 2, ft), nrm, Out, d, p.D("fgrip"), p.D("fboltL")).Id);
-                if (welds && !TubeCol)
+                if (welds)
                     try
                     {
                         double r0 = Web && coped ? c.ColR : 0;

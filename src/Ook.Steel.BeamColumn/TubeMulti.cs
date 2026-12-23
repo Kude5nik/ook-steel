@@ -12,14 +12,11 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 namespace Ook.Steel.BeamColumn
 {
     /// <summary>Shared parts of one level of a tube column with several beams (TubeMulti). Each beam has its own node object
-    /// (in its BeamColumnCtx); Top/Bot are the shared diaphragms (through diaphragms, or the central ring of C1m), ArmTop/ArmBot
+    /// (in its BeamColumnCtx); Top/Bot are the shared diaphragms (through diaphragms, or the central ring of S1m/C1m), ArmTop/ArmBot
     /// the flange plate pieces the beam made itself (S1m/C1m).</summary>
     public class TubeNode
     {
         public Element Top, Bot, ArmTop, ArmBot;
-        /// <summary>S1m: this beam's flange plate pieces carry the corner squares of the ring (full width tube + 2·hr);
-        /// false: as wide as the tube face (the pieces on the other axis carry the corners).</summary>
-        public bool Wide = true;
     }
 
     public class TubeMultiCtx
@@ -27,8 +24,6 @@ namespace Ook.Steel.BeamColumn
         public List<BeamColumnCtx> C = new List<BeamColumnCtx>();
         public List<Element> Beams = new List<Element>();
         public int[] Wall;
-        /// <summary>S1m: the front/back walls (axis of the first beam) carry the corner squares of the ring.</summary>
-        public bool WideFrontBack = true;
         /// <summary>Round tube: the shared plate of a level (turn, size, chamfers) and the projection of every beam.</summary>
         public RoundLayout Lay;
         public bool External;
@@ -42,9 +37,8 @@ namespace Ook.Steel.BeamColumn
     /// <summary>Rigid joints of 2–4 beams at one level of a round or square tube column (S1m–S3m, C1m–C3m): ONE connection
     /// per column and level holding all the beams, so the diaphragms are made once and never overlap. Each beam gets the parts of
     /// its one-sided subtype (fin plate, flange plates / arms, stub, welds to the diaphragms) built by that subtype; the shared
-    /// parts are made here: through diaphragms (one plate per level, corners chamfered only where no beam comes), or the
-    /// external ring (square tube: the flange plate pieces of the beams plus plain pieces on the other walls; round tube: a
-    /// central ring plate with the hole and one tapered arm per beam, butt welded to it in the shop). The welds to the tube go
+    /// parts are made here: through diaphragms (one plate per level, corners cut clear of the beam flanges), or the
+    /// external ring (a central ring plate with the hole and one tapered arm per beam, butt welded to it in the shop). The welds to the tube go
     /// once round each face of each diaphragm. Beams must frame at 90° to each other (sides of the tube), one per side, at the
     /// same level and depth; the user picks one, the others are found (or come as members 3… when the connection is edited).</summary>
     public abstract class TubeMulti : IConnectionType, IDimViews, ISelfTestSetup, IAllMembers
@@ -342,9 +336,9 @@ namespace Ook.Steel.BeamColumn
                     TubeDiaphragm.FitFin(p, t.C1.yTop, lo, hi);
                 }
             }
-            if (External && t.C1.Round)
+            if (External)
             {
-                // C1m: the first bolt row clear of the butt welds of the arms to the ring (x = hr of each beam)
+                // S1m, C1m: the first bolt row clear of the butt welds of the arms to the ring (x = hr of each beam)
                 Evaluate(ctx, p);
                 int d = int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var dd) ? dd : 20;
                 double e = 1.5 * Detailing.D0(d), gap = p.D("gap"), fp = p.D("fp"); int n = p.I("frows");
@@ -386,7 +380,7 @@ namespace Ook.Steel.BeamColumn
         {
             var t = (TubeMultiCtx)ctx;
             var L = new List<Check>();
-            if (External && !t.C1.Round) ChooseCorners(t, p, L);
+            if (External) foreach (var c in t.C) c.Node = c.Node ?? new TubeNode();
             for (int j = 0; j < t.C.Count; j++) t.C[j].Haunch = HaunchOf(t, p, j);
             if (t.C1.Round)
             {
@@ -457,24 +451,6 @@ namespace Ook.Steel.BeamColumn
             });
         }
 
-        /// <summary>S1m: which axis carries the corner squares of the ring. The pieces on the other axis are as wide as their tube
-        /// face, so the flange plates there must not be wider than the face.</summary>
-        void ChooseCorners(TubeMultiCtx t, ParamSet p, List<Check> L)
-        {
-            double fB = p.D("fB");
-            bool Fits(int j)
-            {
-                var c = t.C[j]; var (lo, hi) = TubeDiaphragm.Across(c); double wc = BeamColumnAnalysis.WebCenterRight(c);
-                return wc - fB / 2 >= lo - 1e-6 && wc + fB / 2 <= hi + 1e-6;
-            }
-            var idx = Enumerable.Range(0, t.C.Count);
-            bool fbOk = idx.Where(j => t.Wall[j] <= 1).All(Fits), sideOk = idx.Where(j => t.Wall[j] >= 2).All(Fits);
-            t.WideFrontBack = sideOk || !fbOk;
-            for (int j = 0; j < t.C.Count; j++) t.C[j].Node.Wide = (t.Wall[j] <= 1) == t.WideFrontBack;
-            if (!fbOk && !sideOk)
-                L.Add(new Check(Severity.Error, $"Flange plates {U.F(fB)} wider than the tube faces on both axes: the ring pieces would overlap at the corners (narrow the plates or use through diaphragms)"));
-        }
-
         /// <summary>Checks of the joint as a whole: zones of neighbouring beams in plan, bolts clear of the arm butt welds.</summary>
         void MultiChecks(TubeMultiCtx t, ParamSet p, List<Check> L)
         {
@@ -488,32 +464,20 @@ namespace Ook.Steel.BeamColumn
                 (double, double, (double, double)) Arm(int j)
                 {
                     var c = t.C[j]; double wc = BeamColumnAnalysis.WebCenterRight(c);
-                    if (c.Round)
-                    {
-                        double hj = ForBeam(t, p, j).D("hr");
-                        double m = TubeDiaphragm.RoundCentre(c); var (hl, hh) = TubeDiaphragm.RoundArmHalf(c, hj, Lp, wc - fB / 2, wc + fB / 2);
-                        return (hj, Lp, (Math.Min(m - hl, wc - fB / 2), Math.Max(m + hh, wc + fB / 2)));
-                    }
-                    var (lo, hi) = TubeDiaphragm.Across(c); double ex = c.Node.Wide ? hr : 0;
-                    return (0, Lp, (Math.Min(lo - ex, wc - fB / 2), Math.Max(hi + ex, wc + fB / 2)));
+                    double hj = ForBeam(t, p, j).D("hr");
+                    return (hj, Lp, TubeDiaphragm.ArmBase(c, hj, Lp, wc - fB / 2, wc + fB / 2));
                 }
                 string pc = PlanClash(t, Arm, "Flange plates (diaphragm arms)");
                 L.Add(pc == null ? new Check(Severity.Ok, "Diaphragm arms clear of each other") : new Check(Severity.Error, pc));
-                if (t.C1.Round)
-                {
-                    // bolt rows clear of the butt weld of the arm to the ring (x = hr of the beam)
-                    int d = int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var dd) ? dd : 20;
-                    int n = p.I("frows"); double x0 = p.D("gap") + p.D("feb"), fp = p.D("fp");
-                    double e = Enumerable.Range(0, t.C.Count).Select(j => ForBeam(t, p, j).D("hr"))
-                        .Min(hj => Enumerable.Range(0, Math.Max(1, n)).Select(i => Math.Abs(x0 + i * fp - hj)).Min());
-                    Detailing.EdgeMin(L, "Bolt row to the butt weld of the arm to the ring", e, d, Detailing.Rolled);
-                    if (t.Lay?.Error == null && t.Lay != null && t.Lay.D.Any(x => x > R0(t) + hr + 0.5))
-                        L.Add(new Check(Severity.Info, $"Arms of the beams in line with the ring sides start {U.F(t.Lay.H - R0(t))} from the tube (ring enlarged for the beams at an angle)"));
-                    L.Add(new Check(Severity.Info, "External ring: central ring plate round the tube and one arm per beam, butt welded to the ring in the shop (full penetration; not modelled as a weld)"));
-                }
-                else L.Add(new Check(Severity.Info, t.WideFrontBack
-                    ? "External ring: the flange plate pieces on the front/back axis carry the ring corners; plain pieces where no beam comes"
-                    : "External ring: the pieces on the side axis carry the ring corners (flange plates there are wider than the tube face)"));
+                // bolt rows clear of the butt weld of the arm to the ring (x = hr of the beam)
+                int d = int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var dd) ? dd : 20;
+                int n = p.I("frows"); double x0 = p.D("gap") + p.D("feb"), fp = p.D("fp");
+                double e = Enumerable.Range(0, t.C.Count).Select(j => ForBeam(t, p, j).D("hr"))
+                    .Min(hj => Enumerable.Range(0, Math.Max(1, n)).Select(i => Math.Abs(x0 + i * fp - hj)).Min());
+                Detailing.EdgeMin(L, "Bolt row to the butt weld of the arm to the ring", e, d, Detailing.Rolled);
+                if (t.Lay?.Error == null && t.Lay != null && t.Lay.D.Any(x => x > R0(t) + hr + 0.5))
+                    L.Add(new Check(Severity.Info, $"Arms of the beams in line with the ring sides start {U.F(t.Lay.H - R0(t))} from the tube (ring enlarged for the beams at an angle)"));
+                L.Add(new Check(Severity.Info, "External ring: central ring plate round the tube and one arm per beam, butt welded to the ring in the shop (full penetration; not modelled as a weld)"));
             }
             else
             {
@@ -533,7 +497,7 @@ namespace Ook.Steel.BeamColumn
                         if (c.tfBot < t.C.Max(x => x.tfBot) - 0.5 && t.Dy[j] == 0) L.Add(Check.Rule(below >= m - 1e-6, Severity.Error, $"Beam {id}: fin plate clears the bottom diaphragm: {U.F(below)} ≥ {U.F(m)}"));
                     }
                 }
-                L.Add(new Check(Severity.Info, "One through diaphragm per level for all beams; corners chamfered only where no beam comes"));
+                L.Add(new Check(Severity.Info, "One through diaphragm per level for all beams, corners cut clear of the beam flanges"));
             }
             if (t.Dy.Any(d => d > 0)) DepthChecks(t, p, L);
         }
@@ -601,8 +565,8 @@ namespace Ook.Steel.BeamColumn
             var t = (TubeMultiCtx)ctx;
             Evaluate(ctx, p);
             var notes = new List<string>();
-            foreach (var c in t.C) c.Node = new TubeNode { Wide = c.Node?.Wide ?? true };
-            if (External) { if (t.C1.Round) BuildCentralRings(doc, t, p, rec, notes); }
+            foreach (var c in t.C) c.Node = new TubeNode();
+            if (External) BuildCentralRings(doc, t, p, rec, notes);
             else BuildThrough(doc, t, p, rec, notes);
             Element main = null;
             for (int j = 0; j < t.C.Count; j++)
@@ -619,18 +583,14 @@ namespace Ook.Steel.BeamColumn
             }
             if (External)
             {
-                if (t.C1.Round)
+                // arms butt welded to the central ring: one shipping piece with the column
+                var pairs = new List<string>();
+                foreach (var c in t.C)
                 {
-                    // arms butt welded to the central ring: one shipping piece with the column
-                    var pairs = new List<string>();
-                    foreach (var c in t.C)
-                    {
-                        if (c.Node.Top != null && c.Node.ArmTop != null) pairs.Add(Ids.Value(c.Node.Top.Id) + "," + Ids.Value(c.Node.ArmTop.Id));
-                        if (c.Node.Bot != null && c.Node.ArmBot != null) pairs.Add(Ids.Value(c.Node.Bot.Id) + "," + Ids.Value(c.Node.ArmBot.Id));
-                    }
-                    rec.State[Marks.JointsKey] = string.Join(";", pairs);
+                    if (c.Node.Top != null && c.Node.ArmTop != null) pairs.Add(Ids.Value(c.Node.Top.Id) + "," + Ids.Value(c.Node.ArmTop.Id));
+                    if (c.Node.Bot != null && c.Node.ArmBot != null) pairs.Add(Ids.Value(c.Node.Bot.Id) + "," + Ids.Value(c.Node.ArmBot.Id));
                 }
-                else BuildSquareRing(doc, t, p, rec, notes);
+                rec.State[Marks.JointsKey] = string.Join(";", pairs);
             }
             foreach (var (j, q) in LowerFins(t, p))
             {
@@ -679,6 +639,7 @@ namespace Ook.Steel.BeamColumn
                         var (lo, hi) = TubeDiaphragm.Across(c1);
                         pl = TubeDiaphragm.Plate(doc, c1, -c1.ColDepthN - pr, pr, lo - pr, hi + pr, yIn, n, td, true);
                         doc.Regenerate();
+                        TubeDiaphragm.CutThroughCorners(doc, c1, pl, pr, yIn, n, td, welds ? kfd : 0, onLevel.Select(j => t.C[j]), notes);
                         TubeDiaphragm.CutOrHole(doc, c1, pl, td);
                     }
                 }
@@ -725,7 +686,7 @@ namespace Ook.Steel.BeamColumn
             return res;
         }
 
-        /// <summary>C1m, before the beams: the central ring plate per level (square round the tube, chamfered toward an octagon
+        /// <summary>S1m, C1m, before the beams: the central ring plate per level (square round the tube, chamfered toward an octagon
         /// except where the arms join it, the hole cut by the column) and its welds to the tube.</summary>
         void BuildCentralRings(Document doc, TubeMultiCtx t, ParamSet p, ConnectionRecord rec, List<string> notes)
         {
@@ -738,13 +699,25 @@ namespace Ook.Steel.BeamColumn
                 try
                 {
                     if (t.Lay?.Error != null) throw new OokException(t.Lay.Error);
-                    var cR = t.C[t.Lay.Ref];
-                    ring = t.Lay.Build(doc, cR, y + U.Mm((c1.Pc - cR.Pc).DotProduct(c1.Up)), n, ft, true, notes);
+                    if (!c1.Round)
+                        ring = TubeDiaphragm.RingSquareCentral(doc, c1, y, n, ft, hr, t.C.Select(c => { double wc = BeamColumnAnalysis.WebCenterRight(c); var (a, b) = TubeDiaphragm.ArmBase(c, hr, Lp, wc - fB / 2, wc + fB / 2); return (c, a, b); }), notes);
+                    else
+                    {
+                        var cR = t.C[t.Lay.Ref];
+                        ring = t.Lay.Build(doc, cR, y + U.Mm((c1.Pc - cR.Pc).DotProduct(c1.Up)), n, ft, true, notes);
+                    }
                 }
                 catch (Exception ex) { Log.Write("Diaphragm ring: " + ex); notes.Add("diaphragm ring: " + ex.Message); continue; }
                 rec.Parts.Add(ring.Id);
                 foreach (var c in t.C) { if (n.DotProduct(c1.V) > 0) c.Node.Top = ring; else c.Node.Bot = ring; }
                 if (!welds) continue;
+                if (!c1.Round)
+                {
+                    TubeDiaphragm.RingWeldsWalls(doc, c1, y + Up(n, c1) * ft, n, w => ring, kfp, true, null, rec, notes);
+                    // beam side: in front of a beam only if the weld fits in the gap to the beam end
+                    TubeDiaphragm.RingWeldsWalls(doc, c1, y, -n, w => t.Wall.Contains(w) && kfp >= gap ? null : ring, kfp, true, null, rec, notes);
+                    continue;
+                }
                 TubeDiaphragm.RoundWeldsAngles(doc, c1, y + Up(n, c1) * ft, n, ring, kfp, new List<(double, double)>(), rec);
                 // beam side face: left out in front of each beam where the weld would reach the beam end (as C1)
                 var gaps = new List<(double, double)>();
@@ -759,25 +732,6 @@ namespace Ook.Steel.BeamColumn
                         gaps.Add((f + Math.Min(g1, g2), f + Math.Max(g1, g2)));
                     }
                 TubeDiaphragm.RoundWeldsAngles(doc, c1, y, -n, ring, kfp, gaps, rec);
-            }
-        }
-
-        /// <summary>S1m, after the beams: plain ring pieces on the walls without a beam and the welds of all pieces to the tube.</summary>
-        void BuildSquareRing(Document doc, TubeMultiCtx t, ParamSet p, ConnectionRecord rec, List<string> notes)
-        {
-            var c1 = t.C1;
-            double hr = p.D("hr"), ft = p.D("ft"), gap = p.D("gap");
-            bool welds = p.B("welds"); int kfp = p.I("kfp");
-            foreach (var (y, n) in new[] { (c1.yTop, c1.V), (c1.yBot, -c1.V) })
-            {
-                bool top = n.DotProduct(c1.V) > 0;
-                var arm = new Element[4];
-                for (int j = 0; j < t.C.Count; j++) arm[t.Wall[j]] = top ? t.C[j].Node.ArmTop : t.C[j].Node.ArmBot;
-                var pieces = TubeDiaphragm.SquareRingPieces(doc, c1, y, n, ft, hr, t.WideFrontBack, arm, rec, notes);
-                if (!welds) continue;
-                TubeDiaphragm.RingWeldsWalls(doc, c1, y + Up(n, c1) * ft, n, w => pieces[w], kfp, false, null, rec, notes);
-                // beam side: in front of a beam only if the weld fits in the gap to the beam end
-                TubeDiaphragm.RingWeldsWalls(doc, c1, y, -n, w => arm[w] != null && kfp >= gap ? null : pieces[w], kfp, false, null, rec, notes);
             }
         }
 
@@ -870,7 +824,7 @@ namespace Ook.Steel.BeamColumn
         protected override bool External => true;
         public override string Kind => "BeamColumn.TubeExternalDiaphragmsMulti";
         public override string Title => "Beams on 2–4 sides, external diaphragms, bolted flange plates (square tube)";
-        public override string Description => "Rigid. One connection for all beams at the level: one diaphragm ring round the tube from the flange plates and plain pieces, bolted to the beam flanges; webs on fin plates.";
+        public override string Description => "Rigid. One connection for all beams at the level: a central ring round the tube with one tapered arm per beam (butt welded in the shop), bolted to the beam flanges; webs on fin plates.";
         public override Sketch Preview => MultiSketch.Plan(false, MultiSketch.Kind.External);
     }
 

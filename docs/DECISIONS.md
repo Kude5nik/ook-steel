@@ -3,9 +3,9 @@
 Revit 2022–2027 plugins that build steel connections. Owner: Pavel (talk to him in Russian, his time zone is Europe/Kiev).
 This file replaces the long chat history. Update it whenever Pavel decides something.
 
-## Current state (2026-12-23, v106; update this section first)
-- Newest build v106, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v106/OokSteel-v106.zip`. `main` is far behind; merge only when Pavel asks.
-- On HOME-PC: v101. v102–v106 never ran in Revit. Revit 2023–2027 never ran any build.
+## Current state (2026-12-23, v107; update this section first)
+- Newest build v107, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v107/OokSteel-v107.zip`. `main` is far behind; merge only when Pavel asks.
+- On HOME-PC: v101. v102–v107 never ran in Revit. Revit 2023–2027 never ran any build.
 - 46 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
 - To do when the PC is on: (0) `FamilyEnglish`, see "v105"; (1) install the newest build for all six versions WITH the button folders (bundle.yaml changed: English titles, no help link); (2) short test in Revit 2022: the list under "v104", then node views of the S3m (weld symbols: on the joint line, one element per weld, hidden bodies), weld families from the embedded base, the line family, Fix and Build anyway, cards; (3) take the built `OOK_WeldLine *.rfa` from `%AppData%\Ook\SteelConnections\v3\<Revit version>` and embed them, so that no PC needs a detail template; (4) old test files of ours in dlls\2022 (`ook-probe.rfa`, `Bolts (EN ISO 4014)*.rfa`, `ook-pairs`) can go, after a look.
 - Later, only on Pavel's word: lock nut, next category, logos, YouTube links (About.Videos, F1), English names of the embedded families (they and their parameters are Russian), publishing (see "v104").
@@ -333,3 +333,14 @@ Review for Revit 2023–2027, WITHOUT Revit (he asked 10:31; tests in 2024, 2026
 - pyRevit: Revit 2027 needs 6.4 or newer (better 6.5+); 7.1 is qualified by its authors on Revit 2023–2027, 2022 is not named there.
 - Autodesk tests moving Revit 2025/2026 to .NET 10; a .NET 8 DLL normally runs on it.
 - Only Revit can show: upgrade of the embedded 2022 families when loaded, cuts and copes, how the ribbon icons look in the dark theme (2024+), windows.
+
+## v107 (2026-12-23): diaphragm shapes S1–S3 (Pavel 10:57 Kyiv "Делаем, в s2-3 тоже самое"; NOT tested in Revit)
+- Replaces the 4-plate ring of S1/S1m and the "corner squares" rules above (older sections). Reason: CIDECT Design Guide 9 shape (side angle ≤ 45°, better ≤ 30°), no plate seams at the tube corners.
+- S1: one plate (`TubeDiaphragm.RingSquare`), back corners cut at 45° by hr, the front tapering in one line that keeps hr/√2 off the tube corner. Hole for the tube cut by the column, as C1.
+- S1m: central ring (`RingSquareCentral`, corners cut as far as the arms allow) + one arm per beam butt welded at x = hr, the same code path as C1m.
+- S2, S3, S2m, S3m, T6 on a tube: diaphragm corners cut at 45° by a (`CutThroughCorners`), short of the beam flanges and of the tube weld.
+- New check (warning) on the taper angle ≤ 45° for S1, S1m, C1, C1m; the default takes more bolt rows (up to 4) when the angle is over 45°.
+- To test in Revit: S1, S1m (2 beams in line, 2 at a corner, 4), S2, S3, S2m, S3m: corners cut on the right side, hole made, bolts hosted, no overlap.
+
+Several connections at one place (asked by Pavel 10:57, analysis, proposals NOT approved yet):
+- Today only equal member pairs, D1/D2, caps and the S/C "m" types know about other connections. R1 built twice on opposite flanges makes the column stiffeners twice in the same place. A beam on the column web (P2w, P7w) can meet the stiffeners of a flange beam. Bolts are checked against everything after the build, plates are not.

@@ -166,7 +166,7 @@ namespace Ook.Steel.BeamColumn
             return new List<(string, Sketch)> { ("On the plate", front), ("Side", t), ("Diaphragm", TubeDiaphragmPlan(160, round)) };
         }
 
-        /// <summary>Plan on a through diaphragm of a square tube (S2, S3): projection a all round, beam flange to the right.
+        /// <summary>Plan on a through diaphragm of a square tube (S2, S3): projection a all round, corners cut, beam flange to the right.
         /// round (C2, C3): square front, back corners chamfered to an octagon round the tube.</summary>
         static Sketch TubeDiaphragmPlan(double beamX, bool round = false)
         {
@@ -177,7 +177,7 @@ namespace Ook.Steel.BeamColumn
                     .MemTube(90, 110, 50, 8, col)
                     .DimH(140, 160, 28, "pr", "a", 40).DimV(190, 160, 180, "pr", "a", 160).Note(76, 113, "d0 × t0");
             return Sketch.Plain().Mem(beamX, 80, 330 - beamX, 60, bm)
-                .Rect(20, 40, 140, 140, Sketch.Plate, true)
+                .Poly(new double[] { 40, 40, 140, 40, 160, 60, 160, 160, 140, 180, 40, 180, 20, 160, 20, 60 }, Sketch.Plate)
                 .Mem(40, 60, 100, 100, col).Solid(48, 68, 84, 84, Sketch.Background).MemLine(48, 68, 132, 68, col).MemLine(48, 152, 132, 152, col)
                 .MemLine(48, 68, 48, 152, col).MemLine(132, 68, 132, 152, col)
                 .DimH(140, 160, 28, "pr", "a", 40).DimV(190, 160, 180, "pr", "a", 160).Note(60, 112, "b0 × h0");
@@ -318,16 +318,15 @@ namespace Ook.Steel.BeamColumn
         static IList<(string name, Sketch sketch)> ExternalDiaphragms()
         {
             var col = MemberKind.ColumnSquareTube; var bm = MemberKind.BeamI;
-            // plan on the top diaphragm: ring round the tube, front piece tapering to the plate width b over the beam flange
+            // plan on the top diaphragm: one plate round the tube, back corners cut, tapering to the plate width b over the beam flange
             var p = Sketch.Plain().Mem(90, 75, 240, 70, bm)
-                .Rect(3, 48, 84, 124, Sketch.Plate, true).Rect(87, 75, 158, 70, Sketch.Plate, true)
-                .Tri(87, 48, 87, 75, 245, 75, Sketch.Plate).Tri(87, 172, 87, 145, 245, 145, Sketch.Plate)
+                .Poly(new double[] { 50, 48, 245, 75, 245, 145, 50, 172, 15, 172, 3, 160, 3, 60, 15, 48 }, Sketch.Plate)
                 .Mem(15, 60, 60, 100, col).Solid(21, 66, 48, 88, Sketch.Background)
                 .MemLine(21, 66, 69, 66, col).MemLine(21, 154, 69, 154, col).MemLine(21, 66, 21, 154, col).MemLine(69, 66, 69, 154, col);
             Bolts(p, new[] { 135.0, 175, 215 }, new[] { 90.0, 130 });
             p.DimH(75, 90, 196, "gap", "g", 145).DimH(90, 135, 196, "feb", "eb", 145).DimH(135, 175, 196, "fp", "p1", 145).DimH(175, 215, 196, "fp", "p1", 145)
              .DimH(215, 245, 196, "fe1", "e1", 145).DimV(262, 90, 130, "fg", "p2", 215).DimV(300, 75, 145, "fB", "b", 245)
-             .DimH(3, 15, 30, "hr", "hr", 48).DimH(75, 87, 30, "hr", "hr", 48);
+             .DimH(3, 15, 30, "hr", "hr", 60);
             // side: tube, diaphragms round it at the outer faces of the beam flanges, no stiffeners
             var t = Sketch.Plain().Mem(15, 0, 50, 220, col).MemLine(22, 0, 22, 220, col, true).MemLine(58, 0, 58, 220, col, true)
                 .Mem(75, 50, 255, 120, bm).MemLine(75, 58, 330, 58, bm).MemLine(75, 162, 330, 162, bm)

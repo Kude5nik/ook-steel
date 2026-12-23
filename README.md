@@ -12,6 +12,8 @@ Only detailing is checked. The strength of a connection depends on the forces in
 2. Copy the folder `OokSteel.extension` to `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories).
 3. Restart Revit. The buttons are on the **Ook** tab.
 
+If a new Revit version is installed later, run the pyRevit installer once more so that pyRevit appears in it. The plugin itself needs nothing.
+
 ## Beam to Column
 
 1. Press **Beam to Column**.

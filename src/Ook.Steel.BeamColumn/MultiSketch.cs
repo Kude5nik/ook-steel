@@ -26,30 +26,21 @@ namespace Ook.Steel.BeamColumn
             }
             if (kind == Kind.External)
             {
-                double h = T + 12, Lp = 95, fw = 20, w0 = round ? 0.62 * h : h;
-                if (round)
-                {
-                    // central ring: square round the tube, corners chamfered toward an octagon but kept straight where the arms join
-                    double o = h * (2 - Math.Sqrt(2)), lr = h - w0;
-                    s.Poly(new[] { Cx - h + o, Cy - h, Cx + h - o, Cy - h, Cx + h, Cy - h + lr, Cx + h, Cy + h - lr, Cx + h - o, Cy + h, Cx - h + o, Cy + h, Cx - h, Cy + h - lr, Cx - h, Cy - h + lr }, ink);
-                }
-                else
-                {
-                    // plain pieces on the sides without beams (between the tube faces)
-                    s.Poly(new[] { Cx - T, Cy - h, Cx + T, Cy - h, Cx + T, Cy - T, Cx - T, Cy - T }, ink);
-                    s.Poly(new[] { Cx - T, Cy + T, Cx + T, Cy + T, Cx + T, Cy + h, Cx - T, Cy + h }, ink);
-                }
+                double h = T + 12, Lp = 95, fw = 20, w0 = round ? 0.62 * h : T;
+                // central ring: square round the tube, corners cut (round tube: toward an octagon) but kept straight where the arms join
+                double o = round ? h * (2 - Math.Sqrt(2)) : h - w0, lr = h - w0;
+                s.Poly(new[] { Cx - h + o, Cy - h, Cx + h - o, Cy - h, Cx + h, Cy - h + lr, Cx + h, Cy + h - lr, Cx + h - o, Cy + h, Cx - h + o, Cy + h, Cx - h, Cy + h - lr, Cx - h, Cy - h + lr }, ink);
                 foreach (var sg in new[] { -1, 1 })
                 {
-                    double x0 = Cx + sg * (round ? h : T), xm = Cx + sg * (h + 14), x1 = Cx + sg * Lp;
-                    s.Poly(new[] { x0, Cy - w0, xm, Cy - w0, x1 - sg * 30, Cy - fw, x1, Cy - fw, x1, Cy + fw, x1 - sg * 30, Cy + fw, xm, Cy + w0, x0, Cy + w0 }, ink);
+                    double x0 = Cx + sg * h, x1 = Cx + sg * Lp;
+                    s.Poly(new[] { x0, Cy - w0, x1, Cy - fw, x1, Cy + fw, x0, Cy + w0 }, ink);
                     foreach (var bx in new[] { 70.0, 85.0 }) foreach (var by in new[] { -10.0, 10.0 }) s.Dot(Cx + sg * bx, Cy + by, 3, Sketch.Bolt);
                 }
             }
             else
             {
-                double h = T + 10, k = round ? 12 : 0;
-                // through diaphragm: square, corners chamfered (round tube) where no beam comes
+                double h = T + 10, k = round ? 12 : 8;
+                // through diaphragm: square, corners cut
                 s.Poly(new[] { Cx - h + k, Cy - h, Cx + h - k, Cy - h, Cx + h, Cy - h + k, Cx + h, Cy + h - k, Cx + h - k, Cy + h, Cx - h + k, Cy + h, Cx - h, Cy + h - k, Cx - h, Cy - h + k }, ink);
                 if (kind == Kind.Stub)
                     foreach (var sg in new[] { -1, 1 })

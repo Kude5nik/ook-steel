@@ -693,8 +693,6 @@ Diaphragm resistance is not calculated: check it by calculation (CIDECT Design G
 Diaphragm ring width hr => Ширина кольца диафрагмы hr
 (usual proportion) => (обычное соотношение)
 Diaphragm to tube weld => Шов диафрагмы к трубе
-Welds are modelled along the flat tube faces; at the rounded corners the gap is filled by the weld => Швы смоделированы вдоль плоских граней трубы; на скруглённых углах зазор заполняется швом
-External diaphragm made of 4 plates (front, back, two sides), butt welded to each other in the shop => Наружная диафрагма из 4 пластин (передняя, задняя, две боковые), сваренных встык между собой на заводе
 Fin plate clears the top diaphragm weld => Фасонка не задевает шов верхней диафрагмы
 Fin plate clears the bottom diaphragm weld => Фасонка не задевает шов нижней диафрагмы
 Fin plate clears the top diaphragm => Фасонка не задевает верхнюю диафрагму
@@ -777,7 +775,6 @@ Beams on 2–4 sides, stubs on through diaphragms, end plate splices (square tub
 Beams on 2–4 sides, external ring, bolted flange plates (round tube) => Балки с 2–4 сторон, наружное кольцо, накладки на болтах (круглая труба)
 Beams on 2–4 sides, welded to through diaphragms (round tube) => Балки с 2–4 сторон на сварке, сквозные диафрагмы (круглая труба)
 Beams on 2–4 sides, stubs on through diaphragms, end plate splices (round tube) => Балки с 2–4 сторон, консоли на сквозных диафрагмах, фланцевые стыки (круглая труба)
-Rigid. One connection for all beams at the level: one diaphragm ring round the tube from the flange plates and plain pieces, bolted to the beam flanges; webs on fin plates. => Жёсткий. Один узел для всех балок уровня: одно кольцо-диафрагма вокруг трубы из накладок и простых пластин, на болтах к поясам балок; стенки на фасонках.
 Rigid. One connection for all beams at the level: one diaphragm per level through the tube; beam flanges welded to it, webs bolted to fin plates. => Жёсткий. Один узел для всех балок уровня: одна сквозная диафрагма на уровень; пояса балок приварены к ней, стенки на болтах к фасонкам.
 Rigid. One connection for all beams at the level: one diaphragm per level through the tube, a stub on every side welded in the shop; beams bolted to the stubs on site. => Жёсткий. Один узел для всех балок уровня: одна сквозная диафрагма на уровень, консоль с каждой стороны приварена на заводе; балки крепятся к консолям на монтаже на болтах.
 Rigid. One connection for all beams at the level: a central ring round the tube with one tapered arm per beam (butt welded in the shop), bolted to the beam flanges; webs on fin plates. => Жёсткий. Один узел для всех балок уровня: центральное кольцо вокруг трубы и сужающийся лепесток на каждую балку (стыковой шов на заводе), на болтах к поясам балок; стенки на фасонках.
@@ -802,10 +799,7 @@ wider than the ring 2·(R + hr) = => шире кольца 2·(R + hr) =
 (increase hr) => (увеличьте hr)
 Bolt row to the butt weld of the arm to the ring => Ряд болтов до стыкового шва лепестка с кольцом
 External ring: central ring plate round the tube and one arm per beam, butt welded to the ring in the shop (full penetration; not modelled as a weld) => Наружное кольцо: центральная пластина вокруг трубы и лепесток на каждую балку, стыковой шов с кольцом на заводе (с полным проплавлением; швом не моделируется)
-External ring: the flange plate pieces on the front/back axis carry the ring corners; plain pieces where no beam comes => Наружное кольцо: углы кольца входят в накладки по оси передней/задней грани; где балки нет, простые пластины
-External ring: the pieces on the side axis carry the ring corners (flange plates there are wider than the tube face) => Наружное кольцо: углы кольца входят в пластины боковой оси (накладки там шире грани трубы)
 wider than the tube faces on both axes: the ring pieces would overlap at the corners (narrow the plates or use through diaphragms) => шире граней трубы по обеим осям: части кольца перекрылись бы в углах (сузьте накладки или используйте сквозные диафрагмы)
-One through diaphragm per level for all beams; corners chamfered only where no beam comes => Одна сквозная диафрагма на уровень для всех балок; углы срезаны только там, где нет балки
 Other beams frame into the tube at this level => К трубе на этом уровне примыкают другие балки
 use the subtype for beams on 2–4 sides (one connection for all beams), otherwise the diaphragms clash => используйте подтип для балок с 2–4 сторон (один узел для всех балок), иначе диафрагмы пересекутся
 diaphragm arm taper => сужение лепестка диафрагмы
@@ -1308,3 +1302,7 @@ Rigid => Жёсткий
 All types => Все типы
 Point at a card for its description => Наведите мышь на карточку, чтобы увидеть описание
 Show additional sizes => Показать дополнительные размеры
+One through diaphragm per level for all beams, corners cut clear of the beam flanges => Одна сквозная диафрагма на уровень для всех балок, углы срезаны в стороне от поясов балок
+corners cut at 45° => углы срезаны под 45°
+Taper of the diaphragm to the flange plate => Сужение диафрагмы к накладке
+(better ≤ 30°, CIDECT Design Guide 9): a longer flange plate makes it flatter => (лучше ≤ 30°, CIDECT Design Guide 9): более длинная накладка сделает его положе
