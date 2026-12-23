@@ -523,7 +523,7 @@ namespace Ook.Steel.Core
                     {
                         string State() => new FilteredElementCollector(doc, v.Id).OfClass(typeof(FamilyInstance)).Count(Probe.IsWeld) + " weld(s) visible, " + new FilteredElementCollector(doc, v.Id).OfClass(typeof(Group)).GetElementCount() + " symbol group(s)";
                         Log.Write($"SWITCH {v.ViewType} '{v.Name}': at first {State()}");
-                        for (int i = 0; i < 4; i++) { var note = WeldSymbols.Toggle(doc, v); doc.Regenerate(); Log.Write($"SWITCH   press {i + 1}: {note}: {State()}"); }
+                        for (int i = 0; i < 4; i++) { var note = WeldSymbols.Toggle(doc, v); Log.Write($"SWITCH   press {i + 1}: {note}: {State()}"); }
                         if (v is View3D) { WeldSymbols.Toggle(doc, v); int n = ConnectionStore.All(doc).Count; Samples(ui, 3); Log.Write($"SWITCH   {ConnectionStore.All(doc).Count - n} node(s) built with the welds off: {State()}"); }
                     }
                     var a = doc.ActiveView; recs = ConnectionStore.All(doc);
@@ -536,8 +536,8 @@ namespace Ook.Steel.Core
             return Result.Succeeded;
         }
 
-        /// <summary>Developer command "EachTest": columns of the model with 2 to 4 beams, every beam with its first recommended subtype (then the
-        /// same subtype as the first beam where it fits), built together as CreateEach does it. Each column is rolled back.</summary>
+        /// <summary>Developer command "EachTest": columns of the model with 2 to 4 beams, every beam with its first recommended subtype (then R1 at the
+        /// flanges and P2w at the web, where their stiffeners meet), built together as CreateEach does it. Each column is rolled back.</summary>
         internal static Result EachTest(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document; bool quiet = Flow.Quiet; Flow.Quiet = true; IgnoreSelection = true;
@@ -558,7 +558,7 @@ namespace Ook.Steel.Core
                                     foreach (var t in types) try { ctx[t] = t.Analyze(doc, m); } catch (OokException) { }
                                     if (ctx.Count == 0) continue;
                                     var best = Registry.Recommend?.Invoke(ctx.Keys.ToList(), t => ctx[t]);
-                                    var type = same && prev != null && ctx.ContainsKey(prev.Type) ? prev.Type : ctx.Keys.FirstOrDefault(t => best != null && best.ContainsKey(t.Kind)) ?? ctx.Keys.First();
+                                    var type = same && ctx.Keys.FirstOrDefault(t => t.Kind == "BeamColumn.ExtendedEndPlate" || t.Kind == "BeamColumn.EndPlateWeb") is IConnectionType rigid ? rigid : ctx.Keys.FirstOrDefault(t => best != null && best.ContainsKey(t.Kind)) ?? ctx.Keys.First();
                                     var p = prev?.Type == type ? AutoSize.Resolve(prev.Rule, type, doc, ctx[type]) : AutoSize.Defaults(type, doc, ctx[type]); p.Remove(Storage.Templates.Key);
                                     var err = Check.Blocking(type.Evaluate(ctx[type], p), p); if (err != null) Log.Write("EACH   checks: " + err.Text);
                                     var rule = new Storage.ConnTemplate { Kind = type.Kind, Name = "", Values = new ParamSet(p), Auto = new HashSet<string>(type.Fields(doc, ctx[type]).Where(f => f.Kind == FieldKind.Number).Select(f => f.Key)) };

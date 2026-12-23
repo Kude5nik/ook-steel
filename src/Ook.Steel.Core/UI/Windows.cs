@@ -133,7 +133,7 @@ namespace Ook.Steel.Core.UI
                 else if (Registry.Rare.Contains(t.Kind))
                     sp.Children.Add(new TextBlock { Text = Lang.T("Less usual in Europe"), Foreground = Brushes.Gray, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (isLast)
-                    sp.Children.Add(new TextBlock { Text = Lang.T(sameKind != null ? "Same as for the previous beam" : "Last used"), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
+                    sp.Children.Add(new TextBlock { Text = Lang.T(sameKind != null ? "Already chosen for another beam" : "Last used"), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (why == null && counts != null && counts.TryGetValue(t, out var cnt))
                     sp.Children.Add(new TextBlock { Text = cnt, Foreground = new SolidColorBrush(Color.FromRgb(0x2a, 0x7a, 0x3a)), FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
                 if (why != null && !used)

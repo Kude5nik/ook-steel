@@ -427,7 +427,7 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 
 ## v115: several beams at one column (Pavel 2026-12-23 17:50–17:58 Kyiv)
 - One column with 2 to 4 selected beams: `Flow.CreateEach`. Type and sizes beam after beam ("Beam 2 / 3" in the title, main button "Next beam", last one "Build all"), everything is built together, one undo. His choice: "one after another, built at the end".
-- For the next beam the type of the previous one is the first card, with its fixed values; Auto values follow the new beam.
+- For the next beam the type of the last earlier beam that also fits here (flange or web) is the first card, with its fixed values; Auto values follow the new beam.
 - When one subtype can take all the selected beams (S1m–S3m, C1m–C3m, D1, D2, caps), a question comes first: one connection for all, or each beam its own. Pavel: on round and square tubes the common node must be offered, not only one by one.
 - Overlaps are shown after the build, before it is accepted: change one beam (the others keep type and sizes), go through all again (values kept), keep with red status, or cancel (nothing is built).
 - A subtype for several beams chosen on the way takes over beams that were already set on their own.

@@ -419,7 +419,7 @@ namespace Ook.Steel.Core
                 if (Taken(i) || ctxs[i].Count == 0) break;
                 string step = Lang.T("Beam") + " " + (i + 1) + " / " + n;
                 mark.Show(sets[i]);
-                var before = Enumerable.Range(0, i).Reverse().Select(k => picks[k]).FirstOrDefault(p => p != null && p.Set);
+                var before = Enumerable.Range(0, i).Reverse().Select(k => picks[k]).FirstOrDefault(p => p != null && p.Set && ctxs[i].ContainsKey(p.Type));   // the last beam whose type fits this one too
                 var win = new SubtypeWindow(title, list, reasons[i], null, t => ctxs[i].TryGetValue(t, out var cx) ? cx : null, null, (picks[i] ?? before)?.Type.Kind);
                 win.Title = step + " · " + win.Title;
                 if (win.ShowDialog() != true || win.Selected == null)
