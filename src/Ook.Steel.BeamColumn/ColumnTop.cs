@@ -19,14 +19,68 @@ namespace Ook.Steel.BeamColumn
         class Ends { public bool? Plate; public int Stamp; public readonly Dictionary<string, double> H = new Dictionary<string, double>(); }
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BeamColumnCtx, Ends> _ends = new System.Runtime.CompilerServices.ConditionalWeakTable<BeamColumnCtx, Ends>();
         static int _stamp;
-        /// <summary>Height for an analysed joint, read from the geometry once.</summary>
+        /// <summary>Height for an analysed joint, read from the geometry once. A column drawn as a beam that Revit has cut back at its top (end
+        /// join with the beam of this joint) counts with the length it was drawn with: Free brings it back before the build.</summary>
         public static double Height(BeamColumnCtx c, XYZ up, XYZ origin)
         {
             var e = _ends.GetOrCreateValue(c);
             if (e.Stamp != _stamp) { e.H.Clear(); e.Stamp = _stamp; }
             string k = $"{up.X:F6} {up.Y:F6} {up.Z:F6} {origin.DotProduct(up):F6}";
-            if (!e.H.TryGetValue(k, out var h)) e.H[k] = h = Height(c.Column, up, origin);
+            if (!e.H.TryGetValue(k, out var h)) e.H[k] = h = Height(c.Column, up, origin) + (!c.Over && up.DotProduct(c.Up) > 0 ? CutBack(c) : 0);
             return h;
+        }
+
+        static int TopEnd(Line ln, XYZ up) => (ln.GetEndPoint(1) - ln.GetEndPoint(0)).DotProduct(up) > 0 ? 1 : 0;
+
+        /// <summary>How much Revit has cut off the column top (mm): the column is a framing member, its upper end is joined, the steel ends below
+        /// the end it was drawn to, and the beam of this joint stands there. A beam lower down does not matter: 0.</summary>
+        public static double CutBack(BeamColumnCtx c)
+        {
+            if (!(c.Column is FamilyInstance col) || !Pairs.IsVerticalFraming(col) || !(col.Location is LocationCurve lc) || !(lc.Curve is Line ln) || c.Oh == null || c.V == null) return 0;
+            int end = TopEnd(ln, c.Up); var ext = Ext(col, end);
+            if (ext == null || !StructuralFramingUtils.IsJoinAllowedAtEnd(col, end)) return 0;
+            double real = Height(col, c.Up, c.ColAxisPt), drawn = U.Mm((ln.GetEndPoint(end) - c.ColAxisPt).DotProduct(c.Up) + ext.AsDouble());
+            if (drawn - real < 1) return 0;
+            double k = c.O.DotProduct(c.Oh);
+            var over = c.EndPt + c.O * ((c.ColAxisPt - c.EndPt).DotProduct(c.Oh) / k); // the beam line at the column axis
+            return U.Mm((over - c.ColAxisPt).DotProduct(c.Up)) + c.yTop / k > real + 1 ? drawn - real : 0;
+        }
+
+        const string Freed = "colfree.end";
+        /// <summary>The upper column end is held free by another connection.</summary>
+        static bool HeldFree(Document doc, ElementId col, string but) =>
+            ConnectionStore.All(doc).Any(r => r.Id != but && r.Members.Count > 0 && r.Members[0] == col && (r.State.ContainsKey(Freed) || r.State.B("col.join")));
+
+        /// <summary>Before a joint is built: the join at the upper column end is switched off, so that the column gets back the length it was drawn
+        /// with (Pavel 2026-12-23: Revit trims columns drawn as beams, the user decides whether the beam lies on top or frames in from the side).
+        /// Cap plate joints set the column end themselves (SetTop). True: the column changed, the joint has to be analysed again.</summary>
+        public static bool Free(Document doc, BeamColumnCtx c, ConnectionRecord rec)
+        {
+            if (!(c.Column is FamilyInstance col) || !Pairs.IsVerticalFraming(col) || rec.State.ContainsKey(Freed)) return false;
+            int end = TopEnd((Line)((LocationCurve)col.Location).Curve, c.Up);
+            if (!StructuralFramingUtils.IsJoinAllowedAtEnd(col, end))
+            {
+                if (HeldFree(doc, col.Id, rec.Id)) rec.State[Freed] = end.ToString(); // the last of them gives the join back
+                return false;
+            }
+            double cut = CutBack(c); if (cut <= 0) return false;
+            double was = Height(col, c.Up, c.ColAxisPt);
+            StructuralFramingUtils.DisallowJoinAtEnd(col, end); doc.Regenerate();
+            rec.State[Freed] = end.ToString(); _stamp++;
+            double back = Height(col, c.Up, c.ColAxisPt) - was;
+            Log.Write($"Column {Ids.Value(col.Id)}: Revit had cut {U.F(cut)} mm off its top, {U.F(back)} mm came back");
+            if (back < cut - 5) throw new OokException($"Revit did not bring the column top back to where it was drawn ({U.F(cut - back)} mm short).");
+            Flow.Warnings.Add($"Column {Ids.Value(col.Id)}: Revit had cut its top back by {U.F(Math.Round(cut))} mm, now it has the length it was drawn with. Connect the other beams at this top too");
+            return true;
+        }
+
+        /// <summary>Gives the join at the upper column end back, unless another connection still needs it off.</summary>
+        public static void Release(Document doc, ConnectionRecord rec)
+        {
+            if (!rec.State.TryGetValue(Freed, out _) || rec.Members.Count < 1) return;
+            int end = rec.State.I(Freed); rec.State.Remove(Freed); _stamp++;
+            if (doc.GetElement(rec.Members[0]) is FamilyInstance col && !StructuralFramingUtils.IsJoinAllowedAtEnd(col, end) && !HeldFree(doc, col.Id, rec.Id))
+            { StructuralFramingUtils.AllowJoinAtEnd(col, end); doc.Regenerate(); }
         }
 
         /// <summary>The column family brings its own plate at the top.</summary>
@@ -74,13 +128,13 @@ namespace Ook.Steel.BeamColumn
             if (col.Location is LocationCurve lc && lc.Curve is Line ln)
             {
                 // slanted column or a vertical beam used as a column: the upper end moves along the axis
-                int end = (ln.GetEndPoint(1) - ln.GetEndPoint(0)).DotProduct(c.Up) > 0 ? 1 : 0;
+                int end = TopEnd(ln, c.Up);
                 bool framing = col.StructuralType != StructuralType.Column && Ext(col, end) != null;
                 if (!rec.State.ContainsKey(Mode))
                 {
                     var q = ln.GetEndPoint(end);
                     rec.State["col.end"] = end.ToString(); rec.State.Set("col.x", q.X); rec.State.Set("col.y", q.Y); rec.State.Set("col.z", q.Z);
-                    if (framing) { rec.State.Set("col.join", StructuralFramingUtils.IsJoinAllowedAtEnd(col, end)); rec.State.Set("col.ext", Ext(col, end).AsDouble()); }
+                    if (framing) { rec.State.Set("col.join", StructuralFramingUtils.IsJoinAllowedAtEnd(col, end) || HeldFree(doc, col.Id, rec.Id)); rec.State.Set("col.ext", Ext(col, end).AsDouble()); }
                 }
                 if (framing && StructuralFramingUtils.IsJoinAllowedAtEnd(col, end))
                 {
@@ -122,7 +176,7 @@ namespace Ook.Steel.BeamColumn
                 var q = new XYZ(rec.State.D("col.x"), rec.State.D("col.y"), rec.State.D("col.z"));
                 lc.Curve = end == 0 ? Line.CreateBound(q, lc.Curve.GetEndPoint(1)) : Line.CreateBound(lc.Curve.GetEndPoint(0), q);
             }
-            if (rec.State.B("col.join") && !StructuralFramingUtils.IsJoinAllowedAtEnd(col, end)) StructuralFramingUtils.AllowJoinAtEnd(col, end);
+            if (rec.State.B("col.join") && !StructuralFramingUtils.IsJoinAllowedAtEnd(col, end) && !HeldFree(doc, col.Id, rec.Id)) StructuralFramingUtils.AllowJoinAtEnd(col, end);
             foreach (var k in rec.State.Keys.Where(k => k.StartsWith("col.")).ToList()) rec.State.Remove(k); // the next build stores it again
             doc.Regenerate();
         }

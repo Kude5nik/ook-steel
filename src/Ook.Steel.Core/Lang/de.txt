@@ -1356,3 +1356,12 @@ Two channels with a gap (battens or lacing) are not supported. => Zwei U-Profile
 Beams of two channels or with tapered flanges are not supported (I, H and single channel beams only). => Träger aus zwei U-Profilen oder mit geneigten Flanschen werden nicht unterstützt (nur I-, H- und einzelne U-Träger).
 Single channel columns are not supported. Two channels as one column: model them as one family. => Stützen aus einem U-Profil werden nicht unterstützt. Zwei U-Profile als eine Stütze: als eine Familie modellieren.
 yz Justification is Independent with different values at its ends. Set it to Uniform, or make both ends equal. => yz-Ausrichtung ist auf Unabhängig gestellt, mit verschiedenen Werten an den Enden. Auf Einheitlich stellen oder beide Enden angleichen.
+# v110: columns drawn as beams and cut by Revit
+Where is the beam? => Wo liegt der Träger?
+Either way => Beides
+At the side of the column => Seitlich an der Stütze
+On top of the column => Oben auf der Stütze
+Revit had cut its top back by => Revit hatte sie oben gekürzt um
+mm, now it has the length it was drawn with. Connect the other beams at this top too => mm, jetzt hat sie wieder die gezeichnete Länge. Auch die anderen Träger an diesem Stützenkopf anschließen
+Revit did not bring the column top back to where it was drawn => Revit hat den Stützenkopf nicht an die gezeichnete Stelle zurückgebracht
+mm short). => mm fehlen).

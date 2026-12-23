@@ -386,6 +386,7 @@ namespace Ook.Steel.Core
                     if (old != null) rec.State = old.State; // keep original member state from the first build
                     Place.WorkPlanes.Clear();
                     Neighbours.Begin(doc, rec);
+                    if (Registry.BeforeBuild?.Invoke(doc, ctx, rec) == true) ctx = type.Analyze(doc, members); // a member changed
                     var main = type.Build(doc, ctx, p, rec);
                     Neighbours.End(rec);
                     if (Place.WorkPlanes.Count > 0) rec.State[WorkPlanesKey] = string.Join(",", Place.WorkPlanes.Select(Ids.Value));

@@ -43,6 +43,7 @@ namespace Ook.Steel.BeamColumn
         public double ColR;         // column root radius (mm)
         public double ColWallT;     // the part a weld stands on: ColFaceTf, or one web of a double web (mm)
         public double ColSideT;     // box: thickness of the two walls beside the face (mm)
+        public bool Over;           // the beam lies on the column top (caps T1–T5)
         public bool OnSeam;         // box of two channels: the face with the seam
         // beam section in mm, relative to beam location line, along V
         public double hb, tw, tfTop, tfBot, r, yTop, yBot;
@@ -434,6 +435,7 @@ namespace Ook.Steel.BeamColumn
 
         public static void RestoreBeam(Document doc, ConnectionRecord rec)
         {
+            ColumnTop.Release(doc, rec);
             if (!rec.State.ContainsKey("end") || rec.Members.Count < 2) return;
             if (!(doc.GetElement(rec.Members[1]) is FamilyInstance fi)) return;
             int end = rec.State.I("end");

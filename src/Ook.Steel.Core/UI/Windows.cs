@@ -161,10 +161,10 @@ namespace Ook.Steel.Core.UI
             var scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             var root = new DockPanel();
             // filter: all, pinned or rigid; both the filter and the tick start afresh every time, people should see what else there is (Pavel)
-            bool? rigid = null; bool hideUnfit = false;
+            bool? rigid = null, onTop = null; bool hideUnfit = false;
             void Apply()
             {
-                foreach (var c in cards) c.card.Visibility = rigid == null || Registry.IsRigid(c.t) == rigid ? Visibility.Visible : Visibility.Collapsed;
+                foreach (var c in cards) c.card.Visibility = (rigid == null || Registry.IsRigid(c.t) == rigid) && (onTop == null || Registry.OnTop.Contains(c.t.Kind) == onTop) ? Visibility.Visible : Visibility.Collapsed;
                 foreach (var (part, head, gi) in parts)
                 {
                     int n = cards.Count(c => c.group == gi && c.card.Visibility == Visibility.Visible);
@@ -188,6 +188,19 @@ namespace Ook.Steel.Core.UI
             }
             bar.Children.Add(new TextBlock { Text = Lang.T("Point at a card for its description"), Foreground = Brushes.Gray, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) });
             DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar);
+            // the beam can lie on the column or frame into its side: the column top then follows the picked type
+            if (cards.Any(c => c.group < 2 && Registry.OnTop.Contains(c.t.Kind)) && cards.Any(c => c.group < 2 && !Registry.OnTop.Contains(c.t.Kind)))
+            {
+                var row = new WrapPanel { Margin = new Thickness(20, 2, 12, 4) }; var places = new List<ToggleButton>();
+                row.Children.Add(new TextBlock { Text = Lang.T("Where is the beam?"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+                foreach (var (text, value) in new[] { ("Either way", (bool?)null), ("At the side of the column", false), ("On top of the column", true) })
+                {
+                    var tb = new ToggleButton { Content = Lang.T(text), IsChecked = value == null, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 0, 4, 0), Focusable = false };
+                    tb.Click += (s, e) => { onTop = value; foreach (var o in places) o.IsChecked = o == tb; Apply(); scroll.ScrollToTop(); };
+                    places.Add(tb); row.Children.Add(tb);
+                }
+                DockPanel.SetDock(row, Dock.Top); root.Children.Add(row);
+            }
             Apply();
             root.Children.Add(scroll); Content = root;
             // Enter takes the subtype used last when it fits these members; the page still starts with the recommended ones

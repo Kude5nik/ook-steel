@@ -92,7 +92,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Beam over the column top: which end lies there (End = −1: the beam goes on past the column on both sides).</summary>
         public static BeamColumnCtx ReadOver(Document doc, Element col, Element beam)
         {
-            var c = BeamColumnAnalysis.ReadMembers(col, beam, false, out var line);
+            var c = BeamColumnAnalysis.ReadMembers(col, beam, false, out var line); c.Over = true;
             var e0 = line.GetEndPoint(0); var e1 = line.GetEndPoint(1);
             var dir = (e1 - e0).Normalize();
             var h = dir - c.Up * dir.DotProduct(c.Up);
@@ -113,7 +113,7 @@ namespace Ook.Steel.BeamColumn
             else if (s.EndS > half + Pairs.ReachMm) throw new OokException("The beam does not reach the column.");
             if (Math.Abs(s.WebR) > t.CW / 4) throw new OokException($"The beam web is {U.F(Math.Abs(s.WebR))} mm off the column axis.");
             if (t.Top > top + 100) throw new OokException("The column runs on above the beam: a cap plate needs the column to end under the beam.");
-            if (t.Top < s.Z0 - Pairs.ReachMm - 60) throw new OokException($"The column ends {U.F(s.Z0 - t.Top)} mm below the beam: more than {U.F(Pairs.ReachMm)} mm, lengthen it first.");
+            if (t.Top + ColumnTop.CutBack(c) < s.Z0 - Pairs.ReachMm - 60) throw new OokException($"The column ends {U.F(s.Z0 - t.Top)} mm below the beam: more than {U.F(Pairs.ReachMm)} mm, lengthen it first.");
             return c;
         }
 
@@ -152,7 +152,8 @@ namespace Ook.Steel.BeamColumn
         public static void ColumnLength(List<Check> L, BeamColumnCtx c, double change)
         {
             if (ColumnTop.OwnPlate(c)) L.Add(new Check(Severity.Warning, "The column family has a head plate of its own: switch it off in the column properties, or two plates lie on each other"));
-            L.Add(Check.Rule(change <= Pairs.ReachMm + 1e-6, Severity.Error, $"Column lengthened by {U.F(Math.Max(0, change))} ≤ {U.F(Pairs.ReachMm)}"));
+            double longer = Math.Max(0, change - (c.Over && change > 0 ? ColumnTop.CutBack(c) : 0)); // what Revit has cut off does not count
+            L.Add(Check.Rule(longer <= Pairs.ReachMm + 1e-6, Severity.Error, $"Column lengthened by {U.F(longer)} ≤ {U.F(Pairs.ReachMm)}"));
             if (Math.Abs(change) > 1) L.Add(new Check(Severity.Info, change > 0 ? $"The column is lengthened along its axis by {U.F(change)} mm" : $"The column is shortened by {U.F(-change)} mm"));
         }
 

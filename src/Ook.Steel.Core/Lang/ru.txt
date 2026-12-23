@@ -1382,3 +1382,12 @@ Two channels with a gap (battens or lacing) are not supported. => Два шве�
 Beams of two channels or with tapered flanges are not supported (I, H and single channel beams only). => Балки из двух швеллеров или с уклоном полок не поддерживаются (только двутавр и одиночный швеллер).
 Single channel columns are not supported. Two channels as one column: model them as one family. => Колонна из одного швеллера не поддерживается. Если колонна из двух швеллеров, сделайте её одним семейством.
 yz Justification is Independent with different values at its ends. Set it to Uniform, or make both ends equal. => Выравнивание по YZ «Независимо» с разными значениями на концах. Поставьте «Равномерно» или сделайте концы одинаковыми.
+# v110: columns drawn as beams and cut by Revit
+Where is the beam? => Где балка?
+Either way => Любой вариант
+At the side of the column => Сбоку колонны
+On top of the column => Сверху на колонне
+Revit had cut its top back by => Revit обрезал её верх на
+mm, now it has the length it was drawn with. Connect the other beams at this top too => мм, теперь у неё снова начерченная длина. Соедините узлами и остальные балки у этого верха
+Revit did not bring the column top back to where it was drawn => Revit не вернул верх колонны туда, где она начерчена
+mm short). => мм не хватает).

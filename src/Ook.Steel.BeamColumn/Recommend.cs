@@ -5,7 +5,7 @@ using Ook.Steel.Core;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Subtypes marked "Recommended" in the subtype window (Pavel 2026-12-23): one pinned and one rigid at most, chosen by usual
+    /// <summary>Subtypes marked "Recommended" in the subtype window (Pavel 2026-12-23): one pinned and one rigid at most (and a cap plate where the beam can also lie on the column), chosen by usual
     /// practice (SCI P358 for pinned joints, shop welding and site bolting for rigid ones). The window lists them first.</summary>
     static class Recommend
     {
@@ -35,6 +35,7 @@ namespace Ook.Steel.BeamColumn
                 ("FinPlateThrough", slim > 35, $"the tube wall is slender (b0/t0 = {U.F(slim)} > 35), the plate passes through both walls"),
                 ("FinPlateTube", true, tube),
                 ("CapThrough", true, cap), ("CapTwoEnds", true, cap), ("CapEnd", true, cap));
+            if (!res.Keys.Any(Registry.OnTop.Contains)) First(("CapThrough", true, cap), ("CapTwoEnds", true, cap), ("CapEnd", true, cap)); // the beam can also lie on the column
             First(   // rigid
                 // beams on both flanges: one connection for the two, unless it takes fewer of the selected beams
                 ("TwoSidedExtended", Takes("TwoSidedExtended") >= Takes("ExtendedEndPlate"), "one connection for both beams, common column stiffeners"),

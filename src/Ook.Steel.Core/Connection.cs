@@ -153,6 +153,10 @@ namespace Ook.Steel.Core
         /// for the subtype cards (ctx may be null). up: rises from the column; null = no direction (the beam runs over the column).</summary>
         public static System.Func<string, object, (double max, double slope, bool? up)> Slope;
         /// <summary>Set by a category: which beams a subtype for several beams takes (a line on its card), by kind.</summary>
+        /// <summary>Called inside the transaction before a connection is built; true: a member was changed, the joint is analysed again.</summary>
+        public static System.Func<Document, object, Storage.ConnectionRecord, bool> BeforeBuild;
+        /// <summary>Subtypes whose beam lies on the column top. Where both these and side joints fit, the subtype window asks which (Pavel 2026-12-23).</summary>
+        public static readonly HashSet<string> OnTop = new HashSet<string>();
         public static readonly Dictionary<string, string> Limits = new Dictionary<string, string>();
         /// <summary>Set by a category: isometric picture of a subtype. ctx: geometry context of the picked members (null: typical node);
         /// many: mass placement, the slopes differ from place to place, so the beams are shown level.</summary>

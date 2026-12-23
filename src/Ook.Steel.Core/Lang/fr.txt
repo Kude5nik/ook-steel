@@ -1356,3 +1356,12 @@ Two channels with a gap (battens or lacing) are not supported. => Deux profilés
 Beams of two channels or with tapered flanges are not supported (I, H and single channel beams only). => Les poutres de deux profilés U ou à ailes inclinées ne sont pas prises en charge (seulement I, H et U simple).
 Single channel columns are not supported. Two channels as one column: model them as one family. => Les poteaux d'un seul profilé U ne sont pas pris en charge. Deux profilés U formant un poteau : modélisez-les en une seule famille.
 yz Justification is Independent with different values at its ends. Set it to Uniform, or make both ends equal. => La justification yz est Indépendante avec des valeurs différentes aux extrémités. Choisissez Uniforme ou rendez les extrémités égales.
+# v110: columns drawn as beams and cut by Revit
+Where is the beam? => Où est la poutre ?
+Either way => Peu importe
+At the side of the column => Sur le côté du poteau
+On top of the column => Sur le haut du poteau
+Revit had cut its top back by => Revit avait raccourci son sommet de
+mm, now it has the length it was drawn with. Connect the other beams at this top too => mm, il a retrouvé la longueur dessinée. Assemblez aussi les autres poutres à ce sommet
+Revit did not bring the column top back to where it was drawn => Revit n'a pas ramené le sommet du poteau là où il est dessiné
+mm short). => mm manquants).

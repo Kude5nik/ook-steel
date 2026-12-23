@@ -78,6 +78,8 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.TubeExternalDiaphragmsMulti"] = "S1m", ["BeamColumn.TubeThroughDiaphragmsMulti"] = "S2m", ["BeamColumn.TubeStubSpliceMulti"] = "S3m",
                 ["BeamColumn.RoundExternalRingMulti"] = "C1m", ["BeamColumn.RoundThroughDiaphragmsMulti"] = "C2m", ["BeamColumn.RoundStubSpliceMulti"] = "C3m" })
                 Registry.Codes[kv.Key] = kv.Value;
+            Registry.BeforeBuild = (doc, ctx, rec) => (ctx as BeamColumnCtx ?? (ctx as TwoSidedCtx)?.C1 ?? (ctx as TubeMultiCtx)?.C1) is BeamColumnCtx c && ColumnTop.Free(doc, c, rec);
+            Registry.OnTop.UnionWith(new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid" }.Select(k => "BeamColumn." + k));
             Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Recommend = Recommend.Of;
             Registry.Join = Beside.Join; Registry.Advice = Beside.Advice;
             // seats, site welding and flange plates are more usual in the US, rings and through diaphragms in Japan (docs/DECISIONS.md, v108)

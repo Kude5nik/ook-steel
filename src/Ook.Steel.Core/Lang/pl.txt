@@ -1356,3 +1356,12 @@ Two channels with a gap (battens or lacing) are not supported. => Dwa ceowniki z
 Beams of two channels or with tapered flanges are not supported (I, H and single channel beams only). => Belki z dwóch ceowników lub o pochylonych stopkach nie są obsługiwane (tylko dwuteowniki i pojedyncze ceowniki).
 Single channel columns are not supported. Two channels as one column: model them as one family. => Słupy z jednego ceownika nie są obsługiwane. Dwa ceowniki jako jeden słup: wykonaj je jako jedną rodzinę.
 yz Justification is Independent with different values at its ends. Set it to Uniform, or make both ends equal. => Wyrównanie yz jest Niezależne, z różnymi wartościami na końcach. Ustaw Jednolite albo wyrównaj oba końce.
+# v110: columns drawn as beams and cut by Revit
+Where is the beam? => Gdzie jest belka?
+Either way => Dowolnie
+At the side of the column => Z boku słupa
+On top of the column => Na wierzchu słupa
+Revit had cut its top back by => Revit przyciął jego górę o
+mm, now it has the length it was drawn with. Connect the other beams at this top too => mm, teraz znów ma narysowaną długość. Połącz także pozostałe belki przy tej górze
+Revit did not bring the column top back to where it was drawn => Revit nie przywrócił góry słupa do narysowanego miejsca
+mm short). => mm brakuje).
