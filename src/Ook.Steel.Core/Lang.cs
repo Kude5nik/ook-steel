@@ -88,6 +88,15 @@ namespace Ook.Steel.Core
             using (var r = new StreamReader(s, Encoding.UTF8)) return r.ReadToEnd();
         }
 
+        /// <summary>A text in all languages of the plugin: names in a project may come from a colleague with another Revit language.</summary>
+        public static List<string> InAll(string en)
+        {
+            var res = new List<string> { en, T(en) };
+            foreach (var code in new[] { "ru", "de", "fr", "pl" })
+                foreach (var l in (ReadEmbedded(code) ?? "").Split('\n')) if (l.StartsWith(en + " => ", StringComparison.Ordinal)) res.Add(l.Substring(en.Length + 4).Trim());
+            return res.Distinct().ToList();
+        }
+
         /// <summary>Lines "English => Translation"; '#' starts a comment; "\n" in a line means a line break.</summary>
         static void Load(string text)
         {

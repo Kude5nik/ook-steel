@@ -107,16 +107,21 @@ namespace Ook.Steel.Core
         }
 
         public static readonly Guid MassGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a04"), SizeGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a05"), TotalGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a06");
+        public static readonly Guid WeldStandardGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a07"), WeldNameGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a08");
+        /// <summary>In Pavel's plate and angle families: count by running metres (tick), true length. His own schedules calculate with them.</summary>
+        public static readonly Guid MetresGuid = new Guid("844a01e2-19fc-4dc5-baa0-a4bda30ef1f6"), TrueLengthGuid = new Guid("b62d0a35-0f0f-432d-9d3d-e821093a7d02");
         public static readonly Guid LengthGuid = new Guid("748a2515-4cc9-4b74-9a69-339a8d65a212"), ClassGuid = new Guid("4d81aeb6-b3dc-41f7-94b3-f4f3716c5ac6"), AssemblyGuid = new Guid("5d369dfb-17a2-4ae2-a1a1-bdfc33ba7405");
         public const string MassName = "Ook Mass", SizeName = "Ook Size", TotalName = "Ook Total Mass";
 
-        /// <summary>What schedules need beside the plugin's own marks (Pavel 2026-12-23: without good schedules nobody uses the plugin). The first five are
-        /// the shared parameters of Pavel's plate and angle families, given here to bolts and welds too; the others are written for every part.
+        /// <summary>What schedules need beside the plugin's own marks (Pavel 2026-12-23: without good schedules nobody uses the plugin). Strength class,
+        /// assembly mark and length are the shared parameters of Pavel's plate and angle families, given here to bolts and welds too; the others are written for
+        /// every part. Standard and Profile Name are inside the plate, angle and bolt families and must NOT be bound here: his fastener schedule takes
+        /// everything that has the parameter Standard, so the welds would come in between the bolts. Welds have their own two.
         /// A Revit schedule takes a parameter once, so the total mass is a second parameter with the same value.</summary>
         static readonly (Guid g, string name, bool type, bool number, BuiltInCategory[] cats, string desc)[] ForSchedules =
         {
-            (FamilyService.StandardGuid, ParamNames.Standard, true, false, new[] { BuiltInCategory.OST_StructConnections }, "Standard of the bolt or weld, free text"),
-            (FamilyService.NameGuid, ParamNames.ProfileName, true, false, new[] { BuiltInCategory.OST_StructConnections }, "Name in schedules, free text"),
+            (WeldStandardGuid, "Ook Weld Standard", true, false, new[] { BuiltInCategory.OST_StructConnections }, "Standard of the weld, free text"),
+            (WeldNameGuid, "Ook Weld Name", true, false, new[] { BuiltInCategory.OST_StructConnections }, "Name of the weld in schedules, free text"),
             (ClassGuid, ParamNames.StrengthClass, true, false, new[] { BuiltInCategory.OST_StructConnections }, "Strength class of the bolt, free text"),
             (AssemblyGuid, ParamNames.AssemblyMark, false, false, Cats, "Assembly mark, free for the user"),
             (LengthGuid, ParamNames.PlateLength, false, true, new[] { BuiltInCategory.OST_StructConnections }, "Bolt length or weld length, written by Ook Steel"),
@@ -199,7 +204,7 @@ namespace Ook.Steel.Core
                         size = (butt ? "t" + U.F(Mm("Thickness")) : "z" + (fi.LookupParameter("Leg")?.AsInteger() ?? 0));     // the length has its own column: schedules add it up
                     }
                     else if (Probe.IsPlate(fi)) size = $"{U.F(U.Mm(fi.Symbol.get_Parameter(FamilyService.ThicknessGuid)?.AsDouble() ?? 0))}x{U.F(Math.Round(Mm(ParamNames.PlateWidth), 1))}x{U.F(Math.Round(Mm(ParamNames.PlateLength), 1))}";
-                    else if (fi.Location is LocationCurve lc) size = "L" + (Schedules.Split(ParamNames.Get(fi.Symbol, ParamNames.ProfileName)?.AsString()) ?? Schedules.Split(fi.Symbol.Name) ?? ("", "")).size + ", L=" + U.F(Math.Round(U.Mm(lc.Curve.Length)));
+                    else if (fi.Location is LocationCurve) size = "L" + (Schedules.Split(ParamNames.Get(fi.Symbol, ParamNames.ProfileName)?.AsString()) ?? Schedules.Split(fi.Symbol.Name) ?? ("", "")).size;     // the length is a column of its own
                     else continue;
                     if (len > 0 && fi.get_Parameter(LengthGuid) is Parameter pl && !pl.IsReadOnly && Math.Abs(pl.AsDouble() - U.Ft(len)) > 1e-6) pl.Set(U.Ft(len));
                     foreach (var g in new[] { MassGuid, TotalGuid }) if (fi.get_Parameter(g) is Parameter pm && !pm.IsReadOnly && Math.Abs(pm.AsDouble() - mass) > 1e-4) pm.Set(mass);

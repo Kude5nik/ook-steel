@@ -11,8 +11,11 @@ namespace Ook.Steel.Core.UI
     {
         /// <summary>Ticked further columns.</summary>
         public List<string> More => _more.Where(c => c.IsChecked == true).Select(c => (string)c.Tag).ToList();
+        /// <summary>Angles by total length in metres instead of every length.</summary>
+        public bool Metres => _metres.IsChecked == true;
+        readonly CheckBox _metres;
         readonly List<CheckBox> _more = new List<CheckBox>();
-        readonly List<SchedulePlan> _plans; readonly Button _ok; readonly List<System.Action> _read = new List<System.Action>();
+        readonly List<SchedulePlan> _plans; readonly Button _ok; readonly bool _metres0; readonly List<System.Action> _read = new List<System.Action>();
 
         public SchedulesWindow(List<SchedulePlan> plans, List<string> columns)
         {
@@ -25,6 +28,11 @@ namespace Ook.Steel.Core.UI
             var g = new Grid();
             foreach (var wd in new[] { 170.0, 190, 110, 0 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = wd > 0 ? new GridLength(wd) : new GridLength(1, GridUnitType.Star) });
             void Put(FrameworkElement e, int r, int c) { while (g.RowDefinitions.Count <= r) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); e.Margin = new Thickness(0, 4, 10, 4); Grid.SetRow(e, r); Grid.SetColumn(e, c); g.Children.Add(e); }
+            // angles are bought by the metre: ticked unless the project already has angles that are counted one by one on purpose
+            var angles = plans.First(p => p.Kind == Schedules.Angles); _metres0 = Schedules.ByMetres(angles.Parts);
+            _metres = new CheckBox { IsChecked = _metres0 || !angles.Exists, IsEnabled = angles.Parts.Count > 0, Margin = new Thickness(0, 4, 0, 0),
+                Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = Lang.T("Angles: total length in metres instead of every length") }, ToolTip = Lang.T("Writes the parameter Count by Metres of the angles; schedules of your own that use it follow.") };
+            if (!_metres.IsEnabled) _metres.IsChecked = _metres0;
             int k = 0;
             foreach (var h in new[] { "Schedule", "Standard", "Name before the size", "Example" }) { var t = Txt(Lang.T(h)); t.FontWeight = FontWeights.SemiBold; Put(t, 0, k++); }
             int row = 1;
@@ -43,7 +51,7 @@ namespace Ook.Steel.Core.UI
                 {
                     p.Make = tick.IsChecked == true; p.Standard = (std.Text ?? "").Trim(); if (pre != null) p.Prefix = pre.Text;
                     ex.Text = !any ? Lang.T("none in the model") : p.Prefix == null ? p.Standard : p.Standard + ", " + p.Prefix + p.Example;
-                    bool changed = _plans.Any(x => x.Standard != x.Standard0 || x.Prefix != x.Prefix0), make = _plans.Any(x => x.Make);
+                    bool changed = _metres.IsChecked != _metres0 || _plans.Any(x => x.Standard != x.Standard0 || x.Prefix != x.Prefix0), make = _plans.Any(x => x.Make);
                     _ok.IsEnabled = make || changed; _ok.Content = Lang.T(make ? "Create schedules" : "Apply");
                 }
                 _read.Add(Read);
@@ -52,7 +60,7 @@ namespace Ook.Steel.Core.UI
                 std.SelectionChanged += (s, e) => { if (std.SelectedItem is string x) { std.Text = x; Read(); } };
                 Read(); row++;
             }
-            root.Children.Add(g);
+            root.Children.Add(g); root.Children.Add(_metres); _metres.Checked += (s, e) => _read[0](); _metres.Unchecked += (s, e) => _read[0]();
             var note = Txt(Lang.T("A changed standard or name is written to all parts of this kind in the project. New parts take it over."), Brushes.DimGray); note.Margin = new Thickness(0, 6, 0, 0); root.Children.Add(note);
 
             var head = Txt(Lang.T("More columns: parameters of your project")); head.FontWeight = FontWeights.SemiBold; head.Margin = new Thickness(0, 14, 0, 4); root.Children.Add(head);

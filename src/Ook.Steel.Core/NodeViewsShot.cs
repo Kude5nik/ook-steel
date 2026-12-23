@@ -42,7 +42,7 @@ namespace Ook.Steel.Core
                         foreach (var g in rec.Parts.Select(doc.GetElement).OfType<FamilyInstance>().GroupBy(p => p.Symbol.Id))
                         {
                             var e = g.First(); string V(Element x, Guid id) { var p = x.get_Parameter(id); return p == null ? "-" : p.Definition.Name + "=" + (p.AsValueString() ?? p.AsString()); }
-                            Log.Write($"SHOT   {e.Symbol.FamilyName} : {e.Symbol.Name} x{g.Count()}: {V(e.Symbol, Families.FamilyService.StandardGuid)}; {V(e.Symbol, Families.FamilyService.NameGuid)}; {V(e.Symbol, ShopParams.ClassGuid)}; {V(e, ShopParams.LengthGuid)}; {V(e, ShopParams.AssemblyGuid)}; {V(e, ShopParams.MassGuid)}; {V(e, ShopParams.SizeGuid)}");
+                            Log.Write($"SHOT   {e.Symbol.FamilyName} : {e.Symbol.Name} x{g.Count()}: {V(e.Symbol, Probe.IsWeld(e) ? ShopParams.WeldStandardGuid : Families.FamilyService.StandardGuid)}; {V(e.Symbol, Probe.IsWeld(e) ? ShopParams.WeldNameGuid : Families.FamilyService.NameGuid)}; {V(e.Symbol, ShopParams.ClassGuid)}; {V(e, ShopParams.LengthGuid)}; {V(e, ShopParams.AssemblyGuid)}; {V(e, ShopParams.MassGuid)}; {V(e, ShopParams.SizeGuid)}");
                         }
                     }
                 }

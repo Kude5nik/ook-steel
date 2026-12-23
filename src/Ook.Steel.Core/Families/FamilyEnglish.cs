@@ -92,6 +92,13 @@ namespace Ook.Steel.Core.Families
                         }
                     });
                     if (res == "Bolts") BlindBolt.AddSwitch(fd);
+                    // the two texts of schedules live in the bolt family itself, with the GUIDs of plates and angles, so that a bolt stands in every schedule
+                    // that asks for them and a weld does not
+                    if (res == "Bolts") foreach (var (g, n) in new[] { (FamilyService.StandardGuid, ParamNames.Standard), (FamilyService.NameGuid, ParamNames.ProfileName) })
+                    {
+                        WithDefinition(ui.Application, n, SpecTypeId.String.Text, g, def => Do(fd, "schedule text", () => fd.FamilyManager.AddParameter(def, GroupTypeId.IdentityData, false)));
+                        var made = fd.FamilyManager.get_Parameter(g); if (made?.Definition.Name != n) throw new OokException($"schedule text '{n}' is '{made?.Definition.Name}'"); Line($"Bolts: shared parameter '{n}' added");
+                    }
                     if (res == "Bolts") Do(fd, "references", () =>
                     {
                         // dimensions hold on to the axes of the bolt: both centre planes have to be references of their kind
@@ -169,18 +176,27 @@ namespace Ook.Steel.Core.Families
         static void Shared(Application app, Document fd, FamilyParameter p, string en)
         {
             var guid = p.GUID; var type = p.Definition.GetDataType(); var group = p.Definition.GetGroupTypeId(); bool inst = p.IsInstance;
-            var file = Path.Combine(Path.GetTempPath(), "ook-english.txt"); string user = null;
-            try
+            WithDefinition(app, en, type, guid, def =>
             {
-                try { user = app.SharedParametersFilename; } catch { }
-                File.WriteAllText(file, ""); app.SharedParametersFilename = file;
-                var def = (ExternalDefinition)app.OpenSharedParameterFile().Groups.Create("Ook").Definitions.Create(new ExternalDefinitionCreationOptions(en, type) { GUID = guid });
                 FamilyParameter tmp = null;
                 Do(fd, "to family parameter", () => tmp = fd.FamilyManager.ReplaceParameter(p, "ook_tmp", group, inst));
                 Do(fd, "drop old definition", () => { var s = SharedParameterElement.Lookup(fd, guid); if (s != null) fd.Delete(s.Id); });
                 FamilyParameter made = null;
                 Do(fd, "to shared parameter", () => made = fd.FamilyManager.ReplaceParameter(fd.FamilyManager.get_Parameter("ook_tmp"), def, group, inst));
                 if (made.Definition.Name != en || !made.IsShared || made.GUID != guid) throw new OokException($"shared parameter is '{made.Definition.Name}' {(made.IsShared ? made.GUID.ToString() : "not shared")} instead of '{en}' {guid}");
+            });
+        }
+
+        /// <summary>Shared parameter definition with a given GUID from a temporary file; the file of the user is set again.</summary>
+        static void WithDefinition(Application app, string name, ForgeTypeId type, Guid guid, Action<ExternalDefinition> use)
+        {
+            var file = Path.Combine(Path.GetTempPath(), "ook-english.txt"); string user = null;
+            try
+            {
+                try { user = app.SharedParametersFilename; } catch { }
+                File.WriteAllText(file, ""); app.SharedParametersFilename = file;
+                var def = (ExternalDefinition)app.OpenSharedParameterFile().Groups.Create("Ook").Definitions.Create(new ExternalDefinitionCreationOptions(name, type) { GUID = guid });
+                use(def);
             }
             finally { try { if (user != null) app.SharedParametersFilename = user; } catch (Exception ex) { Line("shared parameter file not restored: " + ex.Message); } }
         }

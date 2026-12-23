@@ -63,6 +63,8 @@ namespace Ook.Steel.Core.Families
         public static readonly string[] EqualEnNames = { "Equal Angle (EN 10056-1)" };
         public static readonly string[] UnequalEnNames = { "Unequal Angle (EN 10056-1)" };
         public const string EnStandard = "EN 10056-1";
+        /// <summary>Angle of the plugin, EN or ДСТУ.</summary>
+        internal static bool Is(string family) => family != null && EqualNames.Concat(UnequalNames).Concat(EqualEnNames).Concat(UnequalEnNames).Contains(family);
         static string[] Names(bool equal, bool en) => en ? (equal ? EqualEnNames : UnequalEnNames) : (equal ? EqualNames : UnequalNames);
 
         static Family FindFamily(Document doc, bool equal, bool en)
@@ -135,6 +137,7 @@ namespace Ook.Steel.Core.Families
             // a standard and a wording typed by the user go over to the new size: "L 90x9" gives "L 100x10"
             if (syms.FirstOrDefault(IsEn) is FamilySymbol old && Schedules.Split(Text(old, ParamNames.ProfileName)) is (string, string) word && ParamNames.Get(ns, ParamNames.ProfileName) is Parameter pn && !pn.IsReadOnly) pn.Set(word.Item1 + EnTypeName(a).Replace(" EN", ""));
             if (syms.FirstOrDefault(IsEn) is FamilySymbol like && Text(like, ParamNames.Standard) != "" && ParamNames.Get(ns, ParamNames.Standard) is Parameter st && !st.IsReadOnly) st.Set(Text(like, ParamNames.Standard));
+            if (syms.FirstOrDefault(IsEn) is FamilySymbol text && Text(text, ParamNames.Description) != "" && ParamNames.Get(ns, ParamNames.Description) is Parameter de && !de.IsReadOnly) de.Set(Text(text, ParamNames.Description));
             if (!ns.IsActive) ns.Activate();
             Log.Write($"Created angle type {ns.Name} ({EnStandard})");
             if (syms.All(x => !IsEn(x)))

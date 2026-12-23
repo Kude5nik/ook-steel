@@ -386,6 +386,7 @@ namespace Ook.Steel.Core
         /// <summary>Builds (or rebuilds when old != null) one connection as a single undo step.</summary>
         public static ConnectionRecord Run(Document doc, IConnectionType type, IList<Element> members, ParamSet p, ConnectionRecord old, string title)
         {
+            Schedules.Rebuilding(doc, old);
             if (!Quiet) Warnings.Clear();
             CheckGroups(doc, members);
             ConnectionRecord result;

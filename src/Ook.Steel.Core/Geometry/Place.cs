@@ -389,6 +389,7 @@ namespace Ook.Steel.Core.Geometry
                     if (move.GetLength() > Core.U.Ft(0.5)) throw new OokException($"Revit did not put the angle into place: {a.Name} ({Core.U.F(Core.U.Mm(move.GetLength()))} mm off).");
                     if (Math.Abs(Core.U.Mm(mx[0] - mn[0]) - lengthMm) > 1)
                         throw new OokException($"Angle {a.Name}: length {Core.U.F(Core.U.Mm(mx[0] - mn[0]))} instead of {Core.U.F(lengthMm)} (Revit changed the angle end).");
+                    Schedules.KeepMetres(doc, fi);
                     return fi.As(PartRole.Angle);
                 }
             }
@@ -437,12 +438,15 @@ namespace Ook.Steel.Core.Geometry
 
         /// <summary>Weld symbols on drawings.</summary>
         internal const string WeldStandard = "EN ISO 2553";
-        internal static void WeldName(FamilyInstance fi, bool butt, bool site) =>
-            FamilyService.Name(fi.Symbol, !string.IsNullOrEmpty(fi.Symbol.get_Parameter(FamilyService.StandardGuid)?.AsString()) ? WeldStandard
-                // a new weld type takes over the standard that the user typed for the others
-                : new FilteredElementCollector(fi.Document).OfClass(typeof(FamilySymbol)).OfCategory(BuiltInCategory.OST_StructConnections).Cast<FamilySymbol>()
-                    .Where(s => s.FamilyName == FamilyService.WeldName || WeldButtFamily.IsButt(s.FamilyName)).Select(s => s.get_Parameter(FamilyService.StandardGuid)?.AsString()).FirstOrDefault(s => !string.IsNullOrEmpty(s)) ?? WeldStandard,
-                Lang.T(butt ? (site ? "Butt weld, site" : "Butt weld, shop") : site ? "Fillet weld, site" : "Fillet weld, shop"), fi);
+        /// <summary>Fills the standard and the name of a weld type where they are empty. A new type takes over the standard that the user typed for the others.</summary>
+        internal static void WeldName(FamilyInstance fi, bool butt, bool site)
+        {
+            bool Empty(Guid g, out Parameter p) { p = fi.Symbol.get_Parameter(g) ?? fi.get_Parameter(g); return p != null && !p.IsReadOnly && string.IsNullOrEmpty(p.AsString()); }
+            if (Empty(ShopParams.WeldStandardGuid, out var std))
+                std.Set(new FilteredElementCollector(fi.Document).OfClass(typeof(FamilySymbol)).OfCategory(BuiltInCategory.OST_StructConnections).Cast<FamilySymbol>()
+                    .Where(s => s.FamilyName == FamilyService.WeldName || WeldButtFamily.IsButt(s.FamilyName)).Select(s => s.get_Parameter(ShopParams.WeldStandardGuid)?.AsString()).FirstOrDefault(s => !string.IsNullOrEmpty(s)) ?? WeldStandard);
+            if (Empty(ShopParams.WeldNameGuid, out var name)) name.Set(Lang.T(butt ? (site ? "Butt weld, site" : "Butt weld, shop") : site ? "Fillet weld, site" : "Fillet weld, shop"));
+        }
 
         /// <summary>Fillet weld on a host face (outward normal n), running from start along dir for lengthMm,
         /// triangle on the side 'side' (unit vector in the face plane, perpendicular to dir).</summary>

@@ -67,7 +67,9 @@ Plates, angles, bolts and welds share the same parameters, so they fit in ordina
 
 | Parameter | Content |
 |---|---|
-| Standard, Profile Name | standard and name; type values, change them to your own norms, the plugin keeps your text |
+| Standard, Profile Name | standard and name of plates, angles and bolts; type values, change them to your own norms, the plugin keeps your text |
+| Ook Weld Standard, Ook Weld Name | the same for welds; separate, so that welds do not come into your schedules of bolts |
+| Count by Metres | tick of the angles: running metres instead of single lengths |
 | Strength Class | class of the bolt |
 | Part Length | length of the plate, bolt or weld |
 | Assembly Mark | free for you |
