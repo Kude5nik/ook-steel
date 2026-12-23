@@ -1302,3 +1302,4 @@ haunch web t = => стенка вута t =
 haunch flange t = => пояс вута t =
 bottom diaphragm => нижняя диафрагма
 Revit does not accept a view filter by family/type name for => Revit не принимает фильтр вида по имени семейства/типа для
+This connection uses DSTU angles and their family is no longer in the project. Choose an EN 10056-1 size. => В узле уголки по ДСТУ, а их семейства в проекте уже нет. Выберите размер по EN 10056-1.

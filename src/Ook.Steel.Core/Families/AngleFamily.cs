@@ -60,8 +60,8 @@ namespace Ook.Steel.Core.Families
 
         public static readonly string[] EqualNames = { "Уголок равнополочный (ДСТУ 2251-93)", "Уголок равнополочный ДСТУ 2251-93" };
         public static readonly string[] UnequalNames = { "Уголок неравнополочный (ДСТУ 2255-93)", "Уголок неравнополочный ДСТУ 2255-93" };
-        public static readonly string[] EqualEnNames = { "Уголок равнополочный (EN 10056-1)" };
-        public static readonly string[] UnequalEnNames = { "Уголок неравнополочный (EN 10056-1)" };
+        public static readonly string[] EqualEnNames = { "Equal Angle (EN 10056-1)" };
+        public static readonly string[] UnequalEnNames = { "Unequal Angle (EN 10056-1)" };
         public const string EnStandard = "EN 10056-1";
         static string[] Names(bool equal, bool en) => en ? (equal ? EqualEnNames : UnequalEnNames) : (equal ? EqualNames : UnequalNames);
 
@@ -80,14 +80,15 @@ namespace Ook.Steel.Core.Families
         {
             var f = FindFamily(doc, equal, en);
             if (f != null) return f;
+            if (!en) throw new OokException("This connection uses DSTU angles and their family is no longer in the project. Choose an EN 10056-1 size.");
             var path = FamilyService.ExtractResource(equal ? "AngleEqual.rfa" : "AngleUnequal.rfa", Names(equal, en)[0] + ".rfa");
             if (!doc.LoadFamily(path, out f)) throw new OokException("Could not load the angle family.");
             Log.Write("Loaded angle family " + f.Name);
             return f;
         }
 
-        static string Text(FamilySymbol s, string name) => s.LookupParameter(name)?.AsString() ?? "";
-        static bool IsEn(FamilySymbol s) => Text(s, "Мрк.Обозначение").Contains("10056") || s.Name.EndsWith(" EN") || s.Name.EndsWith(" EN_ook");
+        static string Text(FamilySymbol s, string name) => ParamNames.Get(s, name)?.AsString() ?? "";
+        static bool IsEn(FamilySymbol s) => Text(s, ParamNames.Standard).Contains("10056") || s.Name.EndsWith(" EN") || s.Name.EndsWith(" EN_ook");
 
         /// <summary>Family type of this size (matched by the type dimensions b/t or bh/bw/t); duplicated from a type of the same
         /// family with the dimensions set when the family has no such type. Inside a transaction.</summary>
@@ -105,23 +106,29 @@ namespace Ook.Steel.Core.Families
             return MakeEnType(doc, f, syms, a);
         }
 
+        /// <summary>"90x9 EN", "150x90x10 EN".</summary>
+        internal static string EnTypeName(AngleSize a) => a.Name.Substring(1) + " EN";
+        /// <summary>Type values of an EN 10056-1 size by parameter name, numbers in Revit units.</summary>
+        internal static (Dictionary<string, double> num, Dictionary<string, string> txt) EnValues(AngleSize a)
+        {
+            var sp = Section(a); string label = a.Name.Substring(1);
+            // Pavel's families keep A in cm² values on a mm² parameter and W in cm³ as a number: same convention here
+            var num = new Dictionary<string, double> { ["t"] = U.Ft(a.T), ["ra"] = U.Ft(a.R), ["ri"] = U.Ft(a.R2), ["xa"] = U.Ft(sp.x0),
+                ["A"] = sp.area / 100 / (304.8 * 304.8), ["W"] = sp.w / 1000, [ParamNames.MassPerMetre] = Math.Round(sp.area * 7.85e-3, 2) };
+            if (a.Equal) num["b"] = U.Ft(a.A); else { num["bh"] = U.Ft(a.A); num["bw"] = U.Ft(a.B); num["ya"] = U.Ft(sp.y0); }
+            return (num, new Dictionary<string, string> { [ParamNames.ProfileName] = "L" + label, [ParamNames.Profile] = "L" + label, [ParamNames.Standard] = EnStandard,
+                [ParamNames.Description] = a.Equal ? "Hot-rolled equal leg angle" : "Hot-rolled unequal leg angle" });
+        }
+
         /// <summary>New EN 10056-1 type: duplicated from any type of the family, dimensions and section data set from the table.
         /// The first time, the ДСТУ types that came with the embedded family and are not used are deleted.</summary>
         static FamilySymbol MakeEnType(Document doc, Family f, List<FamilySymbol> syms, AngleSize a)
         {
-            string label = a.Name.Substring(1);   // "90x9", "150x90x10"
-            string name = label + " EN";
+            string name = EnTypeName(a);
             var ns = (FamilySymbol)syms[0].Duplicate(syms.Any(x => x.Name == name) ? name + "_ook" : name);
-            var sp = Section(a);
-            void Len(string n, double mm) { var p = ns.LookupParameter(n); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Double) p.Set(U.Ft(mm)); }
-            void Num(string n, double v) { var p = ns.LookupParameter(n); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Double) p.Set(v); }
-            void Txt(string n, string v) { var p = ns.LookupParameter(n); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.String) p.Set(v); }
-            if (a.Equal) Len("b", a.A); else { Len("bh", a.A); Len("bw", a.B); }
-            Len("t", a.T); Len("ra", a.R); Len("ri", a.R2);
-            Len("xa", sp.x0); if (!a.Equal) Len("ya", sp.y0);
-            // Pavel's families keep A in cm² values on a mm² parameter and W in cm³ as a number: same convention here
-            Num("A", sp.area / 100 / (304.8 * 304.8)); Num("W", sp.w / 1000); Num("О_МассаПогМетра", Math.Round(sp.area * 7.85e-3, 2));
-            Txt("Мрк.Наименование", "L" + label); Txt("КМ._Профиль", "L" + label); Txt("Мрк.Обозначение", EnStandard);
+            var (num, txt) = EnValues(a);
+            foreach (var kv in num) { var p = ParamNames.Get(ns, kv.Key); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Double) p.Set(kv.Value); }
+            foreach (var kv in txt) { var p = ParamNames.Get(ns, kv.Key); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.String) p.Set(kv.Value); }
             if (!ns.IsActive) ns.Activate();
             Log.Write($"Created angle type {ns.Name} ({EnStandard})");
             if (syms.All(x => !IsEn(x)))

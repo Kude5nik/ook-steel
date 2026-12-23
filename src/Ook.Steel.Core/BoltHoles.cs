@@ -13,14 +13,12 @@ namespace Ook.Steel.Core
     /// </summary>
     public static class BoltHoles
     {
-        public const string GripParam = "ТолщинаКрепления";
-
         /// <summary>Must be called inside the build transaction, when all parts are there. Returns notes for the status.</summary>
         public static List<string> Cut(Document doc, ConnectionRecord rec)
         {
             var notes = new List<string>();
             var elems = rec.Members.Concat(rec.Parts).Select(doc.GetElement).Where(e => e != null).ToList();
-            var bolts = elems.OfType<FamilyInstance>().Where(b => b.Symbol.FamilyName == FamilyService.BoltFamily).ToList();
+            var bolts = elems.OfType<FamilyInstance>().Where(b => FamilyService.HoleBolts.Contains(b.Symbol.FamilyName)).ToList();
             if (bolts.Count == 0) return notes;
             var solid = elems.Where(e => !Probe.IsBolt(e) && !Probe.IsWeld(e)).Select(e => e.Id).Distinct().ToList();
             doc.Regenerate();
@@ -28,7 +26,7 @@ namespace Ook.Steel.Core
             var todo = new List<(FamilyInstance b, Element e)>();
             foreach (var b in bolts)
             {
-                double grip = U.Mm(b.LookupParameter(GripParam)?.AsDouble() ?? 0), d = U.Mm(FamilyService.TypeLength(b.Symbol, "d") ?? 0);
+                double grip = U.Mm(ParamNames.Get(b, ParamNames.Grip)?.AsDouble() ?? 0), d = U.Mm(FamilyService.TypeLength(b.Symbol, "d") ?? 0);
                 if (grip < 2 || d <= 0) continue;
                 var z = b.GetTransform().BasisZ.Normalize(); var p = ((LocationPoint)b.Location).Point;
                 var shank = Probe.Cylinder(p - z * U.Ft(0.5), -z, d / 2 - 0.5, grip - 1);

@@ -1276,3 +1276,4 @@ haunch web t = => âme du jarret t =
 haunch flange t = => semelle du jarret t =
 bottom diaphragm => diaphragme inférieur
 Revit does not accept a view filter by family/type name for => Revit n'accepte pas de filtre de vue par nom de famille/type pour
+This connection uses DSTU angles and their family is no longer in the project. Choose an EN 10056-1 size. => Cet assemblage utilise des cornières DSTU dont la famille n’est plus dans le projet. Choisissez une taille EN 10056-1.

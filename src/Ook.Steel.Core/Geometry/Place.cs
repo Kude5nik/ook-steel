@@ -37,7 +37,7 @@ namespace Ook.Steel.Core.Geometry
             return res;
         }
 
-        /// <summary>Chamfers one corner of a plate (family switches "Вырез A..D", legs X1 along family X, X2 along family Y;
+        /// <summary>Chamfers one corner of a plate (family switches "Corner Cut A..D", legs X1 along family X, X2 along family Y;
         /// A=(-X,+Y), B=(+X,+Y), C=(+X,-Y), D=(-X,-Y), verified in Revit 2022). corner: a model point at (or near) that corner;
         /// dir1: model direction of leg1 along a plate edge from the corner. Legs are kept 0.3 mm short of a full edge.</summary>
         public static void Chamfer(Document doc, FamilyInstance fi, XYZ corner, XYZ dir1, double leg1Mm, double leg2Mm)
@@ -49,17 +49,16 @@ namespace Ook.Steel.Core.Geometry
             double w = Core.U.Mm(bb.Max(q => q.X) - bb.Min(q => q.X)), h = Core.U.Mm(bb.Max(q => q.Y) - bb.Min(q => q.Y));
             bool px = loc.X > cx, py = loc.Y > cy;
             string k = !px && py ? "A" : px && py ? "B" : px && !py ? "C" : "D";
-            string cyr = k == "A" ? "А" : k == "B" ? "В" : k == "C" ? "С" : "D";
             bool leg1AlongX = Math.Abs(dir1.Normalize().DotProduct(T.BasisX)) > 0.5;
             double lx = leg1AlongX ? leg1Mm : leg2Mm, ly = leg1AlongX ? leg2Mm : leg1Mm;
             lx = Math.Min(lx, w - 0.3); ly = Math.Min(ly, h - 0.3);
-            var sw = fi.LookupParameter("Вырез " + k); var p1 = fi.LookupParameter("Вырез " + cyr + "1"); var p2 = fi.LookupParameter("Вырез " + cyr + "2");
+            var sw = ParamNames.CornerCut(fi, k); var p1 = ParamNames.CornerCut(fi, k, 1); var p2 = ParamNames.CornerCut(fi, k, 2);
             if (sw == null || p1 == null || p2 == null) throw new OokException("Plate family: corner cut parameters not found (" + k + ").");
             sw.Set(1); p1.Set(Core.U.Ft(lx)); p2.Set(Core.U.Ft(ly));
             doc.Regenerate();
         }
 
-        /// <summary>One-off diagnostic: which corner each "Вырез A..D" switch cuts and which leg (X1/X2) runs along which
+        /// <summary>One-off diagnostic: which corner each "Corner Cut A..D" switch cuts and which leg (X1/X2) runs along which
         /// family axis, in the family's own coordinates (independent of how the plate was placed). Logged as PLATECUT.</summary>
         static void ProbeCuts(Document doc, FamilyInstance fi)
         {
@@ -77,12 +76,11 @@ namespace Ook.Steel.Core.Geometry
                 foreach (var so in GeoUtil.Solids(fi)) { var r = so.IntersectWithCurve(ln, new SolidCurveIntersectionOptions()); if (r != null && r.SegmentCount > 0) return true; }
                 return false;
             }
-            var cyr = new Dictionary<string, string> { ["A"] = "А", ["B"] = "В", ["C"] = "С", ["D"] = "D" };
             double e4 = Core.U.Ft(4), e50 = Core.U.Ft(50);
             foreach (var k in new[] { "A", "B", "C", "D" })
             {
-                var sw = fi.LookupParameter("Вырез " + k);
-                var l1 = fi.LookupParameter("Вырез " + cyr[k] + "1"); var l2 = fi.LookupParameter("Вырез " + cyr[k] + "2");
+                var sw = ParamNames.CornerCut(fi, k);
+                var l1 = ParamNames.CornerCut(fi, k, 1); var l2 = ParamNames.CornerCut(fi, k, 2);
                 if (sw == null || l1 == null || l2 == null) { Log.Write($"PLATECUT {k}: parameters missing"); continue; }
                 int o = sw.AsInteger(); double o1 = l1.AsDouble(), o2 = l2.AsDouble();
                 sw.Set(1); l1.Set(Core.U.Ft(80)); l2.Set(Core.U.Ft(20)); doc.Regenerate();
@@ -188,8 +186,8 @@ namespace Ook.Steel.Core.Geometry
             }
             var loc = insidePoint - f.N * (insidePoint - faceOrigin).DotProduct(f.N);
             var fi = doc.Create.NewFamilyInstance(hostRef, loc, f.U, sym);
-            var pl = FindLengthParam(fi, "Рзм.Длина", "Длина", "Length", "L");
-            var pw = FindLengthParam(fi, "Рзм.Ширина", "Ширина", "Width", "B", "b");
+            var pl = FindLengthParam(fi, ParamNames.PlateLength, "Рзм.Длина", "Длина", "Length", "L");
+            var pw = FindLengthParam(fi, ParamNames.PlateWidth, "Рзм.Ширина", "Ширина", "Width", "B", "b");
             if (pl == null || pw == null)
             {
                 var free = FreeLengthParams(fi);
@@ -243,20 +241,20 @@ namespace Ook.Steel.Core.Geometry
         }
 
         /// <summary>Bolt set hosted on a plate face with outward normal n at point p; shank goes into the face.
-        /// Family "Bolts (EN ISO 4014)": washer and nut sit on the host face, the second washer and the head at depth "ТолщинаКрепления"
-        /// (= clamped package thickness); "ДлинаБолта" is the real bolt length. The holes are cut after the build (BoltHoles).</summary>
+        /// Family FamilyService.BoltFamily: washer and nut sit on the host face, the second washer and the head at depth "Grip"
+        /// (= clamped package thickness); "Bolt Length" is the real bolt length. The holes are cut after the build (BoltHoles).</summary>
         public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double gripMm, double nominalMm)
         {
             var sym = FamilyService.BoltType(doc, dMm);
             var face = GeoUtil.FaceAt(plate, n, p, Core.U.Ft(2)) ?? throw new OokException("Plate face for bolts not found.");
             var loc = p - n * (p - face.Origin).DotProduct(n);
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, refDir, sym);
-            var pg = fi.LookupParameter(BoltHoles.GripParam); var pl = fi.LookupParameter("ДлинаБолта");
+            var pg = ParamNames.Get(fi, ParamNames.Grip); var pl = ParamNames.Get(fi, ParamNames.BoltLength);
             if (pg == null || pl == null) throw new OokException("The bolt family in the project is not the one of the plugin: " + sym.FamilyName);
             pg.Set(Core.U.Ft(gripMm)); pl.Set(Core.U.Ft(nominalMm));
             double Ty(string s) => Core.U.Mm(FamilyService.TypeLength(sym, s) ?? 0);
             // bolt mass (kg) for schedules: head and shank, steel 7850 kg/m³
-            fi.LookupParameter("МассаБолта")?.Set((0.866 * Ty("s") * Ty("s") * Ty("k") + Math.PI / 4 * dMm * dMm * nominalMm) * 7.85e-6);
+            ParamNames.Get(fi, ParamNames.BoltMass)?.Set((0.866 * Ty("s") * Ty("s") * Ty("k") + Math.PI / 4 * dMm * dMm * nominalMm) * 7.85e-6);
             doc.Regenerate();
             var v = n.CrossProduct(refDir).Normalize();
             var (mn, mx) = GeoUtil.Extents(fi, loc, refDir, v, n);

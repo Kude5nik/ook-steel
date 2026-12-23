@@ -590,7 +590,7 @@ namespace Ook.Steel.Core
                 var cut = new HashSet<ElementId>(InstanceVoidCutUtils.GetElementsBeingCut((FamilyInstance)b));
                 int n = all.Count(x => cut.Contains(x.Id));
                 if (n < 2) errs.Add($"{stage}: {N(b)} has holes in {n} element(s), expected at least 2");
-                var fb = (FamilyInstance)b; double grip = U.Mm(fb.LookupParameter(BoltHoles.GripParam)?.AsDouble() ?? 0), d = U.Mm(Families.FamilyService.TypeLength(fb.Symbol, "d") ?? 0);
+                var fb = (FamilyInstance)b; double grip = U.Mm(Families.ParamNames.Get(fb, Families.ParamNames.Grip)?.AsDouble() ?? 0), d = U.Mm(Families.FamilyService.TypeLength(fb.Symbol, "d") ?? 0);
                 var up = fb.GetTransform().BasisZ.Normalize(); var shank = Probe.Cylinder(((LocationPoint)fb.Location).Point - up * U.Ft(0.5), -up, d / 2 - 0.5, grip - 1);
                 var hit = Probe.Hits(doc, shank, parts.Where(x => IsBolt(x)).Select(x => x.Id).ToList());
                 foreach (var x in hit) errs.Add($"{stage}: the shank of {N(b)} runs into {N(x)}: no hole there");

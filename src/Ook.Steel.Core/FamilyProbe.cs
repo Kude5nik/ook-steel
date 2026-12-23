@@ -85,7 +85,7 @@ namespace Ook.Steel.Core
         internal static bool SetSizes(Document fd, Action<string> Line)
         {
             var fm = fd.FamilyManager; bool ok = true;
-            FamilyParameter P(string n) => fm.get_Parameter(n) ?? throw new OokException("no parameter " + n);
+            FamilyParameter P(string n) => ParamNames.Get(fm, n) ?? throw new OokException("no parameter " + n);
             void Do(string what, Action a) { using (var t = new Transaction(fd, what)) { SelfTest.Quiet(t); t.Start(); a(); fd.Regenerate(); if (t.Commit() != TransactionStatus.Committed) Line(what + ": rolled back"); } }
             FamilyType T(string n) => fm.Types.Cast<FamilyType>().First(x => x.Name == n);
             int D(string n) => int.Parse(new string(n.Where(char.IsDigit).ToArray()));
@@ -94,8 +94,8 @@ namespace Ook.Steel.Core
                 foreach (var tn in Names())
                 {
                     int d = D(tn); var z = Sizes.First(x => (int)x[0] == d);
-                    var len = new Dictionary<string, double> { ["d"] = d, ["s"] = z[1], ["k"] = z[2], ["m"] = z[3], ["d1"] = z[4], ["d2"] = z[5], ["h"] = z[6], ["ДиаметрОтверстия"] = Detailing.D0(d) };
-                    var txt = new Dictionary<string, string> { ["Найменування болта"] = $"Bolt EN ISO 4014 M{d}", ["Найменування гайки"] = $"Nut EN ISO 4032 M{d}", ["Найменування шайби"] = $"Washer EN ISO 7089 {d}" };
+                    var len = new Dictionary<string, double> { ["d"] = d, ["s"] = z[1], ["k"] = z[2], ["m"] = z[3], ["d1"] = z[4], ["d2"] = z[5], ["h"] = z[6], [ParamNames.HoleDiameter] = Detailing.D0(d) };
+                    var txt = new Dictionary<string, string> { ["Bolt Designation"] = $"Bolt EN ISO 4014 M{d}", ["Nut Designation"] = $"Nut EN ISO 4032 M{d}", ["Washer Designation"] = $"Washer EN ISO 7089 {d}" };
                     bool Right() => len.All(kv => Math.Abs(U.Mm(T(tn).AsDouble(P(kv.Key)) ?? 0) - kv.Value) < 0.01) && txt.All(kv => T(tn).AsString(P(kv.Key)) == kv.Value);
                     if (pass == 2) { if (!Right()) { ok = false; Line($"type {tn} is WRONG"); } continue; }
                     Do("type " + tn, () => { fm.CurrentType = T(tn); });
@@ -103,9 +103,9 @@ namespace Ook.Steel.Core
                     Do("texts " + tn, () =>
                     {
                         foreach (var kv in txt) fm.Set(P(kv.Key), kv.Value);
-                        fm.Set(P("МассаГайки"), (0.866 * z[1] * z[1] - Math.PI / 4 * d * d) * z[3] * 7.85e-6);
-                        fm.Set(P("МассаШайбы"), Math.PI / 4 * (z[5] * z[5] - z[4] * z[4]) * z[6] * 7.85e-6);
-                        fm.Set(P("КонтрГайка"), 0); fm.Set(P("ШайбаПодГайкой"), 1); fm.Set(P("ШайбаПодБолт"), 1);
+                        fm.Set(P(ParamNames.NutMass), (0.866 * z[1] * z[1] - Math.PI / 4 * d * d) * z[3] * 7.85e-6);
+                        fm.Set(P(ParamNames.WasherMass), Math.PI / 4 * (z[5] * z[5] - z[4] * z[4]) * z[6] * 7.85e-6);
+                        fm.Set(P(ParamNames.LockNut), 0); fm.Set(P(ParamNames.WasherNut), 1); fm.Set(P(ParamNames.WasherHead), 1);
                     });
                 }
             Do("current type", () => { fm.CurrentType = T("M20"); });

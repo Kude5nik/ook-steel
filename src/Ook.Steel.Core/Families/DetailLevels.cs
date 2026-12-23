@@ -61,7 +61,7 @@ namespace Ook.Steel.Core.Families
         /// <summary>For the self test: what is wrong with the visibility of a placed bolt or weld, or null.</summary>
         public static string Problem(FamilyInstance i, bool bolt) => bolt ? (Shown(i, ViewDetailLevel.Medium) ? null : "not shown at Medium") : Shown(i, ViewDetailLevel.Coarse) ? "shown at Coarse" : !Shown(i, ViewDetailLevel.Medium) ? "not shown at Medium" : null;
 
-        /// <summary>Corrects the bolt and weld families of the project that have placed instances. Outside a transaction.</summary>
+        /// <summary>Corrects the weld families of the project that have placed instances. Outside a transaction.</summary>
         public static void Update(Document doc)
         {
             try
@@ -70,15 +70,10 @@ namespace Ook.Steel.Core.Families
                     .GroupBy(i => i.Symbol.Family.Id).Select(g => g.First()).ToList();
                 foreach (var i in fams)
                 {
-                    var f = i.Symbol.Family; bool bolt = f.Name == FamilyService.BoltFamily;
-                    if (!bolt && f.Name != FamilyService.WeldName && !WeldRingFamily.IsRing(f.Name) && !WeldButtFamily.IsButt(f.Name)) continue;
-                    if (!Shown(i, ViewDetailLevel.Fine) || (bolt ? Shown(i, ViewDetailLevel.Medium) : !Shown(i, ViewDetailLevel.Coarse)) || !f.IsEditable) continue;
+                    var f = i.Symbol.Family;
+                    if (f.Name != FamilyService.WeldName && !WeldRingFamily.IsRing(f.Name) && !WeldButtFamily.IsButt(f.Name)) continue;
+                    if (!Shown(i, ViewDetailLevel.Fine) || !Shown(i, ViewDetailLevel.Coarse) || !f.IsEditable) continue;
                     string name = f.Name;
-                    if (bolt)   // the plugin's own corrected file: editing the family in the project could spoil its size table
-                    {
-                        using (var t = new Transaction(doc, "Ook: bolt family")) { SelfTest.Quiet(t); t.Start(); bool ok = doc.LoadFamily(FamilyService.ExtractResource("Bolts.rfa", name + ".rfa"), new KeepValues(), out _); t.Commit(); Log.Write("Detail levels: " + name + (ok ? " loaded again" : " not loaded")); }
-                        continue;
-                    }
                     var fd = doc.EditFamily(f);
                     try { SetDeep(fd); fd.LoadFamily(doc, new KeepValues()); Log.Write("Detail levels: " + name + " corrected"); }
                     finally { fd.Close(false); }

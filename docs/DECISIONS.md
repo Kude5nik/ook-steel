@@ -310,3 +310,10 @@ Beam tops must be at one level everywhere (2 mm). ЖТ3м/ЖК3м with 450 + 200
 - **Languages**: ribbon buttons and panels are English everywhere, tooltips and windows are translated; texts name the buttons in English. No Russian may appear for users of other languages. ru, de, fr and pl have the same keys: keep it so.
 - **Publishing (agreed plan, not done)**: a separate public repository that holds only the ready extension at its root (pyRevit clones the default branch), installed in Revit with pyRevit → Extensions → Git URL (pyRevit 6.5.5 or newer), updated with pyRevit → Update. ZIP as the fallback. After the Revit test, on Pavel's word.
 - NOT run in Revit.
+
+## v105 (2026-12-23): English names in the embedded families (Pavel 10:20 Kyiv)
+- New families: "Plate (EN 10029)", "Bolt (EN ISO 4014)", "Equal Angle (EN 10056-1)", "Unequal Angle (EN 10056-1)". Families of older builds keep their names and parameters; their nodes still work, colour and can be edited. New nodes load the new families, except that a plate family "Лист прокатный (ДСТУ 8540-2015)" of the project is still used.
+- Parameters are read only through `ParamNames.Get` (English name, then the old one). Table old → new in `Families/ParamNames.cs`. Names must not equal Revit's own ("Length", "Width", "Material").
+- Shared parameters keep their GUID and get an English name. In a project that already holds the GUID under the Russian name Revit shows the old name, so Pavel's schedules go on working.
+- The .rfa files themselves can be changed only in Revit: developer command `FamilyEnglish` (command file, Revit 2022) writes them to dlls/2022/english, after comparing all values, links and volumes with the originals. Then: copy them to `src/Ook.Steel.Core/Resources`, build again, install, test P1, P4, P5, R1 in a new project. UNTIL THEN the embedded files still have Russian parameters: do not publish and do not build nodes with v105 in a model that is kept (the new family names would be loaded with the old parameters).
+- Old plugin bolt families are no longer reloaded over (DetailLevels): the parameters differ and the grip would be lost.

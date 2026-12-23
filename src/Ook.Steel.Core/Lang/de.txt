@@ -1276,3 +1276,4 @@ haunch web t = => Voutensteg t =
 haunch flange t = => Voutengurt t =
 bottom diaphragm => unteres Schott
 Revit does not accept a view filter by family/type name for => Revit akzeptiert keinen Ansichtsfilter nach Familien-/Typname für
+This connection uses DSTU angles and their family is no longer in the project. Choose an EN 10056-1 size. => Dieser Anschluss verwendet DSTU-Winkel, deren Familie nicht mehr im Projekt ist. Wählen Sie eine Größe nach EN 10056-1.

@@ -135,7 +135,7 @@ namespace Ook.Steel.Colors
         {
             if (SharedParameterElement.Lookup(doc, ShopParams.RoleGuid) == null) return 0;
             var cat = Category.GetCategory(doc, BuiltInCategory.OST_StructConnections); int n = 0;
-            var plate = new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>().FirstOrDefault(x => FamilyService.PlateNames.Contains(x.Name));
+            var plate = FamilyService.Find(doc, FamilyService.PlateNames);
             if (plate != null && map.TryGetValue("R|", out var none) && doc.GetElement(none.FilterId) is ParameterFilterElement f)
             {
                 var cats = new HashSet<ElementId>(f.GetCategories());

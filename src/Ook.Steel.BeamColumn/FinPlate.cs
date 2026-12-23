@@ -258,7 +258,7 @@ namespace Ook.Steel.BeamColumn
             }
             if (!c.Square) Log.Write($"Slope {U.F(c.SlopeDeg)}°, skew {U.F(c.SkewDeg)}°{(c.Round ? ", round column" : "")}");
 
-            var bf = FamilyService.Find(doc, new[] { FamilyService.BoltFamily });
+            var bf = FamilyService.Find(doc, FamilyService.HoleBolts);
             c.BoltSizes = FamilyService.BoltSizes(doc);
             if (bf != null)
                 foreach (var s in FamilyService.Symbols(bf))

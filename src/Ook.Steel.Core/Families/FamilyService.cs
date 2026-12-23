@@ -9,18 +9,25 @@ namespace Ook.Steel.Core.Families
     /// <summary>Finds or loads the plate, bolt and weld families and their types.</summary>
     public static class FamilyService
     {
-        public static readonly string[] PlateNames = { "Лист прокатный (EN 10029)", "Лист прокатный (ДСТУ 8540-2015)", "Plate" };
-        /// <summary>Standard written to Мрк.Обозначение of the plate types when the plugin loads its own plate family
+        public const string PlateFamily = "Plate (EN 10029)";
+        /// <summary>All plate families the plugin knows: its own, the one of builds before v105 (Russian parameter names, nodes already built keep it),
+        /// Pavel's own family.</summary>
+        public static readonly string[] PlateNames = { PlateFamily, "Лист прокатный (EN 10029)", "Лист прокатный (ДСТУ 8540-2015)", "Plate" };
+        /// <summary>Standard written to the plate types when the plugin loads its own plate family
         /// (Pavel 2026-12-22: European standards by default). A plate family already in the project is left as it is.</summary>
         public const string PlateStandard = "EN 10029";
         /// <summary>The bolt family placed by the plugin: Pavel's "398" (2026-12-22) with sizes and names by EN ISO, see docs/DECISIONS.md.</summary>
-        public const string BoltFamily = "Bolts (EN ISO 4014)";
+        public const string BoltFamily = "Bolt (EN ISO 4014)";
+        /// <summary>The same family with Russian parameter names, in nodes of v96–v104.</summary>
+        public const string BoltFamilyOld = "Bolts (EN ISO 4014)";
+        /// <summary>Bolt families with a void for the hole.</summary>
+        public static readonly string[] HoleBolts = { BoltFamily, BoltFamilyOld };
         /// <summary>All bolt families the plugin knows; the last two are in nodes built before v96.</summary>
-        public static readonly string[] BoltNames = { BoltFamily, "Стальные болты", "Bolts" };
+        public static readonly string[] BoltNames = { BoltFamily, BoltFamilyOld, "Стальные болты", "Bolts" };
         public const string WeldName = "OOK_Weld";
-        public static readonly Guid ThicknessGuid = new Guid("293f055d-6939-4611-87b7-9a50d0c1f50e"); // Рзм.Толщина
-        public static readonly Guid NameGuid = new Guid("ea936fdb-ad81-48e5-97d9-d5d4a2ece334");      // Мрк.Наименование
-        public static readonly Guid ProfileGuid = new Guid("2c8d3e89-0389-4e13-ac2c-7f2c742ff546");   // КМ._Профиль
+        public static readonly Guid ThicknessGuid = new Guid("293f055d-6939-4611-87b7-9a50d0c1f50e"); // Plate Thickness
+        public static readonly Guid NameGuid = new Guid("ea936fdb-ad81-48e5-97d9-d5d4a2ece334");      // Profile Name
+        public static readonly Guid ProfileGuid = new Guid("2c8d3e89-0389-4e13-ac2c-7f2c742ff546");   // Profile
 
         public static Family Find(Document doc, IEnumerable<string> names)
         {
@@ -47,11 +54,11 @@ namespace Ook.Steel.Core.Families
         /// <summary>Must be called inside a transaction.</summary>
         public static Family EnsurePlate(Document doc)
         {
-            var f = Find(doc, PlateNames);
+            var f = Find(doc, PlateNames.Where(x => x != PlateNames[1]));
             if (f != null) return f;
-            var p = ExtractResource("Plate.rfa", PlateNames[0] + ".rfa");
+            var p = ExtractResource("Plate.rfa", PlateFamily + ".rfa");
             if (!doc.LoadFamily(p, out f)) throw new OokException("Could not load the plate family.");
-            foreach (var s in Symbols(f)) SetText(s, "Мрк.Обозначение", PlateStandard);
+            foreach (var s in Symbols(f)) { SetText(s, ParamNames.Standard, PlateStandard); SetText(s, ParamNames.Description, "Hot-rolled steel plate"); }
             Log.Write("Loaded plate family " + f.Name);
             return f;
         }
@@ -112,7 +119,7 @@ namespace Ook.Steel.Core.Families
 
         static void SetText(Element e, string name, string value)
         {
-            var p = e.LookupParameter(name);
+            var p = ParamNames.Get(e, name);
             if (p != null && !p.IsReadOnly && p.StorageType == StorageType.String) p.Set(value);
         }
 

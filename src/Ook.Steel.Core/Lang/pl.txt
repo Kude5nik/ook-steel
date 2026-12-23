@@ -1276,3 +1276,4 @@ haunch web t = => środnik skosu t =
 haunch flange t = => pas skosu t =
 bottom diaphragm => dolna przepona
 Revit does not accept a view filter by family/type name for => Revit nie przyjmuje filtra widoku według nazwy rodziny/typu dla
+This connection uses DSTU angles and their family is no longer in the project. Choose an EN 10056-1 size. => To połączenie używa kątowników DSTU, których rodziny nie ma już w projekcie. Wybierz rozmiar według EN 10056-1.
