@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fills a clone of the public repository (Kude5nik/OokSteel) with the ready extension from dist/ (run build.sh first).
+# Fills a clone of the public repository (SemkoPaulo/OokSteel) with the ready extension from dist/ (run build.sh first).
 # pyRevit clones the default branch into OokSteel.extension, so the extension stands at the root of that repository.
 # Usage: ./release.sh <clone folder>; then commit and push there. Developer tools (OokSteelDev.extension) never go in.
 set -e
@@ -21,8 +21,8 @@ cat > "$to/extension.json" <<'J'
     "description": "Steel connections for Revit 2022-2027: plates, bolts, welds, node views, dimensions, schedules",
     "author": "Instagram: @semko_paulo",
     "author_profile": "https://www.instagram.com/semko_paulo",
-    "url": "https://github.com/Kude5nik/OokSteel.git",
-    "website": "https://github.com/Kude5nik/OokSteel",
+    "url": "https://github.com/SemkoPaulo/OokSteel.git",
+    "website": "https://github.com/SemkoPaulo/OokSteel",
     "image": "",
     "dependencies": []
 }

@@ -9,10 +9,10 @@ Only detailing is checked. The strength of a connection depends on the forces in
 ## Install
 
 1. Install [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases), version 6.5.5 or newer.
-2. In Revit open **pyRevit → Extensions**. In the part for adding your own extension paste the Git URL `https://github.com/Kude5nik/OokSteel.git` and press the add and install button.
+2. In Revit open **pyRevit → Extensions**. In the part for adding your own extension paste the Git URL `https://github.com/SemkoPaulo/OokSteel.git` and press the add and install button.
 3. Revit loads the buttons. They are on the **Ook** tab.
 
-Without Git, or with an older pyRevit: [download the ZIP](https://github.com/Kude5nik/OokSteel/archive/refs/heads/main.zip), unblock it (right click → Properties → Unblock) and unpack it. Rename the folder `OokSteel-main` to `OokSteel.extension`, move it into `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories) and restart Revit.
+Without Git, or with an older pyRevit: [download the ZIP](https://github.com/SemkoPaulo/OokSteel/archive/refs/heads/main.zip), unblock it (right click → Properties → Unblock) and unpack it. Rename the folder `OokSteel-main` to `OokSteel.extension`, move it into `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories) and restart Revit.
 
 Use one way only. If the plugin is installed twice, it tells you where the copies are.
 

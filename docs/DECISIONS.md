@@ -85,7 +85,7 @@ Coded 2026-12-21, NOT yet tested in Revit (build deploy/v65, branch claude/proje
 - Copy DLL to /mnt/project-files/code/deploy/vN/, wait 10 s, md5sum, then device_commit_files to `C:\Users\Pavel\AppData\Roaming\pyRevit-Master\extensions\OokSteel.extension\dlls\2022\Ook.Steel.dll` (force); the same for 2023–2027. Needs Pavel's PC on, Revit closed or restarted after it.
 - Test without the mouse: commit `ook-command.txt` with `SelfTestFile` to the same dlls\2022 folder, wait ~100 s, stage `OokSteel.log`, read only "TEST Result", "FAIL", "TEST    -" lines. Always whole model (`SelfTestSelected` = selection only). Revit freezes ~1–2 min: tell Pavel before each run. "still waiting ... Revit is busy" in the log = an Ook window or pick is open.
 - Do not use computer use (mouse) unless Pavel asks; he pressed the emergency stop once.
-- Code: github.com/Kude5nik/ook-steel. Threads without push rights save /mnt/project-files/code/OokSteel.bundle; the coordinator pushes it.
+- Code: github.com/SemkoPaulo/ook-steel. Threads without push rights save /mnt/project-files/code/OokSteel.bundle; the coordinator pushes it.
 
 ## Lessons
 - Geometry is always read at Fine detail level (GeoUtil.Opt), so root/corner radii are seen whatever the view shows (Pavel: Medium has no radii, Fine has).
@@ -472,7 +472,7 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - A plain button turned into a split button (or any other kind) under the SAME folder name needs a Revit restart: after a pyRevit Reload Revit still holds the old name ("Failed to create split button. The name already exists", seen by Pavel 20:02). In a released version give the new button folder another name, or tell the users to restart.
 
 ## Release on GitHub (Pavel 2026-12-23 20:04 Kyiv: "начинай делать на гитхаб, что б была возможность поставить через него")
-- Public repository `Kude5nik/OokSteel`, default branch `main`, the ready extension at its root (pyRevit clones the default branch into `OokSteel.extension`; its window has no field for a branch). Filled by `./build.sh` and `./release.sh <clone>`; the first commit is kept in `/mnt/project-files/code/release/OokSteel-public.bundle`. Published 2026-12-23 20:12 Kyiv, v0.120. Sessions cannot create repositories or GitHub Releases: the ZIP link is the one GitHub makes from `main`.
+- Public repository `SemkoPaulo/OokSteel`, default branch `main`, the ready extension at its root (pyRevit clones the default branch into `OokSteel.extension`; its window has no field for a branch). Filled by `./build.sh` and `./release.sh <clone>`; the first commit is kept in `/mnt/project-files/code/release/OokSteel-public.bundle`. Published 2026-12-23 20:12 Kyiv, v0.120. Sessions cannot create repositories or GitHub Releases: the ZIP link is the one GitHub makes from `main`.
 - Never rewrite the history of that repository: pyRevit → Update pulls, a forced push breaks the update for everybody.
 - To check on a real PC: pyRevit → Extensions with the Git URL, then Update after the next version. On HOME-PC the hand-copied `OokSteel.extension` must go first, else the plugin is there twice.
-- Pavel asked whether the account name Kude5nik can be hidden or changed: if it changes, replace it in README.md, release.sh and here; pyRevit of people who installed before follows the redirect only while nobody takes the old name.
+- The GitHub account was renamed from Kude5nik to SemkoPaulo (Pavel 2026-12-23 20:12 Kyiv). Old links redirect only while nobody takes the old name.
