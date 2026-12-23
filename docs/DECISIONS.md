@@ -3,7 +3,16 @@
 Revit 2022–2027 plugins that build steel connections. Owner: Pavel (talk to him in Russian, his time zone is Europe/Kiev).
 This file replaces the long chat history. Update it whenever Pavel decides something.
 
+## Current state (2026-12-23 07:05 Kyiv; update this section first)
+- Newest build v103, code 4cb7ed7 on branch `claude/project-thread-vx1vww`, files in `/mnt/project-files/code/deploy/v103/dlls/<version>`. All work since 2026-12-20 is on this branch; `main` is far behind (no pull request; merge only when Pavel asks). The F1 help opens the README on GitHub.
+- On HOME-PC: v101. v102 and v103 never ran in Revit. Revit 2023–2027 never ran any build.
+- 46 beam-column subtypes: П, ПТ, О, Ж, Д, ЖТ, ЖК and the "м" ones for several beams. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
+- To do when the PC is on: (1) install v103 for all six versions; (2) short test in Revit 2022: node views of the ЖТ3м (weld symbols: on the joint line, one element per weld, hidden bodies), weld families built from the embedded base, the line family, buttons Fix and Build anyway, Recommended frames, cards; (3) take the built `OOK_WeldLine *.rfa` from `%AppData%\Ook\SteelConnections` and embed them, so that no PC needs a detail template; (4) old test files of ours in dlls\2022 (`ook-probe.rfa`, `Bolts (EN ISO 4014)*.rfa`, `ook-pairs`) can go, after a look.
+- Later, only on Pavel's word: lock nut, next category, logos, YouTube link for F1, pictures he wants corrected one by one.
+
 ## Product rules (Pavel)
+- Everything the plugin needs (families, templates, texts) is inside the plugin: it must work on anyone's PC, in any Revit language, and be convenient for everyone (2026-12-23).
+- Batches: collect all questions in one message, start after the answers; a discussion is not a yes. Tests: only the changed node, or a small sample when shared code changed.
 - One plugin per category (beam-column, beam-beam, column base, ...), one shared core, one codebase, one shipping DLL `Ook.Steel.dll`.
 - Ribbon tab "Ook" (Pavel 2026-12-22 "ок"): panel "Steel Connections" = one button per category; panel "Steel Tools" = Edit Connection, Connection Manager, Connection Status, Update Welds, Section Colors (shared by all categories). Self Test and the command file watcher are a separate extension OokSteelDev.extension (panel "Steel Test"), only on Pavel's PC, never shipped; the DLL starts the watcher only where that extension exists. pyRevit takes panel names from the folder name (not translated) and shows only buttons listed in the panel's bundle.yaml layout. Logos in one style, to be agreed with Pavel.
 - UI language follows Revit: EN, RU, DE, FR, PL. Every UI string goes through `Lang.T` (files `src/Ook.Steel.Core/Lang/{ru,de,fr,pl}.txt`, `English => Translation`; exact match first, then word-bounded fragments, longest first). Avoid single common words as keys (they get translated inside other sentences).
@@ -13,7 +22,7 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 - Connections are editable and stored (extensible storage); one transaction per connection; templates, mass placement (box select), Connection Manager.
 - Workflow: Beam to Column button → pick column, then beam → subtype window (pictures) → dimensions window (big sketch with EN 1993-1-8 letters, focused field highlights its dimension and switches the view) → build.
 - Every window must fit a 1366×768 laptop at 125–150 % (scroll/adaptive). Keep the UI simple: few buttons, one purpose per window. Plates rounded to whole mm. Failed checks read "Not met: a < b".
-- Pictures: white background, zoomed on the node, member colours by section type (I-column pale blue, round tube green, square tube sand, I-beam lilac), welds as filled triangles / thin strips. I-column side views stay as they are (no darker flanges).
+- Subtype cards: isometric, colours by part role (see v102, v103). Flat pictures of the dimensions window: white background, zoomed on the node, member colours by section type (I-column pale blue, round tube green, square tube sand, I-beam lilac), welds as filled triangles / thin strips. I-column side views stay as they are (no darker flanges).
 - Agree subtype list and pictures with Pavel BEFORE coding. Test before delivery. After big changes, review all pictures and labels for logical errors.
 - Distribution only through pyRevit (no .addin, no installer).
 
@@ -58,13 +67,14 @@ Coded 2026-12-21, NOT yet tested in Revit (build deploy/v65, branch claude/proje
 
 ## Code map
 - `src/Ook.Steel.Core`: Shop.cs (ShopParams, Erection, Marks, Status: shared parameters, erection checks, ship marks, status colours), Connection.cs (IConnectionType, FieldDef.Sym, Check.Rule, IDimViews, ISelfTestSetup), Flow.cs (create/edit/mass), Detailing.cs (shared rules), Geometry/Place.cs (plates, bolts, welds placed by measuring), Lang, SelfTest.cs, CommandFile.cs, Pairs.cs, Storage, UI (Windows.cs, Sketch.cs).
+- Since v99 in Core: AutoSize.cs (Auto sizes, Fix), WeldSymbols.cs, Families/WeldLineFamily.cs, UI/Iso.cs, NodeViews.cs; in BeamColumn: IsoCards.cs, Recommend.cs, PairTest.cs, Cap*.cs.
 - `src/Ook.Steel.BeamColumn`: FinPlate.cs (BeamColumnCtx, BeamColumnAnalysis: Analyze/Require/TrimBeam/RestoreBeam), EndPlate.cs, ExtendedEndPlate.cs (hooks: PlateBottom, BoltRows, AtPlate, Grip, BoltsToColumn, ColumnStiffening, BuildExtra, PlateWelds, Stiffeners), TubeDiaphragm.cs (ЖТ diaphragms, ring welds, checks), Haunch.cs, Stub.cs, TwoSided.cs, Seat.cs, BearingSeat.cs, Welded.cs, FlangePlates.cs, ColumnWeb.cs, DimSketches.cs, Plugin.cs (type list + codes П1/Ж1/...).
 - New subtypes: build on existing classes and hooks (shared logic: "all works or nothing works"); never copy rules.
 - Build: `./build.sh [2022 ...]` → dist/OokSteel.extension/dlls/<v>/Ook.Steel.dll (net48 2022–24, net8 2025–26, net10 2027).
 - Pictures without Revit: `tools/SketchSvg` (`python3 gen.py ../../src`, `dotnet run -- out.frag [dims]`, headless Chrome screenshot).
 
 ## Deploy and test (Pavel's HOME-PC, Revit 2022)
-- Copy DLL to /mnt/project-files/code/deploy/vN/, wait 10 s, md5sum, then device_commit_files to `C:\Users\Pavel\AppData\Roaming\pyRevit-Master\extensions\OokSteel.extension\dlls\2022\Ook.Steel.dll` (force).
+- Copy DLL to /mnt/project-files/code/deploy/vN/, wait 10 s, md5sum, then device_commit_files to `C:\Users\Pavel\AppData\Roaming\pyRevit-Master\extensions\OokSteel.extension\dlls\2022\Ook.Steel.dll` (force); the same for 2023–2027. Needs Pavel's PC on, Revit closed or restarted after it.
 - Test without the mouse: commit `ook-command.txt` with `SelfTestFile` to the same dlls\2022 folder, wait ~100 s, stage `OokSteel.log`, read only "TEST Result", "FAIL", "TEST    -" lines. Always whole model (`SelfTestSelected` = selection only). Revit freezes ~1–2 min: tell Pavel before each run. "still waiting ... Revit is busy" in the log = an Ook window or pick is open.
 - Do not use computer use (mouse) unless Pavel asks; he pressed the emergency stop once.
 - Code: github.com/Kude5nik/ook-steel. Threads without push rights save /mnt/project-files/code/OokSteel.bundle; the coordinator pushes it.
@@ -193,7 +203,7 @@ Pavel's audience is mostly students; he will make a YouTube video. He accepted i
 
 ## Isometric cards (Pavel 2026-12-22 19:53 Kyiv: "выглядит отлично")
 - AGREED: the cards of the subtype window become isometric pictures drawn by code (UI/Iso.cs, parts list per node, no screenshots). One viewpoint for all nodes, the one of П3 (azimuth 36°, elevation 13°). The dimensions window keeps the flat views.
-- NOT yet: Pavel wants the nodes checked first, so that nothing is redrawn. Do not draw the other cards before he says so. Trial: tools/SketchSvg/IsoProposals.cs (Ж1, ЖТ2, П3), picture beam-column/previews/iso-v2.png.
+- DONE in v102 for all subtypes after his go (2026-12-23 00:28 Kyiv); he corrects single pictures later. Sheets: beam-column/previews/cards-all.png and cards-variants.png.
 
 ## New bolt family (Pavel approved 2026-12-22 21:12 Kyiv "согласен меняем"; designations by Euro norms 21:15; v96)
 - Pavel's "398_Болти сталеві із гайками.rfa" replaces our Bolts.rfa in every connection. Embedded as Resources/Bolts.rfa, loaded as "Bolts (EN ISO 4014)". Made in Revit 2022 by the developer command BoltFamilyMake: 21 types M8–M64, class 10.9, sizes EN ISO 4014 / 4032 / 7089, type names "Bolt EN ISO 4014 M20"; the source table had wrong sizes (M48 held M10).

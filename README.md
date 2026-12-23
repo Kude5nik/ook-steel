@@ -14,8 +14,8 @@ Press **F1** on any Ook button to open its section of this page.
 
 1. Press **Beam to Column**.
 2. Click the column and the beam, in any order. A beam that stands vertically (within 0.5°) counts as a column.
-3. Choose the connection type. Types that do not fit these members are grey, and the reason is written on them.
-4. Check the sizes. They are set from the member sizes. Errors are red, warnings yellow. **Show all checks** lists the passed ones too.
+3. Choose the connection type. Types that do not fit these members are grey, and the reason is written on them. An olive frame marks the recommended type and says why.
+4. Check the sizes. They are set from the member sizes. Errors are red, warnings yellow. **Show all checks** lists the passed ones too. **Fix** beside a failed check finds the nearest sizes that pass. **Build anyway** appears when only a requirement of a norm is not met: the connection is built and keeps the red status.
 5. Press **Create**. The whole connection is one undo step: **Ctrl+Z**.
 
 **Many connections at once:** select the members with a box before pressing the button. The plugin finds every place where a beam meets a column and builds the chosen type at each place.
@@ -37,7 +37,7 @@ You can pick the scale, the sides and whether to turn the views to the column. R
 
 ## Update Welds
 
-This button redraws the weld symbols in the open plan, section or elevation, sized for the view scale. Ticks mean shop welds and crosses mean site welds. Run it again after you change the view scale.
+This button redraws the weld symbols in the open plan, section or elevation, sized for the view scale. Ticks mean shop welds and crosses mean site welds. Each weld is one element, and welds covered by other parts get no symbol. Run it again after you change the view scale.
 
 ## Connection Status
 
@@ -45,7 +45,7 @@ This button checks every connection again and colours its parts in the open view
 
 ## Section Colors
 
-This button colours columns, beams, plates, bolts and welds by type with view filters. You get the same colours in 3D views, plans and sections. Materials are not changed.
+This button colours columns, beams, plates, bolts and welds with view filters: by the role of each part (columns, beams, ribs, end plates and so on) or by section and thickness. You get the same colours in 3D views, plans and sections. Materials are not changed.
 
 ## Connection Templates
 
