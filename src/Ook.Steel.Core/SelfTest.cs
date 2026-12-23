@@ -319,7 +319,7 @@ namespace Ook.Steel.Core
                         {
                             var old = ConnectionStore.Load(doc, cid);
                             if (old == null || !Registry.Types.TryGetValue(old.Kind, out var ot)) continue;
-                            using (var t = new Transaction(doc, "remove existing")) { t.Start(); ot.Restore(doc, old); Flow.DeleteParts(doc, old); t.Commit(); }
+                            using (var t = new Transaction(doc, "remove existing")) { Flow.Begin(t); ot.Restore(doc, old); Flow.DeleteParts(doc, old); Flow.Commit(t); }
                             Line($"Existing connection {old.Kind} on beam {Ids.Value(beamId)} removed for the test (restored afterwards)");
                         }
 
@@ -403,13 +403,13 @@ namespace Ook.Steel.Core
                                 if (rec2.Parts.Count != rec.Parts.Count) errs.Add($"rebuild: {rec2.Parts.Count} parts instead of {rec.Parts.Count}");
                                 using (var t = new Transaction(doc, "delete"))
                                 {
-                                    t.Start();
+                                    Flow.Begin(t);
                                     var r = ConnectionStore.Load(doc, rec2.Id);
-                                    type.Restore(doc, r); Flow.DeleteParts(doc, r); t.Commit();
+                                    type.Restore(doc, r); Flow.DeleteParts(doc, r); Flow.Commit(t);
                                 }
                                 if (rec2.Parts.Any(id => doc.GetElement(id) != null)) errs.Add("delete: parts left in the model");
                                 var after = State();
-                                if (after != beamState) errs.Add($"delete: members not restored ({beamState} -> {after})");
+                                if (!SameState(beamState, after)) errs.Add($"delete: members not restored ({beamState} -> {after})");
                             }
                             catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); }
                             if (made != null)
@@ -426,6 +426,18 @@ namespace Ook.Steel.Core
             Line($"Result: {pass} passed, {fail} failed, {skip} not applicable. " + (stopped ? "STOPPED before the end. " : "") + "Model unchanged.");
             if (show) TaskDialog.Show("Ook self test", rep.ToString());
             return fail == 0 ? Result.Succeeded : Result.Failed;
+        }
+
+        /// <summary>A column end that Revit trims by itself is trimmed anew after the delete, up to 1 mm elsewhere: that is no difference.</summary>
+        static bool SameState(string a, string b)
+        {
+            if (a == b) return true;
+            const string top = @"top (-?[\d.,]+)";
+            double[] Tops(string s) => System.Text.RegularExpressions.Regex.Matches(s, top).Cast<System.Text.RegularExpressions.Match>()
+                .Select(m => double.Parse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            string Rest(string s) => System.Text.RegularExpressions.Regex.Replace(s, top, "top");
+            double[] x = Tops(a), y = Tops(b);
+            return Rest(a) == Rest(b) && x.Length == y.Length && x.Zip(y, (p, q) => Math.Abs(p - q)).All(d => d <= 1.01);
         }
 
         static string MemberState(Element beam)
@@ -543,6 +555,7 @@ namespace Ook.Steel.Core
             // every weld must touch two parts: a line from inside the weld through each of its two faces runs into the part welded there
             // (v92: the haunch of S2m stood 25 mm off its diaphragm and no check saw it)
             var solidParts = all.Where(q => !IsBolt(q) && !Probe.IsWeld(q) && !Families.WeldRingFamily.IsRing((q as FamilyInstance)?.Symbol.FamilyName)).ToList();
+            var tubes = members.Where(m => { try { return GeoUtil.Cylinders(m, Section.AxisOf(m, out _, out _)).Count(x => x.r > U.Ft(40)) > 1; } catch { return false; } }).Select(m => m.Id).ToList();
             foreach (var w in parts.OfType<FamilyInstance>().Where(Probe.IsWeld))
             {
                 var tr = w.GetTransform(); XYZ x = tr.BasisX.Normalize(), y = tr.BasisY.Normalize(), z = tr.BasisZ.Normalize();
@@ -578,9 +591,12 @@ namespace Ook.Steel.Core
                 if (!butt && g2 > 2.5) g2 = Math.Min(g2, Gap(-y, low, low, tip));
                 double g = Math.Max(g1, g2);
                 // a sloped haunch flange has a square end: the groove opens by up to t/2·sinα at half its thickness (α ≤ 35°)
-                if (g1 <= 2.5 && g <= (butt ? Math.Max(2.5, 0.3 * U.Mm(2 * dy)) : 2.5)) continue;
+                double root = rec.Members.Any(m => tubes.Contains(m)) ? 4 : 2.5;      // a plate beside the axis of a round tube leaves a wedge at its far side
+                if (g1 <= root && g <= (butt ? Math.Max(2.5, 0.3 * U.Mm(2 * dy)) : root)) continue;
                 string msg = $"{stage}: {N(w)} (L {U.F(U.Mm(len))}) stands {(g > 900 ? "over 40" : U.F(g))} mm off the part it welds";
                 errs.Add(msg);
+                string V(XYZ q) => $"({q.X:F2} {q.Y:F2} {q.Z:F2})";
+                Log.Write($"TEST weld {Ids.Value(w.Id)}: at ({U.F(U.Mm(tr.Origin.X) % 100000)} {U.F(U.Mm(tr.Origin.Y) % 100000)} {U.F(U.Mm(tr.Origin.Z))}), along {V(x)}, legs {V(y)} {V(z)}, gaps {U.F(g1)} / {U.F(g2)}");
             }
             // bolts at Medium and Fine, welds not at Coarse (one of each family)
             foreach (var fi in parts.Where(x => IsBolt(x) || Probe.IsWeld(x)).OfType<FamilyInstance>().GroupBy(x => x.Symbol.FamilyName).Select(x => x.First()))

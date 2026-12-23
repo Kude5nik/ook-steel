@@ -95,7 +95,7 @@ namespace Ook.Steel.Core
             using (var tg = new TransactionGroup(doc, "Ook: delete connection"))
             {
                 tg.Start();
-                using (var t = new Transaction(doc, "Ook: delete connection")) { t.Start(); type.Restore(doc, rec); DeleteParts(doc, rec); t.Commit(); }
+                using (var t = new Transaction(doc, "Ook: delete connection")) { Begin(t); type.Restore(doc, rec); DeleteParts(doc, rec); Commit(t); }
                 var failed = Neighbours.Refresh(doc);
                 RefreshWelds(doc);
                 tg.Assimilate();
@@ -130,7 +130,7 @@ namespace Ook.Steel.Core
                 try
                 {
                     using (var t = new Transaction(doc, "Ook: remove old connection"))
-                    { t.Start(); foreach (var r in others) { Registry.Types[r.Kind].Restore(doc, r); DeleteParts(doc, r); } t.Commit(); }
+                    { Begin(t); foreach (var r in others) { Registry.Types[r.Kind].Restore(doc, r); DeleteParts(doc, r); } Commit(t); }
                     var ctx = better.Analyze(doc, all);
                     var host = MakeHost(doc, better, ctx);
                     mark.Show(better, ctx, all);
@@ -387,8 +387,7 @@ namespace Ook.Steel.Core
                 ShopParams.Ensure(doc); // Ook Ship Mark / Ook Status (own transaction the first time)
                 using (var t = new Transaction(doc, "Ook: " + type.Title))
                 {
-                    var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new WarningCollector()); t.SetFailureHandlingOptions(fo);
-                    t.Start();
+                    Begin(t);
                     if (old != null) { type.Restore(doc, old); DeleteParts(doc, old); doc.Regenerate(); }
                     var ctx = type.Analyze(doc, members);
                     var rec = new ConnectionRecord { Id = old?.Id ?? Guid.NewGuid().ToString("N"), Kind = type.Kind, Params = p, Members = members.Select(m => m.Id).ToList() };
@@ -418,7 +417,7 @@ namespace Ook.Steel.Core
                     try { Warnings.AddRange(BoltHoles.Cut(doc, rec)); } catch (Exception ex) { Log.Write("Bolt holes: " + ex); Warnings.Add("Bolt holes were not made: " + ex.Message); }
                     Status.AfterBuild(doc, type, ctx, p, rec, Flow.Warnings.ToList()); // erection checks, ship marks, status
                     ConnectionStore.Save(doc, rec, main);
-                    t.Commit();
+                    Commit(t);
                     result = rec;
                 }
                 Families.DetailLevels.Update(doc); // families loaded by an older build: bolts at Medium, no welds at Coarse
@@ -438,6 +437,19 @@ namespace Ook.Steel.Core
             }
             ShowWarnings(type, old != null);
             return result;
+        }
+
+        /// <summary>Starts a transaction that changes members: Revit's warnings are collected, broken geometry joins are released.</summary>
+        internal static void Begin(Transaction t)
+        {
+            var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new WarningCollector()); t.SetFailureHandlingOptions(fo);
+            t.Start();
+        }
+
+        /// <summary>Commits it. Revit may refuse (its error window was cancelled): then nothing was built, and the caller must not go on as if it was.</summary>
+        internal static void Commit(Transaction t)
+        {
+            if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the change, the model was not changed.");
         }
 
         static TemplateHost MakeHost(Document doc, IConnectionType type, object ctx)
@@ -692,8 +704,7 @@ namespace Ook.Steel.Core
                 {
                     using (var t = new Transaction(doc, "Ook: check subtypes"))
                     {
-                        var fo = t.GetFailureHandlingOptions(); fo.SetFailuresPreprocessor(new WarningCollector()); t.SetFailureHandlingOptions(fo);
-                        t.Start(); Registry.Types[rec.Kind].Restore(doc, rec); DeleteParts(doc, rec); t.Commit();
+                        Begin(t); Registry.Types[rec.Kind].Restore(doc, rec); DeleteParts(doc, rec); Commit(t);
                     }
                     foreach (var ty in list)
                         try
@@ -752,8 +763,21 @@ namespace Ook.Steel.Core
     {
         public FailureProcessingResult PreprocessFailures(FailuresAccessor fa)
         {
+            bool resolved = false;
             foreach (var f in fa.GetFailureMessages())
-                if (f.GetSeverity() == FailureSeverity.Warning)
+                if (f.GetSeverity() == FailureSeverity.Error && f.GetFailureDefinitionId() == BuiltInFailures.JoinElementsFailures.CannotKeepJoined
+                    && f.HasResolutions() && f.GetNumberOfResolutions() > 0 && fa.GetAttemptedResolutionTypes(f).Count == 0)
+                {
+                    // a member that was cut or lengthened no longer meets an element its geometry was joined with (Join Geometry): Revit's own
+                    // answer is Unjoin Elements, the elements themselves stay as they are
+                    string who = string.Join(", ", f.GetFailingElementIds().Concat(f.GetAdditionalElementIds()).Distinct().Select(Ids.Value));
+                    Log.Write($"Revit: {f.GetDescriptionText()} {who}: {f.GetCurrentResolutionType()} '{f.GetDefaultResolutionCaption()}'");
+                    if (f.GetCurrentResolutionType() == FailureResolutionType.DeleteElements) continue;
+                    fa.ResolveFailure(f); resolved = true;
+                    string note = "Join Geometry was released, the elements no longer meet: " + who;
+                    if (!Flow.Warnings.Contains(note)) Flow.Warnings.Add(note);
+                }
+                else if (f.GetSeverity() == FailureSeverity.Warning)
                 {
                     var txt = f.GetDescriptionText();
                     Log.Write("Revit warning: " + txt);
@@ -766,7 +790,7 @@ namespace Ook.Steel.Core
                     Log.Write("Revit error (self test, rolled back): " + f.GetDescriptionText());
                     return FailureProcessingResult.ProceedWithRollBack;
                 }
-            return FailureProcessingResult.Continue;
+            return resolved ? FailureProcessingResult.ProceedWithCommit : FailureProcessingResult.Continue;
         }
     }
 }

@@ -3,11 +3,11 @@
 Revit 2022–2027 plugins that build steel connections. Owner: Pavel (talk to him in Russian, his time zone is Europe/Kiev).
 This file replaces the long chat history. Update it whenever Pavel decides something.
 
-## Current state (2026-12-23, v110; update this section first)
-- Newest build v110, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v110/OokSteel-v110.zip`. `main` is far behind; merge only when Pavel asks.
-- On HOME-PC: v101. v102–v110 never ran in Revit. Revit 2023–2027 never ran any build.
+## Current state (2026-12-23, v113; update this section first)
+- Newest build v113, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v113/OokSteel-v113.zip`. `main` is far behind; merge only when Pavel asks.
+- On HOME-PC: v113 for Revit 2022–2027. Tested in Revit 2027 on Pavel's frame "test 27.rvt" (results under "v111–v113"). v102+ never ran in 2022–2026.
 - 47 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
-- To do when the PC is on: (0) `FamilyEnglish`, see "v105"; (1) install the newest build for all six versions WITH the button folders (bundle.yaml changed: English titles, no help link); (2) short test in Revit 2022: the list under "v104", then node views of the S3m (weld symbols: on the joint line, one element per weld, hidden bodies), weld families from the embedded base, the line family, Fix and Build anyway, cards; (3) take the built `OOK_WeldLine *.rfa` from `%AppData%\Ook\SteelConnections\v3\<Revit version>` and embed them, so that no PC needs a detail template; (4) old test files of ours in dlls\2022 (`ook-probe.rfa`, `Bolts (EN ISO 4014)*.rfa`, `ook-pairs`) can go, after a look.
+- To do next, needs Revit 2022 open: `FamilyEnglish`, see "v105", then a new build with the English families, before connections are kept in a real model.
 - Later, only on Pavel's word: lock nut, next category, logos, YouTube links (About.Videos, F1), English names of the embedded families (they and their parameters are Russian), publishing (see "v104").
 
 ## Product rules (Pavel)
@@ -383,3 +383,15 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - Beams' own ends were already safe: joints measure from the location line, and the trim switches the join of that end off.
 - Only framing members drawn vertically; real structural columns are not trimmed by Revit joins.
 - To test in Revit: Pavel's corner (screenshot 11:56: one beam over the column, two that stop short): P1 or R1 from the side (column back at full height, note shown), T2 on top; a second side joint on the same column, delete the first (column stays), delete the second (Revit trims it again); replace side by top and back; a joint lower down on such a column must not touch its top; edit and rebuild.
+
+## v111–v113 (2026-12-23): first runs in Revit 2027 (Pavel 12:07 Kyiv)
+- Author everywhere: "Instagram: @semko_paulo" (About.Author, bundle.yaml written by build.sh); a link in the dimensions window. Replaces "Semko Pavel".
+- The subtype window opens at the top of the list: the focus on the last used card no longer scrolls the page.
+- Icons Beam to Column and Edit Connection in the grey / dark / red palette (`tools/make_icons.py`).
+- Revit window "A group has been changed outside group edit mode" (seen in 2027): came from the detail group that holds the marks of a short weld on a view. Now: two marks and more = the line based family, one line = no group, and the lines are regenerated before they are grouped (round welds, single crosses). Weld symbol transactions never open a Revit window.
+- Members in the user's own model group that is placed more than once: a clear message before anything is built (`Flow.CheckGroups`), Revit would refuse the change.
+- Side joints on a column that Revit had cut back were refused ("lies on the column top"): fixed, `ColumnTop.Height(c, ...)`. A mitred column top (column and beam of the same type) counts by its lowest point (`EndLow`).
+- NEW RULE for side joints: a column that ends lower than the parts of the joint (end plate, stiffeners, top angle, their welds) is lengthened along its axis, at most 250 mm, with a note. Found on R1–R7 at a column drawn to the top of the beam: stiffener welds and upper bolts stood in the air. `ColumnTop.Short / Lengthen`, hooks `Registry.TopShort / Lengthen`; Flow builds in a sub-transaction, takes it back, lengthens, builds again. State `col.reach`; when the connection is deleted a neighbour that needs the length takes the state over. Not done (warning with the reason) when another column stands on top, another joint has a cap plate there, or more than 250 mm are needed.
+- Self tests: `Unattended` answers Revit's warnings and messages and writes their text to the log. `SelfTestPairs`: groups `cut` (columns drawn as beams under the beam) and `twin` (families from the folder `ook-families` next to the log); tube columns drawn with the beam tool are used when the model has no column family.
+- Join Geometry: when a member is cut so that it no longer meets an element it was joined with, Revit raises the ERROR "Can't keep elements joined". `WarningCollector` answers with Revit's own Unjoin Elements and adds a note. All transactions that change members go through `Flow.Begin` / `Flow.Commit`; `Commit` throws when Revit rolled back (before, the plugin went on as if the connection existed).
+- Test artefacts found: a COPY of a column mitred by Revit keeps the mitre without its partner and shows broken geometry, so `CapTest.Make` draws the column anew; a column end trimmed by Revit may come back 1 mm off (`SameState`).

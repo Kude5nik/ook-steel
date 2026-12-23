@@ -110,7 +110,11 @@ namespace Ook.Steel.BeamColumn
             var s = t.Plane(c, c.yBot);
             double half = t.CD / 2, top = s.Z0 + c.hb / s.K + half * Math.Abs(s.M);
             if (s.EndS < -(half + 150)) c.End = -1;
-            else if (s.EndS > half + Pairs.ReachMm) throw new OokException("The beam does not reach the column.");
+            else if (s.EndS > half + Pairs.ReachMm)
+            {
+                Log.Write($"Beam {Ids.Value(beam.Id)}: ends at {U.F(s0)} and {U.F(s1)} mm from the axis of column {Ids.Value(col.Id)}, along the face {U.F(s.EndS)}");
+                throw new OokException("The beam does not reach the column.");
+            }
             if (Math.Abs(s.WebR) > t.CW / 4) throw new OokException($"The beam web is {U.F(Math.Abs(s.WebR))} mm off the column axis.");
             if (t.Top > top + 100) throw new OokException("The column runs on above the beam: a cap plate needs the column to end under the beam.");
             if (t.Top + ColumnTop.CutBack(c) < s.Z0 - Pairs.ReachMm - 60) throw new OokException($"The column ends {U.F(s.Z0 - t.Top)} mm below the beam: more than {U.F(Pairs.ReachMm)} mm, lengthen it first.");

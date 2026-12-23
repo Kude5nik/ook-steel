@@ -146,7 +146,7 @@ namespace Ook.Steel.BeamColumn
                         if (img)
                         {
                             var vt = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(x => x.ViewFamily == ViewFamily.ThreeDimensional);
-                            view = View3D.CreateIsometric(doc, vt.Id); view.Name = "OOK PAIR TEST"; view.DetailLevel = ViewDetailLevel.Fine; view.DisplayStyle = DisplayStyle.HLR;
+                            view = View3D.CreateIsometric(doc, vt.Id); view.Name = "OOK PAIR TEST"; view.DetailLevel = ViewDetailLevel.Fine; view.Scale = 5; view.DisplayStyle = DisplayStyle.HLR;
                         }
                         t.Commit();
                     }
@@ -224,7 +224,21 @@ namespace Ook.Steel.BeamColumn
                                     var errs = Flow.Warnings.Where(w => w.Contains("not created")).ToList();
                                     foreach (var w in Flow.Warnings.Except(errs).Distinct()) Say($"NOTE {c.Name} {code}: {w}");
                                     errs.AddRange(SelfTest.Verify(doc, rec, "create"));
-                                    if (errs.Count > 0) bad++;
+                                    if (errs.Count > 0)
+                                    {
+                                        bad++;
+                                        var mb = doc.GetElement(rec.Members[0]).get_BoundingBox(null); var pad = new XYZ(0.5, 0.5, 0.5);
+                                        foreach (var e in rec.Members.Select(doc.GetElement).Concat(new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance))
+                                            .WherePasses(new BoundingBoxIntersectsFilter(new Outline(mb.Min - pad, mb.Max + pad))).Where(e => !rec.Members.Contains(e.Id) && !rec.Parts.Contains(e.Id))))
+                                        {
+                                            string At(XYZ q) => $"({U.F(U.Mm(q.X) % 100000)}, {U.F(U.Mm(q.Y) % 100000)}, {U.F(U.Mm(q.Z))})";
+                                            var line = (e.Location as LocationCurve)?.Curve; var bx = e.get_BoundingBox(null); var so = GeoUtil.Solids(e);
+                                            var (lo, hi) = GeoUtil.Extents(e, XYZ.Zero, XYZ.BasisX, XYZ.BasisY, XYZ.BasisZ);
+                                            Say($"MEMBER steel {At(new XYZ(lo[0], lo[1], lo[2]))}{At(new XYZ(hi[0], hi[1], hi[2]))}, {(e as FamilyInstance)?.Symbol.Name}");
+                                            Say($"MEMBER {Ids.Value(e.Id)} {(line == null ? "" : "line " + At(line.GetEndPoint(0)) + At(line.GetEndPoint(1)))} box {At(bx.Min)}{At(bx.Max)}, {so.Count} solid(s), {U.F(so.Sum(s => s.Volume) * Math.Pow(U.MmPerFt, 3) / 1000)} cm³");
+                                        }
+                                        foreach (var e in rec.Parts.Take(1).Select(doc.GetElement)) { var bx = e.get_BoundingBox(null); Say($"MEMBER first part z {U.F(U.Mm(bx.Min.Z))}…{U.F(U.Mm(bx.Max.Z))}, x {U.F(U.Mm(bx.Min.X) % 100000)}…{U.F(U.Mm(bx.Max.X) % 100000)}, y {U.F(U.Mm(bx.Min.Y) % 100000)}…{U.F(U.Mm(bx.Max.Y) % 100000)}"); }
+                                    }
                                     foreach (var e in errs.Take(8)) Say($"BAD {c.Name} {code}: {e}");
                                     if (view != null) Shot(doc, view, rec, dir, $"{n:00} {c.Name} {code}".Replace("+", " "));
                                     Say($"OK {c.Name} {code}: {rec.Parts.Count} parts, auto {tAuto} ms, all {time.ElapsedMilliseconds - t0} ms");

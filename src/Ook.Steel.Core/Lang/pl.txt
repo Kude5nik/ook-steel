@@ -1373,3 +1373,5 @@ mm above the column top. The column was not lengthened: => mm nad głowicę słu
 another column stands on it: put the joint of the two columns above the beam => stoi na nim inny słup, umieść styk słupów powyżej belki
 another connection already has a cap plate on it => inne połączenie ma tam już blachę głowicową
 lengthened along its axis by => wydłużony wzdłuż osi o
+Revit did not accept the change, the model was not changed. => Revit nie przyjął zmiany, model nie został zmieniony.
+Join Geometry was released, the elements no longer meet => Połączenie geometrii zostało rozłączone, elementy już się nie stykają

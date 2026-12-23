@@ -31,7 +31,19 @@ namespace Ook.Steel.BeamColumn
             if (k >= slopes.Length) return null;
             double tan = Math.Tan(slopes[k] * Math.PI / 180);
             var shift = new XYZ(U.Ft(200000 + 8000 * (_n % 50)), U.Ft(200000 + 8000 * (_n / 50)), 0); _n++;
-            var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, m[0].Id, shift).First());
+            Element col;
+            if (Pairs.IsVerticalFraming(m[0]) && m[0] is FamilyInstance old && old.Location is LocationCurve olc)
+            {
+                // drawn anew: the copy of a column that Revit has mitred with a beam keeps the mitre without its partner and shows broken geometry
+                var fresh = doc.Create.NewFamilyInstance(olc.Curve.CreateTransformed(Transform.CreateTranslation(shift)), old.Symbol, Place.LevelFor(doc, m[0], olc.Curve.GetEndPoint(0)), StructuralType.Beam);
+                foreach (var bip in new[] { BuiltInParameter.YZ_JUSTIFICATION, BuiltInParameter.Y_JUSTIFICATION, BuiltInParameter.Z_JUSTIFICATION, BuiltInParameter.Y_OFFSET_VALUE, BuiltInParameter.Z_OFFSET_VALUE, BuiltInParameter.STRUCTURAL_BEND_DIR_ANGLE })
+                {
+                    var from = old.get_Parameter(bip); var to = fresh.get_Parameter(bip); if (from == null || to == null || to.IsReadOnly) continue;
+                    if (from.StorageType == StorageType.Integer) to.Set(from.AsInteger()); else to.Set(from.AsDouble());
+                }
+                col = fresh;
+            }
+            else col = doc.GetElement(ElementTransformUtils.CopyElement(doc, m[0].Id, shift).First());
             doc.Regenerate();
             var axis = Section.AxisOf(col, out _, out _); var up = axis.Z < 0 ? -axis : axis;
             var x = c.Round ? XYZ.BasisX : web ? c.Col.W : c.Col.D; x = (x - up * x.DotProduct(up)).Normalize();

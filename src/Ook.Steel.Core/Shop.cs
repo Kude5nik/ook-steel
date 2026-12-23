@@ -273,7 +273,7 @@ namespace Ook.Steel.Core
             double c = WrenchRadius(s);
             foreach (var (end, z0, dir, ext, rClash) in new[]
             {
-                (blind ? "end" : "nut", 1.0, -head, nutExt, blind ? 0.6 * TypeMm(sym, ParamNames.HoleDiameter) : Math.Max(e, d2) / 2),
+                (blind ? "end" : "nut", 1.0, -head, nutExt, blind ? 0.6 * Math.Max(d, U.Mm(ParamNames.Get(sym, ParamNames.HoleDiameter)?.AsDouble() ?? 0)) : Math.Max(e, d2) / 2),
                 ("head", grip + 1.0, head, headExt, Math.Max(e, ParamNames.Get(fi, ParamNames.WasherHead)?.AsInteger() == 1 ? d2 : 0) / 2)
             })
             {
