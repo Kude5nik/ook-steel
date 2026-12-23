@@ -37,7 +37,7 @@ namespace Ook.Steel.Core.UI
                     if (ctxs.Count == 0 || !done.Add(string.Join(",", ctxs.Keys.Select(k => k.Kind)))) continue;
                     if (++n > 4) break;
                     var type = ctxs.Keys.Last(); var ctx = ctxs[type];
-                    LastSubtype.Preview = type.Kind;
+                    LastSubtype.Preview = type.Kind; List<FieldDef> fields0() => type.Fields(doc, ctx);
                     Shot(new SubtypeWindow("Beam to Column", types, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null), folder, n + "-subtypes");
 
                     if (n == 1) // the second beam of several at one column
@@ -45,6 +45,14 @@ namespace Ook.Steel.Core.UI
                         Shot(new SubtypeWindow("Beam to Column", types, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null, null, type.Kind), folder, "each-subtypes");
                         var h = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => AutoSize.Defaults(type, doc, ctx), Step = Lang.T("Beam") + " 2 / 3", OkText = Lang.T("Next beam"), NextName = () => "T" };
                         Shot(new ParamWindow(type, type.Fields(doc, ctx), h.Defaults(), v => type.Evaluate(ctx, v), false, h, ctx: ctx, back: true), folder, "each-params");
+                    }
+
+                    if (fields0().FirstOrDefault(f => f.Key == "info_W" && f.Inner != null) != null)
+                    {
+                        var h2 = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => AutoSize.Defaults(type, doc, ctx), NextName = () => "T" };
+                        ParamWindow W() => new ParamWindow(type, type.Fields(doc, ctx), h2.Defaults(), v => type.Evaluate(ctx, v), false, h2, ctx: ctx);
+                        Shot(W(), folder, n + "-typing", w => Log.Write("UI typing: " + ((ParamWindow)w).Type("info_W", "1", false)));
+                        Shot(W(), folder, n + "-typed", w => { foreach (var x in new[] { "250", "145", "250", "300", "250" }) Log.Write($"UI typing {Registry.Code(type.Kind)}: " + ((ParamWindow)w).Type("info_W", x, true)); });
                     }
 
                     using (var mark = new Highlight(uidoc))

@@ -807,6 +807,13 @@ namespace Ook.Steel.Core.UI
         }
 
         /// <summary>Errors and warnings only ↔ every check.</summary>
+        /// <summary>Window pictures (UiShots): types a number as the user does and leaves the field (done) or not; returns what the window shows.</summary>
+        internal string Type(string key, string text, bool done)
+        {
+            var tb = (TextBox)_inputs[key]; tb.Text = text;
+            if (done) { Take(); Limit(key); }
+            return $"{text}{(done ? " + Enter" : "")} → field {tb.Text}, present size {Values.S(key)}, button {(_ok.IsEnabled ? "on" : "off")}, \"{string.Concat(_sum.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text))}\"";
+        }
         internal void ToggleChecks() { _allChecks = !_allChecks; Refresh(); }
 
         /// <summary>Text of a failed "sizes add up" check → the plate size, what was typed and what the bolts give.</summary>

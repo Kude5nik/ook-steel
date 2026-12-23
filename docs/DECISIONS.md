@@ -5,6 +5,7 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Current state (2026-12-23 18:20 Kyiv; update this section first)
 - Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
+- v116 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 18:47 Kyiv), `/mnt/project-files/code/deploy/v116/`: v115 + dimensions window (see "v116"). Run in 2022 only.
 - v115 = v114 + several beams at one column. Installed on HOME-PC for Revit 2022–2027 with the button folders (2026-12-23 18:29 Kyiv); files in `/mnt/project-files/code/deploy/v115/`. Run only in 2022: short node test 85 passed, 0 failed; schedules, node views, delete button, damaged weld family, `SwitchTest` (switch Welds, status colours), `EachTest` (4 columns with 4 beams, pinned and R1 + P2w: built together, no overlaps).
 - Not run: the windows of the several-beams flow by hand in Revit (order of windows, Back, Cancel, the overlap question), v115 in 2023–2027.
 - No new nodes or categories for now, only what exists; the lock nut stays in the bolt family, switched off (Pavel 2026-12-23 15:35 Kyiv).
@@ -435,3 +436,9 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - More than 4 beams, or beams at several columns: mass placement as before.
 - Bolt rows of end plates and haunches are whole millimetres (v114); parts hidden behind a member get no dimensions in that node view.
 - "Connection Status.pushbutton" may stay on disk: the layout in `Steel Tools.panel/bundle.yaml` does not list it, so pyRevit does not show it.
+
+## v116: dimensions window (Pavel 2026-12-23 18:34 Kyiv)
+- A typed number is taken over and checked only when it is complete: Enter, or leaving the field. Never on a timer, never while typing. The first Enter takes the number, the next one presses the main button.
+- The same numbers must always give the same result. Cause of the bug: the tuner moved the gap to the column to satisfy a check although the plate width was typed, and the gap is part of that width (145 typed, 252 came out). `AutoSize.Solve` now locks every value that changes a typed size.
+- R4w: the beam ends outside the column flanges by default (gap as in P1w), so all web bolts can be tightened; the fin plate is wider by default. The gap can still be typed.
+- `SizeTest`: both ends and the middle of the range of every plate size, typed twice (303 right, 0 wrong; it stops after 150 s, so not every subtype on every section). `UiShots` types numbers in the window.
