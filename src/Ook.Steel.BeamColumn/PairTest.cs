@@ -20,7 +20,7 @@ namespace Ook.Steel.BeamColumn
     /// </summary>
     static class PairTest
     {
-        class Case { public string Group, Name; public string Shape; public double A, T; public double[] Beams; public double[] Angles; public bool Web, Channel, Multi; }
+        class Case { public string Group, Name; public string Shape; public double A, T; public double[] Beams; public double[] Angles; public bool Web, Channel, Multi, Drawn, Cut; }   /* Drawn: the column is a vertical framing member; Cut: it ends at the beam and Revit joins them */
 
         static IEnumerable<Case> Cases()
         {
@@ -31,6 +31,12 @@ namespace Ook.Steel.BeamColumn
                 yield return new Case { Group = g, Shape = "box", A = a, T = t, Beams = new[] { b }, Angles = new[] { 0.0 }, Channel = g == "channel" };
             foreach (var (a, t, b, g) in new[] { (168.0, 8.0, 200.0, "round"), (273, 10, 330, "round"), (426, 14, 500, "round"), (273, 10, 200, "channel"), (273, 10, 300, "channel") })
                 yield return new Case { Group = g, Shape = "round", A = a, T = t, Beams = new[] { b }, Angles = new[] { 0.0 }, Channel = g == "channel" };
+            // columns of two channels: families in the folder "ook-families" next to the log, or in the model; A: which of them
+            foreach (var a in new[] { 0.0, 1 }) foreach (var b in new[] { 160.0, 300 }) foreach (bool web in new[] { false, true })
+                yield return new Case { Group = "twin", Shape = "twin", A = a, Beams = new[] { b }, Angles = new[] { 0.0 }, Web = web, Drawn = true };
+            // columns drawn as beams and trimmed by Revit under the beam
+            foreach (var (a, b) in new[] { (300.0, 300.0), (300, 450), (400, 600) }) foreach (bool web in new[] { false, true })
+                yield return new Case { Group = "cut", Shape = "I", A = a, Beams = new[] { b }, Angles = new[] { 0.0 }, Web = web, Drawn = true, Cut = true };
             // several beams at one level
             var two = new[] { new[] { 300.0, 300 }, new[] { 300.0, 200 }, new[] { 450.0, 200 } };
             foreach (var h in two)
@@ -63,7 +69,7 @@ namespace Ook.Steel.BeamColumn
                 var fi = column ? Column(doc, sym, new XYZ(U.Ft(150000), U.Ft(150000), level.ProjectElevation), level)
                     : doc.Create.NewFamilyInstance(Line.CreateBound(new XYZ(U.Ft(150000), U.Ft(160000), level.ProjectElevation), new XYZ(U.Ft(153000), U.Ft(160000), level.ProjectElevation)), sym, level, StructuralType.Beam);
                 doc.Regenerate();
-                try { var s = Section.Read(fi); return s.Box ? "box" : s.Channel ? "channel" : "I"; }
+                try { var s = Section.Read(fi); return s.Pair != null ? "twin" : s.Box ? "box" : s.Channel ? "channel" : "I"; }
                 catch (OokException) { var r = GeoUtil.Cylinders(fi, column ? XYZ.BasisZ : XYZ.BasisX).Select(x => x.r).ToList(); return r.Count > 1 && r.Max() - r.Min() > U.Ft(1) ? "round" : null; /* a tube, not a solid column */ }
                 finally { doc.Delete(fi.Id); }
             }
@@ -77,6 +83,15 @@ namespace Ook.Steel.BeamColumn
             fi.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM)?.Set(0.0);
             fi.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_PARAM)?.Set(level.Id);
             fi.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM)?.Set(U.Ft(height));
+            doc.Regenerate();
+            return fi;
+        }
+
+        /// <summary>A vertical framing member used as a column.</summary>
+        static FamilyInstance Standing(Document doc, FamilySymbol sym, XYZ p, Level level, double height)
+        {
+            if (!sym.IsActive) { sym.Activate(); doc.Regenerate(); }
+            var fi = doc.Create.NewFamilyInstance(Line.CreateBound(p, p + XYZ.BasisZ * U.Ft(height)), sym, level, StructuralType.Beam);
             doc.Regenerate();
             return fi;
         }
@@ -113,6 +128,16 @@ namespace Ook.Steel.BeamColumn
                                 if (shape == null) continue;
                                 if (!map.TryGetValue(shape, out var l)) map[shape] = l = new List<FamilySymbol>(); l.AddRange(syms);
                             }
+                        var own = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-families");
+                        if (Directory.Exists(own) && groups.Any(x => x == "twin" || x == "*"))
+                            foreach (var file in Directory.GetFiles(own, "*.rfa").OrderBy(x => x))
+                                if (doc.LoadFamily(file, out var fam) && fam != null)
+                                {
+                                    var shape = ShapeOf(doc, fam, false, level) ?? "?"; Say($"family loaded {fam.Name}: {shape}");
+                                    if (!beams.TryGetValue(shape, out var l)) beams[shape] = l = new List<FamilySymbol>();
+                                    l.AddRange(fam.GetFamilySymbolIds().Select(doc.GetElement).OfType<FamilySymbol>());
+                                }
+                                else Say("family not loaded " + file);
                         if (img)
                         {
                             var vt = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(x => x.ViewFamily == ViewFamily.ThreeDimensional);
@@ -132,10 +157,10 @@ namespace Ook.Steel.BeamColumn
                             using (var t = new Transaction(doc, "members"))
                             {
                                 SelfTest.Quiet(t); t.Start();
-                                var cs = PickColumn(cols, c);
+                                var cs = c.Drawn ? (c.Shape == "twin" ? (beams.TryGetValue("twin", out var tw) ? tw.Skip((int)c.A).FirstOrDefault() : null) : PickBeam(beams, "I", c.A)) : PickColumn(cols, c);
                                 if (cs == null) { Say($"SKIP {c.Name}: no {c.Shape} column family in the model"); t.RollBack(); continue; }
                                 var at = new XYZ(U.Ft(200000), U.Ft(150000), level.ProjectElevation);
-                                var col = Column(doc, cs, at, level, top ? 2500 : 4000); members.Add(col);
+                                var col = c.Drawn ? Standing(doc, cs, at, level, top || c.Cut ? 2500 : 4000) : Column(doc, cs, at, level, top ? 2500 : 4000); members.Add(col);
                                 var ctx0 = c.Shape == "round" ? null : Section.Read(col);
                                 var x = ctx0 == null ? XYZ.BasisX : c.Web ? ctx0.W : ctx0.D;
                                 for (int i = 0; i < c.Angles.Length; i++)
@@ -153,6 +178,8 @@ namespace Ook.Steel.BeamColumn
                                     members.Add(b);
                                 }
                                 if (members.Count < 2) { t.RollBack(); continue; }
+                                doc.Regenerate();
+                                if (c.Cut) Say($"{c.Name}: the column was drawn to 2500, its steel ends at {U.F(Math.Round(ColumnTop.Height(col, XYZ.BasisZ, at), 1))}");
                                 if (t.Commit() != TransactionStatus.Committed) { Say($"SKIP {c.Name}: Revit refused the members"); continue; }
                             }
                             Say($"=== {c.Name}: column {BeamColumnAnalysis.TypeName(members[0])}, beam(s) {string.Join(" + ", members.Skip(1).Select(BeamColumnAnalysis.TypeName))}");
@@ -212,7 +239,7 @@ namespace Ook.Steel.BeamColumn
 
         static HashSet<string> Autos(IConnectionType type, Document doc, object ctx) => new HashSet<string>(type.Fields(doc, ctx).Where(f => f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice).Select(f => f.Key));
 
-        static string NameOf(Case c) => (c.Shape == "I" ? $"{c.A}К{c.T}" : $"{(c.Shape == "box" ? "sq" : "d")}{c.A}x{c.T}") + "+" + (c.Channel ? "ch" : "") + string.Join("+", c.Beams.Select(b => b.ToString()))
+        static string NameOf(Case c) => (c.Cut ? "cut " : "") + (c.Shape == "twin" ? "twin" + (c.A + 1) : c.Shape == "I" ? $"{c.A}К{c.T}" : $"{(c.Shape == "box" ? "sq" : "d")}{c.A}x{c.T}") + "+" + (c.Channel ? "ch" : "") + string.Join("+", c.Beams.Select(b => b.ToString()))
             + (c.Web ? " web" : "") + (c.Multi ? " at " + string.Join("-", c.Angles) : "");
 
         static FamilySymbol PickColumn(Dictionary<string, List<FamilySymbol>> cols, Case c)

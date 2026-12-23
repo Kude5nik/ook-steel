@@ -204,7 +204,14 @@ namespace Ook.Steel.Core.UI
             Apply();
             root.Children.Add(scroll); Content = root;
             // Enter takes the subtype used last when it fits these members; the page still starts with the recommended ones
-            if (last != null && last.IsEnabled) Loaded += (s, e) => { last.Focus(); Dispatcher.BeginInvoke(new Action(() => scroll.ScrollToTop()), System.Windows.Threading.DispatcherPriority.ContextIdle); };
+            // (the focus used to scroll the page down to that card, Pavel 2026-12-23: until the window is up, nothing may scroll it)
+            bool up = false;
+            page.RequestBringIntoView += (s, e) => { if (!up) e.Handled = true; };
+            Loaded += (s, e) =>
+            {
+                if (last != null && last.IsEnabled) last.Focus();
+                Dispatcher.BeginInvoke(new Action(() => { scroll.ScrollToTop(); up = true; }), System.Windows.Threading.DispatcherPriority.ContextIdle);
+            };
             PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { DialogResult = false; e.Handled = true; } };
         }
     }

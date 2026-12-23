@@ -2,9 +2,11 @@ from PIL import Image, ImageDraw, ImageFont
 import math
 S=384; k=S/96
 INK=(25,32,45)
-COLF=(40,95,170); COLW=(120,165,220)      # column flange / web
-BMF=(110,60,160); BMW=(185,150,225)       # beam flange / web
-PLT=(215,55,50)                          # plates, stiffeners, seat
+# palette of the subtype cards (Pavel 2026-12-23): light grey column, darker grey beam, dark ribs, red plates
+COLF=(176,180,186); COLW=(222,225,229)    # column flange / web
+BMF=(112,116,123); BMW=(168,172,179)      # beam flange / web
+RIB=(62,65,72)                           # column stiffeners
+PLT=(224,67,56)                          # plates, stiffeners, seat
 BOLT=(25,32,45)
 GRN=(40,150,80); YEL=(245,190,20); RED=(210,45,45)
 PAPER=(255,255,255); GREY=(215,220,228)
@@ -22,11 +24,12 @@ def node(d, s=1.0, ox=0, oy=0):
     # column: flanges + web
     r(14,2,30,94,COLW); r(4,2,14,94,COLF); r(30,2,40,94,COLF)
     # stiffeners in the column at beam flange levels
-    r(14,22,30,29,PLT,2.5); r(14,58,30,65,PLT,2.5)
+    r(14,22,30,29,RIB,2.5); r(14,58,30,65,RIB,2.5)
     # beam: web + flanges
     r(40,29,94,58,BMW); r(40,22,94,29,BMF); r(40,58,94,65,BMF)
-    # seat: plate + triangular stiffener
-    r(40,65,70,71,PLT,2.5); P(d,[T(40,71),T(64,71),T(40,92)],PLT,2.5*s)
+    # end plate, seat: plate + triangular stiffener
+    r(40,14,51,65,PLT,2.5)
+    r(40,65,72,72,PLT,2.5); P(d,[T(40,72),T(66,72),T(40,94)],PLT,2.5*s)
 def node_sm(d,ox,oy,s): node(d,s,ox,oy)
 
 # 1 Beam to column
@@ -36,10 +39,12 @@ im,d=new(); node(d)
 ang=math.radians(-45)
 rot=lambda pts,cx,cy:[(cx+x*math.cos(ang)-y*math.sin(ang), cy+x*math.sin(ang)+y*math.cos(ang)) for x,y in pts]
 cx,cy=64,62
-P(d,rot([(-34,-10),(22,-10),(22,10),(-34,10)],cx,cy),(255,205,60))
-P(d,rot([(22,-10),(38,0),(22,10)],cx,cy),(245,225,190))
-P(d,rot([(32,-3.5),(38,0),(32,3.5)],cx,cy),INK,1)
-P(d,rot([(-44,-10),(-34,-10),(-34,10),(-44,10)],cx,cy),(230,120,140))
+P(d,rot([(-47,-14),(26,-14),(45,0),(26,14),(-47,14)],cx,cy),(255,255,255),0)   # white rim: the pencil stands out from the node
+P(d,rot([(-34,-10),(22,-10),(22,10),(-34,10)],cx,cy),(70,74,82))
+P(d,rot([(-34,-3.5),(22,-3.5),(22,3.5),(-34,3.5)],cx,cy),(128,133,142),0)
+P(d,rot([(22,-10),(38,0),(22,10)],cx,cy),(238,226,208))
+P(d,rot([(30,-5),(38,0),(30,5)],cx,cy),INK,1)
+P(d,rot([(-44,-10),(-34,-10),(-34,10),(-44,10)],cx,cy),PLT)
 save(im,'edit-connection')
 # 3 Update welds: T-joint, one big weld centred, refresh arrow
 im,d=new()

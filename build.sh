@@ -30,4 +30,7 @@ for v in ${@:-2022 2023 2024 2025 2026 2027}; do
 done
 for p in "${pids[@]}"; do wait $p || fail=1; done
 [ $fail = 0 ] || { echo "BUILD FAILED"; exit 1; }
+# the author on every button is the one of the dimensions window (UI/About.cs, the only place to change it)
+author=$(sed -n 's/.*const string Author = "\(.*\)";.*/\1/p' src/Ook.Steel.Core/UI/About.cs)
+find dist -name bundle.yaml -exec sed -i "s|^author: .*|author: \"$author\"|" {} +
 echo "Build OK"

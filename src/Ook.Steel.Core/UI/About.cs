@@ -11,7 +11,9 @@ namespace Ook.Steel.Core.UI
     /// connection, and the video links.</summary>
     public static class About
     {
-        public const string Author = "Semko Pavel";
+        /// <summary>The same in every language; build.sh writes it on the buttons too (Pavel 2026-12-23).</summary>
+        public const string Author = "Instagram: @semko_paulo";
+        const string AuthorUrl = "https://www.instagram.com/semko_paulo/";
         /// <summary>Video per connection kind; the key "" is the general one. Empty until Pavel makes them: then F1 and the link do nothing
         /// and the link is not shown.</summary>
         static readonly Dictionary<string, string> Videos = new Dictionary<string, string>();
@@ -30,7 +32,9 @@ namespace Ook.Steel.Core.UI
             sp.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Foreground = Look.For(Severity.Warning),
                 Text = Lang.T("Only detailing is checked. The strength of the connection depends on the forces in the members and must be verified by calculation.") });
             var line = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Brushes.DimGray, Margin = new Thickness(0, 2, 0, 0) };
-            line.Inlines.Add(new Run(Lang.T("Author") + ": " + Author + " · " + Lang.T("Free for everyone, also for paid projects. Selling the plugin is not allowed without the author's consent.")));
+            line.Inlines.Add(new Run(Lang.T("Author") + ": "));
+            var me = new Hyperlink(new Run(Author)); me.Click += (s, e) => Open(AuthorUrl); line.Inlines.Add(me);
+            line.Inlines.Add(new Run(" · " + Lang.T("Free for everyone, also for paid projects. Selling the plugin is not allowed without the author's consent.")));
             if (Video(kind) is string url)
             {
                 var link = new Hyperlink(new Run(Lang.T("Video") + " (F1)")); link.Click += (s, e) => Open(url);

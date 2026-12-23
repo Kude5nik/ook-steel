@@ -5,4 +5,4 @@ tooltip:
   de_de: "Prüft alle Anschlüsse erneut (Konstruktions- und Montageprüfungen, geänderte oder gelöschte Bauteile), schreibt die Parameter Ook Status und Ook Ship Mark und färbt die Teile in der aktiven Ansicht: grün OK, gelb Warnungen, rot Fehler. Erneut drücken zum Aktualisieren oder Entfernen der Farben."
   fr_fr: "Vérifie à nouveau tous les assemblages (règles constructives et de montage, éléments modifiés ou supprimés), écrit les paramètres Ook Status et Ook Ship Mark et colore les pièces dans la vue active : vert OK, jaune avertissements, rouge erreurs. Appuyez à nouveau pour actualiser ou effacer les couleurs."
   pl: "Ponownie sprawdza wszystkie węzły (zasady konstrukcyjne i montażowe, zmienione lub usunięte elementy), zapisuje parametry Ook Status i Ook Ship Mark i koloruje części w aktywnym widoku: zielony OK, żółty ostrzeżenia, czerwony błędy. Naciśnij ponownie, aby odświeżyć lub usunąć kolory."
-author: Semko Pavel
+author: "Instagram: @semko_paulo"
