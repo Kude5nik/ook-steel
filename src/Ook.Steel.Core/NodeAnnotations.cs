@@ -17,7 +17,7 @@ namespace Ook.Steel.Core
     {
         public const string BreakFamily = "OOK_BreakLine";
         /// <summary>On paper, mm: break line inside the crop edge, its length beyond the member (the ends of the family add 3 mm by themselves), first row of dimensions from the crop edge.</summary>
-        const double Inset = 0.3, Overhang = 0, FirstRow = 8;
+        const double Inset = 2, Overhang = 0, FirstRow = 8;
         /// <summary>The strip of the family that hides the rest of the member (named by FamilyEnglish).</summary>
         const string MaskDepth = "Mask Depth";
 
