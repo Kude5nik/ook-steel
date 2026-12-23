@@ -17,7 +17,7 @@ namespace Ook.Steel.Core.Families
     /// root, written by the plugin for schedules). Types Shop / Site, type parameter Radius (root radius = tube radius).
     /// Local axes: origin on the host face at radius R + 2 mm from the tube axis, X = radial at the start of the arc,
     /// Z out of the host face; the arc runs from X toward Y = Z × X. The tube axis is at (−(R + 2), 0, 0).
-    /// Built on first use for each tube diameter, cached in %AppData%\Ook\SteelConnections.
+    /// Built on first use for each tube diameter, cached in %AppData%\Ook\SteelConnections (WeldFamily.CachePath).
     /// </summary>
     public static class WeldRingFamily
     {

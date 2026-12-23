@@ -38,6 +38,13 @@ namespace Ook.Steel.Core.UI
             catch { }
         }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnableWindow(IntPtr hWnd, bool enable);
+        /// <summary>Label of a connection card: pinned (teal) or rigid (violet), colours that no status or part uses.</summary>
+        public static UIElement Joint(bool rigid) => new Border
+        {
+            Background = new SolidColorBrush(rigid ? Color.FromRgb(0x6a, 0x3d, 0x9a) : Color.FromRgb(0x00, 0x6d, 0x77)), CornerRadius = new CornerRadius(3), Padding = new Thickness(7, 1, 7, 2),
+            Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
+            Child = new TextBlock { Text = Lang.T(rigid ? "Rigid" : "Pinned"), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12 }
+        };
         public static string Mark(Severity l) => l == Severity.Error ? "✖" : l == Severity.Warning ? "▲" : l == Severity.Info ? "•" : "✔";
     }
 
@@ -99,6 +106,7 @@ namespace Ook.Steel.Core.UI
             Dictionary<string, string> best = null;
             try { best = Registry.Recommend?.Invoke(types.Where(x => (reasons == null || !reasons.ContainsKey(x)) && (usedKind == null || x.Kind != usedKind)).ToList(), x => ctxOf?.Invoke(x)); }
             catch (Exception ex) { Log.Write("Recommend: " + ex); }
+            var cards = new List<(IConnectionType t, Button card, int group)>();
             foreach (var t in types)
             {
                 bool used = usedKind != null && t.Kind == usedKind, isLast = !used && LastSubtype.Is(t.Kind);
@@ -106,12 +114,11 @@ namespace Ook.Steel.Core.UI
                 var sp = new StackPanel();
                 sp.Children.Add(Registry.Picture(t, why == null ? ctxOf?.Invoke(t) : null, counts != null).ToElement(240));
                 sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
-                sp.Children.Add(new TextBlock { Text = Lang.T(t.Description), Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11 });
-                // mass placement (counts): many beams, so only the limit
-                if (Registry.SlopeText(t.Kind, why == null && counts == null ? ctxOf?.Invoke(t) : null) is string slope)
-                    sp.Children.Add(new TextBlock { Text = Lang.T(slope), Foreground = Brushes.Black, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
-                if (Registry.Limits.TryGetValue(t.Kind, out var limit))
-                    sp.Children.Add(new TextBlock { Text = Lang.T(limit), Foreground = Brushes.Black, TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
+                sp.Children.Add(Look.Joint(Registry.IsRigid(t)));
+                // the rest is in the tooltip (Pavel 2026-12-23); mass placement (counts): many beams, so only the slope limit
+                var tip = new List<string> { Lang.T(t.Description) };
+                if (Registry.SlopeText(t.Kind, why == null && counts == null ? ctxOf?.Invoke(t) : null) is string slope) tip.Add(Lang.T(slope));
+                if (Registry.Limits.TryGetValue(t.Kind, out var limit)) tip.Add(Lang.T(limit));
                 if (used)
                     sp.Children.Add(new TextBlock { Text = Lang.T("Already used"), Foreground = LastBrush, FontWeight = FontWeights.Bold, Width = 240, FontSize = 13, Margin = new Thickness(0, 4, 0, 0) });
                 string pick = null; best?.TryGetValue(t.Kind, out pick);
@@ -130,30 +137,56 @@ namespace Ook.Steel.Core.UI
                     sp.Children.Add(new TextBlock { Text = Lang.T("Not for these members") + ": " + Lang.T(why), Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 var b = new Button { Content = sp, Margin = new Thickness(6), Padding = new Thickness(8), Background = Brushes.White, Tag = t, IsEnabled = why == null && !used };
                 if (used) { b.BorderBrush = LastBrush; b.BorderThickness = new Thickness(2); b.Padding = new Thickness(7); b.Opacity = 0.8; }
-                else if (why != null) { b.Opacity = 0.55; ToolTipService.SetShowOnDisabled(b, true); b.ToolTip = Lang.T(why); }
+                else if (why != null) { b.Opacity = 0.55; }
+                b.ToolTip = new TextBlock { Text = string.Join("\n\n", tip), TextWrapping = TextWrapping.Wrap, MaxWidth = 360 };
+                ToolTipService.SetShowOnDisabled(b, true); ToolTipService.SetShowDuration(b, 60000);
                 if (isLast) { b.BorderBrush = LastBrush; b.BorderThickness = new Thickness(2); b.Padding = new Thickness(7); last = b; }
                 if (pick != null) { b.BorderBrush = BestBrush; b.BorderThickness = new Thickness(3); b.Padding = new Thickness(6); }
                 b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; LastSubtype.Set(Selected.Kind); DialogResult = true; };
-                var into = groups[pick != null ? 0 : why == null || used ? 1 : 2].wrap.Children;
+                int gi = pick != null ? 0 : why == null || used ? 1 : 2; cards.Add((t, b, gi));
+                var into = groups[gi].wrap.Children;
                 if (isLast && why == null) into.Insert(0, b); else into.Add(b);
             }
             var page = new StackPanel { Margin = new Thickness(6) };
-            foreach (var (text, wrap) in groups.Where(g => g.wrap.Children.Count > 0))
+            var parts = new List<(StackPanel part, TextBlock head, int group)>();
+            for (int gi = 0; gi < groups.Length; gi++)
             {
-                var part = new StackPanel { Tag = text };
-                part.Children.Add(new TextBlock { Text = Lang.T(text) + " (" + wrap.Children.Count + ")", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(14, 10, 12, 4) });
-                part.Children.Add(wrap); page.Children.Add(part);
+                if (groups[gi].wrap.Children.Count == 0) continue;
+                var part = new StackPanel();
+                var head = new TextBlock { FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(14, 10, 12, 4) };
+                part.Children.Add(head); part.Children.Add(groups[gi].wrap); page.Children.Add(part); parts.Add((part, head, gi));
             }
             var scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             var root = new DockPanel();
-            var unfit = page.Children.OfType<StackPanel>().FirstOrDefault(p => (string)p.Tag == groups[2].title);
-            if (unfit != null)
+            // filter: all, pinned or rigid; both the filter and the tick start afresh every time, people should see what else there is (Pavel)
+            bool? rigid = null; bool hideUnfit = false;
+            void Apply()
             {
-                // off every time the window opens: people should see what else there is (Pavel)
-                var hide = new CheckBox { Content = Lang.T("Hide unsuitable types"), Margin = new Thickness(20, 10, 12, 4), HorizontalAlignment = HorizontalAlignment.Left };
-                hide.Checked += (s, e) => unfit.Visibility = Visibility.Collapsed; hide.Unchecked += (s, e) => unfit.Visibility = Visibility.Visible;
-                DockPanel.SetDock(hide, Dock.Top); root.Children.Add(hide);
+                foreach (var c in cards) c.card.Visibility = rigid == null || Registry.IsRigid(c.t) == rigid ? Visibility.Visible : Visibility.Collapsed;
+                foreach (var (part, head, gi) in parts)
+                {
+                    int n = cards.Count(c => c.group == gi && c.card.Visibility == Visibility.Visible);
+                    head.Text = Lang.T(groups[gi].title) + " (" + n + ")";
+                    part.Visibility = n == 0 || gi == 2 && hideUnfit ? Visibility.Collapsed : Visibility.Visible;
+                }
             }
+            var bar = new WrapPanel { Margin = new Thickness(20, 10, 12, 4) };
+            var filters = new List<ToggleButton>();
+            foreach (var (text, value) in new[] { ("All types", (bool?)null), ("Pinned", false), ("Rigid", true) })
+            {
+                var tb = new ToggleButton { Content = Lang.T(text) + " (" + cards.Count(c => value == null || Registry.IsRigid(c.t) == value) + ")", IsChecked = value == null, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 0, 4, 0), Focusable = false };
+                tb.Click += (s, e) => { rigid = value; foreach (var o in filters) o.IsChecked = o == tb; Apply(); scroll.ScrollToTop(); };
+                filters.Add(tb); bar.Children.Add(tb);
+            }
+            if (cards.Any(c => c.group == 2))
+            {
+                var hide = new CheckBox { Content = Lang.T("Hide unsuitable types"), Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                hide.Checked += (s, e) => { hideUnfit = true; Apply(); }; hide.Unchecked += (s, e) => { hideUnfit = false; Apply(); };
+                bar.Children.Add(hide);
+            }
+            bar.Children.Add(new TextBlock { Text = Lang.T("Point at a card for its description"), Foreground = Brushes.Gray, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) });
+            DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar);
+            Apply();
             root.Children.Add(scroll); Content = root;
             // Enter takes the subtype used last when it fits these members; the page still starts with the recommended ones
             if (last != null && last.IsEnabled) Loaded += (s, e) => { last.Focus(); Dispatcher.BeginInvoke(new Action(() => scroll.ScrollToTop()), System.Windows.Threading.DispatcherPriority.ContextIdle); };
@@ -343,6 +376,7 @@ namespace Ook.Steel.Core.UI
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(host != null ? 52 : 0) });
             int row = 0; string group = null;
+            List<UIElement> last = null;
             void AddRow(UIElement a, UIElement b, UIElement c, UIElement d = null)
             {
                 grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -350,13 +384,18 @@ namespace Ook.Steel.Core.UI
                 if (b != null) { Grid.SetRow(b, row); Grid.SetColumn(b, 1); grid.Children.Add(b); }
                 if (c != null) { Grid.SetRow(c, row); Grid.SetColumn(c, 2); grid.Children.Add(c); }
                 if (d != null) { Grid.SetRow(d, row); Grid.SetColumn(d, 3); grid.Children.Add(d); }
+                last = new[] { a, b, c, d }.Where(x => x != null).ToList();
                 row++;
             }
-            if (host != null)
+            _extra = new CheckBox { IsChecked = _showExtra, Margin = new Thickness(4, 0, 0, 4), VerticalAlignment = VerticalAlignment.Center };
+            _extra.Checked += (s, e) => { _showExtra = true; ShowRows(); }; _extra.Unchecked += (s, e) => { _showExtra = false; ShowRows(); };
+            Grid.SetColumnSpan(_extra, 3);
+            if (host == null) AddRow(_extra, null, null);
+            else
             {
                 var ah = new TextBlock { Text = Lang.T("Auto"), Foreground = Brushes.DimGray, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center,
                     ToolTip = Lang.T("Ticked: the value is taken from the beam and column sizes of each connection. Unticked: the value is fixed in the template.") };
-                AddRow(null, null, null, ah);
+                AddRow(_extra, null, null, ah);
             }
             var autoNow = AutoFrom(Values.S(Templates.Key));
             foreach (var f in fields)
@@ -365,7 +404,7 @@ namespace Ook.Steel.Core.UI
                 {
                     group = f.Group;
                     var h = new TextBlock { Text = Lang.T(group), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, row == 0 ? 0 : 10, 0, 2) };
-                    Grid.SetColumnSpan(h, 3); AddRow(h, null, null);
+                    Grid.SetColumnSpan(h, 3); AddRow(h, null, null); _heads.Add((h, group));
                 }
                 var lblText = new TextBlock { Text = Lang.T(f.Label), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, FontWeight = f.Main ? FontWeights.SemiBold : FontWeights.Normal };
                 var lblRow = new DockPanel();
@@ -395,7 +434,7 @@ namespace Ook.Steel.Core.UI
                 }
                 _inputs[f.Key] = input;
                 input.GotKeyboardFocus += (s, e) => SetActive(key);
-                if (f.Kind == FieldKind.Info) { AddRow(lbl, input, null); Grid.SetColumnSpan(input, 2); continue; }
+                if (f.Kind == FieldKind.Info) { AddRow(lbl, input, null); _cells[f.Key] = last; Grid.SetColumnSpan(input, 2); continue; }
                 CheckBox auto = null;
                 if (host != null)
                 {
@@ -412,10 +451,40 @@ namespace Ook.Steel.Core.UI
                     var st = new StackPanel(); st.Children.Add(input); st.Children.Add(rng); cell = st;
                 }
                 AddRow(lbl, cell, new TextBlock { Text = Lang.T(f.Unit), VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(4, 0, 0, 0) }, auto);
+                _cells[f.Key] = last;
             }
             root.Children.Add(new ScrollViewer { Content = grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             Content = root;
             Loaded += (s, e) => { Refresh(); _limiting.Start(); };
+        }
+
+        /// <summary>The cells of every field and the group headings, for hiding.</summary>
+        readonly Dictionary<string, List<UIElement>> _cells = new Dictionary<string, List<UIElement>>();
+        readonly List<(UIElement head, string group)> _heads = new List<(UIElement, string)>();
+        CheckBox _extra;
+        /// <summary>"Show additional sizes", kept while Revit runs.</summary>
+        static bool _showExtra;
+        /// <summary>Additional fields that were set by hand: they stay in sight until the window closes.</summary>
+        readonly HashSet<string> _kept = new HashSet<string>();
+        /// <summary>Hides the fields of parts that are switched off, and the additional ones without the tick. Values holds the present input.</summary>
+        void ShowRows()
+        {
+            var shown = new HashSet<string>(); int more = 0;
+            foreach (var f in _fields)
+            {
+                bool on = f.Applies(_fields, Values);
+                if (on && f.Extra)
+                {
+                    more++;
+                    if (f.Kind == FieldKind.Number && _auto.TryGetValue(f.Key, out var a) && a.IsChecked != true
+                        || f.Kind == FieldKind.Choice && f.Options.Count > 0 && !f.Options[0].Any(char.IsDigit) && Values.S(f.Key) != f.Options[0]) _kept.Add(f.Key);
+                    on = _showExtra || _kept.Contains(f.Key);
+                }
+                if (on) shown.Add(f.Key);
+                foreach (var c in _cells[f.Key]) c.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            }
+            foreach (var (head, g) in _heads) head.Visibility = _fields.Any(f => f.Group == g && shown.Contains(f.Key)) ? Visibility.Visible : Visibility.Collapsed;
+            _extra.Content = Lang.T("Show additional sizes") + " (" + more + ")"; _extra.Visibility = more > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>Highlights the focused field's dimension; shows the view where it is dimensioned.</summary>
@@ -444,7 +513,7 @@ namespace Ook.Steel.Core.UI
         /// <summary>Present size of a field for the sketch ("70", "M20"); null when it is empty or not a size.</summary>
         string SizeOf(string key)
         {
-            var f = _fields.FirstOrDefault(x => x.Key == key); if (f == null || !_inputs.TryGetValue(key, out var i)) return null;
+            var f = _fields.FirstOrDefault(x => x.Key == key); if (f == null || !_inputs.TryGetValue(key, out var i) || !f.Applies(_fields, Values)) return null;
             if (i is ComboBox cb) return cb.SelectedIndex >= 0 && cb.SelectedIndex < f.Options.Count && f.Options[cb.SelectedIndex].Any(char.IsDigit) ? f.Options[cb.SelectedIndex] : null;
             return i is TextBox tb && U.TryParse(tb.Text, out var d) ? U.F(d) : null;
         }
@@ -562,7 +631,7 @@ namespace Ook.Steel.Core.UI
                     // the new values stay as they are, set by hand; so does a plate size set by hand, brought to what the bolts now give
                     foreach (var f in changed)
                     {
-                        SetInput(f, q.S(f.Key)); SetAuto(f.Key, false);
+                        SetInput(f, q.S(f.Key)); SetAuto(f.Key, false); _kept.Add(f.Key);
                         foreach (var s in _fields.Where(x => x.Inner != null && x.Inner.Contains(f.Key))) SetInput(s, q.S(s.Key));
                     }
                 }
@@ -726,6 +795,7 @@ namespace Ook.Steel.Core.UI
                 var typed = _host == null ? new Dictionary<string, double>() : _fields.Where(x => x.Inner != null && _auto.TryGetValue(x.Key, out var ta) && ta.IsChecked != true && U.TryParse(Values.S(x.Key), out _)).ToDictionary(x => x.Key, x => Values.D(x.Key));
                 try { checks = _evaluate(Values); Conflicts(checks, typed); }
                 catch (Exception ex) { checks = new List<Check> { new Check(Severity.Error, ex.Message) }; }
+                ShowRows();
                 foreach (var f in _fields.Where(x => x.Kind == FieldKind.Info))
                     ((TextBlock)_inputs[f.Key]).Text = U.TryParse(Values.S(f.Key), out var v) ? U.F(v) : Lang.T(Values.S(f.Key)); // 357.99999 → 358
                 // a plate size that follows its bolts shows the present result

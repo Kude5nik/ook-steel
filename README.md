@@ -8,7 +8,7 @@ Only detailing is checked. The strength of a connection depends on the forces in
 
 ## Install
 
-1. Install [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases).
+1. Install [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases). Revit 2027 needs pyRevit 6.5 or newer.
 2. Copy the folder `OokSteel.extension` to `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories).
 3. Restart Revit. The buttons are on the **Ook** tab.
 
@@ -16,8 +16,8 @@ Only detailing is checked. The strength of a connection depends on the forces in
 
 1. Press **Beam to Column**.
 2. Click the column and the beam, in any order. A beam that stands vertically (within 0.5°) counts as a column.
-3. Choose the connection type. The recommended types come first, with an olive frame and the reason. Then come the other types that fit, and then, in grey, those that do not fit these members, with the reason. **Hide unsuitable types** leaves the grey ones out.
-4. Check the sizes. They are set from the member sizes; the main ones are highlighted. The present sizes are also written on the drawing. A value you type yourself stays: its **Auto** tick goes off and only you can switch it on again. Give one size (plate height, bolt pitch or edge distance) and the others follow, with the bolt pitch in steps of 5 mm. Sizes that you set yourself and that do not add up are reported in red. Errors are red, warnings yellow. **Show all checks** lists the passed ones too. **Fix** beside a failed check finds the nearest sizes that pass. **Build anyway** appears when only a requirement of a norm is not met: the connection is built and keeps the red status.
+3. Choose the connection type. The recommended types come first, with an olive frame and the reason. Then come the other types that fit, and then, in grey, those that do not fit these members, with the reason. **Hide unsuitable types** leaves the grey ones out. Each card is labelled **Pinned** or **Rigid**, and the buttons on top show only one kind. Point at a card to read its description and limits.
+4. Check the sizes. They are set from the member sizes; the main ones are highlighted. Sizes of parts that are switched off are hidden, and **Show additional sizes** shows the secondary ones. The present sizes are also written on the drawing. A value you type yourself stays: its **Auto** tick goes off and only you can switch it on again. Give one size (plate height, bolt pitch or edge distance) and the others follow, with the bolt pitch in steps of 5 mm. Sizes that you set yourself and that do not add up are reported in red. Errors are red, warnings yellow. **Show all checks** lists the passed ones too. **Fix** beside a failed check finds the nearest sizes that pass. **Build anyway** appears when only a requirement of a norm is not met: the connection is built and keeps the red status.
 5. Press **Create**. The whole connection is one undo step: **Ctrl+Z**.
 
 **Many connections at once:** select the members with a box before pressing the button. The plugin finds every place where a beam meets a column and builds the chosen type at each place.

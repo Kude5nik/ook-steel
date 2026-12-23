@@ -306,7 +306,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>S1, C1: rings round the tube bolted to the beam flanges.</summary>
         static Sketch External(bool round, double[] yaws)
         {
-            var s = new Iso(); Tube(s, round, -390, 390); var ink = round ? Iso.Rib : Iso.Cover;
+            var s = new Iso(); Tube(s, round, -390, 390); var ink = Iso.Rib;
             double f = round ? R : Hc / 2, h = f + 75, w = round ? h * Math.Tan(Math.PI / 8) : f, la = f + 300, wa = 100;
             foreach (var (z0, z1) in new[] { (Top, Top + 14), (-Top - 14, -Top) })
             {

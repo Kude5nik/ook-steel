@@ -17,7 +17,6 @@ namespace Ook.Steel.Core
     public static class Loader
     {
         public static readonly Dictionary<string, Func<UIApplication, Result>> Commands = new Dictionary<string, Func<UIApplication, Result>>();
-        static Dictionary<string, Assembly> _asm;
 
         public static void Run(UIApplication ui, string folder, string command)
         {

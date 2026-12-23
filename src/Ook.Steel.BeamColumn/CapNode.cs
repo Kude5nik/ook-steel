@@ -203,7 +203,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Column", "info_col", "Column length", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kf", "Weld leg, column to cap plate") { Sym = "kf1" },
-                new FieldDef("Welds", "kfs", Rigid && tube ? "Weld leg, stiffeners and gussets" : "Weld leg, stiffeners") { Sym = "kf2" },
+                new FieldDef("Welds", "kfs", Rigid && tube ? "Weld leg, stiffeners and gussets" : "Weld leg, stiffeners") { Sym = "kf2", Needs = Rigid && tube ? null : new[] { "stiff" } },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             };
             L.RemoveAll(f => f == null);

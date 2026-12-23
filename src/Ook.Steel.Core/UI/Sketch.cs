@@ -379,7 +379,7 @@ namespace Ook.Steel.Core.UI
         }
 
         // ---- SVG (to show the same pictures outside Revit) ----
-        static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        static string F(double v) { var s = v.ToString("0.##", CultureInfo.InvariantCulture); return s == "-0" ? "0" : s; }
         public string ToSvg(double width, string active = null, Func<string, string> value = null)
         {
             var (vx, vy, k) = View();

@@ -16,12 +16,20 @@
     <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\$(MSBuildProjectName)\$(RevitVersion)\</BaseIntermediateOutputPath>
     <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
     <DefineConstants Condition="$(RevitVersion) &gt;= 2024">$(DefineConstants);REVIT2024_OR_GREATER</DefineConstants>
+    <!-- The FIRST release of each Revit, not the newest update: from .NET 8 on (Revit 2025) a DLL built against
+         RevitAPI 25.4 does not load in Revit 2025.0 ("Could not load RevitAPI, Version=25.4"). -->
+    <RevitApi Condition="'$(RevitVersion)'=='2022'">[2022.1.80]</RevitApi>
+    <RevitApi Condition="'$(RevitVersion)'=='2023'">[2023.0.1]</RevitApi>
+    <RevitApi Condition="'$(RevitVersion)'=='2024'">[2024.0.0]</RevitApi>
+    <RevitApi Condition="'$(RevitVersion)'=='2025'">[2025.0.2]</RevitApi>
+    <RevitApi Condition="'$(RevitVersion)'=='2026'">[2026.0.4]</RevitApi>
+    <RevitApi Condition="'$(RevitVersion)'=='2027'">[2027.0.0]</RevitApi>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <Version>0.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitVersion).*" ExcludeAssets="runtime" />
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitVersion).*" ExcludeAssets="runtime" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitApi)" ExcludeAssets="runtime" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitApi)" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" Condition="'$(TargetFramework)'=='net48'" PrivateAssets="all" />
   </ItemGroup>
 </Project>

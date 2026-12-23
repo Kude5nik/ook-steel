@@ -14,7 +14,7 @@ namespace Ook.Steel.Core.Families
     /// Structural Connections, a box that fills the root gap g between two plate edges over the plate thickness t. One family per
     /// g × t (a profile cannot be driven by parameters without sketch constraints), instance parameter Length, types Shop / Site,
     /// type parameters Gap and Thickness. Local axes: X along the weld, Y across the plate thickness (0..t), Z out of the host edge (0..g).
-    /// Built on first use for each size, cached in %AppData%\Ook\SteelConnections.
+    /// Built on first use for each size, cached in %AppData%\Ook\SteelConnections (WeldFamily.CachePath).
     /// </summary>
     public static class WeldButtFamily
     {

@@ -110,14 +110,14 @@ namespace Ook.Steel.BeamColumn
             var L = new List<FieldDef> { new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
                 new FieldDef("Beam", "gap", "Gap beam end to column (weld root)") { Sym = "g" } };
             L.Add(new FieldDef("Erection plate", "erection", "Erection fin plate with bolts", FieldKind.Bool));
-            foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key))) { f.Group = "Erection plate"; L.Add(f); }
+            foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key))) { f.Group = "Erection plate"; f.Needs = new[] { "erection" }; L.Add(f); }
             var th = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList();
             L.Add(new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool));
             L.Add(new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" });
             L.Add(new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options });
             L.Add(new FieldDef("Column", "trf", "Reinforcement thickness", FieldKind.Choice) { Options = th });
             L.Add(new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool));
-            L.Add(new FieldDef("Welds", "kfw", "Weld leg, column stiffeners") { Sym = "kf2" });
+            L.Add(new FieldDef("Welds", "kfw", "Weld leg, column stiffeners") { Sym = "kf2", Needs = new[] { "stiff" } });
             L.Add(new FieldDef("Welds", "weldType", "Weld type, fin plate and stiffeners", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
             L.Add(new FieldDef("Welds", "weldTypeB", "Weld type, beam to column", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
             return L;

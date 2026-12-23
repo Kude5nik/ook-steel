@@ -91,7 +91,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Top angle", "wt", "Beam bolts from the heel") { Sym = "w3" },
                 Tube ? null : new FieldDef("Top angle", "wtv", "Column bolts from the heel") { Sym = "w4" },
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
-                new FieldDef("Welds", "kf", Tube ? "Weld leg" : "Weld leg (stiffener)") { Sym = "kf" },
+                new FieldDef("Welds", "kf", Tube ? "Weld leg" : "Weld leg (stiffener)") { Sym = "kf", Needs = Tube ? null : new[] { "stiff" } },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             }.Where(x => x != null).ToList();
         }

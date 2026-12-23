@@ -12,7 +12,8 @@ namespace Ook.Steel.Core
         public static double Ft(double mm) => mm / MmPerFt;
         public static double Mm(double ft) => ft * MmPerFt;
         public static double Ceil5(double mm) => Math.Ceiling(mm / 5.0 - 1e-9) * 5.0;
-        public static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        /// <summary>.NET 8 and 10 (Revit 2025+) write a tiny negative number as "-0", .NET Framework wrote "0".</summary>
+        public static string F(double v) { var s = v.ToString("0.##", CultureInfo.InvariantCulture); return s == "-0" ? "0" : s; }
         public static bool TryParse(string s, out double v) =>
             double.TryParse((s ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
     }

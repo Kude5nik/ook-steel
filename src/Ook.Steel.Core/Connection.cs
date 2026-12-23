@@ -58,6 +58,32 @@ namespace Ook.Steel.Core
             "bolt", "fbolt", "rows", "frows", "mid", "ns",
             "tp", "ft", "tc", "td", "tr", "angle", "seat", "topAngle",
             "hH", "Lh", "Ls", "ts", "bs", "hr" };
+        /// <summary>Fields that must be on for this one to matter (a tick, or a choice other than "None"), besides those of Parents.</summary>
+        public string[] Needs;
+        /// <summary>The same by key for all subtypes; a parent that a subtype does not have is ignored.</summary>
+        static readonly Dictionary<string, string[]> Parents = new Dictionary<string, string[]> {
+            ["tst"] = new[] { "stiff" }, ["ts"] = new[] { "stiff" }, ["trf"] = new[] { "webRf" }, ["tg"] = new[] { "gus" }, ["hg"] = new[] { "gus" },
+            ["seT"] = new[] { "seat" }, ["seB"] = new[] { "seat" }, ["seH"] = new[] { "seat" }, ["seK"] = new[] { "seat", "welds" },
+            ["capT"] = new[] { "cap" }, ["capZ"] = new[] { "cap" }, ["capO"] = new[] { "cap" }, ["capK"] = new[] { "cap", "welds" },
+            ["tt"] = new[] { "top" }, ["et"] = new[] { "top" }, ["topAngle"] = new[] { "top" }, ["wt"] = new[] { "top" }, ["wtv"] = new[] { "top" },
+            ["kc"] = new[] { "welds" }, ["kr"] = new[] { "welds" }, ["krc"] = new[] { "welds" } };
+        /// <summary>False: the part this field belongs to is switched off, the dimensions window hides it (Pavel 2026-12-23).</summary>
+        public bool Applies(IList<FieldDef> fields, ParamSet p)
+        {
+            IEnumerable<string> keys = Needs ?? new string[0];
+            if (Parents.TryGetValue(Key, out var own)) keys = System.Linq.Enumerable.Concat(keys, own);
+            else if (Key.StartsWith("kf") || Key.StartsWith("weldType")) keys = System.Linq.Enumerable.Concat(keys, new[] { "welds" });
+            foreach (var k in keys)
+                foreach (var f in fields)
+                    if (f.Key == k && (f.Kind == FieldKind.Bool && !p.B(k) || f.Kind == FieldKind.Choice && p.S(k) == "None")) return false;
+            return true;
+        }
+        /// <summary>A size that the plugin chooses well by itself: shown only with "Show additional sizes" (Pavel 2026-12-23).</summary>
+        public bool Extra => !Main && (Kind == FieldKind.Info ? Group != "Members" : ExtraKeys.Contains(Key));
+        static readonly HashSet<string> ExtraKeys = new HashSet<string> {
+            "gap", "top", "side", "ov", "pr", "root", "eb", "e2", "feb", "fLw", "w1", "pb", "et", "ws", "wsv", "wt", "wtv", "wb", "wc", "gc", "weldType", "weldTypeB",
+            "seB", "seH", "capZ", "capO", "exH", "mxH", "midH", "tfH", "twH", "dHmax", "hA", "fin2", "tfs", "tws",
+            "ox", "oy", "be", "ar", "gs", "bb", "bt", "bp", "trc", "hrc", "tg", "hg" };
         public static FieldDef Size(string group, string key, string label, string sym, string centre, params string[] inner) =>
             new FieldDef(group, key, label) { Sym = sym, Centre = centre, Inner = inner };
         public FieldDef(string group, string key, string label, FieldKind kind = FieldKind.Number, string unit = "mm")
@@ -137,6 +163,8 @@ namespace Ook.Steel.Core
             try { if (Card?.Invoke(t.Kind, ctx, many) is UI.Sketch s) return s; } catch (System.Exception ex) { Log.Write($"Card {t.Kind}: {ex.Message}"); }
             return ctx != null && t is IMemberViews mv ? mv.PreviewFor(ctx) : t.Preview;
         }
+        /// <summary>Rigid or pinned: every description begins with the word.</summary>
+        public static bool IsRigid(IConnectionType t) => t.Description.StartsWith("Rigid");
         /// <summary>Set by a category: subtypes to recommend among those that fit (ctxOf: their geometry), with the reason.</summary>
         public static System.Func<IEnumerable<IConnectionType>, System.Func<IConnectionType, object>, Dictionary<string, string>> Recommend;
         /// <summary>Line on a subtype card: "Slope up to 30°; your beam: 5° up from the column".</summary>

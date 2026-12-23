@@ -70,8 +70,8 @@ namespace Ook.Steel.Colors
         public static ColorMode? ModeOf(Document doc)
         {
             var ds = FindStorage(doc); if (ds == null) return null;
-            var line = (ds.GetEntity(GetSchema()).Get<string>(FData) ?? "").Split('\n').FirstOrDefault(l => l.StartsWith(ModeKey + "\t"));
-            if (line != null) return line.EndsWith("\t0") ? ColorMode.Role : ColorMode.Section;
+            var line = (ds.GetEntity(GetSchema()).Get<string>(FData) ?? "").Split('\n').FirstOrDefault(l => l.StartsWith(ModeKey + "\t", StringComparison.Ordinal));
+            if (line != null) return line.EndsWith("\t0", StringComparison.Ordinal) ? ColorMode.Role : ColorMode.Section;
             return Load(doc).Count > 0 ? ColorMode.Section : (ColorMode?)null;   // coloured by a version that had only this mode
         }
 

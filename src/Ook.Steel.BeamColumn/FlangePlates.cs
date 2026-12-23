@@ -314,6 +314,7 @@ namespace Ook.Steel.BeamColumn
                 var o = c.Pc + Up * U.Ft(y) + V * U.Ft(v0);
                 var f = new LocalFrame { O = o, U = Out, V = V, N = nrm };
                 var plate = Place.Plate(doc, c.Beam, f, Lp, W, ft, f.P(WeldedPl ? gap + p.D("fLw") / 2 : gap + feb, vb, 0));
+                if (TubeCol) plate.As(PartRole.Rib);   // a diaphragm like the other pieces of the ring
                 rec.Parts.Add(plate.Id);
                 doc.Regenerate();
                 if (TubeCol)

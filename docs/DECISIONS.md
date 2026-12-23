@@ -3,11 +3,11 @@
 Revit 2022–2027 plugins that build steel connections. Owner: Pavel (talk to him in Russian, his time zone is Europe/Kiev).
 This file replaces the long chat history. Update it whenever Pavel decides something.
 
-## Current state (2026-12-23, v104; update this section first)
-- Newest build v104, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v104/dlls/<version>` and the extension folders there. `main` is far behind; merge only when Pavel asks.
-- On HOME-PC: v101. v102, v103 and v104 never ran in Revit. Revit 2023–2027 never ran any build.
+## Current state (2026-12-23, v106; update this section first)
+- Newest build v106, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v106/OokSteel-v106.zip`. `main` is far behind; merge only when Pavel asks.
+- On HOME-PC: v101. v102–v106 never ran in Revit. Revit 2023–2027 never ran any build.
 - 46 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
-- To do when the PC is on: (1) install v104 for all six versions WITH the button folders (bundle.yaml changed: English titles, no help link); (2) short test in Revit 2022: the list under "v104", then node views of the S3m (weld symbols: on the joint line, one element per weld, hidden bodies), weld families from the embedded base, the line family, Fix and Build anyway, cards; (3) take the built `OOK_WeldLine *.rfa` from `%AppData%\Ook\SteelConnections` and embed them, so that no PC needs a detail template; (4) old test files of ours in dlls\2022 (`ook-probe.rfa`, `Bolts (EN ISO 4014)*.rfa`, `ook-pairs`) can go, after a look.
+- To do when the PC is on: (0) `FamilyEnglish`, see "v105"; (1) install the newest build for all six versions WITH the button folders (bundle.yaml changed: English titles, no help link); (2) short test in Revit 2022: the list under "v104", then node views of the S3m (weld symbols: on the joint line, one element per weld, hidden bodies), weld families from the embedded base, the line family, Fix and Build anyway, cards; (3) take the built `OOK_WeldLine *.rfa` from `%AppData%\Ook\SteelConnections\v3\<Revit version>` and embed them, so that no PC needs a detail template; (4) old test files of ours in dlls\2022 (`ook-probe.rfa`, `Bolts (EN ISO 4014)*.rfa`, `ook-pairs`) can go, after a look.
 - Later, only on Pavel's word: lock nut, next category, logos, YouTube links (About.Videos, F1), English names of the embedded families (they and their parameters are Russian), publishing (see "v104").
 
 ## Product rules (Pavel)
@@ -317,3 +317,19 @@ Beam tops must be at one level everywhere (2 mm). ЖТ3м/ЖК3м with 450 + 200
 - Shared parameters keep their GUID and get an English name. In a project that already holds the GUID under the Russian name Revit shows the old name, so Pavel's schedules go on working.
 - The .rfa files themselves can be changed only in Revit: developer command `FamilyEnglish` (command file, Revit 2022) writes them to dlls/2022/english, after comparing all values, links and volumes with the originals. Then: copy them to `src/Ook.Steel.Core/Resources`, build again, install, test P1, P4, P5, R1 in a new project. UNTIL THEN the embedded files still have Russian parameters: do not publish and do not build nodes with v105 in a model that is kept (the new family names would be loaded with the old parameters).
 - Old plugin bolt families are no longer reloaded over (DetailLevels): the parameters differ and the grip would be lost.
+
+## v106 (2026-12-23): simpler cards and sizes window, Revit 2023–2027 review
+Pavel 10:29 Kyiv "1-4 согласен делаем":
+- Subtype cards: label Pinned (teal) / Rigid (violet), filter All / Pinned / Rigid on top. A type is rigid when its Description starts with "Rigid": every new description must start with "Rigid" or "Pinned". The card shows only title, label and reason; description, slope and limits are in the tooltip.
+- Sizes window: fields of parts that are switched off are hidden (`FieldDef.Parents` by key, `Needs` for one subtype). Secondary fields (`ExtraKeys`) wait behind "Show additional sizes"; those set by hand or by Fix stay in sight. A new field of an optional part must get its parent there.
+- Same colour for the same part role: the plate of the external diaphragm (S1, S1m) is a rib (dark) on the card and in the model, like C1.
+Other categories (Pavel 10:31): after beam-column, each under its own ribbon button, not mixed. Only on his command.
+
+Review for Revit 2023–2027, WITHOUT Revit (he asked 10:31; tests in 2024, 2026, 2027 follow with him):
+- FIXED, would have stopped the plugin: it was built against the newest update of each Revit API (25.4, 26.4, 27.4). From Revit 2025 on (.NET 8/10) such a DLL does not load in a Revit without that update. Now built against the first release (`RevitApi` in Directory.Build.props; keep it so).
+- FIXED: the cache of built weld families was one folder for all versions; an older Revit cannot open a family saved by a newer one, welds would have been missing. Now `%AppData%\Ook\SteelConnections\v3\<version>`.
+- FIXED: .NET 8/10 write "-0" for tiny negative numbers (U.F, Sketch.F).
+- No obsolete or removed API is used (compiler, and API lists of all versions compared). "Length" of structural members is called "System Length" since 2026: we read that name only from our own families.
+- pyRevit: Revit 2027 needs 6.4 or newer (better 6.5+); 7.1 is qualified by its authors on Revit 2023–2027, 2022 is not named there.
+- Autodesk tests moving Revit 2025/2026 to .NET 10; a .NET 8 DLL normally runs on it.
+- Only Revit can show: upgrade of the embedded 2022 families when loaded, cuts and copes, how the ribbon icons look in the dark theme (2024+), windows.

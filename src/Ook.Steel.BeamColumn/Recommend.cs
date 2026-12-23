@@ -16,16 +16,16 @@ namespace Ook.Steel.BeamColumn
         {
             var res = new Dictionary<string, string>(); var all = fits.ToDictionary(t => t.Kind.Substring(t.Kind.IndexOf('.') + 1));
             BeamColumnCtx C(string kind) => all.TryGetValue(kind, out var t) ? ctxOf(t) as BeamColumnCtx : null;
-            void First(string joint, params (string kind, bool ok, string why)[] list)
+            void First(params (string kind, bool ok, string why)[] list)
             {
                 foreach (var (kind, ok, why) in list)
-                    if (ok && all.TryGetValue(kind, out var t)) { res[t.Kind] = joint + ": " + why; return; }
+                    if (ok && all.TryGetValue(kind, out var t)) { res[t.Kind] = why; return; }
             }
             const string tube = "welded to the tube in the shop, no bolts into the closed section", shop = "all welds to the tube are made in the shop, only bolts on site",
                 bolted = "welds in the shop, only bolts on site", cap = "the beam lies on the cap plate, few parts and easy erection";
             double depth = C("FinPlate")?.hb ?? 0; bool round = C("FinPlate")?.Round == true;
             var box = C("FinPlateTube") ?? C("FinPlateThrough"); double slim = box == null ? 0 : box.ColFaceB / box.ColFaceTf;
-            First("pinned joint",
+            First(   // pinned
                 ("FinPlate", round, tube),
                 ("EndPlateFull", depth > FinDepth, "deep beam, the plate over the full depth keeps its end from twisting (SCI P358)"),
                 ("FinPlate", true, "one plate and one line of bolts, the easiest to erect"),
@@ -33,7 +33,7 @@ namespace Ook.Steel.BeamColumn
                 ("FinPlateThrough", slim > 35, $"the tube wall is slender (b0/t0 = {U.F(slim)} > 35), the plate passes through both walls"),
                 ("FinPlateTube", true, tube),
                 ("CapThrough", true, cap), ("CapTwoEnds", true, cap), ("CapEnd", true, cap));
-            First("rigid joint",
+            First(   // rigid
                 ("ExtendedEndPlate", true, bolted), ("TwoSidedExtended", true, bolted),
                 ("FlangePlatesWeb", true, "the usual rigid joint to a column web"),
                 ("TubeStubSpliceMulti", true, shop), ("RoundStubSpliceMulti", true, shop), ("TubeStubSplice", true, shop), ("RoundStubSplice", true, shop),

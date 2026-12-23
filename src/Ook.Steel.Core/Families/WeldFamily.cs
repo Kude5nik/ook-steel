@@ -17,7 +17,9 @@ namespace Ook.Steel.Core.Families
         public const int MinLeg = 3, MaxLeg = 20;
 
         /// <summary>v2: welds not shown at the Coarse detail level (DetailLevels). v3: light grey weld material.</summary>
-        public static string CachePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "v3", "OOK_Weld.rfa");
+        /// <summary>One folder per Revit version: an older Revit cannot open a family that a newer one saved (RevitAPI 22.x = Revit 2022).</summary>
+        public static string CachePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "v3",
+            "20" + typeof(Document).Assembly.GetName().Version.Major, "OOK_Weld.rfa");
 
         /// <summary>The material "Weld" of a weld family: light grey, so that a seam does not read as a dark gap in an uncoloured view
         /// (Pavel 2026-12-22). A material that the project already has keeps its own colour.</summary>
