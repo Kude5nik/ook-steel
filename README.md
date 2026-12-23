@@ -31,7 +31,7 @@ The buttons of Ook Steel itself are in English in every Revit.
 
 **Обновление в русском Revit:** вкладка **pyRevit** → **pyRevit ▾** → **Обновить**, затем перезапустите Revit. Кнопок «Обновить» две, с разными значками: одна скачивает новую версию, другая только перезагружает кнопки. Если версия вверху окна размеров не изменилась, нажмите вторую.
 
-The first command after the installation prepares the families for your Revit version. It takes a few seconds and happens once per Revit version.
+The first command after the installation prepares the families for your Revit version. It takes a few seconds and happens once per Revit version. Save your model before it. / Первая команда после установки готовит семейства для вашей версии Revit: несколько секунд, один раз. Сохраните модель перед ней.
 
 Use one way only. If the plugin is installed twice, it tells you where the copies are.
 

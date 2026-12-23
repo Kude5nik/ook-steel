@@ -386,6 +386,28 @@ namespace Ook.Steel.Core
         {
             try { using (var m = v.GetViewDisplayModel()) { m.ShowHiddenLines = ShowHiddenLinesValues.All; v.SetViewDisplayModel(m); } }
             catch (Exception ex) { Log.Write("Node views: hidden lines: " + ex.Message); }
+            // a project where hidden lines are solid in Object Styles: in this view they are dashed, or nobody can tell them from the visible edges
+            var doc = v.Document; ElementId dash = null;
+            foreach (var bic in new[] { BuiltInCategory.OST_HiddenStructuralFramingLines, BuiltInCategory.OST_HiddenStructuralColumnLines, BuiltInCategory.OST_ColumnsHiddenLines, BuiltInCategory.OST_StructConnectionHiddenLines, BuiltInCategory.OST_GenericModelHiddenLines })
+                try
+                {
+                    var cat = Category.GetCategory(doc, bic); if (cat == null) continue;
+                    var set = cat.GetLinePatternId(GraphicsStyleType.Projection);
+                    if (set != null && doc.GetElement(set) is LinePatternElement) continue;
+                    if (dash == null) dash = Dashed(doc);
+                    var o = v.GetCategoryOverrides(cat.Id); o.SetProjectionLinePatternId(dash); v.SetCategoryOverrides(cat.Id, o);
+                    Log.Write($"Node views: {cat.Name} ({bic}) is solid in the project, dashed in '{v.Name}'");
+                }
+                catch (Exception ex) { Log.Write($"Node views: dashed lines, {bic}: {ex.Message}"); }
+        }
+
+        /// <summary>Dash 3 mm, gap 1.5 mm on paper.</summary>
+        static ElementId Dashed(Document doc)
+        {
+            const string name = "Ook Hidden";
+            var e = LinePatternElement.GetLinePatternElementByName(doc, name); if (e != null) return e.Id;
+            var p = new LinePattern(name); p.SetSegments(new List<LinePatternSegment> { new LinePatternSegment(LinePatternSegmentType.Dash, U.Ft(3)), new LinePatternSegment(LinePatternSegmentType.Space, U.Ft(1.5)) });
+            return LinePatternElement.Create(doc, p).Id;
         }
 
         static void Fit3D(View3D v, Box b, bool isNew)

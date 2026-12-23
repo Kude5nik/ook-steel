@@ -5,7 +5,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Current state (2026-12-23 18:20 Kyiv; update this section first)
 - Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
-- v120 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 20:05 Kyiv), `/mnt/project-files/code/deploy/v120/`: v119 + weld schedule widths and the arrow under Dimensions (see "v120"). Run in 2022 only.
+- v121 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 23:25 Kyiv) and published on GitHub, `/mnt/project-files/code/deploy/v121/` (see "v121" and "v121, third part"). Run in 2027 only.
+- v120, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 20:05 Kyiv), `/mnt/project-files/code/deploy/v120/`: v119 + weld schedule widths and the arrow under Dimensions (see "v120"). Run in 2022 only.
 - v119, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 Kyiv evening), `/mnt/project-files/code/deploy/v119/`: v118 + schedules and the ribbon button Dimensions (see "v119"). Run in 2022 only.
 - v118, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:15 Kyiv), `/mnt/project-files/code/deploy/v118/`: v117 + dimensions per view (see "v118"). Run in 2022 only.
 - v117, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:00 Kyiv), `/mnt/project-files/code/deploy/v117/`: v116 + clean updates (see "v117"). Run in 2022 only.
@@ -492,3 +493,12 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - **Hidden lines** are on (All) in new sections; the user can switch them off in the view properties.
 - **Bolt end beyond the nut**: at least 2 thread pitches by the length formula; EN 1090-2 8.2.2 asks for 1 pitch, DSTU B V.2.6-200 for one full thread. Drawn as calculated, no change.
 - To do: README steps with the Russian names of the pyRevit buttons (read them from pyRevitCore.extension on HOME-PC).
+
+### v121, third part (Pavel 2026-12-23 21:42 and 21:44 Kyiv: go through every combination at the places of test 27.rvt; Revit closed during the test)
+- Revit 2027.2 closed at 13:40 and 21:45: both minidumps end in `AdpSDKCore.dll` (Autodesk usage reporting) on a thread of its own, read access to address 0. Not our files. `FamilyCache` writes `<file>.try` before each upgrade and leaves a file alone after two tries that Revit did not survive; no `Compact`. 8 of 8 files are in the 2027 cache since 21:51.
+- Developer command `ComboTest [places|best|all] [ids=] [min=] [sizes] [from=]`, result in `combo.log`. test 27.rvt: 28 places with 2–5 beams, 20 different ones.
+- Recommended types, every combination, both orders, set together and one by one: all 20 places pass (DLL b9). Other sections: round column with 5 beams 8 of 8 sets, I column with 4 beams 7 of 8 sets, 0 failures. NOT done: 8th set of column 2765709, tube columns 2766558 and 2766557, mode `all`.
+- 23:12 Revit went silent in the 8th set (column 40К1, beams 600 + 450 + 30Б1 + 20Б1, D1 + P1w + R4w) while R4w was built: no dump, journal just ends, one `Assertion failed ... GeomTable.cpp` just before. Cause unknown: repeat this set first (`ComboTest best sizes from=7 ids=2765709`; commands ready in deploy/test/cmd/b11.txt).
+- Errors found and fixed: a connection in the model does not adapt to a new one (`Flow.InModel`): D1 / R1 beside a built P1w are built without stiffeners (not recommended), or greyed when its cap plate is in the way; S / C types greyed when a built fin plate beam ends too close; T types greyed when another beam ends at the side of the column up there (`Between.AtSide`); a type for several beams that replaces a pick says so and is not recommended (`TellTakesOver`).
+- Up to 6 beams go through `CreateEach` (was 4).
+- Hidden edges in new node sections: where the project has solid hidden lines (test 27.rvt does) the view gets the pattern "Ook Hidden", 3 mm dash, 1.5 mm gap. NOT seen in Revit yet.

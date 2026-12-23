@@ -13,7 +13,7 @@ namespace Ook.Steel.Core
     /// beams). Types are set beam after beam exactly as CreateEach does it, with the same greying and the same recommendations, and built together.
     /// Modes: places (the list only); best: every combination of recommended types in both orders of the beams, also built one by one as single
     /// connections; all: any type that is not greyed, until every pair of types beside each other has been built. sizes: the same with other
-    /// sections of the columns and beams. Same places (sections, angles, slopes, heights) are tried once. Every run is rolled back; the results go to "combo.log" beside the log.
+    /// sections of the columns and beams (from=8: starts with the 8th set). Same places (sections, angles, slopes, heights) are tried once. Every run is rolled back; the results go to "combo.log" beside the log.
     /// </summary>
     static class ComboTest
     {
@@ -64,8 +64,10 @@ namespace Ook.Steel.Core
                             if (Over()) { Say("NOT DONE " + p.Name); continue; }
                             Say("--- " + p.Name);
                             if (!sizes) { Combos(doc, p.G, mode, "", Say, Over, win, time, ref pass, ref fail); continue; }
+                            int no = 0;
                             foreach (var (name, change) in Sizes(doc, p.G))
                             {
+                                if (++no < (int.TryParse(Opt("from"), out var fr) ? fr : 1)) continue;
                                 if (Over()) { Say("NOT DONE " + name); continue; }
                                 using (var tg = new TransactionGroup(doc, "Ook sizes"))
                                 {
@@ -179,7 +181,7 @@ namespace Ook.Steel.Core
                     {
                         tg.Start(); Flow.Warnings.Clear(); Flow.FitBeside(doc, picks, ctxs, none);
                         var todo = Enumerable.Range(0, sets.Count).Where(i => picks[i] != null).Select(i => (sets[i], picks[i])).ToList(); var was = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id));
-                        var (wrong, _, failed) = Flow.BuildEach(doc, todo);
+                        Log.Write("Combo: " + head + what); var (wrong, _, failed) = Flow.BuildEach(doc, todo);
                         var text = Judge(doc, was, wrong.Values.SelectMany(x => x).ToList(), best, out bool good);
                         Tell(good && !(best && stuck), what, text + (stuck ? "; a beam has no type left" : "")); tg.RollBack();
                     }
