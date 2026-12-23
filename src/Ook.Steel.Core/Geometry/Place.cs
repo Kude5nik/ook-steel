@@ -370,9 +370,22 @@ namespace Ook.Steel.Core.Geometry
                     bool farEmpty = !Inside(fi, mid + dirA * (mx[1] - tp) + dirB * (mx[2] - tp), axis, half);
                     if (!heelFull || !farEmpty) { tried[tried.Count - 1] += heelFull ? " (far corner full)" : " (heel empty)"; continue; }
                     var move = axis * -mn[0] + dirA * -mn[1] + dirB * -mn[2];
-                    if (move.GetLength() > Core.U.Ft(0.05)) { ElementTransformUtils.MoveElement(doc, fi.Id, move); doc.Regenerate(); }
-                    (mn, mx) = GeoUtil.Extents(fi, heel, axis, dirA, dirB);
+                    // the result is measured: Revit may put a member elsewhere than asked (seen in 2027 above the top of a column); then the location
+                    // line itself is set, by the distance that is still missing
+                    for (int go = 0; go < 4 && move.GetLength() > Core.U.Ft(0.05); go++)
+                    {
+                        var was = mn;
+                        if (go == 0) ElementTransformUtils.MoveElement(doc, fi.Id, move);
+                        else { var lc = (LocationCurve)fi.Location; lc.Curve = lc.Curve.CreateTransformed(Transform.CreateTranslation(move)); }
+                        doc.Regenerate();
+                        (mn, mx) = GeoUtil.Extents(fi, heel, axis, dirA, dirB);
+                        var left = axis * -mn[0] + dirA * -mn[1] + dirB * -mn[2];
+                        if (left.GetLength() > Core.U.Ft(0.05))
+                            Log.Write($"Angle {a.Name}: moved by {Log.P(move)}, still {Log.P(left)} off (box A from {Core.U.F(Core.U.Mm(was[1]))} to {Core.U.F(Core.U.Mm(mn[1]))}, line {Log.P(((LocationCurve)fi.Location).Curve.GetEndPoint(0))})");
+                        move = left;
+                    }
                     Log.Write($"Angle {a.Name} {Ids.Value(fi.Id)}: rotation {k * 90}°, line {(flip == 1 ? "reversed" : "as drawn")}, box axis[{Core.U.F(Core.U.Mm(mn[0]))};{Core.U.F(Core.U.Mm(mx[0]))}] A[{Core.U.F(Core.U.Mm(mn[1]))};{Core.U.F(Core.U.Mm(mx[1]))}] B[{Core.U.F(Core.U.Mm(mn[2]))};{Core.U.F(Core.U.Mm(mx[2]))}]");
+                    if (move.GetLength() > Core.U.Ft(0.5)) throw new OokException($"Revit did not put the angle into place: {a.Name} ({Core.U.F(Core.U.Mm(move.GetLength()))} mm off).");
                     if (Math.Abs(Core.U.Mm(mx[0] - mn[0]) - lengthMm) > 1)
                         throw new OokException($"Angle {a.Name}: length {Core.U.F(Core.U.Mm(mx[0] - mn[0]))} instead of {Core.U.F(lengthMm)} (Revit changed the angle end).");
                     return fi.As(PartRole.Angle);
