@@ -35,6 +35,7 @@ namespace Ook.Steel.BeamColumn
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
             BeamColumnAnalysis.Require(c, false, MaxSlope, 0.5, false, Title, null);
+            BuiltUp.Gate(Kind, c);
             return c;
         }
 
@@ -301,6 +302,7 @@ namespace Ook.Steel.BeamColumn
                     U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin)) - c.ColR); // shortest run: along the flange, clear of the root radius
                 L.Add(new Check(Severity.Info, "Flange welds of a rigid joint are usually full strength (often butt welds): fillet welds are modelled; check by calculation"));
             }
+            BuiltUp.Note(L, (BeamColumnCtx)ctx);
             return L;
         }
 

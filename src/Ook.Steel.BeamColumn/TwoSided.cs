@@ -141,6 +141,7 @@ namespace Ook.Steel.BeamColumn
             var t = (TwoSidedCtx)ctx;
             Side1(t, p);
             var L = Inner.Evaluate(t.C1, p);
+            if (CommonBolts) BuiltUp.Note(L, t.C1); // D1: the inner R1 has it already
             var q = Side2(t, p);
             var L2 = Inner.Evaluate(t.C2, q);
             if (q.B("sloped")) p.Set("sloped", true); // either beam: the cutter family is needed

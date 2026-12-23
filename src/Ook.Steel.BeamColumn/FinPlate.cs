@@ -41,6 +41,9 @@ namespace Ook.Steel.BeamColumn
         public double ColFlangeInLo, ColFlangeInHi;     // web connection: inner faces of the column flanges along ColA (mm)
         public double ColOutstand;  // web connection: flange tips measured from the web face (mm)
         public double ColR;         // column root radius (mm)
+        public double ColWallT;     // the part a weld stands on: ColFaceTf, or one web of a double web (mm)
+        public double ColSideT;     // box: thickness of the two walls beside the face (mm)
+        public bool OnSeam;         // box of two channels: the face with the seam
         // beam section in mm, relative to beam location line, along V
         public double hb, tw, tfTop, tfBot, r, yTop, yBot;
         // ---- channel beam (single UPN / UPE / ДСТУ channel, pinned subtypes P1, P2, P7, P3 only) ----
@@ -130,7 +133,8 @@ namespace Ook.Steel.BeamColumn
             double on = c.O.DotProduct(c.N);
             if (on > -0.2) throw new OokException("The beam does not point at the column face.");
             c.Pc = c.EndPt + c.O * ((c.F - c.EndPt).DotProduct(c.N) / on);
-            if ((c.Pc - c.EndPt).DotProduct(c.O) > U.Ft(Pairs.ReachMm))
+            // a beam lengthened by hand (Start / End Extension) reaches farther than its location line
+            if ((c.Pc - c.EndPt).DotProduct(c.O) - Pairs.Extension(c.Beam, c.End) > U.Ft(Pairs.ReachMm))
                 throw new OokException($"The beam end is more than {U.F(Pairs.ReachMm)} mm away from the column face.");
             c.BeamLineOnColA = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.ColA));
             ReadBeam(doc, c);
@@ -149,11 +153,13 @@ namespace Ook.Steel.BeamColumn
             line = ln;
             var c = new BeamColumnCtx { Column = col, Beam = beam };
             c.Bm = Section.Read(beam);
+            if (c.Bm.Pair != null) throw new OokException("Beams of two channels or with tapered flanges are not supported (I, H and single channel beams only).");
             if (c.Bm.Box) throw new OokException("Tube beams are not supported (I or H beams only).");
             if (c.Bm.Channel && !channel) throw new OokException("Channel beam: only P1, P2, P3 and P7 (fin plate, end plates, seat) are available.");
             if (!Pairs.IsColumn(col)) throw new OokException($"Beam as a column: it must be vertical (within {U.F(Pairs.VerticalDeg)}°).");
             var axis = Section.AxisOf(col, out var colOrigin, out _);
             c.Up = axis.Z < 0 ? -axis : axis;
+            Aligned(col); Aligned(beam);
             try { c.Col = Section.Read(col); c.ColAxisPt = c.Col.Origin; }
             catch (OokException ex)
             {
@@ -168,11 +174,23 @@ namespace Ook.Steel.BeamColumn
                 (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(col);
                 Log.Write($"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
             }
-            if (c.Col != null && c.Col.Channel) throw new OokException("Channel columns are not supported (I, H and tube columns only).");
+            if (c.Col != null && c.Col.Channel) throw new OokException("Single channel columns are not supported. Two channels as one column: model them as one family.");
             Log.Write($"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.Box ? $"tube {U.F(U.Mm(c.Col.H))}x{U.F(U.Mm(c.Col.B))}x{U.F(U.Mm(c.Col.WallT))} r={U.F(U.Mm(c.Col.CornerR))}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
 
             return c;
         }
+
+        /// <summary>yz Justification "Independent" with other values at the start than at the end: the member runs askew to its location line, by
+        /// which its section is read. Any justification or offset that is the same at both ends is fine: sizes are measured on the geometry.</summary>
+        static void Aligned(Element e)
+        {
+            if (e.get_Parameter(BuiltInParameter.YZ_JUSTIFICATION)?.AsInteger() != 1) return;
+            foreach (var (a, b) in new[] { (BuiltInParameter.START_Y_JUSTIFICATION, BuiltInParameter.END_Y_JUSTIFICATION), (BuiltInParameter.START_Z_JUSTIFICATION, BuiltInParameter.END_Z_JUSTIFICATION) })
+                if (e.get_Parameter(a) is Parameter p && e.get_Parameter(b) is Parameter q && p.AsInteger() != q.AsInteger()) throw Askew(e);
+            foreach (var (a, b) in new[] { (BuiltInParameter.START_Y_OFFSET_VALUE, BuiltInParameter.END_Y_OFFSET_VALUE), (BuiltInParameter.START_Z_OFFSET_VALUE, BuiltInParameter.END_Z_OFFSET_VALUE) })
+                if (e.get_Parameter(a) is Parameter p && e.get_Parameter(b) is Parameter q && Math.Abs(p.AsDouble() - q.AsDouble()) > U.Ft(0.5)) throw Askew(e);
+        }
+        static OokException Askew(Element e) => new OokException($"yz Justification is Independent with different values at its ends. Set it to Uniform, or make both ends equal. ID {Ids.Value(e.Id)}");
 
         /// <summary>Beam slope and the column face the direction c.O points at, with its flat zone. at: a point of the beam line.</summary>
         internal static void ReadFace(BeamColumnCtx c, XYZ at)
@@ -183,6 +201,12 @@ namespace Ook.Steel.BeamColumn
             c.Oh = (c.O - c.Up * sinSlope).Normalize();
 
             c.ColR = c.Round ? 0 : U.Mm(c.Col.R);
+            c.ColWallT = 0; c.OnSeam = false;
+            try { FaceOf(c, at); } finally { if (c.ColWallT <= 0) c.ColWallT = c.ColFaceTf; }
+        }
+
+        static void FaceOf(BeamColumnCtx c, XYZ at)
+        {
             if (c.Round)
             {
                 // tangent plane where the beam axis (in plan) points at the column
@@ -216,7 +240,8 @@ namespace Ook.Steel.BeamColumn
                     c.ColDepthN = U.Mm(hi - lo); c.ColFaceB = U.Mm(whi - wlo);
                     (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(c.Column);
                     Log.Write($"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
-                    c.ColFaceTf = U.Mm(c.Col.WallT);
+                    c.ColFaceTf = U.Mm(alongD ? c.Col.WallD : c.Col.WallW); c.ColSideT = U.Mm(alongD ? c.Col.WallW : c.Col.WallD);
+                    c.OnSeam = alongD && c.Col.Pair != null;
                     c.ColA = w;
                     c.ColAMin = U.Mm(wlo + c.Col.CornerR); c.ColAMax = U.Mm(whi - c.Col.CornerR);
                 }
@@ -232,7 +257,7 @@ namespace Ook.Steel.BeamColumn
                 {
                     bool plus = nF.DotProduct(c.Col.W) > 0;
                     c.F = c.Col.Origin + c.Col.W * (plus ? c.Col.Web2 : c.Col.Web1);
-                    c.ColFaceTf = U.Mm(c.Col.Tw);
+                    c.ColFaceTf = U.Mm(c.Col.Tw); c.ColWallT = U.Mm(c.Col.WebOne);
                     c.ColA = c.Col.D;
                     c.ColFlangeInLo = U.Mm(c.Col.DMin + c.Col.TfMin); c.ColFlangeInHi = U.Mm(c.Col.DMax - c.Col.TfMax);
                     c.ColAMin = c.ColFlangeInLo + c.ColR; c.ColAMax = c.ColFlangeInHi - c.ColR;
@@ -316,7 +341,7 @@ namespace Ook.Steel.BeamColumn
         public static void TrimBeam(Document doc, BeamColumnCtx c, double gapMm, ConnectionRecord rec)
         {
             var ext = (c.Pc - c.EndPt).DotProduct(c.O) - U.Ft(EndSetback(c, gapMm));
-            double longer = U.Mm(ext);
+            double longer = U.Mm(ext - Pairs.Extension(c.Beam, c.End));
             if (gapMm >= 0 && longer > 5) // a beam drawn short of the column (sloped beams run into the column first: not reported)
                 Flow.Warnings.Add($"Beam {Ids.Value(c.Beam.Id)} lengthened along its axis to reach the column: {U.F(longer)} mm");
             MoveBeamEnd(doc, c, ext, rec);
@@ -734,6 +759,7 @@ namespace Ook.Steel.BeamColumn
             var c = BeamColumnAnalysis.Analyze(doc, members, ChannelBeams);
             if (Tube == 0) BeamColumnAnalysis.Require(c, Web, 45, 45, true, "Fin plate to column flange", "Fin plate to column web");
             else BeamColumnAnalysis.Require(c, false, 45, Tube == 2 ? 0.5 : 45, false, Title, null, true);
+            BuiltUp.Gate(Kind, c);
             return c;
         }
 
@@ -752,7 +778,7 @@ namespace Ook.Steel.BeamColumn
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", Detailing.DefaultEdge(d, c.tw));
             p.Set("e2", Math.Max(e, Math.Min(100 - 10 - e, Math.Floor(Detailing.MaxEdge(d, tp) / 5) * 5)));   // plate at least 100 wide (gap 10 + eb + e2) while the edge distance stays within its upper limit
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
-            p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColFaceTf)); p["weldType"] = "Shop";
+            p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColWallT)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
             Fit(c, p);
             Evaluate(ctx, p);
@@ -1015,7 +1041,7 @@ namespace Ook.Steel.BeamColumn
 
             if (p.B("welds"))
             {
-                Detailing.FilletWeld(L, "Plate-to-column weld", kf, tp, c.ColFaceTf, H);
+                Detailing.FilletWeld(L, "Plate-to-column weld", kf, tp, c.ColWallT, H);
                 if (!ButtWeb) L.Add(Check.Rule(kf < gap, Severity.Warning, $"Weld leg {U.F(kf)} < gap {U.F(gap)} (weld next to the beam web must not hit the beam end)"));
                 L.Add(Check.Rule(g.NearX - nut >= kf + 2, Severity.Warning, "Nut/head clears the weld at the column face"));
             }

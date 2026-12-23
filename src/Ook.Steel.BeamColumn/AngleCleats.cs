@@ -97,6 +97,7 @@ namespace Ook.Steel.BeamColumn
             var c = BeamColumnAnalysis.Analyze(doc, members);
             if (Tube) BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, true);
             else BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, false, "Double angle cleats to column flange", "Double angle cleats to column web");
+            BuiltUp.Gate(Kind, c);
             return c;
         }
 

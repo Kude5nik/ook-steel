@@ -33,6 +33,7 @@ namespace Ook.Steel.BeamColumn
     {
         public BeamColumnCtx C;                    // first beam (bolt sizes, column data)
         public XYZ Up, X, R, Cx;                   // column axis; along the beams; across; a point on the axis through the column centre
+        public double WebT;                        // thickness of one web (a column of two channels has two side by side)
         public double CD, CW, Tf, Tw, Rr, CornerR; // column depth along X, width across, flange / wall and web thickness, root radius, tube corner radius
         public double Top;                         // present column top, mm from Cx along Up
         public readonly List<CapSide> S = new List<CapSide>();
@@ -43,7 +44,7 @@ namespace Ook.Steel.BeamColumn
         public static CapCtx Of(BeamColumnCtx c)
         {
             var t = new CapCtx { C = c, Up = c.Up };
-            if (c.Round) { t.X = c.N; t.Cx = c.ColAxisPt; t.CD = t.CW = 2 * c.ColRadius; t.Tf = t.Tw = c.ColFaceTf; }
+            if (c.Round) { t.X = c.N; t.Cx = c.ColAxisPt; t.CD = t.CW = 2 * c.ColRadius; t.Tf = t.Tw = t.WebT = c.ColFaceTf; }
             else
             {
                 var s = c.Col;
@@ -51,7 +52,8 @@ namespace Ook.Steel.BeamColumn
                 bool d = GeoUtil.Parallel(t.X, s.D, 0.99);
                 t.CD = U.Mm(d ? s.H : s.B); t.CW = U.Mm(d ? s.B : s.H);
                 t.Cx = s.Origin + s.D * ((s.DMin + s.DMax) / 2) + s.W * (c.Box ? (s.WMin + s.WMax) / 2 : s.WebCenter);
-                t.Tf = c.Box ? U.Mm(s.WallT) : U.Mm(Math.Max(s.TfMax, s.TfMin)); t.Tw = c.Box ? t.Tf : U.Mm(s.Tw);
+                t.Tf = U.Mm(!c.Box ? Math.Max(s.TfMax, s.TfMin) : d ? s.WallD : s.WallW); t.Tw = U.Mm(!c.Box ? s.Tw : d ? s.WallW : s.WallD);
+                t.WebT = c.Box ? t.Tw : U.Mm(s.WebOne);
                 t.Rr = U.Mm(s.R); t.CornerR = U.Mm(s.CornerR);
             }
             t.R = t.Up.CrossProduct(t.X).Normalize();
@@ -155,7 +157,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         public static void ColumnWeld(List<Check> L, CapCtx t, double kf, double tc) =>
-            Detailing.FilletWeld(L, "Column to cap plate weld", kf, tc, Math.Min(t.Tf, t.Tw), t.C.Round ? Math.PI * t.CD : t.C.Box ? Math.Min(t.CD, t.CW) - 2 * t.CornerR : (t.CW - t.Tw) / 2 - Math.Max(t.Rr, kf));
+            Detailing.FilletWeld(L, "Column to cap plate weld", kf, tc, Math.Min(t.Tf, t.WebT), t.C.Round ? Math.PI * t.CD : t.C.Box ? Math.Min(t.CD, t.CW) - 2 * t.CornerR : (t.CW - t.Tw) / 2 - Math.Max(t.Rr, kf));
 
         // ---------------- parts ----------------
         /// <summary>Plate tc thick with its top in the plane of the side, u0..u1 along, r0..r1 across.</summary>

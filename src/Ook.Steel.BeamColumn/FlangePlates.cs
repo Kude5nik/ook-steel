@@ -51,6 +51,7 @@ namespace Ook.Steel.BeamColumn
             if (RoundCol) BeamColumnAnalysis.RequireRound(c, Title);
             else if (TubeCol) BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, true);
             else BeamColumnAnalysis.Require(c, Web, 0.5, 0.5, false, "Flange plates to column flange", "Flange plates to column web");
+            BuiltUp.Gate(Kind, c);
             if (TubeCol) c.SameLevel = TubeMulti.Neighbours(doc, c).Select(x => x.beam.Id).ToList(); // the diaphragms would clash: warned in the checks
             return c;
         }
@@ -177,6 +178,7 @@ namespace Ook.Steel.BeamColumn
                 if (p.B("stiff")) L.Add(Check.Rule(p.D("tst") >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {p.S("tst")} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
                 else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
                 ColumnWeb.Evaluate(L, c, p, p.B("stiff"));
+                BuiltUp.Note(L, (BeamColumnCtx)ctx);
                 return L;
             }
             double grip = ft + tf, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
@@ -217,6 +219,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(ang <= 45 + 1e-6, Severity.Warning, $"Taper of the diaphragm to the flange plate {U.F(Math.Round(ang))}° ≤ 45° (better ≤ 30°, CIDECT Design Guide 9): a longer flange plate makes it flatter"));
                 TubeDiaphragm.ExternalChecks(L, c, p.D("hr"), ft, Math.Max(c.tfTop, c.tfBot), p.B("welds"), kfp);
                 if (p.B("welds") && kfp >= gap) L.Add(new Check(Severity.Info, $"Weld under the flange plates not modelled (leg {U.F(kfp)} ≥ gap {U.F(gap)})"));
+                BuiltUp.Note(L, (BeamColumnCtx)ctx);
                 return L;
             }
             if (p.B("welds"))
@@ -229,6 +232,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(p.D("tst") >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {p.S("tst")} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
             else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
             if (!Web) ColumnWeb.Evaluate(L, c, p, p.B("stiff"));
+            BuiltUp.Note(L, (BeamColumnCtx)ctx);
             return L;
         }
 

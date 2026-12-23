@@ -20,6 +20,15 @@ namespace Ook.Steel.Core.Geometry
         public bool Box;
         public double WallT;                      // box: wall thickness
         public double CornerR;                    // box: outer corner radius (0 if sharp)
+        public double WallD, WallW;               // box: thickness of the walls whose normal is D / W (a box of two channels has two different ones)
+        /// <summary>Two channels in one family (PairSection), or an I-section with tapered flanges, which looks the same when the channels are
+        /// joined into one solid. Back to back: Web1/Web2 are the outer faces of the double web, D runs along the webs. Box: D is the normal of
+        /// the flanges, where the seams are.</summary>
+        public PairSection Pair;
+        /// <summary>Made of two channels or of plates: the note about seams and battens applies.</summary>
+        public bool Built;
+        /// <summary>Thickness of one web (a double web counts once), for welds.</summary>
+        public double WebOne => Pair != null && !Pair.Box ? U.Ft(Pair.Web) : Tw;
         /// <summary>Channel (UPN, UPE, ДСТУ 3436): web at one side of the section, both flanges on the other side. TfMax/TfMin are the
         /// thicknesses at half the flange width; R is measured so that tf + R is where the flat part of the web starts.</summary>
         public bool Channel;
@@ -98,6 +107,31 @@ namespace Ook.Steel.Core.Geometry
             return null;
         }
 
+        /// <summary>Column of two channels, or null. An open one (battens) is refused.</summary>
+        static Section ReadPair(Element e, List<FaceInfo> faces, XYZ origin, XYZ axis, XYZ c1, XYZ c2)
+        {
+            const double mm2 = 304.8 * 304.8;
+            var fs = faces.Where(f => Math.Abs(f.Normal.DotProduct(axis)) < 0.02).Select(f => new PairSection.F
+            {
+                Nx = f.Normal.DotProduct(c1), Ny = f.Normal.DotProduct(c2), X = U.Mm((f.Origin - origin).DotProduct(c1)), Y = U.Mm((f.Origin - origin).DotProduct(c2)),
+                Area = f.Area * mm2, Len = U.Mm(GeoUtil.Along(f.Face, f.ToWorld, axis))
+            }).ToList();
+            var p = PairSection.Read(fs); if (p == null) return null;
+            if (p.Open) throw new OokException("Two channels with a gap (battens or lacing) are not supported.");
+            XYZ x = p.Swapped ? c2 : c1, y = p.Swapped ? c1 : c2;
+            var s = new Section { Element = e, Origin = origin, Axis = axis, Pair = p, D = y.Z < -1e-6 ? -y : y };
+            s.W = axis.CrossProduct(s.D).Normalize();
+            bool up = s.D.DotProduct(y) > 0, right = s.W.DotProduct(x) > 0;
+            (s.DMin, s.DMax) = up ? (U.Ft(p.Y0), U.Ft(p.Y1)) : (-U.Ft(p.Y1), -U.Ft(p.Y0));
+            (s.TfMax, s.TfMin) = up ? (U.Ft(p.TfTop), U.Ft(p.TfBot)) : (U.Ft(p.TfBot), U.Ft(p.TfTop));
+            (s.WMin, s.WMax) = right ? (U.Ft(p.X0), U.Ft(p.X1)) : (-U.Ft(p.X1), -U.Ft(p.X0));
+            (s.Web1, s.Web2) = right ? (U.Ft(p.W1), U.Ft(p.W2)) : (-U.Ft(p.W2), -U.Ft(p.W1));
+            if (p.Box) { s.Box = true; s.WallW = U.Ft(p.Web); s.WallD = Math.Min(s.TfMax, s.TfMin); s.WallT = Math.Min(s.WallW, s.WallD); }
+            else s.R = U.Ft(p.R);
+            Log.Write($"Two channels or tapered flanges: {(p.Box ? "box" : "back to back")}, web {U.F(p.Web)}, flange {U.F(p.TfTop)}, taper {U.F(100 * p.Taper)} %, gap {U.F(p.Gap)}, two parts {p.Parts}");
+            return s;
+        }
+
         /// <summary>Position of the outer face along direction dir (dir must be ±D or ±W).</summary>
         public double Outer(XYZ dir)
         {
@@ -156,6 +190,10 @@ namespace Ook.Steel.Core.Geometry
             var ch = ReadChannel(e, faces, origin, axis, c1, c2);
             if (ch != null) return ch;
 
+            bool channels = System.Text.RegularExpressions.Regex.IsMatch(fi?.Symbol?.FamilyName ?? "", "швел|channel", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var pair = ReadPair(e, faces, origin, axis, c1, c2);
+            if (pair != null) { pair.Built = pair.Pair.Parts || pair.Pair.Box || channels; return pair; }
+
             List<double> Pos(XYZ dir) => faces.Where(f => GeoUtil.Parallel(f.Normal, dir))
                 .Select(f => (f.Origin - origin).DotProduct(dir)).OrderBy(x => x).ToList();
             double ExtremeArea(XYZ dir)
@@ -174,7 +212,7 @@ namespace Ook.Steel.Core.Geometry
 
             var pd = Pos(D); var pw = Pos(W);
             if (pd.Count < 2 || pw.Count < 2) throw new OokException("Profile not recognised (need an I, H or channel section).");
-            var s = new Section { Element = e, Origin = origin, Axis = axis, D = D, W = W };
+            var s = new Section { Element = e, Origin = origin, Axis = axis, D = D, W = W, Built = channels };
             s.DMin = pd.First(); s.DMax = pd.Last(); s.WMin = pw.First(); s.WMax = pw.Last();
 
             var innerW = pw.Where(x => x > s.WMin + tol && x < s.WMax - tol).Distinct().ToList();
@@ -196,7 +234,7 @@ namespace Ook.Steel.Core.Geometry
             if (tW1 < 0.3 * s.B && tW2 < 0.3 * s.B && s.TfMax < 0.3 * s.H && s.TfMin < 0.3 * s.H
                 && Math.Abs(tW1 - tW2) < tol && Math.Abs(tW1 - s.TfMax) < tol && Math.Abs(tW1 - s.TfMin) < tol)
             {
-                s.Box = true; s.WallT = tW1; s.R = 0;
+                s.Box = true; s.WallT = s.WallD = s.WallW = tW1; s.R = 0;
                 var outer = radii.Where(x => x < Math.Min(s.H, s.B) / 2 - 1e-6).ToList();
                 s.CornerR = outer.Count > 0 ? outer.Max() : 0;
                 if (s.CornerR > s.WallT * 3.5) s.CornerR = 0; // not a corner (should not happen)

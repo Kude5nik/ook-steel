@@ -154,7 +154,7 @@ namespace Ook.Steel.BeamColumn
             foreach (int x in sizes.Where(x => x <= want))
             {
                 double e = BeamColumnAnalysis.Dims(c, x).e / 2;
-                tc = CapParts.Thick(Rigid ? Math.Max(25, 1.25 * x) : 20); kf = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.Tw));
+                tc = CapParts.Thick(Rigid ? Math.Max(25, 1.25 * x) : 20); kf = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT));
                 gMin = 2 * Math.Max(tw / 2 + r + e + 1, t.Tube ? 0 : off + t.Tw / 2 + kf + e + 2);
                 gMin = Math.Max(gMin, 2.4 * Detailing.D0(x)); d = x;
                 if (gMin + 2 * 1.2 * Detailing.D0(x) <= bf) break;
@@ -292,6 +292,7 @@ namespace Ook.Steel.BeamColumn
             }
             if (Rigid) L.Add(new Check(Severity.Info, "Rigid joint: bolts in tension, cap plate bending and column flanges by calculation (EN 1993-1-8 6.2)"));
             if (welds) CapParts.ColumnWeld(L, t, kf, tc);
+            BuiltUp.Note(L, c, true);
             return L;
         }
 

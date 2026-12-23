@@ -32,6 +32,10 @@ namespace Ook.Steel.Core
         /// its own axis; Pavel 2026-12-20). The same value for one connection and for mass placement.</summary>
         public const double ReachMm = 250;
 
+        /// <summary>How far (feet) a member is lengthened past an end of its location line by the Start / End Extension; 0 when shortened.</summary>
+        public static double Extension(Element e, int end) =>
+            Math.Max(0, (e as FamilyInstance)?.get_Parameter(end == 0 ? BuiltInParameter.START_EXTENSION : BuiltInParameter.END_EXTENSION)?.AsDouble() ?? 0);
+
         public static List<IList<Element>> ColumnBeam(Document doc, IList<Element> sel)
         {
             var parts = Parts(doc);
@@ -43,7 +47,8 @@ namespace Ook.Steel.Core
             foreach (var b in sel.Where(e => IsBeam(e) && !parts.Contains(Ids.Value(e.Id))))
             {
                 if (!(b.Location is LocationCurve lc) || !(lc.Curve is Line)) continue;
-                var p0 = lc.Curve.GetEndPoint(0); var p1 = lc.Curve.GetEndPoint(1);
+                var p0 = lc.Curve.GetEndPoint(0); var p1 = lc.Curve.GetEndPoint(1); var along = (p1 - p0).Normalize();
+                p0 -= along * Extension(b, 0); p1 += along * Extension(b, 1);
                 foreach (var (end, other) in new[] { (p0, p1), (p1, p0) })
                 {
                     Element best = null; double bestD = double.MaxValue;
@@ -66,7 +71,8 @@ namespace Ook.Steel.Core
                             }
                             if (!hits) continue;
                         }
-                        if (end.Z < bb.Min.Z - ztol || (end.Z > bb.Max.Z + ztol && !OnTop(end))) continue;
+                        // the location line may run above or below the beam itself (z justification, z offset)
+                        if ((end.Z < bb.Min.Z - ztol || end.Z > bb.Max.Z + ztol) && !OnTop(end) && !Beside(b, end, bb)) continue;
                         var mid = (bb.Min + bb.Max) / 2;
                         double d = Math.Sqrt((end.X - mid.X) * (end.X - mid.X) + (end.Y - mid.Y) * (end.Y - mid.Y));
                         if (d < bestD) { bestD = d; best = c; }
@@ -96,14 +102,25 @@ namespace Ook.Steel.Core
         /// <summary>Is the column top (box bb) just under or inside the beam at point q of its line? The subtype checks it exactly.</summary>
         static bool Above(Element beam, XYZ q, BoundingBoxXYZ bb)
         {
+            if (!Depth(beam, out double lo, out double hi, out double k)) return false;
+            double slack = U.Ft(100) + (bb.Max.X - bb.Min.X + bb.Max.Y - bb.Min.Y) / 2 * Math.Sqrt(Math.Max(0, 1 - k * k)) / k;
+            return bb.Max.Z >= q.Z + lo / k - U.Ft(ReachMm) - slack && bb.Max.Z <= q.Z + hi / k + slack;
+        }
+        /// <summary>Does the beam itself, at point q of its line, lie within the height of the column?</summary>
+        static bool Beside(Element beam, XYZ q, BoundingBoxXYZ bb) =>
+            Depth(beam, out double lo, out double hi, out double k) && q.Z + hi / k <= bb.Max.Z + U.Ft(ReachMm) && q.Z + lo / k >= bb.Min.Z - U.Ft(5);
+
+        /// <summary>The beam below and above its location line, square to it (feet); k: cosine of its slope.</summary>
+        static bool Depth(Element beam, out double lo, out double hi, out double k)
+        {
+            lo = double.MaxValue; hi = double.MinValue; k = 1;
             if (!(beam.Location is LocationCurve lc) || !(lc.Curve is Line l) || !(beam is FamilyInstance fi)) return false;
-            var up = XYZ.BasisZ; double lo = double.MaxValue, hi = double.MinValue; var dir = l.Direction; var n = (up - dir * dir.DotProduct(up));
+            var up = XYZ.BasisZ; var dir = l.Direction; var n = (up - dir * dir.DotProduct(up));
             if (n.GetLength() < 0.5) return false;
             n = n.Normalize();
             foreach (var so in Geometry.GeoUtil.Solids(fi)) foreach (Edge e in so.Edges) foreach (var v in e.Tessellate()) { double y = (v - l.GetEndPoint(0)).DotProduct(n); lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
             if (lo > hi) return false;
-            double k = n.Z, slack = U.Ft(100) + (bb.Max.X - bb.Min.X + bb.Max.Y - bb.Min.Y) / 2 * Math.Sqrt(Math.Max(0, 1 - k * k)) / k;
-            return bb.Max.Z >= q.Z + lo / k - U.Ft(ReachMm) - slack && bb.Max.Z <= q.Z + hi / k + slack;
+            k = n.Z; return true;
         }
 
         /// <summary>Extents of a column. A vertical framing member may be cut back by a join at its end: its location line counts too.</summary>

@@ -48,6 +48,7 @@ namespace Ook.Steel.BeamColumn
             var c = BeamColumnAnalysis.Analyze(doc, members);
             if (RoundCol) BeamColumnAnalysis.RequireRound(c, Title);
             else BeamColumnAnalysis.Require(c, false, TubeCol ? 0.5 : Sloped.Max, 0.5, false, Title, null, TubeCol);
+            BuiltUp.Gate(Kind, c);
             if (TubeCol) c.SameLevel = TubeMulti.Neighbours(doc, c).Select(x => x.beam.Id).ToList(); // the diaphragms would clash: warned in the checks
             return c;
         }
@@ -150,6 +151,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(tst >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tst)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
             else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
             ColumnWeb.Evaluate(L, c, p, p.B("stiff"));
+            BuiltUp.Note(L, c);
             return L;
         }
 
@@ -171,6 +173,7 @@ namespace Ook.Steel.BeamColumn
             double below = (c.yTop - top - H) - (c.yBot + inB);
             if (c.Haunch > 0) below = double.MaxValue;   // haunched beam: its diaphragm is lower (TubeMulti checks the levels)
             if (below < double.MaxValue) L.Add(Check.Rule(below >= m - 1e-6, Severity.Error, $"Fin plate clears the bottom diaphragm{(welds ? " weld" : "")}: {U.F(below)} ≥ {U.F(m)}"));
+            BuiltUp.Note(L, c);
             return L;
         }
 

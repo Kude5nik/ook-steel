@@ -31,6 +31,7 @@ namespace Ook.Steel.BeamColumn
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
             BeamColumnAnalysis.Require(c, false, MaxSlope, 0.5, false, Title, null);
+            BuiltUp.Gate(Kind, c);
             return c;
         }
 
@@ -262,6 +263,7 @@ namespace Ook.Steel.BeamColumn
             var c = BeamColumnAnalysis.Analyze(doc, members);
             if (RoundCol) BeamColumnAnalysis.RequireRound(c, Title, MaxSlope);
             else BeamColumnAnalysis.Require(c, false, MaxSlope, 0.5, false, Title, null, true);
+            BuiltUp.Gate(Kind, c);
             if (true) c.SameLevel = TubeMulti.Neighbours(doc, c).Select(x => x.beam.Id).ToList(); // the diaphragms would clash: warned in the checks
             return c;
         }

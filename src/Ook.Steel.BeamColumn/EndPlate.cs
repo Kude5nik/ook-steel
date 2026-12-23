@@ -35,7 +35,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var d in BlindBolt.Sizes.Keys.Where(x => x <= (c.hb <= 160 ? 12 : 20)).OrderByDescending(x => x))
             {
                 var z = BlindBolt.Sizes[d]; double g = LeastGauge(c, d, 6), e = U.Ceil5(1.5 * z.Hole);
-                if (2 * e + U.Ceil5(2.4 * z.Hole) <= c.hb - c.tfTop - c.tfBot - 2 * c.r && g + 2 * Math.Max(e, z.Side + c.ColFaceTf) <= c.ColFaceB) return d;
+                if (2 * e + U.Ceil5(2.4 * z.Hole) <= c.hb - c.tfTop - c.tfBot - 2 * c.r && g + 2 * Math.Max(e, z.Side + c.ColSideT) <= c.ColFaceB) return d;
             }
             return 10;
         }
@@ -49,9 +49,10 @@ namespace Ook.Steel.BeamColumn
         public object Analyze(Document doc, IList<Element> members)
         {
             var c = BeamColumnAnalysis.Analyze(doc, members, true);
-            if (Tube) { BeamColumnAnalysis.Require(c, false, MaxSlope, 0.5, false, Title, null, true); return c; }
+            if (Tube) { BeamColumnAnalysis.Require(c, false, MaxSlope, 0.5, false, Title, null, true); BuiltUp.Gate(Kind, c); return c; }
             BeamColumnAnalysis.Require(c, Web, MaxSlope, 0.5, false, Full ? "Full depth end plate to column flange" : "Short end plate to column flange",
                 Full ? "Full depth end plate to column web" : "Short end plate to column web");
+            BuiltUp.Gate(Kind, c);
             return c;
         }
 
@@ -102,7 +103,7 @@ namespace Ook.Steel.BeamColumn
             // gauge: nut clear of the web weld on the plate side, head clear of the column web and root radius
             double half = Math.Max(c.tw / 2 + kf + dims.e / 2 + 2, Web || Tube ? 0 : ColWebZone(c) + dims.e / 2 + 2);
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0))); // SCI P358: gauge 90…140
-            if (Tube) g = Math.Max(LeastGauge(c, d, kf), Math.Min(90, Math.Floor((c.ColFaceB - 2 * c.ColFaceTf - 2 * BlindBolt.Sizes[d].Side) / 5) * 5));
+            if (Tube) g = Math.Max(LeastGauge(c, d, kf), Math.Min(90, Math.Floor((c.ColFaceB - 2 * c.ColSideT - 2 * BlindBolt.Sizes[d].Side) / 5) * 5));
             // channel: the beam web is off the plate centre, the nuts stay clear of it on both sides
             double ctr = Centre(c, g, kf, dims.e / 2), offC = Math.Abs(ctr - BeamColumnAnalysis.WebCenterRight(c));
             if (offC > 0) g = Math.Max(g, U.Ceil5(2 * (offC + c.tw / 2 + kf + dims.e / 2 + 2) - 0.01));
@@ -175,7 +176,8 @@ namespace Ook.Steel.BeamColumn
             double H = Full ? Math.Ceiling(c.hb + 2 * ov - 0.01) : 2 * e1 + (n - 1) * p1, B = g + 2 * e2; // whole mm (full depth: under 1 mm below the beam)
             var dims = Dims(c, d);
             double nut = dims.e / 2, ctr = Centre(c, g, p.B("welds") ? kf : 0, nut);
-            double grip = tp + c.ColFaceTf + p.D("gripAdd"); // D2: the bolts also clamp the end plate of the opposite beam
+            double onCol = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * ctr - (Web || Tube ? 0 : ColWebC(c)); // plate centre from the column web
+            double grip = tp + BuiltUp.FlangeT(c, Math.Max(0, g / 2 - Math.Abs(onCol)), 2 * (nut + 1)) + p.D("gripAdd"); // D2: the bolts also clamp the end plate of the opposite beam
             double boltL = Length(c, d, grip);
             p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}" + (Tube ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "");
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
@@ -228,7 +230,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(free >= -1e-6, Severity.Warning, $"Plate within the tube width {U.F(c.ColFaceB)}: free edge {U.F(free)} ≥ 0"));
                 if (BlindBolt.Sizes.TryGetValue(d, out var z))
                 {
-                    double side = half - Math.Abs(pc - mid) - g / 2 - c.ColFaceTf;
+                    double side = half - Math.Abs(pc - mid) - g / 2 - c.ColSideT;
                     L.Add(Check.Rule(side >= z.Side - 1e-6, Severity.Error, $"Bolt to the inner side of the tube wall: {U.F(side)} ≥ {U.F(z.Side)} (the sleeve opens inside, Hollo-Bolt data)"));
                 }
             }

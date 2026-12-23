@@ -32,6 +32,7 @@ namespace Ook.Steel.BeamColumn
             var c = BeamColumnAnalysis.Analyze(doc, members, true);
             if (Tube) BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null, true);
             else BeamColumnAnalysis.Require(c, Web, Web || c.Round ? 0.5 : Sloped.Max, 0.5, true, "Seat to column flange", "Seat to column web");
+            BuiltUp.Gate(Kind, c);
             return c;
         }
 

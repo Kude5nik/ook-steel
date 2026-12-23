@@ -75,7 +75,7 @@ namespace Ook.Steel.Core.Geometry
         }
         const double PlateEdge = 60;
         /// <summary>Length of a face along a direction.</summary>
-        static double Along(Face f, Transform tr, XYZ axis)
+        internal static double Along(Face f, Transform tr, XYZ axis)
         {
             double lo = double.MaxValue, hi = double.MinValue;
             foreach (EdgeArray loop in f.EdgeLoops)

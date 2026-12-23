@@ -30,6 +30,7 @@ namespace Ook.Steel.BeamColumn
         {
             var c = BeamColumnAnalysis.Analyze(doc, members);
             BeamColumnAnalysis.Require(c, false, 0.5, 0.5, false, Title, null);
+            BuiltUp.Gate(Kind, c);
             return c;
         }
 

@@ -80,7 +80,7 @@ namespace Ook.Steel.BeamColumn
         public override ParamSet Defaults(Document doc, object ctx)
         {
             var p = base.Defaults(doc, ctx); var t = CapCtx.Of((BeamColumnCtx)ctx); var c = t.C;
-            double tc = CapParts.Thick(Math.Max(12, c.tfTop)), kc = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.Tw));
+            double tc = CapParts.Thick(Math.Max(12, c.tfTop)), kc = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT));
             p["tc"] = U.F(tc); p.Set("kc", kc); p.Set("ox", Math.Max(15, kc + 5)); p.Set("oy", Math.Max(15, kc + 5));
             Evaluate(ctx, p);
             return p;

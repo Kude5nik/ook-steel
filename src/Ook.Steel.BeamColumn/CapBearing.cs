@@ -39,7 +39,7 @@ namespace Ook.Steel.BeamColumn
             double bf = t.S.Min(s => 2 * Math.Min(s.FlHi - s.WebR, s.WebR - s.FlLo)), clear = t.CD / 2 - t.Tf;
             double tr = CapParts.Thick(Math.Max(12, 1.5 * tw)), kr = Detailing.DefaultLeg(tr, tw), tc = CapParts.Thick(Math.Max(20, tr + 4)), kf = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.Tw));
             double gs = 6, ar = Math.Min(20, Math.Floor(1.5 * tr)); ar = BeamColumnAnalysis.Thicknesses.Last(x => x <= ar);
-            double trc = CapParts.Thick(Math.Max(16, 2 * tr * 0.6)), krc = Detailing.DefaultLeg(trc, t.Tw);
+            double trc = CapParts.Thick(Math.Max(16, 2 * tr * 0.6)), krc = Detailing.DefaultLeg(trc, t.WebT);
             int d = 12;
             foreach (int x in new[] { 24, 20, 16, 12 }.Where(x => x <= BeamColumnAnalysis.DefaultBolt(hb, c.BoltSizes) && (c.BoltSizes.Count == 0 || c.BoltSizes.Contains(x))))
             {
@@ -153,9 +153,10 @@ namespace Ook.Steel.BeamColumn
             if (welds)
             {
                 Detailing.FilletWeld(L, "End plate to beam web weld", kr, tr, tw, hb - 2 * tf - 2 * r);
-                Detailing.FilletWeld(L, "Rib weld", krc, trc, t.Tw, Math.Min(wr - Math.Max(kf, krc) - 1, hrc));
+                Detailing.FilletWeld(L, "Rib weld", krc, trc, t.WebT, Math.Min(wr - Math.Max(kf, krc) - 1, hrc));
                 CapParts.ColumnWeld(L, t, kf, tc);
             }
+            BuiltUp.Note(L, c, true);
             return L;
         }
 

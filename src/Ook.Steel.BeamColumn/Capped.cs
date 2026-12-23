@@ -61,7 +61,7 @@ namespace Ook.Steel.BeamColumn
         public virtual ParamSet Defaults(Document doc, object ctx)
         {
             var p = Inner.Defaults(doc, ctx); var t = CapCtx.Of((BeamColumnCtx)ctx);
-            double tc = 12, kf = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.Tw)), o = Math.Max(15, kf + 5);
+            double tc = 12, kf = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT)), o = Math.Max(15, kf + 5);
             p["capT"] = U.F(tc); p.Set("capO", o); p.Set("capK", kf);
             p.Set("capZ", Math.Round(Math.Max(U.Ceil5(Above(p) + kf + 5), t.Top - tc - BeamTop(t, o)), 1));
             p.Set("cap", AtColumnTop(doc, t) && BeamTop(t, o) + p.D("capZ") - t.Top <= Pairs.ReachMm);
@@ -85,6 +85,7 @@ namespace Ook.Steel.BeamColumn
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var L = Inner.Evaluate(ctx, p);
+            BuiltUp.Note(L, (BeamColumnCtx)ctx);
             if (!p.B("cap")) return L;
             var t = CapCtx.Of((BeamColumnCtx)ctx); double tc = p.D("capT"), o = p.D("capO"), k = p.B("welds") ? p.D("capK") : 0, need = Above(p) + k + 2;
             if (ColumnTop.Fixed(t.C.Column) is string why) L.Add(new Check(Severity.Error, why));
