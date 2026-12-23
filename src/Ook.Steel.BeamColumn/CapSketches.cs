@@ -4,7 +4,7 @@ using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.BeamColumn
 {
-/// <summary>Pictures of the column cap subtypes О1–О6 (approved by Pavel 2026-12-22) and their dimension sketches. Left: side view along the
+/// <summary>Pictures of the column cap subtypes T1–T6 (approved by Pavel 2026-12-22) and their dimension sketches. Left: side view along the
 /// beam; right: section of the beam, looking along it at the column. No Revit types here (tools/SketchSvg renders them).</summary>
 public static class CapSketches
 {
@@ -196,7 +196,7 @@ public static class CapSketches
         var (f, l) = Sketch.MemberColors(MemberKind.BeamI); double a = Sx - 24, b = Sx + 24, w0 = Sx - 2.5, w1 = Sx + 2.5;
         return s.MemPoly(new double[] { a, y0, b, y0, b, y0 + 7, w1, y0 + 7, w1, y1 - 7, b, y1 - 7, b, y1, a, y1, a, y1 - 7, w0, y1 - 7, w0, y0 + 7, a, y0 + 7 }, f, l);
     }
-    // О6: rigid eaves knee, end plate with a haunch below, cap plate on the column (m = beam slope, rise away from the column).
+    // T6: rigid eaves knee, end plate with a haunch below, cap plate on the column (m = beam slope, rise away from the column).
     public static Sketch Eaves(double m)
     {
         double yb = 172, dy = m * (F - A);
@@ -218,7 +218,7 @@ public static class CapSketches
         foreach (var y in new[] { T2 + 21, T2 + 37, 144, 158 }) s.Dot(Sx - 14, y, 4, B).Dot(Sx + 14, y, 4, B);
         return s;
     }
-    // О6 on a tube: the cap plate is the top diaphragm, a through diaphragm at the bottom flange, beam flanges welded to them.
+    // T6 on a tube: the cap plate is the top diaphragm, a through diaphragm at the bottom flange, beam flanges welded to them.
     public static Sketch EavesTube(MemberKind k)
     {
         var s = SideColumn(T2 + 9, T2 + 9, k);   // diaphragms centred on the flanges
@@ -233,7 +233,7 @@ public static class CapSketches
         foreach (var y in new[] { 72, 86, 100 }) s.BoltH(Sx + 7.5, Sx - 2.5, y, 3);
         return s;
     }
-    // Option "cap plate on the column top" for the existing side subtypes, shown on П1.
+    // Option "cap plate on the column top" for the existing side subtypes, shown on P1.
     public static Sketch SideCapped(double m)
     {
         const double c0 = 30; double bt = T2 + 4;
@@ -249,7 +249,7 @@ public static class CapSketches
     }
 
     // ---------------- dimension sketches ----------------
-    /// <summary>О1–О5 (n = 1…5): side view, section across the beam; О1–О3 also the sloped case.</summary>
+    /// <summary>T1–T5 (n = 1…5): side view, section across the beam; T1–T3 also the sloped case.</summary>
     public static IList<(string, Sketch)> Dims(int n, MemberKind k)
     {
         if (n == 4) return DimsBearing();
@@ -315,7 +315,7 @@ public static class CapSketches
         q2.DimH(m - 27, m + 27, 16, "g", "p2", 75).DimH(220, 236, 212, "oy", "c2", u).Tag(m + 6, 50, 250, 45, "kr", "kf").Tag(m + 5, u + 45, 262, 190, "krc", "kf2");
         return new List<(string, Sketch)> { ("Side", s), ("Across the beam", q2) };
     }
-    /// <summary>О6 on an I-column: as Ж5, the end plate is flush at the top and the cap plate takes the place of the top stiffener.</summary>
+    /// <summary>T6 on an I-column: as R5, the end plate is flush at the top and the cap plate takes the place of the top stiffener.</summary>
     public static IList<(string, Sketch)> DimsEaves(IList<(string, Sketch)> endPlate)
     {
         const double l = 60, f = 130, top = 50, bot = 120, pb = 205; var k = MemberKind.ColumnI; var b = MemberKind.BeamI;

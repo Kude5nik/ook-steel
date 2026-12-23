@@ -11,8 +11,8 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>О6: rigid eaves knee, the beam frames into the side of the column top. I-column: Ж5 with a flush top and a cap plate in line
-    /// with the beam top flange (EavesHaunch). Tube: ЖТ2 / ЖК2, the cap plate is the top diaphragm (EavesTube). One card for all.</summary>
+    /// <summary>T6: rigid eaves knee, the beam frames into the side of the column top. I-column: R5 with a flush top and a cap plate in line
+    /// with the beam top flange (EavesHaunch). Tube: S2 / C2, the cap plate is the top diaphragm (EavesTube). One card for all.</summary>
     public class CapEaves : IConnectionType, IDimViews, IMemberViews, ISelfTestSetup
     {
         const string KindName = "BeamColumn.CapEaves", Name = "Rigid eaves knee with a cap plate";
@@ -58,7 +58,7 @@ namespace Ook.Steel.BeamColumn
         }
     }
 
-    /// <summary>О6 on an I-column: Ж5 without the bolt row above the beam; the column ends under a cap plate that follows the beam top.</summary>
+    /// <summary>T6 on an I-column: R5 without the bolt row above the beam; the column ends under a cap plate that follows the beam top.</summary>
     class EavesHaunch : HaunchedEndPlate
     {
         public EavesHaunch() : base(true) { MaxSlope = 15; }
@@ -141,7 +141,7 @@ namespace Ook.Steel.BeamColumn
         }
     }
 
-    /// <summary>О6 on a tube: ЖТ2 / ЖК2 whose top diaphragm is the cap plate; the column ends under it.</summary>
+    /// <summary>T6 on a tube: S2 / C2 whose top diaphragm is the cap plate; the column ends under it.</summary>
     class EavesTube : WeldedBeam
     {
         public EavesTube(bool round) : base(!round, round, true) { }

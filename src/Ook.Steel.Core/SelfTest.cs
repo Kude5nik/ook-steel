@@ -539,7 +539,7 @@ namespace Ook.Steel.Core
                 }
             }
             // every weld must touch two parts: a line from inside the weld through each of its two faces runs into the part welded there
-            // (v92: the haunch of ЖТ2м stood 25 mm off its diaphragm and no check saw it)
+            // (v92: the haunch of S2m stood 25 mm off its diaphragm and no check saw it)
             var solidParts = all.Where(q => !IsBolt(q) && !Probe.IsWeld(q) && !Families.WeldRingFamily.IsRing((q as FamilyInstance)?.Symbol.FamilyName)).ToList();
             foreach (var w in parts.OfType<FamilyInstance>().Where(Probe.IsWeld))
             {

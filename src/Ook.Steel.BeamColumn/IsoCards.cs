@@ -303,7 +303,7 @@ namespace Ook.Steel.BeamColumn
 
         static void Tube(Iso s, bool round, double z0, double z1) { s.At(); if (round) s.ColumnRound(2 * R, 9, z0, z1); else s.ColumnTube(Hc, 12, z0, z1); }
 
-        /// <summary>ЖТ1, ЖК1: rings round the tube bolted to the beam flanges.</summary>
+        /// <summary>S1, C1: rings round the tube bolted to the beam flanges.</summary>
         static Sketch External(bool round, double[] yaws)
         {
             var s = new Iso(); Tube(s, round, -390, 390); var ink = round ? Iso.Rib : Iso.Cover;
@@ -332,7 +332,7 @@ namespace Ook.Steel.BeamColumn
             return s.ToSketch();
         }
 
-        /// <summary>ЖТ2, ЖК2 (beams welded to through diaphragms), ЖТ3, ЖК3 (stubs), О6 on a tube (cap: the upper diaphragm is the cap plate).</summary>
+        /// <summary>S2, C2 (beams welded to through diaphragms), S3, C3 (stubs), T6 on a tube (cap: the upper diaphragm is the cap plate).</summary>
         static Sketch Through(bool round, bool stub, double[] yaws, double slope, bool cap = false)
         {
             const double t = 20, a = 25, g = 8, zt = Top - Tf / 2, zb = -Top + Tf / 2;

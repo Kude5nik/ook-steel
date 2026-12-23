@@ -127,7 +127,7 @@ namespace Ook.Steel.Core.Families
                 if (p != null && Math.Abs(U.Mm(p.AsDouble()) - tMm) < 0.01) { if (!s.IsActive) s.Activate(); return s; }
             }
             var src = syms.FirstOrDefault(s => s.get_Parameter(ThicknessGuid) != null)
-                      ?? throw new OokException("Plate family has no thickness parameter (Рзм.Толщина).");
+                      ?? throw new OokException("Plate family has no thickness parameter.");
             var name = "t" + (tMm < 10 ? "0" : "") + U.F(tMm);
             var exist = syms.FirstOrDefault(s => s.Name == name);
             if (exist != null) name += "_ook";

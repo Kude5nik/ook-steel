@@ -1,14 +1,8 @@
-title:
-  en_us: "Connection\nStatus"
-  ru: "Статус\nузлов"
-  de_de: "Anschluss-\nstatus"
-  fr_fr: "État des\nassemblages"
-  pl: "Status\nwęzłów"
+title: "Connection\nStatus"
 tooltip:
   en_us: "Checks every connection again (detailing and erection checks, members changed or deleted), writes the parameters Ook Status and Ook Ship Mark and colours the parts in the active view: green OK, yellow warnings, red errors. Press again to refresh or clear the colours."
   ru: "Заново проверяет все узлы (конструктивные и монтажные проверки, изменённые или удалённые элементы), записывает параметры Ook Status и Ook Ship Mark и раскрашивает детали на активном виде: зелёный — без замечаний, жёлтый — предупреждения, красный — ошибки. Повторное нажатие — обновить или убрать цвета."
   de_de: "Prüft alle Anschlüsse erneut (Konstruktions- und Montageprüfungen, geänderte oder gelöschte Bauteile), schreibt die Parameter Ook Status und Ook Ship Mark und färbt die Teile in der aktiven Ansicht: grün OK, gelb Warnungen, rot Fehler. Erneut drücken zum Aktualisieren oder Entfernen der Farben."
   fr_fr: "Vérifie à nouveau tous les assemblages (règles constructives et de montage, éléments modifiés ou supprimés), écrit les paramètres Ook Status et Ook Ship Mark et colore les pièces dans la vue active : vert OK, jaune avertissements, rouge erreurs. Appuyez à nouveau pour actualiser ou effacer les couleurs."
   pl: "Ponownie sprawdza wszystkie węzły (zasady konstrukcyjne i montażowe, zmienione lub usunięte elementy), zapisuje parametry Ook Status i Ook Ship Mark i koloruje części w aktywnym widoku: zielony OK, żółty ostrzeżenia, czerwony błędy. Naciśnij ponownie, aby odświeżyć lub usunąć kolory."
-help_url: "https://github.com/Kude5nik/ook-steel#connection-status"
-author: Ook
+author: Semko Pavel

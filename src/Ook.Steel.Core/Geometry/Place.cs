@@ -54,7 +54,7 @@ namespace Ook.Steel.Core.Geometry
             double lx = leg1AlongX ? leg1Mm : leg2Mm, ly = leg1AlongX ? leg2Mm : leg1Mm;
             lx = Math.Min(lx, w - 0.3); ly = Math.Min(ly, h - 0.3);
             var sw = fi.LookupParameter("Вырез " + k); var p1 = fi.LookupParameter("Вырез " + cyr + "1"); var p2 = fi.LookupParameter("Вырез " + cyr + "2");
-            if (sw == null || p1 == null || p2 == null) throw new OokException("Plate family: corner cut parameters not found (Вырез " + k + ").");
+            if (sw == null || p1 == null || p2 == null) throw new OokException("Plate family: corner cut parameters not found (" + k + ").");
             sw.Set(1); p1.Set(Core.U.Ft(lx)); p2.Set(Core.U.Ft(ly));
             doc.Regenerate();
         }

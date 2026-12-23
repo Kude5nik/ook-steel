@@ -2,7 +2,9 @@
 
 A pyRevit extension for Revit 2022–2027. It builds steel connections (plates, bolts, welds, cuts) between beams and columns that are already in your model. You do no strength calculation in it. It checks detailing rules (weld sizes, bolt spacing, edge distances) by EN 1993-1-8.
 
-Press **F1** on any Ook button to open its section of this page.
+Author: **Semko Pavel**. Free for everyone, also for paid projects; selling the plugin needs the author's consent (see [LICENSE](LICENSE)).
+
+Only detailing is checked. The strength of a connection depends on the forces in the members and must be verified by calculation.
 
 ## Install
 
@@ -14,13 +16,13 @@ Press **F1** on any Ook button to open its section of this page.
 
 1. Press **Beam to Column**.
 2. Click the column and the beam, in any order. A beam that stands vertically (within 0.5°) counts as a column.
-3. Choose the connection type. Types that do not fit these members are grey, and the reason is written on them. An olive frame marks the recommended type and says why.
-4. Check the sizes. They are set from the member sizes. Errors are red, warnings yellow. **Show all checks** lists the passed ones too. **Fix** beside a failed check finds the nearest sizes that pass. **Build anyway** appears when only a requirement of a norm is not met: the connection is built and keeps the red status.
+3. Choose the connection type. The recommended types come first, with an olive frame and the reason. Then come the other types that fit, and then, in grey, those that do not fit these members, with the reason. **Hide unsuitable types** leaves the grey ones out.
+4. Check the sizes. They are set from the member sizes; the main ones are highlighted. The present sizes are also written on the drawing. A value you type yourself stays: its **Auto** tick goes off and only you can switch it on again. Give one size (plate height, bolt pitch or edge distance) and the others follow, with the bolt pitch in steps of 5 mm. Sizes that you set yourself and that do not add up are reported in red. Errors are red, warnings yellow. **Show all checks** lists the passed ones too. **Fix** beside a failed check finds the nearest sizes that pass. **Build anyway** appears when only a requirement of a norm is not met: the connection is built and keeps the red status.
 5. Press **Create**. The whole connection is one undo step: **Ctrl+Z**.
 
 **Many connections at once:** select the members with a box before pressing the button. The plugin finds every place where a beam meets a column and builds the chosen type at each place.
 
-**Templates:** in the sizes window, **Save as template…** keeps the values under a name, for example "Ж1-1". Later you choose that template from the list.
+**Templates:** in the sizes window, **Save as template…** keeps the values under a name, for example "R1-1". Later you choose that template from the list.
 
 ## Edit Connection
 

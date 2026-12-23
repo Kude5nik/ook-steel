@@ -11,20 +11,20 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Ж4: bolted flange plates (rigid). A plate on top of the top flange and one under the bottom flange, welded to the
-    /// column flange and bolted to the beam flanges (2 bolt lines × n rows); beam web on a fin plate (P1 code); column stiffeners (Ж1 code).</summary>
+    /// <summary>R4: bolted flange plates (rigid). A plate on top of the top flange and one under the bottom flange, welded to the
+    /// column flange and bolted to the beam flanges (2 bolt lines × n rows); beam web on a fin plate (P1 code); column stiffeners (R1 code).</summary>
     public class FlangePlates : IConnectionType, IDimViews
     {
         /// <summary>To the column web: the beam sits between the column flanges; each flange plate spans between the column flanges
         /// (welded to the web and both flanges, so it is also the column stiffener on that side); stiffeners only on the back side.</summary>
         protected readonly bool Web;
-        /// <summary>Ж7: flange plates welded to the beam flanges (no flange bolts): narrower than the flange, fillet welds
+        /// <summary>R7: flange plates welded to the beam flanges (no flange bolts): narrower than the flange, fillet welds
         /// along both plate edges and across the plate end.</summary>
         protected readonly bool WeldedPl;
-        /// <summary>ЖТ1: square/rectangular tube column. The flange plates are the front pieces of external diaphragms (rings round
-        /// the tube made of 4 plates, see TubeDiaphragm); web on the ПТ1 fin plate; no column stiffeners.</summary>
+        /// <summary>S1: square/rectangular tube column. The flange plates are the front pieces of external diaphragms (rings round
+        /// the tube made of 4 plates, see TubeDiaphragm); web on the H1 fin plate; no column stiffeners.</summary>
         protected readonly bool TubeCol;
-        /// <summary>ЖК1: round tube column (TubeCol too). The external diaphragm is one ring plate round the tube that runs on as
+        /// <summary>C1: round tube column (TubeCol too). The external diaphragm is one ring plate round the tube that runs on as
         /// the flange plate (TubeDiaphragm.RingRound); web on the P1 fin plate (it supports round columns).</summary>
         protected readonly bool RoundCol;
         readonly FinPlate _fin;
@@ -254,7 +254,7 @@ namespace Ook.Steel.BeamColumn
                 bool topLevel = nrm.DotProduct(Up) > 0;
                 if (RoundCol && c.Node != null)
                 {
-                    // several beams (ЖК1м): the central ring is made by TubeMulti; this beam gets its own arm from the ring edge,
+                    // several beams (C1m): the central ring is made by TubeMulti; this beam gets its own arm from the ring edge,
                     // butt welded to the ring in the shop; bolts on the ring side of the joint go through the ring
                     var ringC = topLevel ? c.Node.Top : c.Node.Bot;
                     FamilyInstance arm;
@@ -306,7 +306,7 @@ namespace Ook.Steel.BeamColumn
                 {
                     // front piece of the external diaphragm: as wide as the ring round the tube, tapering to fB at the far end
                     (tLo, tHi) = TubeDiaphragm.Across(c);
-                    // several beams (ЖТ1м): on the axis without the corner squares the piece is as wide as the tube face
+                    // several beams (S1m): on the axis without the corner squares the piece is as wide as the tube face
                     double ext = c.Node == null || c.Node.Wide ? hr : 0;
                     double a = Math.Min(tLo - ext, webC - fB / 2), b = Math.Max(tHi + ext, webC + fB / 2);
                     v0 = a; vb = webC - a; W = b - a;
@@ -398,7 +398,7 @@ namespace Ook.Steel.BeamColumn
         public void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
     }
 
-    /// <summary>Ж4 to the column web.</summary>
+    /// <summary>R4 to the column web.</summary>
     public class FlangePlatesToWeb : FlangePlates
     {
         public FlangePlatesToWeb() : base(true) { }
@@ -411,7 +411,7 @@ namespace Ook.Steel.BeamColumn
             .Rect(73, 92, 80, 36, Sketch.Plate, true).Dot(142, 102, 4, Sketch.Bolt).Dot(142, 118, 4, Sketch.Bolt);
     }
 
-    /// <summary>Ж7: flange plates welded to the beam flanges (welded Ж4), to the column flange.</summary>
+    /// <summary>R7: flange plates welded to the beam flanges (welded R4), to the column flange.</summary>
     public class FlangePlatesWelded : FlangePlates
     {
         public FlangePlatesWelded() : base(false, true) { }
@@ -425,8 +425,8 @@ namespace Ook.Steel.BeamColumn
             .Solid(110, 92, 3, 36, Sketch.Ink).Rect(110, 92, 45, 36, Sketch.Plate, true).Dot(142, 102, 4, Sketch.Bolt).Dot(142, 118, 4, Sketch.Bolt);
     }
 
-    /// <summary>ЖТ1: external diaphragms round a square/rectangular tube; their front pieces are the flange plates bolted to the
-    /// beam flanges (Ж4 code); beam web on the ПТ1 fin plate.</summary>
+    /// <summary>S1: external diaphragms round a square/rectangular tube; their front pieces are the flange plates bolted to the
+    /// beam flanges (R4 code); beam web on the H1 fin plate.</summary>
     public class ExternalDiaphragms : FlangePlates
     {
         public ExternalDiaphragms() : base(false, false, true) { }
@@ -439,8 +439,8 @@ namespace Ook.Steel.BeamColumn
             .Solid(110, 92, 3, 36, Sketch.Ink).Rect(110, 92, 40, 36, Sketch.Plate, true).Dot(136, 102, 4, Sketch.Bolt).Dot(136, 118, 4, Sketch.Bolt);
     }
 
-    /// <summary>ЖК1: external ring diaphragm round a round tube, running on as the flange plates bolted to the beam flanges
-    /// (Ж4/ЖТ1 code); beam web on the P1 fin plate.</summary>
+    /// <summary>C1: external ring diaphragm round a round tube, running on as the flange plates bolted to the beam flanges
+    /// (R4/S1 code); beam web on the P1 fin plate.</summary>
     public class ExternalRingRound : FlangePlates
     {
         public ExternalRingRound() : base(false, false, true, true) { }

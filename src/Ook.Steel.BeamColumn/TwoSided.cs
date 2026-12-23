@@ -9,7 +9,7 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Two beams on opposite faces of one column, one subtype on both sides with the same values (Д1, Д2).
+    /// <summary>Two beams on opposite faces of one column, one subtype on both sides with the same values (D1, D2).
     /// The user picks the column and one beam; the beam on the opposite face is found automatically (or comes as the
     /// third member when the connection is edited). Each side is built by the one-sided subtype; the shared parts
     /// (column stiffeners, common bolts) are built once.</summary>
@@ -28,7 +28,7 @@ namespace Ook.Steel.BeamColumn
         public abstract Sketch Preview { get; }
         public IList<(string, BuiltInCategory)> MemberPrompts => Inner.MemberPrompts;
         public IList<(string name, Sketch sketch)> DimViews => (Inner as IDimViews)?.DimViews ?? new List<(string, Sketch)>();
-        /// <summary>Д2: the bolts of side 1 pass through the column web and both end plates.</summary>
+        /// <summary>D2: the bolts of side 1 pass through the column web and both end plates.</summary>
         protected virtual bool CommonBolts => false;
 
         public IEnumerable<Element> AllMembers(object ctx) { var t = (TwoSidedCtx)ctx; return new[] { t.C1.Column, t.C1.Beam, t.Beam2 }; }
@@ -37,13 +37,13 @@ namespace Ook.Steel.BeamColumn
         {
             if (members.Count < 2) throw new OokException("Select the column and a beam.");
             var c1 = (BeamColumnCtx)Inner.Analyze(doc, new List<Element> { members[0], members[1] });
-            if (c1.Channel) throw new OokException("Channel beam: only П1, П2, П3 and П7 (fin plate, end plates, seat) are available.");
+            if (c1.Channel) throw new OokException("Channel beam: only P1, P2, P3 and P7 (fin plate, end plates, seat) are available.");
             Element b2 = members.Count > 2 ? members[2] : FindOpposite(doc, c1);
             if (b2 == null) throw new OokException("No beam on the opposite face of the column (within 250 mm): use a one-sided connection.");
             BeamColumnCtx c2;
             try { c2 = (BeamColumnCtx)Inner.Analyze(doc, new List<Element> { members[0], b2 }); }
             catch (OokException ex) { throw new OokException("Opposite beam " + Ids.Value(b2.Id) + ": " + Lang.T(ex.Message)); }
-            if (c2.Channel) throw new OokException("Opposite beam " + Ids.Value(b2.Id) + ": " + Lang.T("Channel beam: only П1, П2, П3 and П7 (fin plate, end plates, seat) are available."));
+            if (c2.Channel) throw new OokException("Opposite beam " + Ids.Value(b2.Id) + ": " + Lang.T("Channel beam: only P1, P2, P3 and P7 (fin plate, end plates, seat) are available."));
             if (c2.N.DotProduct(c1.N) > -0.99) throw new OokException("The second beam is not on the opposite face of the column.");
             if (members.Count == 2 && Pairs.Connected(doc).Contains(Pairs.Key(members[0].Id, b2.Id)))
                 throw new OokException("The opposite beam " + Ids.Value(b2.Id) + " already has a connection: delete it first.");
@@ -195,7 +195,7 @@ namespace Ook.Steel.BeamColumn
         }
     }
 
-    /// <summary>Д1: extended end plates (Ж1) on both column flanges; one set of column stiffeners when the flanges line up.</summary>
+    /// <summary>D1: extended end plates (R1) on both column flanges; one set of column stiffeners when the flanges line up.</summary>
     public class TwoSidedExtended : TwoSided
     {
         static readonly ExtendedEndPlate _inner = new ExtendedEndPlate();
@@ -211,7 +211,7 @@ namespace Ook.Steel.BeamColumn
             .BoltH(210, 191, 55).BoltH(210, 191, 92).BoltH(210, 191, 128).BoltH(210, 191, 165);
     }
 
-    /// <summary>Д2: short end plates (П2с) on both sides of the column web, the same bolts through both plates and the web.</summary>
+    /// <summary>D2: short end plates (P2w) on both sides of the column web, the same bolts through both plates and the web.</summary>
     public class TwoSidedWebEndPlates : TwoSided
     {
         static readonly EndPlateToWeb _inner = new EndPlateToWeb { MaxSlope = 0.5 };

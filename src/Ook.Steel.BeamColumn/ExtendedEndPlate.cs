@@ -11,13 +11,13 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Ж1: extended end plate (rigid). Full-depth plate extended above and below the beam, welded all round the beam
+    /// <summary>R1: extended end plate (rigid). Full-depth plate extended above and below the beam, welded all round the beam
     /// (flanges and web), bolted to the column flange with 2 bolts per row: one row outside and one inside each beam flange,
     /// optional middle rows. Column web stiffeners opposite the beam flanges (both sides of the column web).
     /// No strength calculation: proportions follow common practice (SCI P398 / EN 1993-1-8 detailing rules).</summary>
     public class ExtendedEndPlate : IConnectionType, IDimViews
     {
-        /// <summary>Ж2 flush end plate: plate only slightly deeper than the beam, bolt rows only between the flanges.</summary>
+        /// <summary>R2 flush end plate: plate only slightly deeper than the beam, bolt rows only between the flanges.</summary>
         protected readonly bool Flush;
         public ExtendedEndPlate() : this(false) { }
         protected ExtendedEndPlate(bool flush) { Flush = flush; }
@@ -40,7 +40,7 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Largest beam slope (degrees).</summary>
         public double MaxSlope { get; set; } = Sloped.Max;
-        /// <summary>The beam as it meets the end plate atMm from the column face: seen in the plumb cut, or (Ж6) as it is, the plate square to it.</summary>
+        /// <summary>The beam as it meets the end plate atMm from the column face: seen in the plumb cut, or (R6) as it is, the plate square to it.</summary>
         protected virtual BeamColumnCtx View(BeamColumnCtx c, double atMm) => c.Plumb(atMm);
         /// <summary>Sloped beam: how far a flange leans toward a nut beside it (over the height of nut, washer and bolt end), mm.</summary>
         static double Lean(BeamColumnCtx c, double e, double m, double h) => c.PlumbCut ? (m + h + 8) * Math.Sqrt(c.PlumbK * c.PlumbK - 1) : 0;
@@ -63,7 +63,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Lower end of the column, mm from the beam line at the column face (up is positive).</summary>
         protected static double ColumnEnd(BeamColumnCtx c) => -ColumnTop.Height(c, -c.Up, c.ColAxisPt) - U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up));
 
-        /// <summary>The tick "Bearing seat" (Pavel 2026-12-22): the end plate stands on a plate welded to the column, as in П6.</summary>
+        /// <summary>The tick "Bearing seat" (Pavel 2026-12-22): the end plate stands on a plate welded to the column, as in P6.</summary>
         bool CanSeat => BoltsToColumn && ColumnStiffening;
 
         public virtual ParamSet Defaults(Document doc, object ctx)
@@ -148,16 +148,16 @@ namespace Ook.Steel.BeamColumn
         /// <summary>How the plate height follows from the other sizes (shown in the window).</summary>
         protected virtual string HeightRule => Flush ? "h + 2·ex" : "h + 2·(mx + ex)";
 
-        // ---- hooks for subtypes built on this one (Ж5 haunch) ----
+        // ---- hooks for subtypes built on this one (R5 haunch) ----
         /// <summary>Bottom edge of the end plate, relative to the beam location line (mm).</summary>
         protected virtual double PlateBottom(BeamColumnCtx c, ParamSet p) => c.yBot - p.D("ext");
         /// <summary>All bolt rows (mm, top to bottom; NaN = none).</summary>
         protected virtual List<double> BoltRows(BeamColumnCtx c, ParamSet p) => Rows(c, p);
         /// <summary>Half width of a gap around the web centre in the weld under the bottom flange (a haunch web there).</summary>
         protected virtual double UnderFlangeGap(BeamColumnCtx c, ParamSet p) => 0;
-        /// <summary>Column stiffener opposite the beam bottom flange (Ж5 has it at the haunch flange instead).</summary>
+        /// <summary>Column stiffener opposite the beam bottom flange (R5 has it at the haunch flange instead).</summary>
         protected virtual bool BottomFlangeStiffener => true;
-        /// <summary>Column stiffener opposite the beam top flange (О6: the cap plate takes its place).</summary>
+        /// <summary>Column stiffener opposite the beam top flange (T6: the cap plate takes its place).</summary>
         protected virtual bool TopFlangeStiffener => true;
         /// <summary>Element that carries the end plate (null: a reference plane).</summary>
         protected virtual Element PlateHost(BeamColumnCtx c) => c.Round ? null : c.Column;   // round tube (stub end): no flat face
@@ -167,13 +167,13 @@ namespace Ook.Steel.BeamColumn
         protected virtual BeamColumnCtx ForColumnWeb(BeamColumnCtx c, ParamSet p) => c;
         /// <summary>Extra parts after the end plate, bolts and welds (inside the same transaction).</summary>
         protected virtual void BuildExtra(Document doc, BeamColumnCtx c, BeamColumnCtx c0, ParamSet p, ConnectionRecord rec, FamilyInstance plate, List<string> notes) { }
-        /// <summary>false: the end plate is bolted to another plate, not to the column (Ж6 stub splice); column-side bolt checks are skipped.</summary>
+        /// <summary>false: the end plate is bolted to another plate, not to the column (R6 stub splice); column-side bolt checks are skipped.</summary>
         protected virtual bool BoltsToColumn => true;
         /// <summary>Clamped thickness of the bolts (mm).</summary>
         /// <summary>Thickness of the part the end plate is bolted to: the column flange, or the other plate of a splice.</summary>
         protected virtual double OtherT(BeamColumnCtx c, double tp) => c.ColFaceTf;
         protected virtual double Grip(BeamColumnCtx c, ParamSet p) => p.D("tp") + c.ColFaceTf;
-        /// <summary>Beam flanges that get a column stiffener (outer face, thickness, outward normal). Д1: a flange at the level of a
+        /// <summary>Beam flanges that get a column stiffener (outer face, thickness, outward normal). D1: a flange at the level of a
         /// stiffener of the other beam has none of its own.</summary>
         IList<(double, double, XYZ)> StiffLevels(BeamColumnCtx c, ParamSet p)
         {
@@ -182,11 +182,11 @@ namespace Ook.Steel.BeamColumn
             if (BottomFlangeStiffener && !p.B("skipBot")) l.Add((c.yBot, c.tfBot, -c.V));
             return l;
         }
-        /// <summary>The beam as the end plate sees it (Ж6: the face moved out to the stub end).</summary>
+        /// <summary>The beam as the end plate sees it (R6: the face moved out to the stub end).</summary>
         protected virtual BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) => c;
         /// <summary>The beam (or stub) at the column face, for the column stiffeners.</summary>
         protected virtual BeamColumnCtx AtColumn(BeamColumnCtx c) => c;
-        /// <summary>false: no column stiffeners or web reinforcement (ЖТ3: through diaphragms of a tube column instead).</summary>
+        /// <summary>false: no column stiffeners or web reinforcement (S3: through diaphragms of a tube column instead).</summary>
         protected virtual bool ColumnStiffening => true;
 
         /// <summary>Bolt row heights relative to the beam location line (mm), top to bottom.</summary>
@@ -446,7 +446,7 @@ namespace Ook.Steel.BeamColumn
         public virtual void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
     }
 
-    /// <summary>Ж2: flush end plate (rigid / semi-rigid). As Ж1, but the plate is only slightly deeper than the beam (room for the
+    /// <summary>R2: flush end plate (rigid / semi-rigid). As R1, but the plate is only slightly deeper than the beam (room for the
     /// outer flange welds) and all bolt rows are between the beam flanges.</summary>
     public class FlushEndPlate : ExtendedEndPlate
     {

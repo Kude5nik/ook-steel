@@ -6,7 +6,7 @@ using Ook.Steel.Core;
 namespace Ook.Steel.BeamColumn
 {
     /// <summary>Subtypes marked "Recommended" in the subtype window (Pavel 2026-12-23): one pinned and one rigid at most, chosen by usual
-    /// practice (SCI P358 for pinned joints, shop welding and site bolting for rigid ones). The order of the cards does not change.</summary>
+    /// practice (SCI P358 for pinned joints, shop welding and site bolting for rigid ones). The window lists them first.</summary>
     static class Recommend
     {
         /// <summary>Deepest beam for a fin plate by SCI P358 (UB 610), above it the full depth end plate holds the beam end better.</summary>

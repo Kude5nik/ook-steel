@@ -292,9 +292,95 @@ namespace Ook.Steel.Core.UI
             return (x0, y0, W / w);
         }
 
+        // ---- labels of the dimensions: letter and present size ("p1 = 70"), moved apart where they would touch (Pavel 2026-12-23) ----
+        class Tagged { public Dim D; public string Text; public double X, Y, W, H = 10.5, X0, Y0; public bool Moved; }
+        static double TextW(string t, double size = 9)
+        {
+            double w = 0; foreach (char ch in t) w += ch == ' ' ? 2.6 : ch == '.' || ch == '1' && size < 9 ? 3 : ch == 'M' || ch == '=' || ch == '×' ? 7 : 5.5;
+            return w * size / 9 + 4;
+        }
+        static double Common(double x, double y, double w, double h, double x2, double y2, double w2, double h2)
+        {
+            double a = Math.Min(x + w, x2 + w2) - Math.Max(x, x2), b = Math.Min(y + h, y2 + h2) - Math.Max(y, y2);
+            return a > 0 && b > 0 ? a * b : 0;
+        }
+
+        /// <summary>Places of all labels. value(key): present size of a field as text (null: the letter only). A size that finds no free
+        /// place is left out (the letter stays), so labels never cover each other.</summary>
+        List<Tagged> Labels(string active, Func<string, string> value)
+        {
+            var notes = _dims.Where(d => d.Key == "").Select(d => (x: d.Lx, y: d.Ly - 8, w: TextW(d.Label, 8), h: 9.5)).ToList();
+            var (vx, vy, k) = View();
+            // bolts and welds: better not covered
+            var marks = _items.Where(i => !i.Member && (i.Kind == K.Dot || i.FillA >= 1 && i.Fill || i.Kind == K.Tri && i.FillA >= 1))
+                .Select(i => (x: (i.X1 - vx) * k, y: (i.Y1 - vy) * k, w: (i.X2 - i.X1) * k, h: (i.Y2 - i.Y1) * k)).ToList();
+            var all = new List<Tagged>(); var valued = new HashSet<string>();
+            foreach (var d in _dims.Where(d => d.Key != ""))
+            {
+                string v = value?.Invoke(d.Key), t = d.Label;
+                if (!string.IsNullOrEmpty(v) && v.Length <= 8 && !t.Contains("=") && valued.Add(d.Key)) t += " = " + v;
+                all.Add(new Tagged { D = d, Text = t });
+            }
+            void Default(Tagged l)
+            {
+                l.W = TextW(l.Text); var d = l.D; bool vert = !d.Leader && d.X1 == d.X2;
+                l.X0 = vert ? d.Lx - 2 : d.Leader ? d.Lx < d.X1 ? d.Lx - l.W + 2 : d.Lx - 2 : d.Lx - l.W / 2; l.Y0 = d.Ly - 8.5;
+            }
+            foreach (var l in all) { Default(l); l.X = l.X0; l.Y = l.Y0; }
+            double Hard(Tagged l, double x, double y)
+            {
+                double c = 0;
+                foreach (var o in all) if (o != l) c += Common(x, y, l.W, l.H, o.X, o.Y, o.W, o.H);
+                foreach (var n in notes) c += Common(x, y, l.W, l.H, n.x, n.y, n.w, n.h);
+                return c + l.W * l.H - Common(x, y, l.W, l.H, 1, 1, W - 2, H - 2);
+            }
+            double Soft(Tagged l, double x, double y)
+            {
+                double c = 0;
+                foreach (var m in marks) c += 0.5 * Common(x, y, l.W, l.H, m.x, m.y, m.w, m.h);
+                foreach (var d in _dims)
+                    if (d.Key != "") c += (d == l.D ? 0.8 : 1.2) * Common(x, y, l.W, l.H, Math.Min(d.X1, d.X2) - 0.5, Math.Min(d.Y1, d.Y2) - 0.5, Math.Abs(d.X2 - d.X1) + 1, Math.Abs(d.Y2 - d.Y1) + 1);
+                return c + 0.9 * Math.Sqrt((x - l.X0) * (x - l.X0) + (y - l.Y0) * (y - l.Y0));
+            }
+            void Best(Tagged l)
+            {
+                Default(l); double best = double.MaxValue, bx = l.X0, by = l.Y0;
+                for (int i = -10; i <= 10; i++)
+                    for (int j = -8; j <= 8; j++)
+                    {
+                        double x = l.X0 + 5 * i, y = l.Y0 + 4 * j, c = 50 * Hard(l, x, y) + Soft(l, x, y);
+                        if (c < best - 1e-6) { best = c; bx = x; by = y; }
+                    }
+                l.X = bx; l.Y = by;
+            }
+            var order = all.OrderByDescending(l => l.D.Key == active).ThenBy(l => l.Text.Length).ToList();
+            for (int round = 0; round < 4; round++) foreach (var l in order) Best(l);
+            foreach (var l in Enumerable.Reverse(order))
+                if (l.Text != l.D.Label && Hard(l, l.X, l.Y) > 0.5) { l.Text = l.D.Label; Best(l); }
+            foreach (var l in all) l.Moved = Math.Abs(l.Y - l.Y0) > 9 || Math.Abs(l.X - l.X0) > l.W * 0.7;
+            return all;
+        }
+        /// <summary>Thin line from a moved label back to its dimension: (x1, y1) on the label, (x2, y2) on the dimension.</summary>
+        static (double x1, double y1, double x2, double y2) Pointer(Tagged l)
+        {
+            double tx = l.D.Leader ? l.D.X2 : (l.D.X1 + l.D.X2) / 2, ty = l.D.Leader ? l.D.Y2 : (l.D.Y1 + l.D.Y2) / 2;
+            return (Math.Max(l.X, Math.Min(l.X + l.W, tx)), Math.Max(l.Y, Math.Min(l.Y + l.H, ty)), tx, ty);
+        }
+        /// <summary>Labels that still touch each other or leave the picture (picture sheets check this; 0 = fine), and sizes left out.</summary>
+        public (int touching, int leftOut) LabelProblems(string active, Func<string, string> value)
+        {
+            var l = Labels(active, value); int bad = 0;
+            for (int i = 0; i < l.Count; i++)
+            {
+                if (l[i].X < 0 || l[i].Y < 0 || l[i].X + l[i].W > W || l[i].Y + l[i].H > H) bad++;
+                for (int j = 0; j < i; j++) if (Common(l[i].X, l[i].Y, l[i].W, l[i].H, l[j].X, l[j].Y, l[j].W, l[j].H) > 0.5) bad++;
+            }
+            return (bad, value == null ? 0 : l.Select(x => x.D.Key).Distinct().Count(key => { var v = value(key); return !string.IsNullOrEmpty(v) && v.Length <= 8 && l.All(x => x.D.Key != key || x.Text == x.D.Label); }));
+        }
+
         // ---- SVG (to show the same pictures outside Revit) ----
         static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
-        public string ToSvg(double width, string active = null)
+        public string ToSvg(double width, string active = null, Func<string, string> value = null)
         {
             var (vx, vy, k) = View();
             double sw = Math.Min(k, 1.4);
@@ -333,11 +419,13 @@ namespace Ook.Steel.Core.UI
                 if (d.Ext) sb.Append($"<line x1=\"{F(d.Ex1)}\" y1=\"{F(d.Ey1)}\" x2=\"{F(d.X1)}\" y2=\"{F(d.Y1)}\" stroke=\"{c}\" stroke-width=\"0.4\" stroke-dasharray=\"2 1.5\"/><line x1=\"{F(d.Ex2)}\" y1=\"{F(d.Ey2)}\" x2=\"{F(d.X2)}\" y2=\"{F(d.Y2)}\" stroke=\"{c}\" stroke-width=\"0.4\" stroke-dasharray=\"2 1.5\"/>");
                 sb.Append($"<line x1=\"{F(d.X1 - d.Out / 4)}\" y1=\"{F(d.Y1)}\" x2=\"{F(d.X2 + d.Out)}\" y2=\"{F(d.Y2)}\" stroke=\"{c}\" stroke-width=\"{w}\"/>");
                 if (!d.Leader) foreach (var (x, y) in new[] { (d.X1, d.Y1), (d.X2, d.Y2) }) sb.Append($"<line x1=\"{F(x - 2.5)}\" y1=\"{F(y + 2.5)}\" x2=\"{F(x + 2.5)}\" y2=\"{F(y - 2.5)}\" stroke=\"{c}\" stroke-width=\"{w}\"/>");
-                double tw = 5.4 * d.Label.Length + 4;
-                string anchor = !d.Leader && d.X1 == d.X2 ? "start" : d.Leader && d.Lx < d.X1 ? "end" : d.Leader ? "start" : "middle";
-                double rx = anchor == "start" ? d.Lx - 2 : anchor == "end" ? d.Lx - tw + 2 : d.Lx - tw / 2;
-                if (on) sb.Append($"<rect x=\"{F(rx)}\" y=\"{F(d.Ly - 8.5)}\" width=\"{F(tw)}\" height=\"11\" rx=\"2\" fill=\"{c}\"/>");
-                sb.Append($"<text x=\"{F(d.Lx)}\" y=\"{F(d.Ly)}\" text-anchor=\"{anchor}\" font-size=\"9\" font-style=\"italic\" font-weight=\"700\" fill=\"{(on ? "#ffffff" : c)}\" font-family=\"Segoe UI,Arial\">{d.Label}</text>");
+            }
+            foreach (var l in Labels(active, value))
+            {
+                bool on = l.D.Key == active; string c = (on ? DimActive : DimInk).Css;
+                if (l.Moved) { var (x1, y1, x2, y2) = Pointer(l); sb.Append($"<line x1=\"{F(x1)}\" y1=\"{F(y1)}\" x2=\"{F(x2)}\" y2=\"{F(y2)}\" stroke=\"{c}\" stroke-width=\"0.4\"/>"); }
+                sb.Append($"<rect x=\"{F(l.X)}\" y=\"{F(l.Y)}\" width=\"{F(l.W)}\" height=\"{F(l.H)}\" rx=\"2\" fill=\"{(on ? c : "#ffffff")}\"{(on ? "" : " fill-opacity=\"0.7\"")}/>");
+                sb.Append($"<text x=\"{F(l.X + l.W / 2)}\" y=\"{F(l.Y + 8.3)}\" text-anchor=\"middle\" font-size=\"9\" font-style=\"italic\" font-weight=\"700\" fill=\"{(on ? "#ffffff" : c)}\" font-family=\"Segoe UI,Arial\">{l.Text}</text>");
             }
             return sb.Append("</svg>").ToString();
         }
@@ -374,7 +462,7 @@ namespace Ook.Steel.Core.UI
             return new Image { Source = img, Width = width, Height = width * H / W, Stretch = Stretch.Uniform };
         }
 
-        public FrameworkElement ToElement(double width, string active = null)
+        public FrameworkElement ToElement(double width, string active = null, Func<string, string> value = null)
         {
             if (OneImage) return AsImage(width);
             var (vx, vy, k) = View();
@@ -423,13 +511,17 @@ namespace Ook.Steel.Core.UI
                 }
                 c.Children.Add(new Line { X1 = d.X1 - d.Out / 4, Y1 = d.Y1, X2 = d.X2 + d.Out, Y2 = d.Y2, Stroke = br, StrokeThickness = w });
                 if (!d.Leader) foreach (var (x, y) in new[] { (d.X1, d.Y1), (d.X2, d.Y2) }) c.Children.Add(new Line { X1 = x - 2.5, Y1 = y + 2.5, X2 = x + 2.5, Y2 = y - 2.5, Stroke = br, StrokeThickness = w });
-                var tb = new TextBlock { Text = d.Label, FontSize = 9, FontStyle = FontStyles.Italic, FontWeight = FontWeights.Bold, Foreground = on ? Brushes.White : br, Padding = new Thickness(2, 0, 2, 0) };
-                if (on) tb.Background = br;
-                tb.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                double tw = tb.DesiredSize.Width, th = tb.DesiredSize.Height;
-                double left = !d.Leader && d.X1 == d.X2 ? d.Lx - 2 : d.Leader && d.Lx < d.X1 ? d.Lx - tw : d.Leader ? d.Lx : d.Lx - tw / 2;
-                Canvas.SetLeft(tb, left); Canvas.SetTop(tb, d.Ly - th + 2);
-                c.Children.Add(tb);
+            }
+            foreach (var l in Labels(active, value))
+            {
+                bool on = l.D.Key == active; var br = new SolidColorBrush(C(on ? DimActive : DimInk));
+                if (l.Moved) { var (x1, y1, x2, y2) = Pointer(l); c.Children.Add(new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = br, StrokeThickness = 0.4 }); }
+                var tb = new TextBlock { Text = l.Text, FontSize = 9, LineHeight = l.H, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, FontStyle = FontStyles.Italic, FontWeight = FontWeights.Bold,
+                    Foreground = on ? Brushes.White : br, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+                // a wider font on this PC is made smaller instead of growing over its neighbours
+                var box = new Border { Width = l.W, Height = l.H, CornerRadius = new CornerRadius(2), Background = on ? (Brush)br : new SolidColorBrush(Color.FromArgb(0xb3, 0xff, 0xff, 0xff)),
+                    Child = new Viewbox { Child = tb, StretchDirection = StretchDirection.DownOnly, Stretch = Stretch.Uniform } };
+                Canvas.SetLeft(box, l.X); Canvas.SetTop(box, l.Y); c.Children.Add(box);
             }
             return new Viewbox { Child = c, Width = width, Height = width * H / W, Stretch = Stretch.Uniform };
         }

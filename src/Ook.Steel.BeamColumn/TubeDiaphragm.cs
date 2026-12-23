@@ -8,14 +8,14 @@ using Ook.Steel.Core.Storage;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Diaphragms of rigid joints to a square/rectangular tube column (ЖТ1–ЖТ3), shared by all of them.
+    /// <summary>Diaphragms of rigid joints to a square/rectangular tube column (S1–S3), shared by all of them.
     /// Positions in a horizontal plane: x along the beam out of the column face (0 = face the beam frames into, −D = back face),
     /// r across, along c.Right from the beam location line. Square horizontal beams only (the subtypes require it).
-    /// External diaphragm (ЖТ1): a ring around the tube made of 4 plates (front piece = the flange plate, back piece, two side
-    /// pieces), fillet welded to the tube. Through diaphragm (ЖТ2, ЖТ3): one plate through the tube (the column is cut by it),
+    /// External diaphragm (S1): a ring around the tube made of 4 plates (front piece = the flange plate, back piece, two side
+    /// pieces), fillet welded to the tube. Through diaphragm (S2, S3): one plate through the tube (the column is cut by it),
     /// projecting a beyond every tube face; the tube is welded to it above and below. It is 6 mm thicker than the flange and
     /// centred on it (fit-up tolerance both ways, Pavel 2026-12-22); the flange is butt welded to its edge (flat seam in the root gap).
-    /// Round tube column (ЖК1–ЖК3): x = 0 is the tangent plane at the point the beam frames into, the tube centre is at
+    /// Round tube column (C1–C3): x = 0 is the tangent plane at the point the beam frames into, the tube centre is at
     /// x = −R, r = RoundCentre. External diaphragm = one ring plate (front part tapering to the flange plate over the beam,
     /// back corners chamfered to an octagon), the hole for the tube cut by the column (Revit coping, else a solid cut).
     /// Through diaphragm = square front (the beam flange butts its edge), back corners chamfered to an octagon.
@@ -208,7 +208,7 @@ namespace Ook.Steel.BeamColumn
             return false;
         }
 
-        /// <summary>Round tube, external diaphragm (ЖК1): one ring plate at height y (face plane, thickness t toward n) from the back
+        /// <summary>Round tube, external diaphragm (C1): one ring plate at height y (face plane, thickness t toward n) from the back
         /// of the ring (x = −D − hr) to the end of the flange plate (x = Lp), across lo..hi (the ring round the tube and the flange
         /// plate). Back corners chamfered to an octagon; front corners taper to the flange plate (fLo..fHi) along lines tangent to
         /// the ring (ring width ≥ hr all round). The hole for the tube is cut by the column.</summary>
@@ -271,7 +271,7 @@ namespace Ook.Steel.BeamColumn
             rec.Parts.Add(pl.Id);
             doc.Regenerate();
             if (c.Round) OctagonBack(doc, c, pl, -c.ColDepthN - pr, lo - pr, hi + pr, c.ColRadius + pr, yInner, n, td, notes);
-            if (!cap) CutOrHole(doc, c, pl, td);   // cap: the column ends under this plate (О6)
+            if (!cap) CutOrHole(doc, c, pl, td);   // cap: the column ends under this plate (T6)
             if (welds)
             {
                 double up = n.DotProduct(c.V) > 0 ? 1 : -1;
@@ -304,7 +304,7 @@ namespace Ook.Steel.BeamColumn
             catch (Exception ex) { Log.Write("Flange to diaphragm weld: " + ex.Message); notes.Add(ex.Message); }
         }
 
-        // ---------- several beams at one level (TubeMulti: ЖТ1м–ЖТ3м, ЖК1м–ЖК3м) ----------
+        // ---------- several beams at one level (TubeMulti: S1m–S3m, C1m–C3m) ----------
         // Positions in the frame of the first beam c (x, r, y as above). The other beams frame into the walls
         // 0 front (the face of c), 1 back, 2 low-r side, 3 high-r side, always at 90° to each other.
 
@@ -326,7 +326,7 @@ namespace Ook.Steel.BeamColumn
             return (-c.ColDepthN / 2, (lo + hi) / 2);
         }
 
-        /// <summary>Round tube, ЖК1м: half widths of the flange plate arm at the ring edge (x = hr), from the tube centre across
+        /// <summary>Round tube, C1m: half widths of the flange plate arm at the ring edge (x = hr), from the tube centre across
         /// the beam (lo side, hi side): the lines tangent to the ring circle R + hr through the far corners of the flange
         /// plate fLo..fHi at x = Lp (as RingRound), at most R + hr.</summary>
         public static (double lo, double hi) RoundArmHalf(BeamColumnCtx c, double hr, double Lp, double fLo, double fHi)
@@ -342,7 +342,7 @@ namespace Ook.Steel.BeamColumn
             return (H(m - fLo), H(fHi - m));
         }
 
-        /// <summary>Round tube, ЖК1м: the flange plate arm of one beam, from the edge of the central ring (x = hr) to x = Lp,
+        /// <summary>Round tube, C1m: the flange plate arm of one beam, from the edge of the central ring (x = hr) to x = Lp,
         /// tapering from RoundArmHalf at the ring to the flange plate fLo..fHi at its end. Butt welded to the ring in the shop.</summary>
         public static FamilyInstance RoundArm(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double hr, double Lp, double fLo, double fHi, List<string> notes)
         {
@@ -361,7 +361,7 @@ namespace Ook.Steel.BeamColumn
             return pl;
         }
 
-        /// <summary>Square tube, ЖТ1м: the pieces of the external diaphragm on the walls without a beam (in the plane at height y,
+        /// <summary>Square tube, S1m: the pieces of the external diaphragm on the walls without a beam (in the plane at height y,
         /// thickness toward n). The walls of one axis carry the corner squares: front/back (wideFrontBack) or the sides.
         /// arm[wall]: the flange plate piece a beam made on that wall (null = none). Returns the piece on every wall.</summary>
         public static Element[] SquareRingPieces(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double hr, bool wideFrontBack, Element[] arm,
@@ -384,7 +384,7 @@ namespace Ook.Steel.BeamColumn
             return res;
         }
 
-        // ---------- checks shared by ЖТ1–ЖТ3 ----------
+        // ---------- checks shared by S1–S3 ----------
         /// <summary>One-sided rigid tube subtypes: other beams at this level of the tube (their diaphragms would clash).</summary>
         static void OtherBeams(List<Check> L, BeamColumnCtx c)
         {
@@ -433,9 +433,10 @@ namespace Ook.Steel.BeamColumn
             if (!centre && Top() <= hi + 1e-6 && Top() - H() >= lo - 1e-6) return true;
             double room = hi - lo - 0.5;   // "top" is rounded to 0.5 mm
             while (H() > room && p.I("rows") > 2) p.Set("rows", p.I("rows") - 1);
-            double eMin = Math.Ceiling(1.2 * d0), eDbn = Math.Ceiling(Detailing.Cut * d0), pMin = Math.Ceiling(2.2 * d0);
+            double eMin = Math.Ceiling(1.2 * d0), eDbn = Math.Ceiling(Detailing.Cut * d0), pMin = 2.2 * d0;   // the pitch stays a multiple of 5 mm (Pavel 2026-12-23)
+            double Less(double v) => Math.Ceiling(v / 5 - 1e-6) * 5 - 5;
             while (H() > room && p.D("e1") - 1 >= eDbn) p.Set("e1", p.D("e1") - 1);
-            while (H() > room && p.D("p1") - 1 >= pMin) p.Set("p1", p.D("p1") - 1);
+            while (H() > room && Less(p.D("p1")) >= pMin - 1e-6) p.Set("p1", Less(p.D("p1")));
             while (H() > room && p.D("e1") - 1 >= eMin) p.Set("e1", p.D("e1") - 1);
             p.Set("top", Math.Round((yTop - (lo + hi) / 2 - H() / 2) * 2) / 2);
             return H() <= room;

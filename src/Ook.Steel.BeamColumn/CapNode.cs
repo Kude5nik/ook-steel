@@ -10,7 +10,7 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Beams lying on a column top (О1–О5): members, the second beam, restoring and test members, the same for all of them.
+    /// <summary>Beams lying on a column top (T1–T5): members, the second beam, restoring and test members, the same for all of them.
     /// The beam stays where it is; the column top is shortened (or lengthened, at most 250 mm) to the underside of the cap plate.</summary>
     public abstract class CapNode : IConnectionType, IDimViews, IMemberViews, IAllMembers, ISelfTestSetup
     {
@@ -44,19 +44,19 @@ namespace Ook.Steel.BeamColumn
             if (m.Count < 2) throw new OokException("Select the column and a beam.");
             var c = CapParts.ReadOver(doc, m[0], m[1]);
             if (ColumnTop.Fixed(m[0]) is string why) throw new OokException(why);
-            if (c.End < 0 && (Two || !Through)) throw new OokException("The beam goes on past the column: use О1 or О5.");
-            if (c.End >= 0 && !Two && !End) throw new OokException("The beam ends on the column: use О2, О3 or О4.");
+            if (c.End < 0 && (Two || !Through)) throw new OokException("The beam goes on past the column: use T1 or T5.");
+            if (c.End >= 0 && !Two && !End) throw new OokException("The beam ends on the column: use T2, T3 or T4.");
             var t = CapCtx.Of(c);
             if (t.Tube && !TubeOk) throw new OokException("Tube column: the ribs under the cap plate need a column web (I or H column).");
             t.S.Add(t.Plane(c, c.yBot));
             var b2 = m.Count > 2 ? m[2] : c.End < 0 ? null : CapParts.Opposite(doc, t);
             if (!Two)
             {
-                if (b2 != null) throw new OokException("Two beams end on this column: use О3 or О4.");
+                if (b2 != null) throw new OokException("Two beams end on this column: use T3 or T4.");
             }
             else
             {
-                if (b2 == null) throw new OokException("Only one beam ends on this column: use О2 or О5.");
+                if (b2 == null) throw new OokException("Only one beam ends on this column: use T2 or T5.");
                 if (m.Count == 2 && Pairs.Connected(doc).Contains(Pairs.Key(m[0].Id, b2.Id))) throw new OokException("The opposite beam " + Ids.Value(b2.Id) + " already has a connection: delete it first.");
                 if (m.Count == 2 && Flow.Mass && Ids.Value(b2.Id) < Ids.Value(m[1].Id)) throw new OokException("Built together with beam " + Ids.Value(b2.Id) + " (one connection for both beams).");
                 var c2 = CapParts.ReadOver(doc, m[0], b2);
@@ -118,7 +118,7 @@ namespace Ook.Steel.BeamColumn
         }
     }
 
-    /// <summary>О1, О2, О3 (pinned) and О5 (rigid): beam bottom flange bolted to a cap plate, web stiffeners over the column flanges or tube
+    /// <summary>T1, T2, T3 (pinned) and T5 (rigid): beam bottom flange bolted to a cap plate, web stiffeners over the column flanges or tube
     /// walls. The plate and the column top follow the slope; two beams of different slope lie on two plates that meet on the column axis.</summary>
     public abstract class CapBolted : CapNode
     {

@@ -10,12 +10,12 @@ namespace Ook.Steel.BeamColumn
     /// tools/SketchSvg renders them for checking without Revit.</summary>
     public static class DimSketches
     {
-        /// <summary>П1 / П1с, ПТ1 (tube = 1), ПТ2 (tube = 2, plate through the tube): front view on the plate, top view;
+        /// <summary>P1 / P1w, H1 (tube = 1), H2 (tube = 2, plate through the tube): front view on the plate, top view;
         /// round: P1 on a round tube (drawn as a tube wall, round tube colour).</summary>
         public static IList<(string name, Sketch sketch)> FinPlate(bool Web, int tube = 0, bool round = false, bool channel = false, bool buttWeb = false)
         {
             var col = round ? MemberKind.ColumnRoundTube : tube > 0 ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = channel ? MemberKind.BeamChannel : MemberKind.BeamI;
-            bool tw = tube > 0 || round; double bx = buttWeb ? 50 : 70;   // beam end; Ж3: narrow root gap filled by the butt seams
+            bool tw = tube > 0 || round; double bx = buttWeb ? 50 : 70;   // beam end; R3: narrow root gap filled by the butt seams
             // front: column flange face on the left (web variant: column web, flanges cut; tube: inner face of the wall dashed), beam to the right
             var f = Sketch.Plain().Mem(0, 0, 45, 220, col).MemLine(tw ? 38 : 25, 0, tw ? 38 : 25, 220, col, Web || tw)
                 .Mem(bx, 40, 330 - bx, 140, bm).MemLine(bx, 47, 330, 47, bm, channel).MemLine(bx, 173, 330, 173, bm, channel);
@@ -35,7 +35,7 @@ namespace Ook.Steel.BeamColumn
                 .BoltV(125, 104, 124, 3)
                 .DimV(178, 112, 124, "tp", "tp", 152).Tag(50, 128, 78, 150, "kf", "kf");
             if (buttWeb) t.DimHSide(45, bx, 36, "gap", "g", 50); else t.DimH(45, bx, 36, "gap", "g", 105);
-            if (buttWeb) t.Solid(45, 104, 5, 8, Sketch.Ink); else t.Weld(45, 112, 6, -6);   // Ж3: the web is butt welded to the column
+            if (buttWeb) t.Solid(45, 104, 5, 8, Sketch.Ink); else t.Weld(45, 112, 6, -6);   // R3: the web is butt welded to the column
             if (tube == 2) t.Weld(12, 112, -6, -6).Weld(12, 124, -6, 6).DimH(0, 12, 190, "pr", "a", 124);
             return new List<(string, Sketch)> { ("Front", f), ("Top", t) };
         }
@@ -60,7 +60,7 @@ namespace Ook.Steel.BeamColumn
             return s;
         }
 
-        /// <summary>П2 / П2с / П7: end plate seen from the beam side (on the plate) and from the side.</summary>
+        /// <summary>P2 / P2w / P7: end plate seen from the beam side (on the plate) and from the side.</summary>
         public static IList<(string name, Sketch sketch)> EndPlate(bool web, bool full, bool channel = false)
         {
             var col = MemberKind.ColumnI; var bm = channel ? MemberKind.BeamChannel : MemberKind.BeamI;
@@ -83,7 +83,7 @@ namespace Ook.Steel.BeamColumn
             return new List<(string, Sketch)> { ("On the plate", f), ("Side", t) };
         }
 
-        /// <summary>Ж1 / Ж2 / Ж5: end plate on the column flange; Ж5 with the haunch under the beam.</summary>
+        /// <summary>R1 / R2 / R5: end plate on the column flange; R5 with the haunch under the beam.</summary>
         public static IList<(string name, Sketch sketch)> ExtendedEndPlate(bool flush, bool haunch)
         {
             var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
@@ -121,7 +121,7 @@ namespace Ook.Steel.BeamColumn
             return list;
         }
 
-        /// <summary>Ж6: stub welded to the column flange, beam spliced to it with two extended end plates.</summary>
+        /// <summary>R6: stub welded to the column flange, beam spliced to it with two extended end plates.</summary>
         public static IList<(string name, Sketch sketch)> StubSplice(bool tube = false, bool round = false)
         {
             if (tube || round) return StubSpliceTube(round);
@@ -143,7 +143,7 @@ namespace Ook.Steel.BeamColumn
             return new List<(string, Sketch)> { ("On the plate", front), ("Side", t) };
         }
 
-        /// <summary>ЖТ3: stub on through diaphragms of a square tube, end plate splice.</summary>
+        /// <summary>S3: stub on through diaphragms of a square tube, end plate splice.</summary>
         static IList<(string name, Sketch sketch)> StubSpliceTube(bool round)
         {
             var col = round ? MemberKind.ColumnRoundTube : MemberKind.ColumnSquareTube; var bm = MemberKind.BeamI;
@@ -166,8 +166,8 @@ namespace Ook.Steel.BeamColumn
             return new List<(string, Sketch)> { ("On the plate", front), ("Side", t), ("Diaphragm", TubeDiaphragmPlan(160, round)) };
         }
 
-        /// <summary>Plan on a through diaphragm of a square tube (ЖТ2, ЖТ3): projection a all round, beam flange to the right.
-        /// round (ЖК2, ЖК3): square front, back corners chamfered to an octagon round the tube.</summary>
+        /// <summary>Plan on a through diaphragm of a square tube (S2, S3): projection a all round, beam flange to the right.
+        /// round (C2, C3): square front, back corners chamfered to an octagon round the tube.</summary>
         static Sketch TubeDiaphragmPlan(double beamX, bool round = false)
         {
             var col = round ? MemberKind.ColumnRoundTube : MemberKind.ColumnSquareTube; var bm = MemberKind.BeamI;
@@ -183,7 +183,7 @@ namespace Ook.Steel.BeamColumn
                 .DimH(140, 160, 28, "pr", "a", 40).DimV(190, 160, 180, "pr", "a", 160).Note(60, 112, "b0 × h0");
         }
 
-        /// <summary>П3 / П3с: stiffened seat under the beam, top restraint plate.</summary>
+        /// <summary>P3 / P3w: stiffened seat under the beam, top restraint plate.</summary>
         public static IList<(string name, Sketch sketch)> Seat(bool web, bool tube = false, bool channel = false, bool round = false)
         {
             if (channel) return ChannelSeat(web, tube, round);
@@ -204,7 +204,7 @@ namespace Ook.Steel.BeamColumn
             return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
         }
 
-        /// <summary>П3 / П3с / ПТ3 for a channel beam: one bolt line in the flange, stiffener under the web.</summary>
+        /// <summary>P3 / P3w / H3 for a channel beam: one bolt line in the flange, stiffener under the web.</summary>
         static IList<(string name, Sketch sketch)> ChannelSeat(bool web, bool tube, bool round)
         {
             var col = round ? MemberKind.ColumnRoundTube : tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = MemberKind.BeamChannel; bool tw = tube || round;
@@ -224,7 +224,7 @@ namespace Ook.Steel.BeamColumn
             return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
         }
 
-        /// <summary>П6: beam end bearing stiffener on a thick seat, erection bolts.</summary>
+        /// <summary>P6: beam end bearing stiffener on a thick seat, erection bolts.</summary>
         public static IList<(string name, Sketch sketch)> BearingSeat()
         {
             var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
@@ -242,7 +242,7 @@ namespace Ook.Steel.BeamColumn
             return new List<(string, Sketch)> { ("Side", t), ("From the beam end", e) };
         }
 
-        /// <summary>Tick "Bearing seat" of the end plate joints (Ж1, Ж2, Ж5).</summary>
+        /// <summary>Tick "Bearing seat" of the end plate joints (R1, R2, R5).</summary>
         public static IList<(string name, Sketch sketch)> WithSeat(IList<(string name, Sketch sketch)> views)
         {
             var col = MemberKind.ColumnI; var bm = MemberKind.BeamI;
@@ -257,7 +257,7 @@ namespace Ook.Steel.BeamColumn
             return views.Concat(new[] { ("Bearing seat", t), ("Bearing seat, front", e) }).ToList();
         }
 
-        /// <summary>Ж3: beam welded to the column flange, erection fin plate.</summary>
+        /// <summary>R3: beam welded to the column flange, erection fin plate.</summary>
         public static IList<(string name, Sketch sketch)> Welded(bool tube = false, bool round = false)
         {
             if (tube || round)
@@ -285,7 +285,7 @@ namespace Ook.Steel.BeamColumn
             return list;
         }
 
-        /// <summary>Ж4 / Ж4с / Ж7: flange plates (bolted or welded to the beam flanges), web on a fin plate.</summary>
+        /// <summary>R4 / R4w / R7: flange plates (bolted or welded to the beam flanges), web on a fin plate.</summary>
         public static IList<(string name, Sketch sketch)> FlangePlates(bool web, bool welded, bool tube = false, bool round = false)
         {
             if (round) return ExternalRing();
@@ -314,7 +314,7 @@ namespace Ook.Steel.BeamColumn
             return list;
         }
     
-        /// <summary>ЖТ1: external diaphragms round a square tube, front pieces bolted to the beam flanges.</summary>
+        /// <summary>S1: external diaphragms round a square tube, front pieces bolted to the beam flanges.</summary>
         static IList<(string name, Sketch sketch)> ExternalDiaphragms()
         {
             var col = MemberKind.ColumnSquareTube; var bm = MemberKind.BeamI;
@@ -340,7 +340,7 @@ namespace Ook.Steel.BeamColumn
             return list;
         }
 
-        /// <summary>ЖК1: external ring diaphragm round a round tube, running on as the flange plate bolted to the beam flange.</summary>
+        /// <summary>C1: external ring diaphragm round a round tube, running on as the flange plate bolted to the beam flange.</summary>
         static IList<(string name, Sketch sketch)> ExternalRing()
         {
             var col = MemberKind.ColumnRoundTube; var bm = MemberKind.BeamI;
@@ -364,7 +364,7 @@ namespace Ook.Steel.BeamColumn
             return list;
         }
 
-        /// <summary>П4 / П4с / ПТ4: double angle web cleats, front (on the angles) and top.</summary>
+        /// <summary>P4 / P4w / H4: double angle web cleats, front (on the angles) and top.</summary>
         public static IList<(string name, Sketch sketch)> AngleCleats(bool web, bool tube)
         {
             var col = tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = MemberKind.BeamI;
@@ -394,7 +394,7 @@ namespace Ook.Steel.BeamColumn
             return new List<(string, Sketch)> { ("Front", f), ("Top", t) };
         }
 
-        /// <summary>П5 / П5с / ПТ5: seat angle under the beam, top angle on the top flange, optional stiffener: side and from the beam end.</summary>
+        /// <summary>P5 / P5w / H5: seat angle under the beam, top angle on the top flange, optional stiffener: side and from the beam end.</summary>
         public static IList<(string name, Sketch sketch)> SeatAngles(bool web, bool tube)
         {
             var col = tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = MemberKind.BeamI;

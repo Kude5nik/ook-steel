@@ -11,7 +11,7 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Rules shared by every connection made of rolled angles (П4/П4с/ПТ4 web cleats, П5/П5с/ПТ5 seat and top angles).</summary>
+    /// <summary>Rules shared by every connection made of rolled angles (P4/P4w/H4 web cleats, P5/P5w/H5 seat and top angles).</summary>
     public static class AngleRules
     {
         /// <summary>Choice list of angle sizes (legs 50…200 mm).</summary>
@@ -76,7 +76,7 @@ namespace Ook.Steel.BeamColumn
         public static AngleSize CleatFor(int d) => AngleFamily.Parse(d <= 10 ? "L60x5" : d <= 12 ? "L80x6" : d <= 16 ? "L90x8" : d <= 20 ? "L120x10" : d <= 27 ? "L150x12" : "L150x15");
     }
 
-    /// <summary>П4 / П4с / ПТ4: double angle web cleats (SCI P358 ch. 4), pinned. Two equal angles, one each side of the beam web,
+    /// <summary>P4 / P4w / H4: double angle web cleats (SCI P358 ch. 4), pinned. Two equal angles, one each side of the beam web,
     /// bolted to the web (one vertical line, bolts in double shear through both angles) and bolted to the column flange or web
     /// (one bolt per angle in each row), or welded to the wall of a square tube along the toes only (with short returns at the top),
     /// so the angles can bend and the joint rotates.</summary>
@@ -294,7 +294,7 @@ namespace Ook.Steel.BeamColumn
             .BoltH(68, 85, 96).BoltH(68, 85, 110).BoltH(68, 85, 124);
     }
 
-    /// <summary>ПТ4: double angle cleats welded to the wall of a square/rectangular tube column, bolted to the beam web.</summary>
+    /// <summary>H4: double angle cleats welded to the wall of a square/rectangular tube column, bolted to the beam web.</summary>
     public class AngleCleatsToTube : AngleCleats
     {
         public AngleCleatsToTube() : base(false) { }

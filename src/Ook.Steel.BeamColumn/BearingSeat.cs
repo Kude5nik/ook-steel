@@ -11,7 +11,7 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>П6: beam end bearing stiffener (опорное ребро) resting on a thick seat (столик) welded to the column flange
+    /// <summary>P6: beam end bearing stiffener (опорное ребро) resting on a thick seat (столик) welded to the column flange
     /// (series 2.440-1 / ЦНИИПСК practice). The rib is welded to the beam end, its planed lower end projects below the beam
     /// and bears on the seat; erection bolts through the rib into the column flange carry no design force. Pinned.</summary>
     public class BearingSeat : IConnectionType, IDimViews
@@ -186,7 +186,7 @@ namespace Ook.Steel.BeamColumn
         public void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
     }
 
-    /// <summary>Thick plate welded to the column face that carries a planed plate end from below (П6; tick in Ж1, Ж2, Ж5).</summary>
+    /// <summary>Thick plate welded to the column face that carries a planed plate end from below (P6; tick in R1, R2, R5).</summary>
     static class ShearSeat
     {
         /// <summary>top: middle of the bearing face on the column. Welded on both sides and below; the top is the bearing face.</summary>

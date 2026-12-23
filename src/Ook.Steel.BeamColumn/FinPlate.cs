@@ -43,7 +43,7 @@ namespace Ook.Steel.BeamColumn
         public double ColR;         // column root radius (mm)
         // beam section in mm, relative to beam location line, along V
         public double hb, tw, tfTop, tfBot, r, yTop, yBot;
-        // ---- channel beam (single UPN / UPE / ДСТУ channel, pinned subtypes П1, П2, П7, П3 only) ----
+        // ---- channel beam (single UPN / UPE / ДСТУ channel, pinned subtypes P1, P2, P7, P3 only) ----
         public bool Channel;
         public double Open;         // channel: side of the flanges along Right (+1 or -1); the flat back of the web is on the other side
         public double RootR, Taper; // channel: root radius (mm), slope of the inner flange faces (0.08 = 8 %)
@@ -57,7 +57,7 @@ namespace Ook.Steel.BeamColumn
         public List<int> BoltSizes = new List<int>();
         public bool Square => SlopeDeg < 0.5 && SkewDeg < 0.5 && !Round;
         public bool PlumbCut;       // view of a sloped beam cut parallel to the column face (see Plumb)
-        /// <summary>Set when this beam is one of several at one level of a tube column (TubeMulti, ЖТ1м–ЖК3м): the beam's own
+        /// <summary>Set when this beam is one of several at one level of a tube column (TubeMulti, S1m–C3m): the beam's own
         /// subtype builds only its own parts; the diaphragms shared by all beams are made by TubeMulti.</summary>
         public TubeNode Node;
         /// <summary>TubeMulti, beams of different depth: the bottom of this beam is lifted this much (mm) above the shared bottom
@@ -77,7 +77,7 @@ namespace Ook.Steel.BeamColumn
             return c;
         }
 
-        /// <summary>Copy with the column face plane moved mm out along the beam (Ж6: the stub end plate takes the place of the column face).</summary>
+        /// <summary>Copy with the column face plane moved mm out along the beam (R6: the stub end plate takes the place of the column face).</summary>
         public BeamColumnCtx Shifted(double mm)
         {
             var c = (BeamColumnCtx)MemberwiseClone();
@@ -85,7 +85,7 @@ namespace Ook.Steel.BeamColumn
             return c;
         }
 
-        /// <summary>Copy whose "column face" stands square to the beam mm along it from Pc (Ж6 on a sloped beam: the stub end plate).</summary>
+        /// <summary>Copy whose "column face" stands square to the beam mm along it from Pc (R6 on a sloped beam: the stub end plate).</summary>
         public BeamColumnCtx EndOn(double mm)
         {
             var c = (BeamColumnCtx)MemberwiseClone();
@@ -93,7 +93,7 @@ namespace Ook.Steel.BeamColumn
             return c;
         }
 
-        /// <summary>Copy with another section (Ж6: the welded stub, no root radius).</summary>
+        /// <summary>Copy with another section (R6: the welded stub, no root radius).</summary>
         public BeamColumnCtx WithSection(double tf, double tw, double r = 0)
         {
             var c = (BeamColumnCtx)MemberwiseClone();
@@ -134,9 +134,9 @@ namespace Ook.Steel.BeamColumn
                 throw new OokException($"The beam end is more than {U.F(Pairs.ReachMm)} mm away from the column face.");
             c.BeamLineOnColA = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.ColA));
             ReadBeam(doc, c);
-            // a beam that lies on the column (caps О1–О5) is not a beam framing into its side
+            // a beam that lies on the column (caps T1–T5) is not a beam framing into its side
             double k = Math.Cos(c.SlopeDeg * Math.PI / 180), beamBot = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up)) + c.yBot / k;
-            if (ColumnTop.Height(c.Column, c.Up, c.ColAxisPt) < beamBot + 1) throw new OokException("The beam lies on the column top: use the column cap subtypes (О).");
+            if (ColumnTop.Height(c.Column, c.Up, c.ColAxisPt) < beamBot + 1) throw new OokException("The beam lies on the column top: use the column cap subtypes (T).");
             return c;
         }
 
@@ -150,7 +150,7 @@ namespace Ook.Steel.BeamColumn
             var c = new BeamColumnCtx { Column = col, Beam = beam };
             c.Bm = Section.Read(beam);
             if (c.Bm.Box) throw new OokException("Tube beams are not supported (I or H beams only).");
-            if (c.Bm.Channel && !channel) throw new OokException("Channel beam: only П1, П2, П3 and П7 (fin plate, end plates, seat) are available.");
+            if (c.Bm.Channel && !channel) throw new OokException("Channel beam: only P1, P2, P3 and P7 (fin plate, end plates, seat) are available.");
             if (!Pairs.IsColumn(col)) throw new OokException($"Beam as a column: it must be vertical (within {U.F(Pairs.VerticalDeg)}°).");
             var axis = Section.AxisOf(col, out var colOrigin, out _);
             c.Up = axis.Z < 0 ? -axis : axis;
@@ -276,7 +276,7 @@ namespace Ook.Steel.BeamColumn
         public static void Require(BeamColumnCtx c, bool web, double maxSlopeDeg, double maxSkewDeg, bool roundOk, string flangeTitle, string webTitle, bool tube = false)
         {
             if (c.Round && !roundOk) throw new OokException("Round columns are not supported by this connection.");
-            if (c.Box && !tube) throw new OokException("Square tube column: use the subtypes for square tubes (ПТ).");
+            if (c.Box && !tube) throw new OokException("Square tube column: use the subtypes for square tubes (H).");
             if (tube && !c.Box) throw new OokException("This connection is for a square or rectangular tube column.");
             if (web && c.ToFlange) throw new OokException(c.Round ? "Round column: no web." : $"The beam frames into the column flange: use '{flangeTitle}'.");
             if (!web && !c.ToFlange) throw new OokException(webTitle == null ? "The beam frames into the column web: this connection is for a column flange."
@@ -285,7 +285,7 @@ namespace Ook.Steel.BeamColumn
             if (c.SkewDeg > maxSkewDeg + 0.01) throw new OokException(maxSkewDeg < 0.6 ? $"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face." : $"Beam angle in plan {U.F(c.SkewDeg)}° > {U.F(maxSkewDeg)}°.");
         }
 
-        /// <summary>Applicability of the rigid joints to a round tube column (ЖК1–ЖК3): round column only.</summary>
+        /// <summary>Applicability of the rigid joints to a round tube column (C1–C3): round column only.</summary>
         public static void RequireRound(BeamColumnCtx c, string title, double maxSlopeDeg = 0.5)
         {
             if (!c.Round) throw new OokException("This connection is for a round tube column.");
@@ -553,7 +553,7 @@ namespace Ook.Steel.BeamColumn
             }
             L.Add(new Check(Severity.Info, through
                 ? $"Through plate: slots in both tube walls (t0 = {U.F(t0)}), the reaction is shared by both walls"
-                : $"Local bending of the tube wall (t0 = {U.F(t0)}) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2"));
+                : $"Local bending of the tube wall (t0 = {U.F(t0)}) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate H2"));
         }
 
         /// <summary>Cuts the column by a part that passes through it (slots for a through plate): Revit coping, else a solid-solid cut.</summary>
@@ -711,10 +711,10 @@ namespace Ook.Steel.BeamColumn
     {
         protected readonly bool Web;
         protected FinPlate(bool web) { Web = web; }
-        /// <summary>Web plate of a rigid joint (Ж4, Ж7, ЖТ1/ЖТ2, ЖК1/ЖК2, Ж3 erection plate): the beam end is held by the flange
+        /// <summary>Web plate of a rigid joint (R4, R7, S1/S2, C1/C2, R3 erection plate): the beam end is held by the flange
         /// connection, so the pinned fin plate length rule (SCI P358, z ≤ tp / 0.15) is information only.</summary>
         public bool InRigidJoint { get; set; }
-        /// <summary>0: I-column (or round tube); 1: fin plate welded to a square tube wall (ПТ1); 2: plate through the tube (ПТ2).</summary>
+        /// <summary>0: I-column (or round tube); 1: fin plate welded to a square tube wall (H1); 2: plate through the tube (H2).</summary>
         protected virtual int Tube => 0;
         public abstract string Kind { get; }
         public abstract string Title { get; }
@@ -723,7 +723,7 @@ namespace Ook.Steel.BeamColumn
         public IList<(string, BuiltInCategory)> MemberPrompts => new List<(string, BuiltInCategory)>
         { ("Select the column", BuiltInCategory.OST_StructuralColumns), ("Select the beam", BuiltInCategory.OST_StructuralFraming) };
 
-        /// <summary>Channel beams: not with the plate through the tube (ПТ2).</summary>
+        /// <summary>Channel beams: not with the plate through the tube (H2).</summary>
         public bool ChannelBeams => Tube != 2;
         public Sketch PreviewFor(object ctx) => ChannelBeams && ctx is BeamColumnCtx c && c.Channel ? ChannelSketches.Fin(ChannelSketches.ColOf(Web, c.Box, c.Round)) : Preview;
         public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) =>
@@ -793,9 +793,9 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Side of the web for the plate. Channel: always the flat back, where no flange is in the way of the nuts.</summary>
         static string Side(BeamColumnCtx c, ParamSet p) => c.Channel ? (c.Open > 0 ? "Left" : "Right") : p == null ? "Right" : p.S("side");
 
-        /// <summary>Ж3: the end of a sloped beam is cut parallel to the column face (its flanges and web are welded to it); else square.</summary>
+        /// <summary>R3: the end of a sloped beam is cut parallel to the column face (its flanges and web are welded to it); else square.</summary>
         public bool PlumbEnd { get; set; }
-        /// <summary>Ж3: the beam web is butt welded to the column over this plate as backing, so the plate has no weld on the web side.</summary>
+        /// <summary>R3: the beam web is butt welded to the column over this plate as backing, so the plate has no weld on the web side.</summary>
         internal bool ButtWeb;
 
         /// <summary>Fin plate geometry for any beam direction. The plate lies in the beam web plane: top and bottom edges along the beam, far
@@ -936,7 +936,7 @@ namespace Ook.Steel.BeamColumn
                 + (c.Square ? "" : $"\nslope {U.F(c.SlopeDeg)}°, in plan {U.F(c.SkewDeg)}°{(c.Round ? $", round column D={U.F(2 * c.ColRadius)}" : "")}");
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(W)}";
             p["info_H"] = U.F(H);
-            p["info_W"] = U.F(W);   // from the column face (ПТ2: through the tube) along the beam, whole mm
+            p["info_W"] = U.F(W);   // from the column face (H2: through the tube) along the beam, whole mm
             p["info_boltL"] = U.F(boltL);
             p.Set("sloped", Sloped.Is(c));
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
@@ -1105,7 +1105,7 @@ namespace Ook.Steel.BeamColumn
         }
     }
 
-    /// <summary>ПТ1: fin plate welded to the wall of a square/rectangular tube column, beam web bolted (pinned).</summary>
+    /// <summary>H1: fin plate welded to the wall of a square/rectangular tube column, beam web bolted (pinned).</summary>
     public class FinPlateToTube : FinPlate
     {
         public FinPlateToTube() : base(false) { }
@@ -1117,7 +1117,7 @@ namespace Ook.Steel.BeamColumn
             .Dot(140, 96, 5, Sketch.Bolt).Dot(140, 110, 5, Sketch.Bolt).Dot(140, 124, 5, Sketch.Bolt);
     }
 
-    /// <summary>ПТ2: fin plate passing through slots in both tube walls, welded to both walls on both sides (pinned).</summary>
+    /// <summary>H2: fin plate passing through slots in both tube walls, welded to both walls on both sides (pinned).</summary>
     public class FinPlateThroughTube : FinPlate
     {
         public FinPlateThroughTube() : base(false) { }

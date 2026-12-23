@@ -75,9 +75,9 @@ static class SlopeProposals
         {
             var r = new List<(string, string, Sketch)>();
             foreach (var (name, make) in new (string, Func<Sketch>)[] {
-                ("П2с. Короткий фланец к стенке колонны", () => EndPl(false)), ("П7с. Фланец на всю высоту к стенке", () => EndPl(true)), ("П3. Столик с наклонной полкой", Seat),
-                ("Ж3. Балка приварена к полке колонны", Welded), ("Ж6. Консоль с фланцевым стыком", () => Stub(MemberKind.ColumnI)),
-                ("ЖТ3. Консоль, квадратная труба", () => Stub(MemberKind.ColumnSquareTube)), ("ЖК3. Консоль, круглая труба", () => Stub(MemberKind.ColumnRoundTube)) })
+                ("P2w. Короткий фланец к стенке колонны", () => EndPl(false)), ("P7w. Фланец на всю высоту к стенке", () => EndPl(true)), ("P3. Столик с наклонной полкой", Seat),
+                ("R3. Балка приварена к полке колонны", Welded), ("R6. Консоль с фланцевым стыком", () => Stub(MemberKind.ColumnI)),
+                ("S3. Консоль, квадратная труба", () => Stub(MemberKind.ColumnSquareTube)), ("C3. Консоль, круглая труба", () => Stub(MemberKind.ColumnRoundTube)) })
                 foreach (var (m, d) in new[] { (0.21, "вверх"), (-0.21, "вниз") }) { M = m; X0 = F; r.Add(("s", name + ": " + d, make())); }   // 12 degrees
             return r.ToArray();
         }

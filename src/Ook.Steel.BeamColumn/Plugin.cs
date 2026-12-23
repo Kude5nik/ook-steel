@@ -20,7 +20,7 @@ namespace Ook.Steel.BeamColumn
             MaxSlope.TryGetValue(kind.Substring(kind.IndexOf('.') + 1), out var max);
             if (ctx is CapCtx t) return (max, t.S.Count == 1 ? System.Math.Abs(t.S[0].SlopeDeg) : 0, null);
             if (!(ctx is BeamColumnCtx c)) return (max, 0, null);
-            if (kind == "BeamColumn.Seat" && c.Round) max = 0;   // П3 on a round tube: horizontal beams only
+            if (kind == "BeamColumn.Seat" && c.Round) max = 0;   // P3 on a round tube: horizontal beams only
             return (max, c.SlopeDeg, -c.O.DotProduct(c.Up) > 0);
         }
 
@@ -65,18 +65,18 @@ namespace Ook.Steel.BeamColumn
                 new SlopedTest(new HaunchedEndPlate(), false, 29, -29), new SlopedTest(new StubSplice(), false, 12, -12, 29, -29), new SlopedTest(new StubSpliceTube(), false, 12, -12, 29, -29), new SlopedTest(new StubSpliceRound(), false, 12, -12, 29, -29) });
             Loader.ArgCommands["SelfTestPairs"] = PairTest.Run;
             foreach (var kv in new Dictionary<string, string> {
-                ["BeamColumn.FinPlate"] = "П1", ["BeamColumn.FinPlateWeb"] = "П1с", ["BeamColumn.EndPlate"] = "П2", ["BeamColumn.EndPlateWeb"] = "П2с",
-                ["BeamColumn.Seat"] = "П3", ["BeamColumn.SeatWeb"] = "П3с", ["BeamColumn.BearingSeat"] = "П6", ["BeamColumn.EndPlateFull"] = "П7", ["BeamColumn.EndPlateFullWeb"] = "П7с",
-                ["BeamColumn.FinPlateTube"] = "ПТ1", ["BeamColumn.FinPlateThrough"] = "ПТ2", ["BeamColumn.SeatTube"] = "ПТ3",
-                ["BeamColumn.AngleCleats"] = "П4", ["BeamColumn.AngleCleatsWeb"] = "П4с", ["BeamColumn.AngleCleatsTube"] = "ПТ4",
-                ["BeamColumn.SeatAngles"] = "П5", ["BeamColumn.SeatAnglesWeb"] = "П5с", ["BeamColumn.SeatAnglesTube"] = "ПТ5",
-                ["BeamColumn.CapThrough"] = "О1", ["BeamColumn.CapEnd"] = "О2", ["BeamColumn.CapTwoEnds"] = "О3", ["BeamColumn.CapBearing"] = "О4", ["BeamColumn.CapRigid"] = "О5", ["BeamColumn.CapEaves"] = "О6",
-                ["BeamColumn.ExtendedEndPlate"] = "Ж1", ["BeamColumn.FlushEndPlate"] = "Ж2", ["BeamColumn.HaunchedEndPlate"] = "Ж5", ["BeamColumn.StubSplice"] = "Ж6", ["BeamColumn.TwoSidedExtended"] = "Д1", ["BeamColumn.TwoSidedWebEndPlates"] = "Д2", ["BeamColumn.Welded"] = "Ж3",
-                ["BeamColumn.FlangePlates"] = "Ж4", ["BeamColumn.FlangePlatesWeb"] = "Ж4с", ["BeamColumn.FlangePlatesWelded"] = "Ж7",
-                ["BeamColumn.TubeExternalDiaphragms"] = "ЖТ1", ["BeamColumn.TubeThroughDiaphragms"] = "ЖТ2", ["BeamColumn.TubeStubSplice"] = "ЖТ3",
-                ["BeamColumn.RoundExternalRing"] = "ЖК1", ["BeamColumn.RoundThroughDiaphragms"] = "ЖК2", ["BeamColumn.RoundStubSplice"] = "ЖК3",
-                ["BeamColumn.TubeExternalDiaphragmsMulti"] = "ЖТ1м", ["BeamColumn.TubeThroughDiaphragmsMulti"] = "ЖТ2м", ["BeamColumn.TubeStubSpliceMulti"] = "ЖТ3м",
-                ["BeamColumn.RoundExternalRingMulti"] = "ЖК1м", ["BeamColumn.RoundThroughDiaphragmsMulti"] = "ЖК2м", ["BeamColumn.RoundStubSpliceMulti"] = "ЖК3м" })
+                ["BeamColumn.FinPlate"] = "P1", ["BeamColumn.FinPlateWeb"] = "P1w", ["BeamColumn.EndPlate"] = "P2", ["BeamColumn.EndPlateWeb"] = "P2w",
+                ["BeamColumn.Seat"] = "P3", ["BeamColumn.SeatWeb"] = "P3w", ["BeamColumn.BearingSeat"] = "P6", ["BeamColumn.EndPlateFull"] = "P7", ["BeamColumn.EndPlateFullWeb"] = "P7w",
+                ["BeamColumn.FinPlateTube"] = "H1", ["BeamColumn.FinPlateThrough"] = "H2", ["BeamColumn.SeatTube"] = "H3",
+                ["BeamColumn.AngleCleats"] = "P4", ["BeamColumn.AngleCleatsWeb"] = "P4w", ["BeamColumn.AngleCleatsTube"] = "H4",
+                ["BeamColumn.SeatAngles"] = "P5", ["BeamColumn.SeatAnglesWeb"] = "P5w", ["BeamColumn.SeatAnglesTube"] = "H5",
+                ["BeamColumn.CapThrough"] = "T1", ["BeamColumn.CapEnd"] = "T2", ["BeamColumn.CapTwoEnds"] = "T3", ["BeamColumn.CapBearing"] = "T4", ["BeamColumn.CapRigid"] = "T5", ["BeamColumn.CapEaves"] = "T6",
+                ["BeamColumn.ExtendedEndPlate"] = "R1", ["BeamColumn.FlushEndPlate"] = "R2", ["BeamColumn.HaunchedEndPlate"] = "R5", ["BeamColumn.StubSplice"] = "R6", ["BeamColumn.TwoSidedExtended"] = "D1", ["BeamColumn.TwoSidedWebEndPlates"] = "D2", ["BeamColumn.Welded"] = "R3",
+                ["BeamColumn.FlangePlates"] = "R4", ["BeamColumn.FlangePlatesWeb"] = "R4w", ["BeamColumn.FlangePlatesWelded"] = "R7",
+                ["BeamColumn.TubeExternalDiaphragms"] = "S1", ["BeamColumn.TubeThroughDiaphragms"] = "S2", ["BeamColumn.TubeStubSplice"] = "S3",
+                ["BeamColumn.RoundExternalRing"] = "C1", ["BeamColumn.RoundThroughDiaphragms"] = "C2", ["BeamColumn.RoundStubSplice"] = "C3",
+                ["BeamColumn.TubeExternalDiaphragmsMulti"] = "S1m", ["BeamColumn.TubeThroughDiaphragmsMulti"] = "S2m", ["BeamColumn.TubeStubSpliceMulti"] = "S3m",
+                ["BeamColumn.RoundExternalRingMulti"] = "C1m", ["BeamColumn.RoundThroughDiaphragmsMulti"] = "C2m", ["BeamColumn.RoundStubSpliceMulti"] = "C3m" })
                 Registry.Codes[kv.Key] = kv.Value;
             Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Recommend = Recommend.Of;
             // the standard pictures are drawn ahead, so that the subtype window opens at once

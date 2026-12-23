@@ -16,7 +16,7 @@ namespace Ook.Steel.BeamColumn
         public BeamColumnCtx C;          // null for a horizontal cap without a beam on it
         public XYZ A, Ah, Vb, R;         // out along the beam, the same made square to the column axis, up from the plate, across
         public double M, K = 1;          // rise per unit of s, cosine of the slope
-        public XYZ B0;                   // plane of the beam underside (О6: of the plate top) on the column axis
+        public XYZ B0;                   // plane of the beam underside (T6: of the plate top) on the column axis
         public double Z0;                // its height, mm along the column axis from the axis point
         public double EndS;              // beam end: distance from the column axis (negative: past the axis); NaN: the beam goes on past the column
         public double EndA;              // beam end measured along A from B0
@@ -81,7 +81,7 @@ namespace Ook.Steel.BeamColumn
         }
     }
 
-    /// <summary>Parts shared by every joint with a cap plate (О1–О6 and "Cap plate on the column top" of the side joints).</summary>
+    /// <summary>Parts shared by every joint with a cap plate (T1–T6 and "Cap plate on the column top" of the side joints).</summary>
     internal static class CapParts
     {
         public static double Thick(double min) => BeamColumnAnalysis.Thicknesses.Where(t => t >= min - 1e-9).DefaultIfEmpty(BeamColumnAnalysis.Thicknesses.Last()).First();

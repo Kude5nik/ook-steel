@@ -12,12 +12,12 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 namespace Ook.Steel.BeamColumn
 {
     /// <summary>Shared parts of one level of a tube column with several beams (TubeMulti). Each beam has its own node object
-    /// (in its BeamColumnCtx); Top/Bot are the shared diaphragms (through diaphragms, or the central ring of ЖК1м), ArmTop/ArmBot
-    /// the flange plate pieces the beam made itself (ЖТ1м/ЖК1м).</summary>
+    /// (in its BeamColumnCtx); Top/Bot are the shared diaphragms (through diaphragms, or the central ring of C1m), ArmTop/ArmBot
+    /// the flange plate pieces the beam made itself (S1m/C1m).</summary>
     public class TubeNode
     {
         public Element Top, Bot, ArmTop, ArmBot;
-        /// <summary>ЖТ1м: this beam's flange plate pieces carry the corner squares of the ring (full width tube + 2·hr);
+        /// <summary>S1m: this beam's flange plate pieces carry the corner squares of the ring (full width tube + 2·hr);
         /// false: as wide as the tube face (the pieces on the other axis carry the corners).</summary>
         public bool Wide = true;
     }
@@ -27,7 +27,7 @@ namespace Ook.Steel.BeamColumn
         public List<BeamColumnCtx> C = new List<BeamColumnCtx>();
         public List<Element> Beams = new List<Element>();
         public int[] Wall;
-        /// <summary>ЖТ1м: the front/back walls (axis of the first beam) carry the corner squares of the ring.</summary>
+        /// <summary>S1m: the front/back walls (axis of the first beam) carry the corner squares of the ring.</summary>
         public bool WideFrontBack = true;
         /// <summary>Round tube: the shared plate of a level (turn, size, chamfers) and the projection of every beam.</summary>
         public RoundLayout Lay;
@@ -39,7 +39,7 @@ namespace Ook.Steel.BeamColumn
         public BeamColumnCtx C1 => C[0];
     }
 
-    /// <summary>Rigid joints of 2–4 beams at one level of a round or square tube column (ЖТ1м–ЖТ3м, ЖК1м–ЖК3м): ONE connection
+    /// <summary>Rigid joints of 2–4 beams at one level of a round or square tube column (S1m–S3m, C1m–C3m): ONE connection
     /// per column and level holding all the beams, so the diaphragms are made once and never overlap. Each beam gets the parts of
     /// its one-sided subtype (fin plate, flange plates / arms, stub, welds to the diaphragms) built by that subtype; the shared
     /// parts are made here: through diaphragms (one plate per level, corners chamfered only where no beam comes), or the
@@ -54,9 +54,9 @@ namespace Ook.Steel.BeamColumn
         public abstract string Title { get; }
         public abstract string Description { get; }
         public abstract Sketch Preview { get; }
-        /// <summary>External diaphragms (ЖТ1м, ЖК1м) instead of through diaphragms.</summary>
+        /// <summary>External diaphragms (S1m, C1m) instead of through diaphragms.</summary>
         protected abstract bool External { get; }
-        /// <summary>Stub on the diaphragms (ЖТ3м, ЖК3м): the stub webs touch the tube between the diaphragms.</summary>
+        /// <summary>Stub on the diaphragms (S3m, C3m): the stub webs touch the tube between the diaphragms.</summary>
         protected virtual bool Stub => false;
         public IList<(string, BuiltInCategory)> MemberPrompts => Inner.MemberPrompts;
         public IList<(string name, Sketch sketch)> DimViews => (Inner as IDimViews)?.DimViews ?? new List<(string, Sketch)>();
@@ -344,7 +344,7 @@ namespace Ook.Steel.BeamColumn
             }
             if (External && t.C1.Round)
             {
-                // ЖК1м: the first bolt row clear of the butt welds of the arms to the ring (x = hr of each beam)
+                // C1m: the first bolt row clear of the butt welds of the arms to the ring (x = hr of each beam)
                 Evaluate(ctx, p);
                 int d = int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var dd) ? dd : 20;
                 double e = 1.5 * Detailing.D0(d), gap = p.D("gap"), fp = p.D("fp"); int n = p.I("frows");
@@ -457,7 +457,7 @@ namespace Ook.Steel.BeamColumn
             });
         }
 
-        /// <summary>ЖТ1м: which axis carries the corner squares of the ring. The pieces on the other axis are as wide as their tube
+        /// <summary>S1m: which axis carries the corner squares of the ring. The pieces on the other axis are as wide as their tube
         /// face, so the flange plates there must not be wider than the face.</summary>
         void ChooseCorners(TubeMultiCtx t, ParamSet p, List<Check> L)
         {
@@ -652,7 +652,7 @@ namespace Ook.Steel.BeamColumn
 
         static double Up(XYZ n, BeamColumnCtx c) => n.DotProduct(c.V) > 0 ? 1 : -1;
 
-        /// <summary>Through diaphragms (ЖТ2м/3м, ЖК2м/3м): one plate per level for all beams, the column cut by it, welded to the
+        /// <summary>Through diaphragms (S2m/3м, C2m/3м): one plate per level for all beams, the column cut by it, welded to the
         /// tube all round on both faces (beam side: clear of the stub webs).</summary>
         void BuildThrough(Document doc, TubeMultiCtx t, ParamSet p, ConnectionRecord rec, List<string> notes)
         {
@@ -725,7 +725,7 @@ namespace Ook.Steel.BeamColumn
             return res;
         }
 
-        /// <summary>ЖК1м, before the beams: the central ring plate per level (square round the tube, chamfered toward an octagon
+        /// <summary>C1m, before the beams: the central ring plate per level (square round the tube, chamfered toward an octagon
         /// except where the arms join it, the hole cut by the column) and its welds to the tube.</summary>
         void BuildCentralRings(Document doc, TubeMultiCtx t, ParamSet p, ConnectionRecord rec, List<string> notes)
         {
@@ -746,7 +746,7 @@ namespace Ook.Steel.BeamColumn
                 foreach (var c in t.C) { if (n.DotProduct(c1.V) > 0) c.Node.Top = ring; else c.Node.Bot = ring; }
                 if (!welds) continue;
                 TubeDiaphragm.RoundWeldsAngles(doc, c1, y + Up(n, c1) * ft, n, ring, kfp, new List<(double, double)>(), rec);
-                // beam side face: left out in front of each beam where the weld would reach the beam end (as ЖК1)
+                // beam side face: left out in front of each beam where the weld would reach the beam end (as C1)
                 var gaps = new List<(double, double)>();
                 double dl = kfp - gap, R0 = c1.ColRadius;
                 if (dl > 0)
@@ -762,7 +762,7 @@ namespace Ook.Steel.BeamColumn
             }
         }
 
-        /// <summary>ЖТ1м, after the beams: plain ring pieces on the walls without a beam and the welds of all pieces to the tube.</summary>
+        /// <summary>S1m, after the beams: plain ring pieces on the walls without a beam and the welds of all pieces to the tube.</summary>
         void BuildSquareRing(Document doc, TubeMultiCtx t, ParamSet p, ConnectionRecord rec, List<string> notes)
         {
             var c1 = t.C1;
@@ -782,7 +782,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Haunch under beam j (welded beam) or under its stub, down to the shared bottom diaphragm: a web plate in the
-        /// web plane, cut on the slope, and a flange plate on the slope welded to the diaphragm edge (as Ж5). Stub: the stub
+        /// web plane, cut on the slope, and a flange plate on the slope welded to the diaphragm edge (as R5). Stub: the stub
         /// flange starts at the diaphragm edge, so the web is carried down to the diaphragm between the tube and that edge.</summary>
         void BuildHaunch(Document doc, TubeMultiCtx t, ParamSet p, int j, ConnectionRecord rec, List<string> notes)
         {
@@ -862,7 +862,7 @@ namespace Ook.Steel.BeamColumn
     }
 
     // ---------------- the six subtypes ----------------
-    /// <summary>ЖТ1м: ЖТ1 (external diaphragms, bolted flange plates) with beams on 2–4 sides of a square tube.</summary>
+    /// <summary>S1m: S1 (external diaphragms, bolted flange plates) with beams on 2–4 sides of a square tube.</summary>
     public class ExternalDiaphragmsMulti : TubeMulti
     {
         static readonly ExternalDiaphragms _inner = new ExternalDiaphragms();
@@ -874,7 +874,7 @@ namespace Ook.Steel.BeamColumn
         public override Sketch Preview => MultiSketch.Plan(false, MultiSketch.Kind.External);
     }
 
-    /// <summary>ЖТ2м: ЖТ2 (beams welded to through diaphragms) with beams on 2–4 sides of a square tube.</summary>
+    /// <summary>S2m: S2 (beams welded to through diaphragms) with beams on 2–4 sides of a square tube.</summary>
     public class WeldedBeamTubeMulti : TubeMulti
     {
         static readonly WeldedBeamTube _inner = new WeldedBeamTube();
@@ -886,7 +886,7 @@ namespace Ook.Steel.BeamColumn
         public override Sketch Preview => MultiSketch.Plan(false, MultiSketch.Kind.Through);
     }
 
-    /// <summary>ЖТ3м: ЖТ3 (stubs on through diaphragms, end plate splices) with beams on 2–4 sides of a square tube.</summary>
+    /// <summary>S3m: S3 (stubs on through diaphragms, end plate splices) with beams on 2–4 sides of a square tube.</summary>
     public class StubSpliceTubeMulti : TubeMulti
     {
         static readonly StubSpliceTube _inner = new StubSpliceTube { MaxSlope = 0.5 };
@@ -899,7 +899,7 @@ namespace Ook.Steel.BeamColumn
         public override Sketch Preview => MultiSketch.Plan(false, MultiSketch.Kind.Stub);
     }
 
-    /// <summary>ЖК1м: ЖК1 (external ring, bolted flange plates) with beams on 2–4 sides of a round tube.</summary>
+    /// <summary>C1m: C1 (external ring, bolted flange plates) with beams on 2–4 sides of a round tube.</summary>
     public class ExternalRingRoundMulti : TubeMulti
     {
         static readonly ExternalRingRound _inner = new ExternalRingRound();
@@ -911,7 +911,7 @@ namespace Ook.Steel.BeamColumn
         public override Sketch Preview => MultiSketch.Plan(true, MultiSketch.Kind.External);
     }
 
-    /// <summary>ЖК2м: ЖК2 (beams welded to through diaphragms) with beams on 2–4 sides of a round tube.</summary>
+    /// <summary>C2m: C2 (beams welded to through diaphragms) with beams on 2–4 sides of a round tube.</summary>
     public class WeldedBeamRoundMulti : TubeMulti
     {
         static readonly WeldedBeamRound _inner = new WeldedBeamRound();
@@ -923,7 +923,7 @@ namespace Ook.Steel.BeamColumn
         public override Sketch Preview => MultiSketch.Plan(true, MultiSketch.Kind.Through);
     }
 
-    /// <summary>ЖК3м: ЖК3 (stubs on through diaphragms, end plate splices) with beams on 2–4 sides of a round tube.</summary>
+    /// <summary>C3m: C3 (stubs on through diaphragms, end plate splices) with beams on 2–4 sides of a round tube.</summary>
     public class StubSpliceRoundMulti : TubeMulti
     {
         static readonly StubSpliceRound _inner = new StubSpliceRound { MaxSlope = 0.5 };

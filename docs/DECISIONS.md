@@ -3,12 +3,12 @@
 Revit 2022–2027 plugins that build steel connections. Owner: Pavel (talk to him in Russian, his time zone is Europe/Kiev).
 This file replaces the long chat history. Update it whenever Pavel decides something.
 
-## Current state (2026-12-23 07:05 Kyiv; update this section first)
-- Newest build v103, code 4cb7ed7 on branch `claude/project-thread-vx1vww`, files in `/mnt/project-files/code/deploy/v103/dlls/<version>`. All work since 2026-12-20 is on this branch; `main` is far behind (no pull request; merge only when Pavel asks). The F1 help opens the README on GitHub.
-- On HOME-PC: v101. v102 and v103 never ran in Revit. Revit 2023–2027 never ran any build.
-- 46 beam-column subtypes: П, ПТ, О, Ж, Д, ЖТ, ЖК and the "м" ones for several beams. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
-- To do when the PC is on: (1) install v103 for all six versions; (2) short test in Revit 2022: node views of the ЖТ3м (weld symbols: on the joint line, one element per weld, hidden bodies), weld families built from the embedded base, the line family, buttons Fix and Build anyway, Recommended frames, cards; (3) take the built `OOK_WeldLine *.rfa` from `%AppData%\Ook\SteelConnections` and embed them, so that no PC needs a detail template; (4) old test files of ours in dlls\2022 (`ook-probe.rfa`, `Bolts (EN ISO 4014)*.rfa`, `ook-pairs`) can go, after a look.
-- Later, only on Pavel's word: lock nut, next category, logos, YouTube link for F1, pictures he wants corrected one by one.
+## Current state (2026-12-23, v104; update this section first)
+- Newest build v104, branch `claude/project-thread-kfhpal` (= all work since 2026-12-20), files in `/mnt/project-files/code/deploy/v104/dlls/<version>` and the extension folders there. `main` is far behind; merge only when Pavel asks.
+- On HOME-PC: v101. v102, v103 and v104 never ran in Revit. Revit 2023–2027 never ran any build.
+- 46 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
+- To do when the PC is on: (1) install v104 for all six versions WITH the button folders (bundle.yaml changed: English titles, no help link); (2) short test in Revit 2022: the list under "v104", then node views of the S3m (weld symbols: on the joint line, one element per weld, hidden bodies), weld families from the embedded base, the line family, Fix and Build anyway, cards; (3) take the built `OOK_WeldLine *.rfa` from `%AppData%\Ook\SteelConnections` and embed them, so that no PC needs a detail template; (4) old test files of ours in dlls\2022 (`ook-probe.rfa`, `Bolts (EN ISO 4014)*.rfa`, `ook-pairs`) can go, after a look.
+- Later, only on Pavel's word: lock nut, next category, logos, YouTube links (About.Videos, F1), English names of the embedded families (they and their parameters are Russian), publishing (see "v104").
 
 ## Product rules (Pavel)
 - Everything the plugin needs (families, templates, texts) is inside the plugin: it must work on anyone's PC, in any Revit language, and be convenient for everyone (2026-12-23).
@@ -285,4 +285,28 @@ Beam tops must be at one level everywhere (2 mm). ЖТ3м/ЖК3м with 450 + 200
 - **Recommended** (`Recommend.cs`): olive frame and the reason, at most one pinned and one rigid subtype; the order of the cards does not change (Pavel). Д2 is never recommended: both beams hang on common bolts, which is awkward to erect.
 - Cards: round tubes shaded smoothly; the part of a column cut away in the picture is a pale glass pane, without seams.
 - Pavel declined: bill of materials with Excel export, automatic marks and dimensions in node views.
+- NOT run in Revit.
+
+## v104 (2026-12-23): usability batch (Pavel 09:39 and 09:52 Kyiv, thread "Правки часть 3")
+- **Codes** are Latin, the same in every language: a letter, a digit, w = to the column web, m = several beams. No M, so that nothing reads as a bolt size.
+
+| Old | New | |
+|---|---|---|
+| П1–П7 (П1с…) | P1–P7 (P1w…) | pinned, I column (and round tube) |
+| ПТ1–ПТ5 | H1–H5 | pinned, square tube |
+| Ж1–Ж7 (Ж4с) | R1–R7 (R4w) | rigid, I column |
+| ЖТ1–ЖТ3, ЖТ1м… | S1–S3, S1m… | rigid, square tube |
+| ЖК1–ЖК3, ЖК1м… | C1–C3, C1m… | rigid, round tube |
+| Д1, Д2 | D1, D2 | two-sided |
+| О1–О6 | T1–T6 | on the column top |
+
+  Templates that users named "Ж1-1" keep their names; stored connections use the kind, not the code.
+- **Subtype window**: Recommended (with the reason), Other suitable types (the last used first; Enter takes it), Not suitable (grey). Tick "Hide unsuitable types", off every time the window opens.
+- **Top of the dimensions window** (`UI/About.cs`): detailing only, strength by calculation; author; free, no selling without consent. LICENSE = MIT + Commons Clause, also inside the extension folder. F1 in the window and the "Video" link appear when `About.Videos` has a link; the ribbon buttons have no F1 link until then (`help_url` in bundle.yaml).
+- **Auto** is never ticked by the plugin. Fit moves only values still on Auto. Plate size + rows + pitch + edge all set by hand and not adding up: red check (`ParamWindow.Conflicts`), Fix gives the plate the size of its bolts. The allowed range of a plate size is shown and enforced only while all its bolt values are Auto.
+- **Bolt pitches** (Sym p1, p2) chosen by the plugin are multiples of 5 mm, the edge distances take the rest (plate 130, 3 rows: for example 35 + 35 with 30 to each edge, or 40 + 40 with 25).
+- **Main fields** (`FieldDef.Main`): semibold on pale blue.
+- **Sizes on the sketch**: "p1 = 70" beside the dimension (once per letter). `Sketch.Labels` moves labels apart; one that finds no free place keeps only its letter. Check after any change of the pictures: `tools/SketchSvg <out.html> sizes` (exit code 1 when labels touch).
+- **Languages**: ribbon buttons and panels are English everywhere, tooltips and windows are translated; texts name the buttons in English. No Russian may appear for users of other languages. ru, de, fr and pl have the same keys: keep it so.
+- **Publishing (agreed plan, not done)**: a separate public repository that holds only the ready extension at its root (pyRevit clones the default branch), installed in Revit with pyRevit → Extensions → Git URL (pyRevit 6.5.5 or newer), updated with pyRevit → Update. ZIP as the fallback. After the Revit test, on Pavel's word.
 - NOT run in Revit.

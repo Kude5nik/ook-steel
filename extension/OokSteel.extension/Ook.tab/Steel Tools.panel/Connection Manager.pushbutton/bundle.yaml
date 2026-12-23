@@ -1,14 +1,8 @@
-title:
-  en_us: "Connection\nTemplates"
-  ru: "Шаблоны\nузлов"
-  de_de: "Anschluss-\nvorlagen"
-  fr_fr: "Modèles\nd'assemblage"
-  pl: "Szablony\nwęzłów"
+title: "Connection\nTemplates"
 tooltip:
   en_us: "Templates and their connections: edit a template (all its connections are rebuilt), replace, select, detach, rename, export and import."
   ru: "Шаблоны и их узлы: изменить шаблон (все его узлы перестроятся), заменить, выделить, отвязать, переименовать, экспорт и импорт."
   de_de: "Vorlagen und ihre Anschlüsse: Vorlage bearbeiten (alle Anschlüsse werden neu erzeugt), ersetzen, wählen, lösen, umbenennen, Export und Import."
   fr_fr: "Modèles et leurs assemblages : modifier un modèle (tous ses assemblages sont reconstruits), remplacer, sélectionner, détacher, renommer, exporter et importer."
   pl: "Szablony i ich węzły: edytuj szablon (wszystkie jego węzły zostaną przebudowane), zamień, zaznacz, odłącz, zmień nazwę, eksport i import."
-help_url: "https://github.com/Kude5nik/ook-steel#connection-templates"
-author: Ook
+author: Semko Pavel

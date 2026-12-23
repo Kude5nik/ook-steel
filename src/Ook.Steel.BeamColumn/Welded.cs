@@ -11,19 +11,19 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Ж3: beam welded to the column flange (rigid). Beam flanges and web welded to the column face, optional erection
-    /// fin plate with bolts (the P1 fin plate, same code and checks), column stiffeners opposite the beam flanges (Ж1 code).
+    /// <summary>R3: beam welded to the column flange (rigid). Beam flanges and web welded to the column face, optional erection
+    /// fin plate with bolts (the P1 fin plate, same code and checks), column stiffeners opposite the beam flanges (R1 code).
     /// Beam to column: full penetration butt welds, flat seams in the root gap (Pavel 2026-12-22, before that fillet welds).</summary>
     public class WeldedBeam : IConnectionType, IDimViews
     {
-        /// <summary>ЖТ2: square/rectangular tube column with through diaphragms at the beam flanges; the beam flanges are welded
-        /// to the diaphragm edges, the web is bolted to the ПТ1 fin plate (not optional); no stiffeners. The beam end is a + root
+        /// <summary>S2: square/rectangular tube column with through diaphragms at the beam flanges; the beam flanges are welded
+        /// to the diaphragm edges, the web is bolted to the H1 fin plate (not optional); no stiffeners. The beam end is a + root
         /// gap from the tube face ("gap" = pr + root, used by the fin plate code).</summary>
         protected readonly bool TubeCol;
-        /// <summary>ЖК2: round tube column (TubeCol too): square-fronted through diaphragms chamfered to an octagon at the back,
+        /// <summary>C2: round tube column (TubeCol too): square-fronted through diaphragms chamfered to an octagon at the back,
         /// welds all round the tube; web on the P1 fin plate (it supports round columns).</summary>
         protected readonly bool RoundCol;
-        /// <summary>О6 on a tube: the column ends at the beam, its cap plate is the top diaphragm.</summary>
+        /// <summary>T6 on a tube: the column ends at the beam, its cap plate is the top diaphragm.</summary>
         protected readonly bool CapTop;
         readonly FinPlate _fin;
         public WeldedBeam() : this(false) { }
@@ -60,7 +60,7 @@ namespace Ook.Steel.BeamColumn
             var p = _fin.Defaults(doc, ctx);           // erection plate: P1 defaults
             if (TubeCol)
             {
-                // the fin plate carries the shear: ПТ1 defaults, beam end a + root gap from the tube face
+                // the fin plate carries the shear: H1 defaults, beam end a + root gap from the tube face
                 double tfm = Math.Max(c.tfTop, c.tfBot), td = Thick(tfm + TubeDiaphragm.ExtraT);
                 p.Set("pr", 25); p.Set("root", TubeDiaphragm.Root); p.Set("gap", 25 + TubeDiaphragm.Root); p["td"] = U.F(td);
                 p.Set("erection", true);
@@ -232,7 +232,7 @@ namespace Ook.Steel.BeamColumn
             var (fl, fh) = TubeDiaphragm.Flange(c);
             foreach (var (yIn, yOut, tf, n) in new[] { (c.yTop - TubeDiaphragm.InnerDepth(td, c.tfTop), c.yTop, c.tfTop, c.V), (c.yBot + TubeDiaphragm.InnerDepth(td, c.tfBot), c.yBot, c.tfBot, -c.V) })
             {
-                // several beams (ЖТ2м/ЖК2м): the diaphragms are shared, made by TubeMulti
+                // several beams (S2m/C2m): the diaphragms are shared, made by TubeMulti
                 var dia = c.Node != null ? (n.DotProduct(c.V) > 0 ? c.Node.Top : c.Node.Bot) : TubeDiaphragm.Through(doc, c, yIn, n, td, pr, welds, kfd, null, rec, notes, CapTop && n.DotProduct(c.V) > 0);
                 // haunched beam (TubeMulti, beams of different depth): the haunch flange is welded to the bottom diaphragm instead
                 if (welds && !(c.Haunch > 0 && n.DotProduct(c.V) < 0)) TubeDiaphragm.FlangeToDiaphragm(doc, c, dia, yOut, n, pr, fl, fh, root, tf, siteB, rec, notes);
@@ -258,7 +258,7 @@ namespace Ook.Steel.BeamColumn
         }
     }
 
-    /// <summary>ЖТ2: beam welded to through diaphragms of a square/rectangular tube column, web bolted to a fin plate.</summary>
+    /// <summary>S2: beam welded to through diaphragms of a square/rectangular tube column, web bolted to a fin plate.</summary>
     public class WeldedBeamTube : WeldedBeam
     {
         public WeldedBeamTube() : base(true) { }
@@ -271,7 +271,7 @@ namespace Ook.Steel.BeamColumn
             .Solid(110, 84, 3, 52, Sketch.Ink).Rect(110, 84, 46, 52, Sketch.Plate, true).Dot(142, 94, 4, Sketch.Bolt).Dot(142, 110, 4, Sketch.Bolt).Dot(142, 126, 4, Sketch.Bolt);
     }
 
-    /// <summary>ЖК2: beam welded to through diaphragms of a round tube column, web bolted to a fin plate.</summary>
+    /// <summary>C2: beam welded to through diaphragms of a round tube column, web bolted to a fin plate.</summary>
     public class WeldedBeamRound : WeldedBeam
     {
         public WeldedBeamRound() : base(false, true) { }

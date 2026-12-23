@@ -16,7 +16,7 @@ namespace Ook.Steel.BeamColumn
     public abstract class EndPlate : IConnectionType, IDimViews, IMemberViews
     {
         protected readonly bool Web;
-        /// <summary>П7: full depth end plate (SCI P358): plate as deep as the beam, welded to the web and both flanges,
+        /// <summary>P7: full depth end plate (SCI P358): plate as deep as the beam, welded to the web and both flanges,
         /// bolt rows only between the flanges.</summary>
         protected readonly bool Full;
         protected EndPlate(bool web, bool full = false) { Web = web; Full = full; }
@@ -35,7 +35,7 @@ namespace Ook.Steel.BeamColumn
             return c;
         }
 
-        /// <summary>Largest beam slope (degrees); Д2 (common bolts): horizontal beams only.</summary>
+        /// <summary>Largest beam slope (degrees); D2 (common bolts): horizontal beams only.</summary>
         public double MaxSlope { get; set; } = Sloped.Max;
         public bool ChannelBeams => true;
         public Sketch PreviewFor(object ctx) => ctx is BeamColumnCtx c && c.Channel ? ChannelSketches.End(ChannelSketches.ColOf(Web, false, false), Full) : Preview;
@@ -77,7 +77,7 @@ namespace Ook.Steel.BeamColumn
             var dims = BeamColumnAnalysis.Dims(c, d);
             double tp = BeamColumnAnalysis.Thicknesses.Where(t => t <= 0.5 * d + 1e-9).DefaultIfEmpty(6).Max();
             double e1 = Detailing.DefaultEdge(d), pitch = Detailing.DefaultPitch(d, Math.Min(tp, c.ColFaceTf)), e2 = U.Ceil5(1.5 * d0);
-            double kf = Full ? Detailing.DefaultLeg(Math.Min(tp, c.tw), Math.Max(tp, Math.Max(c.tfTop, c.tfBot))) : Detailing.DefaultLeg(tp, c.tw); // П7: the same leg on the flanges
+            double kf = Full ? Detailing.DefaultLeg(Math.Min(tp, c.tw), Math.Max(tp, Math.Max(c.tfTop, c.tfBot))) : Detailing.DefaultLeg(tp, c.tw); // P7: the same leg on the flanges
             // gauge: nut clear of the web weld on the plate side, head clear of the column web and root radius
             double half = Math.Max(c.tw / 2 + kf + dims.e / 2 + 2, Web ? 0 : ColWebZone(c) + dims.e / 2 + 2);
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0))); // SCI P358: gauge 90…140
@@ -148,12 +148,12 @@ namespace Ook.Steel.BeamColumn
             Sloped.Note(L, (BeamColumnCtx)ctx); p.Set("sloped", c.PlumbCut);
             int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d);
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), kf = p.D("kf");
-            double ov = Overhang(p); // П7: plate edge beyond the beam; connections made before v86 have none and stay as they are
+            double ov = Overhang(p); // P7: plate edge beyond the beam; connections made before v86 have none and stay as they are
             if (Full) { top = -ov; p.Set("top", top); p.Set("ov", ov); e1 = Math.Round((c.hb - (n - 1) * p1) / 2, 1); p.Set("e1", e1); }
             double H = Full ? Math.Ceiling(c.hb + 2 * ov - 0.01) : 2 * e1 + (n - 1) * p1, B = g + 2 * e2; // whole mm (full depth: under 1 mm below the beam)
             var dims = BeamColumnAnalysis.Dims(c, d);
             double nut = dims.e / 2, ctr = Centre(c, g, p.B("welds") ? kf : 0, nut);
-            double grip = tp + c.ColFaceTf + p.D("gripAdd"); // Д2: the bolts also clamp the end plate of the opposite beam
+            double grip = tp + c.ColFaceTf + p.D("gripAdd"); // D2: the bolts also clamp the end plate of the opposite beam
             double boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
@@ -234,7 +234,7 @@ namespace Ook.Steel.BeamColumn
             var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp"));
             int d = BeamColumnAnalysis.BoltD(p); int n = p.I("rows");
             double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), H = p.D("H"), B = p.D("B");
-            double hT = H - Overhang(p); // beam top on the plate (П2: the plate top)
+            double hT = H - Overhang(p); // beam top on the plate (P2: the plate top)
 
             // beam end bears on the plate
             if (c.PlumbCut) BeamColumnAnalysis.TrimBeamPlumb(doc, (BeamColumnCtx)ctx, tp, rec);
@@ -252,7 +252,7 @@ namespace Ook.Steel.BeamColumn
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
 
-            for (int i = 0; i < n && !p.B("noBolts"); i++) // Д2: the opposite plate shares the bolts of the first one
+            for (int i = 0; i < n && !p.B("noBolts"); i++) // D2: the opposite plate shares the bolts of the first one
                 foreach (var s in new[] { -1, 1 })
                 {
                     var pt = f.P(B / 2 + s * g / 2, hT - e1 - i * p1, tp);
@@ -272,7 +272,7 @@ namespace Ook.Steel.BeamColumn
                     rec.Parts.Add(Place.Weld(doc, plate, f.P(uw + c.tw / 2, w0, tp), c.V, N, Uv, wl, kf, site).Id);
                     if (Full)
                     {
-                        // sloped beam: a flange weld on the side the flange turns toward is lifted by kf·tanθ (as in Ж1/Ж2)
+                        // sloped beam: a flange weld on the side the flange turns toward is lifted by kf·tanθ (as in R1/R2)
                         var c0 = (BeamColumnCtx)ctx;
                         double tanS = c.PlumbCut ? Math.Tan(c0.SlopeDeg * Math.PI / 180) * Math.Sign((-c0.O).DotProduct(c0.Up)) : 0;
                         Element FW(XYZ start, XYZ side, double len, XYZ dir = null)
@@ -336,7 +336,7 @@ namespace Ook.Steel.BeamColumn
             .BoltH(85, 73, 96, 3.5).BoltH(85, 73, 110, 3.5).BoltH(85, 73, 124, 3.5);
     }
 
-    /// <summary>П7с: full depth end plate to the column web, between the column flanges (pinned).</summary>
+    /// <summary>P7w: full depth end plate to the column web, between the column flanges (pinned).</summary>
     public class EndPlateFullDepthToWeb : EndPlate
     {
         public EndPlateFullDepthToWeb() : base(true, true) { }
@@ -349,7 +349,7 @@ namespace Ook.Steel.BeamColumn
             .BoltH(85, 73, 92, 3.5).BoltH(85, 73, 110, 3.5).BoltH(85, 73, 128, 3.5);
     }
 
-    /// <summary>П7: full depth end plate to the column flange (pinned).</summary>
+    /// <summary>P7: full depth end plate to the column flange (pinned).</summary>
     public class EndPlateFullDepth : EndPlate
     {
         public EndPlateFullDepth() : base(false, true) { }

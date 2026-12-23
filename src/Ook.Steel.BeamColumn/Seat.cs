@@ -18,7 +18,7 @@ namespace Ook.Steel.BeamColumn
     {
         protected readonly bool Web;
         protected Seat(bool web) { Web = web; }
-        /// <summary>Seat on the wall of a square/rectangular tube column (ПТ3).</summary>
+        /// <summary>Seat on the wall of a square/rectangular tube column (H3).</summary>
         protected virtual bool Tube => false;
         public abstract string Kind { get; }
         public abstract string Title { get; }
@@ -336,7 +336,7 @@ namespace Ook.Steel.BeamColumn
             .Rect(110, 62, 30, 8, Sketch.Plate, true).BoltV(140, 159, 143).BoltV(128, 62, 77);
     }
 
-    /// <summary>ПТ3: stiffened seat welded to the wall of a square/rectangular tube column (pinned).</summary>
+    /// <summary>H3: stiffened seat welded to the wall of a square/rectangular tube column (pinned).</summary>
     public class SeatToTube : Seat
     {
         public SeatToTube() : base(false) { }

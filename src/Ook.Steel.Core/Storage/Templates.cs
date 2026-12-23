@@ -7,7 +7,7 @@ using Autodesk.Revit.DB.ExtensibleStorage;
 namespace Ook.Steel.Core.Storage
 {
     /// <summary>
-    /// A named parameter set of one connection subtype (e.g. "Ж6-1"), stored in the project.
+    /// A named parameter set of one connection subtype (e.g. "R6-1"), stored in the project.
     /// Fixed values are applied as they are; parameters marked Auto are computed from the members of each connection
     /// (the subtype defaults), so one template fits beams and columns of different sizes.
     /// </summary>
@@ -95,7 +95,7 @@ namespace Ook.Steel.Core.Storage
             if (t.StorageId != ElementId.InvalidElementId && doc.GetElement(t.StorageId) != null) doc.Delete(t.StorageId);
         }
 
-        /// <summary>Next free name in the series of a subtype code, e.g. "Ж6" → "Ж6-3".</summary>
+        /// <summary>Next free name in the series of a subtype code, e.g. "R6" → "R6-3".</summary>
         public static string NextName(Document doc, string kind, string code)
         {
             var names = new HashSet<string>(Of(doc, kind).Select(t => t.Name));
@@ -103,7 +103,7 @@ namespace Ook.Steel.Core.Storage
         }
     }
 
-    /// <summary>Sorts "Ж6-2" before "Ж6-10".</summary>
+    /// <summary>Sorts "R6-2" before "R6-10".</summary>
     public class NaturalComparer : IComparer<string>
     {
         public static readonly NaturalComparer Instance = new NaturalComparer();

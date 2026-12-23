@@ -11,7 +11,7 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>П5 / П5с / ПТ5: seat angle under the beam bottom flange + top angle on the top flange, pinned. The seat angle carries
+    /// <summary>P5 / P5w / H5: seat angle under the beam bottom flange + top angle on the top flange, pinned. The seat angle carries
     /// the reaction; the top angle only restrains the beam and must be thin (EN 1993-1-8 6.2.6.6 / 5.2.2: top and seat angles are
     /// semi-rigid unless the top angle is flexible). Angles run across the beam (length = beam flange width), legs on the column face,
     /// 2 bolts into each beam flange and 2 into the column per angle (one row, EN 1993-1-8 6.2.6.6); on a square tube the angles are
@@ -144,7 +144,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(ta.T <= 8 + 1e-6, Severity.Warning, $"Top angle t = {U.F(ta.T)} ≤ 8 (a thick top angle makes the joint semi-rigid, EN 1993-1-8 5.2.2)"));
                 L.Add(Check.Rule(ta.T < sa.T, Severity.Warning, $"Top angle t = {U.F(ta.T)} < seat angle t = {U.F(sa.T)} (the top angle only restrains the beam)"));
             }
-            L.Add(new Check(Severity.Info, "The seat angle carries the reaction, the top angle only restrains the beam. An unstiffened seat suits small reactions: for larger ones add the stiffener or use П6 (not calculated)"));
+            L.Add(new Check(Severity.Info, "The seat angle carries the reaction, the top angle only restrains the beam. An unstiffened seat suits small reactions: for larger ones add the stiffener or use P6 (not calculated)"));
             if (stiff)
             {
                 L.Add(Check.Rule(tst >= 8, Severity.Warning, $"Stiffener thickness {U.F(tst)} ≥ 8"));
@@ -276,7 +276,7 @@ namespace Ook.Steel.BeamColumn
             .BoltV(112, 159, 143).BoltV(105, 61, 77).BoltH(85, 68, 180).BoltH(85, 68, 40);
     }
 
-    /// <summary>ПТ5: seat and top angles welded to the wall of a square/rectangular tube column.</summary>
+    /// <summary>H5: seat and top angles welded to the wall of a square/rectangular tube column.</summary>
     public class SeatAnglesToTube : SeatAngles
     {
         public SeatAnglesToTube() : base(false) { }

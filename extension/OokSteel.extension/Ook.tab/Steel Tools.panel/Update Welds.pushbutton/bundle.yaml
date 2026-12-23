@@ -1,14 +1,8 @@
-title:
-  en_us: "Update\nWelds"
-  ru: "Обновить\nшвы"
-  de_de: "Nähte\naktualisieren"
-  fr_fr: "Mettre à jour\nsoudures"
-  pl: "Aktualizuj\nspoiny"
+title: "Update\nWelds"
 tooltip:
   en_us: "Redraws weld symbols in the active plan, section or elevation (ticks = shop welds, crosses = site welds), sized for the view scale. Run it again after changing the view scale."
   ru: "Перерисовывает знаки швов на активном плане, разрезе или фасаде (засечки — заводские, крестики — монтажные) по масштабу вида. После смены масштаба запустите снова."
   de_de: "Zeichnet Nahtsymbole in der aktiven Ansicht neu (Striche = Werkstatt, Kreuze = Baustelle), passend zum Maßstab. Nach Maßstabsänderung erneut ausführen."
   fr_fr: "Redessine les symboles de soudure dans la vue active (traits = atelier, croix = chantier) à l'échelle de la vue. Relancez après un changement d'échelle."
   pl: "Rysuje ponownie symbole spoin w aktywnym widoku (kreski = warsztatowe, krzyżyki = montażowe) w skali widoku. Po zmianie skali uruchom ponownie."
-help_url: "https://github.com/Kude5nik/ook-steel#update-welds"
-author: Ook
+author: Semko Pavel

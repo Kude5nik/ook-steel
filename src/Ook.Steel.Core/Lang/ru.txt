@@ -404,7 +404,7 @@ Face based generic model template not found. => Не найден шаблон �
 Could not load the weld family from => Не удалось загрузить семейство шва из
 Could not load the bolt family. => Не удалось загрузить семейство болтов.
 Could not load the plate family. => Не удалось загрузить семейство пластины.
-Plate family has no thickness parameter (Рзм.Толщина). => В семействе пластины нет параметра толщины (Рзм.Толщина).
+Plate family has no thickness parameter. => В семействе пластины нет параметра толщины.
 Embedded family not found => Встроенное семейство не найдено
 Plate could not be placed on the face (thickness side). => Не удалось разместить пластину на грани (сторона толщины).
 Plate face for bolts not found. => Грань пластины для болтов не найдена.
@@ -413,7 +413,7 @@ Plate: host offset parameter not available. => Пластина: парамет�
 Bolt: length parameter not found. => Болт: не найден параметр длины.
 Host face for plate not found on element => Не найдена грань основы для пластины на элементе
 Host face for weld not found on element => Не найдена грань основы для шва на элементе
-Weld symbols are drawn in plans, sections, elevations and detail views. Open one of them and run Update Welds again. => Знаки швов рисуются на планах, разрезах, фасадах и узловых видах. Откройте такой вид и снова нажмите «Обновить швы».
+Weld symbols are drawn in plans, sections, elevations and detail views. Open one of them and run Update Welds again. => Знаки швов рисуются на планах, разрезах, фасадах и узловых видах. Откройте такой вид и снова нажмите «Update Welds».
 
 # ---- Цвета сечений ----
 Section Colors => Цвета сечений
@@ -482,7 +482,7 @@ Left unchanged (the checks fail with the new values) => Оставлены бе�
 Notes => Замечания
 Members => Элементы
 No column and beam that meet were found in the selection. Select a column and a beam that ends at it (a gap of up to 250 mm is fine). A vertical beam counts as a column. => В выделении не найдено колонны и балки, которые сходятся. Выделите колонну и балку, которая заканчивается у неё (зазор до 250 мм допустим). Вертикальная балка считается колонной.
-Every place in the selection already has a connection. To change one, use Edit Connection. => Во всех местах выделения узлы уже есть. Чтобы изменить узел, нажмите «Изменить узел».
+Every place in the selection already has a connection. To change one, use Edit Connection. => Во всех местах выделения узлы уже есть. Чтобы изменить узел, нажмите «Edit Connection».
 Fits => Подходит
 Only these connections => Только эти узлы
 These connections do not follow the template. => Эти узлы не будут следовать шаблону.
@@ -635,7 +635,7 @@ Common bolts: beam tops at the same level, difference => Общие болты: 
 Common bolts: beam webs in one line, offset => Общие болты: стенки балок на одной оси, смещение
 Select the column and a beam. => Выберите колонну и балку.
 
-# ---- Квадратная труба (ПТ1–ПТ3) ----
+# ---- Квадратная труба (H1–H3) ----
 Fin plate to square tube => Фасонка к квадратной трубе
 Through fin plate (square tube) => Сквозная фасонка через квадратную трубу
 Seat to square tube => Опорный столик к квадратной трубе
@@ -643,7 +643,7 @@ Pinned. Plate welded to the tube wall, beam web bolted to it. Local bending of t
 Pinned. Plate passes through slots in both tube walls and is welded to both walls; beam web bolted to it. => Шарнир. Фасонка проходит через прорези в обеих стенках трубы и приварена к обеим стенкам; стенка балки крепится к ней на болтах.
 Pinned. Stiffened seat welded to the tube wall, beam bolted to it; top restraint plate. Local bending of the tube wall to be checked. => Шарнир. Столик с ребром приварен к стенке трубы, балка крепится к нему на болтах; верхняя пластина раскрепления. Местный изгиб стенки трубы проверить.
 Tube beams are not supported (I or H beams only). => Балки из труб не поддерживаются (только двутавры).
-Square tube column: use the subtypes for square tubes (ПТ). => Колонна из квадратной трубы: используйте подтипы для квадратных труб (ПТ).
+Square tube column: use the subtypes for square tubes (H). => Колонна из квадратной трубы: используйте подтипы для квадратных труб (H).
 This connection is for a square or rectangular tube column. => Этот узел для колонны из квадратной или прямоугольной трубы.
 Projection beyond the far wall => Выступ за дальнюю стенку
 (room for the weld) => (место для шва)
@@ -653,12 +653,12 @@ Tube wall slenderness b0/t0 = => Гибкость стенки трубы b0/t0 
 Through plate: slots in both tube walls (t0 = => Сквозная пластина: прорези в обеих стенках трубы (t0 =
 ), the reaction is shared by both walls => ), опорная реакция передаётся на обе стенки
 Local bending of the tube wall (t0 = => Местный изгиб стенки трубы (t0 =
-) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate ПТ2 => ) от опорной реакции балки не проверяется: проверьте его (EN 1993-1-8 7.5) или примените сквозную фасонку ПТ2
+) under the beam reaction is not checked: check it (EN 1993-1-8 7.5) or use the through plate H2 => ) от опорной реакции балки не проверяется: проверьте его (EN 1993-1-8 7.5) или примените сквозную фасонку H2
 Slots in the column for the through plate were not created. => Прорези в колонне для сквозной пластины не созданы.
 (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (продавливание стенки трубы, EN 1993-1-8 табл. 7.13; fy
 from the column material) => по материалу колонны)
 
-# ---- Square tube rigid (ЖТ1–ЖТ3) ----
+# ---- Square tube rigid (S1–S3) ----
 External diaphragms, bolted flange plates (square tube) => Наружные диафрагмы, накладки на болтах (квадратная труба)
 Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate. => Жёсткий. Кольца-диафрагмы приварены вокруг трубы, крепятся к поясам балки на болтах; стенка на фасонке.
 Welded beam, through diaphragms (square tube) => Балка на сварке, сквозные диафрагмы (квадратная труба)
@@ -705,7 +705,7 @@ Stub web => Стенка консоли
 Slots in the column for the diaphragm were not created. => Вырезы в колонне под диафрагму не созданы.
 Slots for the diaphragm were not created: the column is not a family instance. => Вырезы под диафрагму не созданы: колонна не является экземпляром семейства.
 
-# ---- Round tube rigid (ЖК1–ЖК3) ----
+# ---- Round tube rigid (C1–C3) ----
 External ring diaphragms, bolted flange plates (round tube) => Наружные кольца-диафрагмы, накладки на болтах (круглая труба)
 Rigid. Ring diaphragms welded round the tube, bolted to the beam flanges; web on a fin plate. => Жёсткий. Кольца-диафрагмы приварены вокруг трубы, крепятся к поясам балки на болтах; стенка на фасонке.
 Welded beam, through diaphragms (round tube) => Балка на сварке, сквозные диафрагмы (круглая труба)
@@ -750,7 +750,7 @@ Ship marks and status are not written: => Отправочные марки и �
 Parts of the connection were deleted: => Удалены детали узла:
 The members no longer fit this connection: => Элементы больше не подходят для этого узла:
 Check failed: => Проверка не выполнена:
-There are no Ook connections in the model yet. Create one with Beam to Column first. => В модели пока нет узлов Ook. Сначала создайте узел кнопкой «Балка к колонне».
+There are no Ook connections in the model yet. Create one with Beam to Column first. => В модели пока нет узлов Ook. Сначала создайте узел кнопкой «Beam to Column».
 Status colours are shown in this view. => На этом виде показаны цвета статуса.
 Check again and refresh the colours => Проверить заново и обновить цвета
 Clear the status colours => Убрать цвета статуса
@@ -770,7 +770,7 @@ were not created. => не созданы.
 Weld type, plates to beam flanges => Тип шва, накладки к поясам балки
 Weld type, fin plate and stiffeners => Тип шва, фасонка и рёбра
 Weld type, beam to column => Тип шва, балка к колонне
-# ---- Tube, beams on 2–4 sides (ЖТ1м–ЖТ3м, ЖК1м–ЖК3м) ----
+# ---- Tube, beams on 2–4 sides (S1m–S3m, C1m–C3m) ----
 Beams on 2–4 sides, external diaphragms, bolted flange plates (square tube) => Балки с 2–4 сторон, наружные диафрагмы, накладки на болтах (квадратная труба)
 Beams on 2–4 sides, welded to through diaphragms (square tube) => Балки с 2–4 сторон на сварке, сквозные диафрагмы (квадратная труба)
 Beams on 2–4 sides, stubs on through diaphragms, end plate splices (square tube) => Балки с 2–4 сторон, консоли на сквозных диафрагмах, фланцевые стыки (квадратная труба)
@@ -909,7 +909,7 @@ Top angle t => Верхний уголок t
 seat angle t => опорный уголок t
 a thick top angle makes the joint semi-rigid, EN 1993-1-8 5.2.2 => толстый верхний уголок делает узел полужёстким, EN 1993-1-8 5.2.2
 the top angle only restrains the beam => верхний уголок только раскрепляет балку
-The seat angle carries the reaction, the top angle only restrains the beam. An unstiffened seat suits small reactions: for larger ones add the stiffener or use П6 (not calculated) => Опорный уголок передаёт реакцию, верхний только раскрепляет балку. Опорный уголок без ребра годится для небольших реакций; для больших добавьте ребро или примените П6 (не рассчитывается)
+The seat angle carries the reaction, the top angle only restrains the beam. An unstiffened seat suits small reactions: for larger ones add the stiffener or use P6 (not calculated) => Опорный уголок передаёт реакцию, верхний только раскрепляет балку. Опорный уголок без ребра годится для небольших реакций; для больших добавьте ребро или примените P6 (не рассчитывается)
 Seat angle to tube (both ends) => Опорный уголок к трубе (по обоим торцам)
 Top angle to tube (along the toe) => Верхний уголок к трубе (по перу)
 Unknown angle size => Неизвестный размер уголка
@@ -987,7 +987,7 @@ In the model => В модели
 # ---- Балки из швеллера ----
 Full depth end plate to column web => Торцевой фланец на всю высоту к стенке колонны
 Pinned. Plate over the full beam depth, welded to the web and flanges, bolted to the column web between the flanges. => Шарнирный. Пластина на всю высоту балки, приварена к стенке и поясам, на болтах к стенке колонны между полками.
-Channel beam: only П1, П2, П3 and П7 (fin plate, end plates, seat) are available. => Балка из швеллера: доступны только П1, П2, П3 и П7 (ребро, торцевые фланцы, столик).
+Channel beam: only P1, P2, P3 and P7 (fin plate, end plates, seat) are available. => Балка из швеллера: доступны только P1, P2, P3 и P7 (ребро, торцевые фланцы, столик).
 Channel columns are not supported (I, H and tube columns only). => Колонны из швеллера не поддерживаются (только двутавры и трубы).
 Profile not recognised (need an I, H or channel section). => Профиль не распознан (нужен двутавр или швеллер).
 Also for channel beams => Подходит и для балок из швеллера
@@ -1081,11 +1081,11 @@ Top bolts inside the column clear the cap plate weld => Верхние болт�
 increase mx => увеличьте mx
 Cap plate in line with the beam top flange: its welds carry the flange force, check them by calculation => Плита в уровне верхней полки балки: её швы передают усилие полки, проверьте их расчётом
 The top diaphragm is the cap plate: the column ends under it => Верхняя диафрагма служит плитой оголовка: колонна заканчивается под ней
-The beam goes on past the column: use О1 or О5. => Балка идёт дальше за колонну: берите О1 или О5.
-The beam ends on the column: use О2, О3 or О4. => Балка заканчивается на колонне: берите О2, О3 или О4.
+The beam goes on past the column: use T1 or T5. => Балка идёт дальше за колонну: берите T1 или T5.
+The beam ends on the column: use T2, T3 or T4. => Балка заканчивается на колонне: берите T2, T3 или T4.
 Tube column: the ribs under the cap plate need a column web (I or H column). => Колонна из трубы: рёбрам под плитой нужна стенка колонны (двутавр).
-Two beams end on this column: use О3 or О4. => На этой колонне заканчиваются две балки: берите О3 или О4.
-Only one beam ends on this column: use О2 or О5. => На этой колонне заканчивается одна балка: берите О2 или О5.
+Two beams end on this column: use T3 or T4. => На этой колонне заканчиваются две балки: берите T3 или T4.
+Only one beam ends on this column: use T2 or T5. => На этой колонне заканчивается одна балка: берите T2 или T5.
 one connection for both beams => один узел на две балки
 The second beam does not end on the column from the opposite side. => Вторая балка не заканчивается на колонне с другой стороны.
 The undersides of the two beams are => Низ двух балок расходится на
@@ -1166,7 +1166,7 @@ Revit did not set the column top => Revit не установил верх ко�
 lengthened along its axis to reach the cap plate => удлинена вдоль оси до плиты оголовка
 Revit could not cut the column top to the slope: it is cut square below the cap plate, cut it by hand. => Revit не смог обрезать верх колонны по уклону: он обрезан прямо ниже плиты, подрежьте его вручную.
 Stiffeners kept clear of the beam root radius (no corner snipes) => Рёбра не доходят до закругления балки (без срезки углов)
-The beam lies on the column top: use the column cap subtypes (О). => Балка лежит на верху колонны: берите узлы оголовков (О).
+The beam lies on the column top: use the column cap subtypes (T). => Балка лежит на верху колонны: берите узлы оголовков (T).
 Flanges to the diaphragm edges: full penetration butt welds, modelled as a flat seam in the root gap (backing bar and web access holes on the drawing) => Поясные швы к кромкам диафрагм: стыковые с полным проваром, показаны плоским швом в корневом зазоре (подкладка и вырезы в стенке — на чертеже)
 Gap stub flange to diaphragm (weld root) => Зазор от пояса консоли до диафрагмы (корень шва)
 (usual, room for fit-up errors) => (обычно, запас на неточность сборки)
@@ -1248,3 +1248,57 @@ the tube wall is slender => стенка трубы гибкая
 the plate passes through both walls => пластина проходит через обе стенки
 the usual rigid joint to a column web => обычный жёсткий узел к стенке колонны
 bolts on both sides of the column carry the moment => болты по обе стороны колонны воспринимают момент
+
+# ---- v104 ----
+Only detailing is checked. The strength of the connection depends on the forces in the members and must be verified by calculation. => Проверки только конструктивные. Прочность узла зависит от усилий в элементах и определяется расчётом.
+Author => Автор
+Free for everyone, also for paid projects. Selling the plugin is not allowed without the author's consent. => Бесплатно для всех, в том числе для платных проектов. Продавать плагин без согласия автора запрещено.
+Video => Видео
+Hide unsuitable types => Скрыть неподходящие узлы
+Other suitable types => Другие подходящие узлы
+Not suitable for these members => Не подходят для этих элементов
+the sizes set by hand do not add up, the bolts and edges give => размеры, заданные вручную, не сходятся: болты и расстояния до края дают
+Change one of them or tick Auto. => Измените один из них или включите «Авто».
+Gauge => Расстояние между болтами поперёк
+Revit does not cut this element with voids => Revit не вырезает этот элемент пустотами
+Revit did not set the column top ( => Revit не установил верх колонны (
+mm off). => мм отклонение).
+thickness => толщина
+Stiffeners kept clear of the => Рёбра отодвинуты от
+root radius (no corner snipes) => радиуса закругления (без срезов углов)
+coping made no cut => вырез ничего не вырезал
+; solid cut made no cut => ; вырезание телом ничего не вырезало
+; solid cut: => ; вырезание телом:
+Weld under the flange plates not modelled (leg => Шов под накладками не смоделирован (катет
+≥ gap => ≥ зазор
+the member was not cut => элемент не вырезан
+The bolt family in the project is not the one of the plugin: => Семейство болтов в проекте не то, что поставляет плагин:
+Bolt head is not on the far face: bolt reaches => Головка болта не на дальней грани: болт доходит до
+mm below the plate face, expected => мм ниже грани пластины, ожидалось
+(grip + washer + head). => (толщина пакета + шайба + головка).
+(Revit changed the angle end). => (Revit изменил конец уголка).
+The angle => Уголок
+Angle => Уголок
+could not be turned into place (family section not recognised). => не удалось повернуть на место (сечение семейства не распознано).
+Plate family: corner cut parameters not found => Семейство пластины: не найдены параметры среза углов
+Beams too close to each other in plan: no straight diaphragm edge for each beam => Балки в плане слишком близко: не хватает прямой кромки диафрагмы для каждой балки
+Beam flange or plate wider than the diaphragm side => Пояс балки или накладка шире стороны диафрагмы
+Beams too close to each other in plan: the diaphragm needs a straight edge square to every beam (one beam per side or corner of the plate). => Балки в плане слишком близко: диафрагме нужна прямая кромка поперёк каждой балки (одна балка на сторону или угол пластины).
+Arms of the beams in line with the ring sides start => Лепестки балок по осям сторон кольца начинаются в
+from the tube (ring enlarged for the beams at an angle) => от трубы (кольцо увеличено из-за балок под углом)
+Beam flanges => Пояса балок
+no room for a fin plate below the middle diaphragm => нет места для фасонки под средней диафрагмой
+lower fin plate => нижняя фасонка
+haunch: depth difference too small for the haunch flange => вут: разница высот слишком мала для пояса вута
+haunch web cut: => вырез стенки вута:
+haunch => вут
+butt weld: the weld family => стыковой шов: семейство шва
+is not loaded => не загружено
+Shared parameter file could not be opened. => Не удалось открыть файл общих параметров.
+could not be added (a parameter with this name may already exist). => не удалось добавить (возможно, параметр с таким именем уже есть).
+Parameter => Параметр
+haunch web => стенка вута
+haunch web t = => стенка вута t =
+haunch flange t = => пояс вута t =
+bottom diaphragm => нижняя диафрагма
+Revit does not accept a view filter by family/type name for => Revit не принимает фильтр вида по имени семейства/типа для

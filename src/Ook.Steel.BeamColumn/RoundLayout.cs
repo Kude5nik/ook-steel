@@ -7,7 +7,7 @@ using Ook.Steel.Core.Geometry;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Round tube with beams on several sides at any angle in plan (ЖК1м–ЖК3м): the shared diaphragm plate of a level is
+    /// <summary>Round tube with beams on several sides at any angle in plan (C1m–C3m): the shared diaphragm plate of a level is
     /// a square round the tube (Plate.rfa: rectangle + 4 corner chamfers), turned to one of the beams (Ref). A beam in line with
     /// a side of the square butts that side (edge H from the tube centre); a beam between two sides butts a corner chamfer
     /// cut square to it at R + a (a = projection pr, or ring width hr). Corners without a beam are chamfered toward an octagon,

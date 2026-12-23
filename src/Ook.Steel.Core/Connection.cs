@@ -51,6 +51,13 @@ namespace Ook.Steel.Core
         public string[] Inner;
         /// <summary>Field that keeps such a plate centred (its top below the beam top), moved while it is Auto.</summary>
         public string Centre;
+        /// <summary>One of the few sizes a user usually sets: its row stands out in the dimensions window (Pavel 2026-12-23).</summary>
+        public bool Main => Inner != null || MainKeys.Contains(Key);
+        /// <summary>Bolt size and rows, thickness of the main plate, angle size, length and depth of haunch, stub and seat, shared by all subtypes.</summary>
+        static readonly HashSet<string> MainKeys = new HashSet<string> {
+            "bolt", "fbolt", "rows", "frows", "mid", "ns",
+            "tp", "ft", "tc", "td", "tr", "angle", "seat", "topAngle",
+            "hH", "Lh", "Ls", "ts", "bs", "hr" };
         public static FieldDef Size(string group, string key, string label, string sym, string centre, params string[] inner) =>
             new FieldDef(group, key, label) { Sym = sym, Centre = centre, Inner = inner };
         public FieldDef(string group, string key, string label, FieldKind kind = FieldKind.Number, string unit = "mm")
@@ -114,7 +121,7 @@ namespace Ook.Steel.Core
     {
         public static readonly Dictionary<string, IConnectionType> Types = new Dictionary<string, IConnectionType>();
         public static void Add(IConnectionType t) => Types[t.Kind] = t;
-        /// <summary>Short subtype codes used in names and template series (e.g. "BeamColumn.ExtendedEndPlate" → "Ж1").</summary>
+        /// <summary>Short subtype codes used in names and template series (e.g. "BeamColumn.ExtendedEndPlate" → "R1").</summary>
         public static readonly Dictionary<string, string> Codes = new Dictionary<string, string>();
         /// <summary>Set by a category: largest beam slope of a subtype (degrees, 0 = horizontal only) and the slope of the picked beam
         /// for the subtype cards (ctx may be null). up: rises from the column; null = no direction (the beam runs over the column).</summary>

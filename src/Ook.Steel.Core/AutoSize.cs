@@ -115,6 +115,11 @@ namespace Ook.Steel.Core
 
         static bool IsCount(FieldDef f) => f.Kind == FieldKind.Number && f.Unit == "";
         static bool IsLeg(FieldDef f) => f.Key.StartsWith("kf");
+        /// <summary>Distance between bolts (EN letters p1, p2): kept in 5 mm steps, never 33.33 (Pavel 2026-12-23).</summary>
+        static bool IsPitch(FieldDef f) => f.Kind == FieldKind.Number && (f.Sym == "p1" || f.Sym == "p2");
+        static bool On5(double v) => Math.Abs(v / 5 - Math.Round(v / 5)) < 1e-6;
+        /// <summary>Steps from v to the multiples of 5 around it.</summary>
+        static IEnumerable<double> To5(double v) => Enumerable.Range(-12, 37).Select(i => (Math.Round(v / 5) + i) * 5 - v);
 
         /// <summary>Other values of a field, near ones first: (value, how much it costs to go there).</summary>
         static IEnumerable<(string v, double cost)> Moves(FieldDef f, ParamSet p)
@@ -134,6 +139,11 @@ namespace Ook.Steel.Core
             if (IsCount(f)) { for (int s = 1; s <= 3; s++) { yield return (((int)v + s).ToString(inv), 0.3 * s); if (v - s >= 0) yield return (((int)v - s).ToString(inv), 0.3 * s); } yield break; }
             if (IsLeg(f)) { for (int s = 1; s <= 4; s++) { yield return ((v + s).ToString(inv), 0.1 * s); if (v - s >= 3) yield return ((v - s).ToString(inv), 0.1 * s); } yield break; }
             double scale = Math.Max(v, 25);
+            if (IsPitch(f))
+            {
+                foreach (double s in To5(v).Where(s => Math.Abs(s) > 1e-6 && v + s > 0).OrderBy(Math.Abs).Take(24)) yield return ((v + s).ToString("R", inv), Math.Abs(s) / scale);
+                yield break;
+            }
             foreach (double s in new double[] { 1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100 })
                 foreach (double w in new[] { v + s, v - s })
                     if (w > 0) yield return (w.ToString("R", inv), s / scale + (Math.Abs(w % 5) > 1e-6 && Math.Abs(v % 5) < 1e-6 ? 0.08 : 0));
@@ -189,13 +199,14 @@ namespace Ook.Steel.Core
         // ---------- plate size typed, bolts placed to suit ----------
 
         /// <summary>Bolt rows, pitches and edge distances that give the plate size "target", as close to the present ones as the checks allow.
+        /// Only values in "free" (ticked Auto) move, one set by hand stays; pitches go in 5 mm steps and the edges take the rest (Pavel 2026-12-23).
         /// bad: violations of the result. Null when the size cannot be reached at all.</summary>
         public ParamSet Fit(ParamSet p, FieldDef size, double target, ICollection<string> free, out int bad)
         {
             bad = int.MaxValue;
-            var inner = size.Inner.Select(k => _fields.FirstOrDefault(f => f.Key == k)).Where(f => f != null && f.Kind == FieldKind.Number).ToList();
+            var inner = size.Inner.Select(k => _fields.FirstOrDefault(f => f.Key == k)).Where(f => f != null && f.Kind == FieldKind.Number && free.Contains(f.Key)).ToList();
             var count = inner.FirstOrDefault(IsCount); var lens = inner.Where(f => !IsCount(f)).ToList();
-            if (lens.Count == 0) return null;
+            if (inner.Count == 0) return null;
             double s0 = Size(p, size);
             var cand = new List<(ParamSet p, double cost)>();
             int n0 = count == null ? 0 : p.I(count.Key);
@@ -212,7 +223,7 @@ namespace Ook.Steel.Core
                     foreach (var (i, d) in ch)
                     {
                         double v0 = b.D(lens[i].Key), v = Math.Round((v0 + d) * 100) / 100; if (v <= 0) return;
-                        t.Set(lens[i].Key, v); cost += Math.Pow(d / Math.Max(v0, 10), 2) + (Math.Abs(v - Math.Round(v)) > 1e-6 ? 0.02 : 0) + (Math.Abs(v % 5) > 1e-6 ? 0.002 : 0);
+                        t.Set(lens[i].Key, v); cost += Math.Pow(d / Math.Max(v0, 10), 2) + (Math.Abs(v - Math.Round(v)) > 1e-6 ? 0.02 : 0) + (On5(v) ? 0 : IsPitch(lens[i]) ? 0.5 : 0.01);
                     }
                     if (size.Centre != null && free.Contains(size.Centre)) Recentre(t, size, s0, target);
                     cand.Add((t, cost));
@@ -224,7 +235,8 @@ namespace Ook.Steel.Core
                     Add((i, rest / a[i]));
                     for (int j = 0; j < lens.Count; j++)
                         if (j != i && a[j] != 0)
-                            for (int e = -40; e <= 60; e++) if (e != 0) Add((j, e), (i, (rest - a[j] * e) / a[i]));
+                            foreach (double e in IsPitch(lens[j]) ? To5(b.D(lens[j].Key)) : Enumerable.Range(-40, 101).Select(x => (double)x))
+                                if (e != 0) Add((j, e), (i, (rest - a[j] * e) / a[i]));
                 }
             }
             ParamSet best = null; int tried = 0;

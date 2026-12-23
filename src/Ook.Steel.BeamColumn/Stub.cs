@@ -10,9 +10,9 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Ж6: short welded stub (консоль) on the column flange, made of plates (two flanges and a web of the beam's size),
+    /// <summary>R6: short welded stub (консоль) on the column flange, made of plates (two flanges and a web of the beam's size),
     /// shop welded to the column; the beam is spliced to the stub on site with two extended end plates bolted together.
-    /// Everything about the end plates (bolts, rows, checks, column stiffeners) is Ж1; the bolts clamp the two end plates
+    /// Everything about the end plates (bolts, rows, checks, column stiffeners) is R1; the bolts clamp the two end plates
     /// instead of an end plate and the column flange. Beams square to the face in plan. Sloped beam: the stub runs along the beam and is cut
     /// parallel to the column face; the splice plates stand square to the beam.</summary>
     public class StubSplice : ExtendedEndPlate
@@ -49,12 +49,12 @@ namespace Ook.Steel.BeamColumn
         protected override Element PlateHost(BeamColumnCtx c) => Sloped.Is(c) ? null : base.PlateHost(c);
         protected override BeamColumnCtx AtColumn(BeamColumnCtx c) => c.Plumb(0);
         protected override BeamColumnCtx ForColumnWeb(BeamColumnCtx c, ParamSet p) => c.Plumb(0);
-        // ---- hooks for ЖТ3 (stub on a square tube with through diaphragms) ----
+        // ---- hooks for S3 (stub on a square tube with through diaphragms) ----
         /// <summary>true: the stub flanges are welded to through diaphragms of a tube column, its web to the tube wall.</summary>
         protected virtual bool OnTube => false;
         /// <summary>Where the stub flanges start, from the column face (mm): 0, or the diaphragm projection.</summary>
         protected virtual double FlangeStart(ParamSet p) => 0;
-        /// <summary>Column-side parts built before the stub (ЖТ3: through diaphragms); returns the plates the stub flanges are welded to.</summary>
+        /// <summary>Column-side parts built before the stub (S3: through diaphragms); returns the plates the stub flanges are welded to.</summary>
         protected virtual (Element top, Element bot) BuildColumnSide(Document doc, BeamColumnCtx c, ParamSet p, ConnectionRecord rec, List<string> notes) => (null, null);
         /// <summary>Where the stub web starts, from the column face plane (mm): 0, or behind it on a round tube (the web end touches
         /// the tube; the other web face is WebBevel off the tube, filled by the weld).</summary>
@@ -241,11 +241,11 @@ namespace Ook.Steel.BeamColumn
         }
     }
 
-    /// <summary>ЖТ3: Ж6 on a square/rectangular tube column. Through diaphragms centred on the stub flanges (6 mm thicker); the stub flanges are butt welded to the diaphragm edges, the stub web to the tube wall;
-    /// the beam is spliced to the stub on site with two extended end plates (Ж1/Ж6 code). No column stiffeners.</summary>
+    /// <summary>S3: R6 on a square/rectangular tube column. Through diaphragms centred on the stub flanges (6 mm thicker); the stub flanges are butt welded to the diaphragm edges, the stub web to the tube wall;
+    /// the beam is spliced to the stub on site with two extended end plates (R1/R6 code). No column stiffeners.</summary>
     public class StubSpliceTube : StubSplice
     {
-        /// <summary>ЖК3: round tube column (StubSpliceRound).</summary>
+        /// <summary>C3: round tube column (StubSpliceRound).</summary>
         protected virtual bool RoundCol => false;
         public override string Kind => "BeamColumn.TubeStubSplice";
         public override string Title => "Beam stub on square tube, end plate splice";
@@ -327,7 +327,7 @@ namespace Ook.Steel.BeamColumn
 
         protected override (Element top, Element bot) BuildColumnSide(Document doc, BeamColumnCtx c, ParamSet p, ConnectionRecord rec, List<string> notes)
         {
-            if (c.Node != null) return (c.Node.Top, c.Node.Bot); // several beams (ЖТ3м/ЖК3м): shared diaphragms made by TubeMulti
+            if (c.Node != null) return (c.Node.Top, c.Node.Bot); // several beams (S3m/C3m): shared diaphragms made by TubeMulti
             double pr = p.D("pr"), td = p.D("td"), tfs = p.D("tfs"), tws = p.D("tws");
             bool welds = p.B("welds"); int kfd = p.I("kfd");
             // the stub web meets the tube between the diaphragms: the tube welds on the beam side stop short of it (no overlap
@@ -347,7 +347,7 @@ namespace Ook.Steel.BeamColumn
         }
     }
 
-    /// <summary>ЖК3: Ж6/ЖТ3 on a round tube column: stub on square-fronted through diaphragms (octagonal at the back), welds all
+    /// <summary>C3: R6/S3 on a round tube column: stub on square-fronted through diaphragms (octagonal at the back), welds all
     /// round the tube, the stub web welded to the tube between them; beam spliced to the stub with two end plates.</summary>
     public class StubSpliceRound : StubSpliceTube
     {

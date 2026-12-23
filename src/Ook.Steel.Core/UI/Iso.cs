@@ -26,7 +26,7 @@ namespace Ook.Steel.Core.UI
         readonly List<Face> _faces = new List<Face>();
         readonly P3 _view, _right, _up;
 
-        /// <summary>One viewpoint for every card (Pavel 2026-12-22, as on П3): low, so that both beam flanges and the parts under the beam are seen.</summary>
+        /// <summary>One viewpoint for every card (Pavel 2026-12-22, as on P3): low, so that both beam flanges and the parts under the beam are seen.</summary>
         /// <param name="azimuth">Degrees the viewer stands round toward the free end of the beam (0 = straight from the front).</param>
         public Iso(double azimuth = 36, double elevation = 13)
         {

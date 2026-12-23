@@ -2,7 +2,7 @@ using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Card pictures of П1, П2, П7, П3 for a channel beam (approved by Pavel 2026-12-22). Left: side view from the flat back of the
+    /// <summary>Card pictures of P1, P2, P7, P3 for a channel beam (approved by Pavel 2026-12-22). Left: side view from the flat back of the
     /// channel (flanges behind the web = dashed); right: section of the beam, looking at the column. No Revit types here (tools/SketchSvg).</summary>
     public static class ChannelSketches
     {

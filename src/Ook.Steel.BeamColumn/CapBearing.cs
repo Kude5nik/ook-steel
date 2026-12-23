@@ -11,7 +11,7 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>О4: two beams with bearing end plates (planed, projecting below the beam) side by side on the axis of an I-column. The
+    /// <summary>T4: two beams with bearing end plates (planed, projecting below the beam) side by side on the axis of an I-column. The
     /// ends are bolted together through a shim in the lower half of the beam; packing plates and bolts hold the bottom flanges on the cap
     /// plate; ribs on the column web under the cap plate take the reaction (KNUBA guide).</summary>
     public class CapBearing : CapNode

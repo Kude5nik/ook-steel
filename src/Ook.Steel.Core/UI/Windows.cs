@@ -93,7 +93,8 @@ namespace Ook.Steel.Core.UI
             Width = Math.Max(MinWidth, Math.Min(_lastW > 0 ? _lastW : 3 * CardW + 60, wa.Width - 16));
             Height = Math.Max(MinHeight, Math.Min(_lastH > 0 ? _lastH : 800, wa.Height - 16));
             Closing += (s, e) => { _lastW = ActualWidth; _lastH = ActualHeight; };
-            var wrap = new WrapPanel { Margin = new Thickness(12) };
+            // recommended, then the others that fit (the one used last first), then the greyed ones (Pavel 2026-12-23)
+            var groups = new[] { "Recommended", "Other suitable types", "Not suitable for these members" }.Select(g => (title: g, wrap: new WrapPanel { Margin = new Thickness(6, 0, 6, 0) })).ToArray();
             Button last = null;
             Dictionary<string, string> best = null;
             try { best = Registry.Recommend?.Invoke(types.Where(x => (reasons == null || !reasons.ContainsKey(x)) && (usedKind == null || x.Kind != usedKind)).ToList(), x => ctxOf?.Invoke(x)); }
@@ -133,11 +134,29 @@ namespace Ook.Steel.Core.UI
                 if (isLast) { b.BorderBrush = LastBrush; b.BorderThickness = new Thickness(2); b.Padding = new Thickness(7); last = b; }
                 if (pick != null) { b.BorderBrush = BestBrush; b.BorderThickness = new Thickness(3); b.Padding = new Thickness(6); }
                 b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; LastSubtype.Set(Selected.Kind); DialogResult = true; };
-                wrap.Children.Add(b);
+                var into = groups[pick != null ? 0 : why == null || used ? 1 : 2].wrap.Children;
+                if (isLast && why == null) into.Insert(0, b); else into.Add(b);
             }
-            Content = new ScrollViewer { Content = wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-            // the last subtype is scrolled into view; if it fits these members, Enter takes it
-            if (last != null) Loaded += (s, e) => { last.BringIntoView(); if (last.IsEnabled) last.Focus(); };
+            var page = new StackPanel { Margin = new Thickness(6) };
+            foreach (var (text, wrap) in groups.Where(g => g.wrap.Children.Count > 0))
+            {
+                var part = new StackPanel { Tag = text };
+                part.Children.Add(new TextBlock { Text = Lang.T(text) + " (" + wrap.Children.Count + ")", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(14, 10, 12, 4) });
+                part.Children.Add(wrap); page.Children.Add(part);
+            }
+            var scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            var root = new DockPanel();
+            var unfit = page.Children.OfType<StackPanel>().FirstOrDefault(p => (string)p.Tag == groups[2].title);
+            if (unfit != null)
+            {
+                // off every time the window opens: people should see what else there is (Pavel)
+                var hide = new CheckBox { Content = Lang.T("Hide unsuitable types"), Margin = new Thickness(20, 10, 12, 4), HorizontalAlignment = HorizontalAlignment.Left };
+                hide.Checked += (s, e) => unfit.Visibility = Visibility.Collapsed; hide.Unchecked += (s, e) => unfit.Visibility = Visibility.Visible;
+                DockPanel.SetDock(hide, Dock.Top); root.Children.Add(hide);
+            }
+            root.Children.Add(scroll); Content = root;
+            // Enter takes the subtype used last when it fits these members; the page still starts with the recommended ones
+            if (last != null && last.IsEnabled) Loaded += (s, e) => { last.Focus(); Dispatcher.BeginInvoke(new Action(() => scroll.ScrollToTop()), System.Windows.Threading.DispatcherPriority.ContextIdle); };
             PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape) { DialogResult = false; e.Handled = true; } };
         }
     }
@@ -151,7 +170,7 @@ namespace Ook.Steel.Core.UI
         public List<ConnTemplate> List = new List<ConnTemplate>();
         public Func<ParamSet> Defaults;               // values computed from the members of this connection
         public Action<ConnTemplate> Save;             // writes a template to the project (own transaction)
-        public Func<string> NextName;                 // e.g. "Ж6-3"
+        public Func<string> NextName;                 // e.g. "R6-3"
     }
 
     /// <summary>Step 2: dimensions with defaults and live detailing checks; template list on top, "Auto" tick per value.</summary>
@@ -190,6 +209,8 @@ namespace Ook.Steel.Core.UI
         readonly System.Windows.Threading.DispatcherTimer _typing = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         readonly System.Windows.Threading.DispatcherTimer _limiting = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) };
         string _typed;
+        /// <summary>Pale blue behind the main sizes.</summary>
+        static readonly Brush MainBrush = new SolidColorBrush(Color.FromRgb(0xe6, 0xef, 0xf8));
         readonly bool _edit, _tplEdit;
         bool _mass; // many places: without a template every value starts as Auto (each place gets its own defaults)
         public ParamSet Values { get; private set; }
@@ -209,7 +230,7 @@ namespace Ook.Steel.Core.UI
             Title = tplEdit ? Lang.T("Template") + " " + Values.S(Templates.Key) + " · " + Lang.T(type.Title) :
                 Lang.T(replacing ? "Replace with:" : edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
             FontFamily = Look.Font; WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            var wa = SystemParameters.WorkArea; Width = Math.Min(1020, wa.Width - 16); Height = Math.Min(640, wa.Height - 16); MinWidth = 640; MinHeight = 420;
+            var wa = SystemParameters.WorkArea; Width = Math.Min(1020, wa.Width - 16); Height = Math.Min(690, wa.Height - 16); MinWidth = 640; MinHeight = 420;
 
             var root = new DockPanel { Margin = new Thickness(12) };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
@@ -263,6 +284,9 @@ namespace Ook.Steel.Core.UI
                 DockPanel.SetDock(mn, Dock.Bottom); root.Children.Add(mn);
             }
 
+            var head = About.Header(type.Kind);
+            DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
+            PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.F1) { About.Open(About.Video(type.Kind)); e.Handled = true; } };
             if (tplEdit)
             {
                 var note = new TextBlock { Text = templateNote, Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
@@ -343,12 +367,12 @@ namespace Ook.Steel.Core.UI
                     var h = new TextBlock { Text = Lang.T(group), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, row == 0 ? 0 : 10, 0, 2) };
                     Grid.SetColumnSpan(h, 3); AddRow(h, null, null);
                 }
-                var lblText = new TextBlock { Text = Lang.T(f.Label), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                var lblText = new TextBlock { Text = Lang.T(f.Label), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, FontWeight = f.Main ? FontWeights.SemiBold : FontWeights.Normal };
                 var lblRow = new DockPanel();
                 var sym = new TextBlock { Text = f.Sym ?? "", Width = 30, FontStyle = FontStyles.Italic, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x1f, 0x4e, 0x79)), VerticalAlignment = VerticalAlignment.Center };
                 if (_views.Count > 0) { DockPanel.SetDock(sym, Dock.Left); lblRow.Children.Add(sym); }
                 lblRow.Children.Add(lblText);
-                var lbl = new Border { Child = lblRow, Padding = new Thickness(4, 2, 8, 2), Margin = new Thickness(4, 1, 4, 1), CornerRadius = new CornerRadius(3) };
+                var lbl = new Border { Child = lblRow, Padding = new Thickness(4, 2, 8, 2), Margin = new Thickness(4, 1, 4, 1), CornerRadius = new CornerRadius(3), Background = f.Main ? MainBrush : null };
                 _rows[f.Key] = lbl;
                 FrameworkElement input;
                 var val = Values.S(f.Key);
@@ -398,7 +422,7 @@ namespace Ook.Steel.Core.UI
         void SetActive(string key)
         {
             if (_active == key) return;
-            if (_active != null && _rows.TryGetValue(_active, out var o)) o.Background = null;
+            if (_active != null && _rows.TryGetValue(_active, out var o)) o.Background = _fields.First(x => x.Key == _active).Main ? MainBrush : null;
             _active = key;
             if (_rows.TryGetValue(key, out var r)) r.Background = new SolidColorBrush(Color.FromRgb(0xff, 0xf1, 0xe8));
             if (_views.Count == 0) return;
@@ -414,7 +438,15 @@ namespace Ook.Steel.Core.UI
         {
             if (_views.Count == 0) return;
             for (int i = 0; i < _tabs.Count; i++) _tabs[i].IsChecked = i == _view;
-            _sketchHost.Child = new Border { BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(1), Child = _views[_view].sketch.WithCounts(CountOf).ToElement(_sketchHost.Width - 2, _active) };
+            _sketchHost.Child = new Border { BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(1), Child = _views[_view].sketch.WithCounts(CountOf).ToElement(_sketchHost.Width - 2, _active, SizeOf) };
+        }
+
+        /// <summary>Present size of a field for the sketch ("70", "M20"); null when it is empty or not a size.</summary>
+        string SizeOf(string key)
+        {
+            var f = _fields.FirstOrDefault(x => x.Key == key); if (f == null || !_inputs.TryGetValue(key, out var i)) return null;
+            if (i is ComboBox cb) return cb.SelectedIndex >= 0 && cb.SelectedIndex < f.Options.Count && f.Options[cb.SelectedIndex].Any(char.IsDigit) ? f.Options[cb.SelectedIndex] : null;
+            return i is TextBox tb && U.TryParse(tb.Text, out var d) ? U.F(d) : null;
         }
 
         /// <summary>Whole number now in a field (bolt rows), for the sketch; null when it is not a number.</summary>
@@ -487,15 +519,12 @@ namespace Ook.Steel.Core.UI
             bool was = _loading; _loading = true; a.IsChecked = on; _loading = was;
         }
 
-        /// <summary>A value typed or picked by hand is no longer automatic. A typed plate size makes its bolt values automatic, and typed
-        /// bolt values make the plate size automatic: the last change wins (Pavel 2026-12-22).</summary>
+        /// <summary>A value typed or picked by hand is no longer automatic, and stays so until the user ticks Auto: the plugin never ticks it
+        /// itself (Pavel 2026-12-23). Values still automatic follow; sizes set by hand that do not add up are reported (Conflicts).</summary>
         void UserChanged(string key, bool typing = false)
         {
             if (_loading) return;
-            var f = _fields.First(x => x.Key == key);
             SetAuto(key, false);
-            if (f.Inner != null) foreach (var k in f.Inner) SetAuto(k, true);
-            else foreach (var s in _fields.Where(x => x.Inner != null && x.Inner.Contains(key))) SetAuto(s.Key, true);
             _typed = typing ? key : null; _fixNote.Visibility = Visibility.Collapsed;
             if (_ranges.TryGetValue(key, out var r)) r.Foreground = Brushes.DimGray;
             _typing.Stop();
@@ -507,6 +536,14 @@ namespace Ook.Steel.Core.UI
         {
             _typing.Stop(); Read(); ParamSet q = null;
             Mouse(true);
+            if (_conflicts.TryGetValue(text, out var plate))
+            {
+                // the plate takes the size that its bolts give; it stays a size set by hand
+                Mouse(false); _loading = true;
+                try { SetInput(plate.f, U.F(plate.real)); } finally { _loading = false; }
+                _fixNote.Foreground = Look.For(Severity.Ok); _fixNote.Text = Lang.T("Changed") + ": " + $"{Lang.T(plate.f.Label)} {U.F(plate.typed)} → {U.F(plate.real)}";
+                _typed = null; Refresh(); _fixNote.Visibility = Visibility.Visible; return;
+            }
             try { q = _size.Repair(new ParamSet(Values), text, AutoKeys); }
             catch (Exception ex) { Log.Write("Fix: " + ex); }
             finally { Mouse(false); }
@@ -522,11 +559,11 @@ namespace Ook.Steel.Core.UI
                 _loading = true; _typed = null;
                 try
                 {
-                    // the new values stay as they are; a plate size follows its bolts
+                    // the new values stay as they are, set by hand; so does a plate size set by hand, brought to what the bolts now give
                     foreach (var f in changed)
                     {
                         SetInput(f, q.S(f.Key)); SetAuto(f.Key, false);
-                        foreach (var s in _fields.Where(x => x.Inner != null && x.Inner.Contains(f.Key))) SetAuto(s.Key, true);
+                        foreach (var s in _fields.Where(x => x.Inner != null && x.Inner.Contains(f.Key))) SetInput(s, q.S(s.Key));
                     }
                 }
                 finally { _loading = false; }
@@ -563,11 +600,14 @@ namespace Ook.Steel.Core.UI
         {
             foreach (var f in _fields.Where(x => x.Inner != null && _ranges.ContainsKey(x.Key))) LimitsOf(f);
         }
+        /// <summary>All bolt values of a plate size are automatic, so the bolts can follow it within a range.</summary>
+        bool BoltsFollow(FieldDef f) => f.Inner.All(k => !_auto.TryGetValue(k, out var a) || a.IsChecked == true);
         void LimitsOf(FieldDef f)
         {
             try
             {
-                var auto = AutoKeys; auto.Add(f.Key); foreach (var k in f.Inner) auto.Add(k);
+                if (!BoltsFollow(f)) { _limits.Remove(f.Key); _ranges[f.Key].Text = ""; _ranges[f.Key].ToolTip = null; return; }
+                var auto = AutoKeys; auto.Add(f.Key);
                 var p = _size.Solve(_host.Defaults(), Values, auto);
                 var r = _size.Range(p, f, auto); _limits[f.Key] = r;
                 if (_ranges[f.Key].Foreground == Brushes.DimGray) _ranges[f.Key].Text = $"{U.F(r.lo)}…{U.F(r.hi)}";
@@ -576,12 +616,13 @@ namespace Ook.Steel.Core.UI
             catch (Exception ex) { Log.Write("Plate size limits: " + ex); }
         }
 
-        /// <summary>Brings a typed plate size back into its range and says what limits it. True when a value was changed.</summary>
+        /// <summary>Brings a typed plate size back into its range and says what limits it, only while all its bolt values are automatic
+        /// (sizes set by hand are never changed, Conflicts reports them). True when a value was changed.</summary>
         bool Limit(string key)
         {
             if (_host == null) return false;
             bool changed = false;
-            foreach (var f in _fields.Where(x => x.Inner != null && (key == null || x.Key == key) && _auto.TryGetValue(x.Key, out var a) && a.IsChecked != true).ToList())
+            foreach (var f in _fields.Where(x => x.Inner != null && (key == null || x.Key == key) && _auto.TryGetValue(x.Key, out var a) && a.IsChecked != true && BoltsFollow(x)).ToList())
             {
                 if (_limiting.IsEnabled || !_limits.ContainsKey(f.Key)) LimitsOf(f);
                 if (!_limits.TryGetValue(f.Key, out var r)) continue;
@@ -659,6 +700,21 @@ namespace Ook.Steel.Core.UI
         /// <summary>Errors and warnings only ↔ every check.</summary>
         internal void ToggleChecks() { _allChecks = !_allChecks; Refresh(); }
 
+        /// <summary>Text of a failed "sizes add up" check → the plate size, what was typed and what the bolts give.</summary>
+        readonly Dictionary<string, (FieldDef f, double typed, double real)> _conflicts = new Dictionary<string, (FieldDef, double, double)>();
+        /// <summary>Plate sizes set by hand that differ from what the bolt rows, pitches and edges give.</summary>
+        void Conflicts(List<Check> checks, Dictionary<string, double> typed)
+        {
+            _conflicts.Clear();
+            foreach (var f in _fields.Where(x => x.Inner != null && typed.ContainsKey(x.Key)))
+            {
+                double a = typed[f.Key], b = Values.D(f.Key);
+                if (Math.Abs(a - b) <= 1) continue;
+                var c = new Check(Severity.Error, Lang.T(f.Label) + " " + U.F(a) + ": " + Lang.T("the sizes set by hand do not add up, the bolts and edges give") + " " + U.F(b) + ". " + Lang.T("Change one of them or tick Auto."));
+                checks.Insert(0, c); _conflicts[c.Text] = (f, a, b);
+            }
+        }
+
         bool _busy;
         void Refresh()
         {
@@ -667,7 +723,8 @@ namespace Ook.Steel.Core.UI
             {
                 Read();
                 List<Check> checks;
-                try { checks = _evaluate(Values); }
+                var typed = _host == null ? new Dictionary<string, double>() : _fields.Where(x => x.Inner != null && _auto.TryGetValue(x.Key, out var ta) && ta.IsChecked != true && U.TryParse(Values.S(x.Key), out _)).ToDictionary(x => x.Key, x => Values.D(x.Key));
+                try { checks = _evaluate(Values); Conflicts(checks, typed); }
                 catch (Exception ex) { checks = new List<Check> { new Check(Severity.Error, ex.Message) }; }
                 foreach (var f in _fields.Where(x => x.Kind == FieldKind.Info))
                     ((TextBlock)_inputs[f.Key]).Text = U.TryParse(Values.S(f.Key), out var v) ? U.F(v) : Lang.T(Values.S(f.Key)); // 357.99999 → 358

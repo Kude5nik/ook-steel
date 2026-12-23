@@ -10,14 +10,14 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>Ж5: haunched extended end plate (portal frame eaves). As Ж1, plus a welded haunch under the beam: a triangular web
+    /// <summary>R5: haunched extended end plate (portal frame eaves). As R1, plus a welded haunch under the beam: a triangular web
     /// plate in the beam web plane and an inclined flange plate; the end plate runs down to the haunch flange, with bolt rows
     /// down to it. Column stiffeners at the top flange and at the haunch flange. Sloped rafters (≤ 30°) are cut parallel to
     /// the column face. Haunch flange to end plate / beam flange: full penetration butt welds (not modelled).</summary>
     public class HaunchedEndPlate : ExtendedEndPlate
     {
         public HaunchedEndPlate() { }
-        /// <summary>О6: the end plate is flush at the beam top (no bolt row above it).</summary>
+        /// <summary>T6: the end plate is flush at the beam top (no bolt row above it).</summary>
         protected HaunchedEndPlate(bool flushTop) : base(flushTop) { }
         public override string Kind => "BeamColumn.HaunchedEndPlate";
         public override string Title => "Haunched end plate to column flange";
