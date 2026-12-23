@@ -170,7 +170,7 @@ namespace Ook.Steel.Core
                     var fresh = sets.Where(m => !connected.Contains(Pairs.Key(m[0].Id, m[1].Id))).ToList();
                     if (sets.Count == 0) throw new OokException("No column and beam that meet were found in the selection. Select a column and a beam that ends at it (a gap of up to 250 mm is fine). A vertical beam counts as a column.");
                     if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection. To change one, use Edit Connection.");
-                    if (fresh.Count > 1 && fresh.Count <= 4 && fresh.All(m => m[0].Id == fresh[0][0].Id)) return CreateEach(doc, title, list, fresh, mark);
+                    if (fresh.Count > 1 && fresh.Count <= 6 && fresh.All(m => m[0].Id == fresh[0][0].Id)) return CreateEach(doc, title, list, fresh, mark);
                     if (fresh.Count > 1 || sets.Count > 1) return CreateMany(doc, title, list, fresh, sets.Count - fresh.Count, mark);
                     pre = fresh[0].ToList();
                 }
@@ -433,7 +433,7 @@ namespace Ook.Steel.Core
             }
         }
 
-        /// <summary>One column with 2 to 4 beams (Pavel 2026-12-23): type and sizes are set beam after beam, then everything is built together
+        /// <summary>One column with 2 to 6 beams (Pavel 2026-12-23): type and sizes are set beam after beam, then everything is built together
         /// as one undo step and checked for overlaps. When one connection can take all the beams (S1m, C1m, D1…), it is offered first.</summary>
         static Result CreateEach(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, Highlight mark)
         {

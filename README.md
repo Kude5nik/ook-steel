@@ -14,6 +14,25 @@ Only detailing is checked. The strength of a connection depends on the forces in
 
 Without Git, or with an older pyRevit: [download the ZIP](https://github.com/SemkoPaulo/OokSteel/archive/refs/heads/main.zip), unblock it (right click → Properties → Unblock) and unpack it. Rename the folder `OokSteel-main` to `OokSteel.extension`, move it into `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories) and restart Revit.
 
+**The names of the pyRevit buttons depend on the language of Revit.** The tab and the panel are called **pyRevit** in every language. In a Russian Revit:
+
+| English | Russian |
+|---|---|
+| Extensions | Расширения |
+| Git URL | URL Git |
+| Add and install | Добавить и установить |
+| Update | Обновить |
+| Reload | also Обновить: two buttons have the same name, with different icons |
+| Settings → Custom extension directories | Настройки → Каталоги пользовательских расширений |
+
+The buttons of Ook Steel itself are in English in every Revit.
+
+**Установка в русском Revit:** вкладка **pyRevit** → нажмите на название **pyRevit ▾** под первой панелью → **Расширения** → вставьте `https://github.com/SemkoPaulo/OokSteel.git` в поле **URL Git** → **Добавить и установить**. Кнопки появятся на вкладке **Ook**.
+
+**Обновление в русском Revit:** вкладка **pyRevit** → **pyRevit ▾** → **Обновить**, затем перезапустите Revit. Кнопок «Обновить» две, с разными значками: одна скачивает новую версию, другая только перезагружает кнопки. Если версия вверху окна размеров не изменилась, нажмите вторую.
+
+The first command after the installation prepares the families for your Revit version. It takes a few seconds and happens once per Revit version.
+
 Use one way only. If the plugin is installed twice, it tells you where the copies are.
 
 If a new Revit version is installed later, run the pyRevit installer once more so that pyRevit appears in it. The plugin itself needs nothing.
@@ -33,7 +52,7 @@ Your connections and templates are stored in the project, so nothing is lost. Th
 4. Check the sizes. They are set from the member sizes; the main ones are highlighted. Sizes of parts that are switched off are hidden, and **Show additional sizes** shows the secondary ones. The present sizes are also written on the drawing. A value you type yourself stays: its **Auto** tick goes off and only you can switch it on again. Give one size (plate height, bolt pitch or edge distance) and the others follow, with the bolt pitch in steps of 5 mm. Sizes that you set yourself and that do not add up are reported in red. Errors are red, warnings yellow. **Show all checks** lists the passed ones too. **Fix** beside a failed check finds the nearest sizes that pass. **Build anyway** appears when only a requirement of a norm is not met: the connection is built and keeps the red status.
 5. Press **Create**. The whole connection is one undo step: **Ctrl+Z**.
 
-**Several beams at one column:** build the connections one after another. Column stiffeners at the same level are made once and used by both connections. If a type for several beams could take the beams already connected beside it (D1, D2, S1m to S3m, C1m to C3m), the plugin offers one connection for all of them. If parts of the new connection overlap a neighbouring one, a message says which parts, what to do, and lets you choose another type, remove the connection or keep it and correct it by hand; its status stays red.
+**Several beams at one column:** select the column with its beams (up to 6). Set the type and the sizes beam after beam, then all connections are built together and checked for overlaps. You can also build them one after another. Column stiffeners at the same level are made once and used by both connections. If a type for several beams could take the beams already connected beside it (D1, D2, S1m to S3m, C1m to C3m), the plugin offers one connection for all of them. If parts of the new connection overlap a neighbouring one, a message says which parts, what to do, and lets you choose another type, remove the connection or keep it and correct it by hand; its status stays red.
 
 **Many connections at once:** select the members with a box before pressing the button. The plugin finds every place where a beam meets a column and builds the chosen type at each place.
 

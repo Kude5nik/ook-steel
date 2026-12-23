@@ -42,6 +42,11 @@ namespace Ook.Steel.Core.Families
             var p = PathOf(res); return File.Exists(p) ? p : null;
         }
 
+        /// <summary>Notes that a file is being upgraded; the note is removed afterwards. Revit itself has closed once during these upgrades (2027.2, a fault in
+        /// its usage reporting, AdpSDKCore.dll, on a thread of its own), so a file that Revit has not survived twice is left alone: it is then
+        /// upgraded by Revit on loading, as before.</summary>
+        static int Tries(string res) => File.Exists(PathOf(res) + ".try") ? File.ReadAllText(PathOf(res) + ".try").Length : 0;
+
         static bool _done;
         /// <summary>Upgrades what is missing. OUTSIDE a transaction, before the first command of a Revit session. A failure is only logged.</summary>
         public static void Prepare(Application app)
@@ -49,7 +54,7 @@ namespace Ook.Steel.Core.Families
             if (_done) return;
             _done = true; // one try per session: a failure must not slow down every click
             List<string> todo;
-            try { todo = Files.Where(f => Find(f) == null).ToList(); if (todo.Count == 0) return; }
+            try { todo = Files.Where(f => Find(f) == null && Tries(f) < 2).ToList(); if (todo.Count == 0) return; }
             catch (Exception ex) { Log.Write("Family cache: " + ex.Message); return; }
             var time = System.Diagnostics.Stopwatch.StartNew(); UI.ProgressWindow win = null; int n = 0;
             var tmp = Path.Combine(Path.GetTempPath(), "OokSteel", "upgrade-" + System.Diagnostics.Process.GetCurrentProcess().Id);
@@ -66,16 +71,17 @@ namespace Ook.Steel.Core.Families
                         {
                             if (win == null) win = new UI.ProgressWindow(todo.Count, "Preparing the families for this Revit version, once", false);
                             win.Report(n, Path.GetFileNameWithoutExtension(res));
+                            File.AppendAllText(PathOf(res) + ".try", "x");
                             ready = Path.Combine(tmp, "new-" + res); var d = app.OpenDocumentFile(src);
-                            try { d.SaveAs(ready, new SaveAsOptions { OverwriteExistingFile = true, MaximumBackups = 1, Compact = true }); } finally { d.Close(false); }
+                            try { d.SaveAs(ready, new SaveAsOptions { OverwriteExistingFile = true, MaximumBackups = 1 }); } finally { d.Close(false); }
                         }
                         var part = PathOf(res) + ".part"; File.Copy(ready, part, true); // a power cut never leaves half a family under the final name
                         if (Find(res) == null) File.Move(part, PathOf(res)); else File.Delete(part);
-                        n++;
+                        File.Delete(PathOf(res) + ".try"); n++;
                     }
                     catch (Exception ex) { Log.Write("Family cache, " + res + ": " + ex); }
                 // copies of older versions of the plugin
-                var keep = new HashSet<string>(Files.Select(PathOf), StringComparer.OrdinalIgnoreCase);
+                var keep = new HashSet<string>(Files.SelectMany(f => new[] { PathOf(f), PathOf(f) + ".try" }), StringComparer.OrdinalIgnoreCase);
                 foreach (var old in Directory.GetFiles(Folder).Where(f => !keep.Contains(f) && File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-2))) File.Delete(old);
             }
             catch (Exception ex) { Log.Write("Family cache: " + ex); }

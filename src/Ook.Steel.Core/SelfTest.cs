@@ -537,7 +537,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>The beams of one column, storey by storey (1 m apart or more).</summary>
-        static IEnumerable<List<(Element col, Element beam)>> Storeys(IEnumerable<(Element col, Element beam)> pairs)
+        internal static IEnumerable<List<(Element col, Element beam)>> Storeys(IEnumerable<(Element col, Element beam)> pairs)
         {
             double At((Element col, Element beam) x)
             {
@@ -642,7 +642,7 @@ namespace Ook.Steel.Core
             return Result.Succeeded;
         }
 
-        static List<(Element col, Element beam)> FindPairs(UIApplication ui)
+        internal static List<(Element col, Element beam)> FindPairs(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document;
             var sel = IgnoreSelection ? new List<Element>() : ui.ActiveUIDocument.Selection.GetElementIds().Select(doc.GetElement).ToList();
