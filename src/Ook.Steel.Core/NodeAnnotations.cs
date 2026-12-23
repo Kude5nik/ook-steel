@@ -23,6 +23,8 @@ namespace Ook.Steel.Core
 
         /// <summary>The last view had bolts of an older build: their family has no axes to dimension.</summary>
         public static bool NoBoltAxes;
+        /// <summary>Number of dimensions made in the last view.</summary>
+        public static int Made;
 
         class Frame
         {
@@ -52,16 +54,15 @@ namespace Ook.Steel.Core
             catch (Exception ex) { Log.Write("Break line family: " + ex.Message); }
         }
 
-        /// <summary>Removes the earlier annotations of the tool and makes them anew; inside a transaction. The user's own annotations stay.
-        /// dimsElsewhere: directions of sight of the other views that get dimensions.</summary>
-        public static List<string> Update(Document doc, View v, List<Element> members, List<Element> parts, IEnumerable<string> old, bool dims, ElementId dimType, List<XYZ> dimsElsewhere)
+        /// <summary>Removes the earlier annotations of the tool and makes them anew; inside a transaction. The user's own annotations stay.</summary>
+        public static List<string> Update(Document doc, View v, List<Element> members, List<Element> parts, IEnumerable<string> old, bool dims, ElementId dimType)
         {
             foreach (var u in old) if (doc.GetElement(u) is Element e && e.OwnerViewId == v.Id) try { doc.Delete(e.Id); } catch (Exception ex) { Log.Write("Node view annotation: " + ex.Message); }
             doc.Regenerate();
-            NoBoltAxes = false;
+            NoBoltAxes = false; Made = 0;
             var made = new List<Element>(); var f = new Frame(v);
             try { Breaks(doc, f, members, made); } catch (Exception ex) { Log.Write("Break lines: " + ex); }
-            if (dims) try { Dimensions(doc, f, members, parts, dimType, dimsElsewhere, made); } catch (Exception ex) { Log.Write("Dimensions: " + ex); }
+            if (dims) try { Dimensions(doc, f, members, parts, dimType, made); } catch (Exception ex) { Log.Write("Dimensions: " + ex); }
             return made.Where(e => e.IsValidObject).Select(e => e.UniqueId).ToList();
         }
 
@@ -130,7 +131,7 @@ namespace Ook.Steel.Core
         class Spot { public double At; public Reference Ref; }
         class Chain { public List<Spot> Spots; public bool Vertical; public double Mid; public int Rank; public string Key => (Vertical ? "v" : "h") + string.Join(";", Spots.Select(s => Math.Round(U.Mm(s.At)))); }
 
-        static void Dimensions(Document doc, Frame f, List<Element> members, List<Element> parts, ElementId typeId, List<XYZ> elsewhere, List<Element> made)
+        static void Dimensions(Document doc, Frame f, List<Element> members, List<Element> parts, ElementId typeId, List<Element> made)
         {
             if (!(doc.GetElement(typeId) is DimensionType type)) typeId = DefaultType(doc);
             type = doc.GetElement(typeId) as DimensionType; if (type == null) { Log.Write("Dimensions: the project has no linear dimension type"); return; }
@@ -151,8 +152,17 @@ namespace Ook.Steel.Core
                     var own = g.Where(b => Goes(b, axis, part)).ToList(); if (own.Count == 0) continue;
                     bool front = GeoUtil.Parallel(axis, f.Look);
                     if (front && own.All(b => Behind(f, b, members))) { hidden++; continue; }                          // the column stands before it: nothing to see here
-                    // seen from its edge: only when no other view shows it from the front
-                    if (!front && (Math.Abs(axis.DotProduct(f.Look)) > 0.01 || elsewhere.Any(l => GeoUtil.Parallel(l, axis)))) continue;
+                    // seen from its edge: every view stands on its own, whatever the others show (Pavel 2026-12-23)
+                    if (!front && Math.Abs(axis.DotProduct(f.Look)) > 0.01) continue;
+                    if (!front && !own.Any(b => EndSeen(f, b, members))) { hidden++; continue; }
+                    if (!front && Probe.IsPlate(part) && (GeoUtil.Parallel(axis, f.X) || GeoUtil.Parallel(axis, f.Y)))
+                    {
+                        bool up = GeoUtil.Parallel(axis, f.Y); double T(XYZ p) => up ? f.Py(p) : f.Px(p);
+                        var sides = faces.Where(q => q.Ref != null && GeoUtil.Parallel(q.Normal, axis)).Select(q => new Spot { At = T(q.Origin), Ref = q.Ref }).OrderBy(s => s.At).ToList();
+                        if (sides.Count >= 2 && sides.Last().At - sides[0].At > U.Ft(1))
+                            chains.Add(new Chain { Spots = new List<Spot> { sides[0], sides.Last() }, Vertical = up, Rank = 0,
+                                Mid = up ? (mn[1] + mx[1]) / 2 - f.O.DotProduct(f.X) : (mn[2] + mx[2]) / 2 - f.O.DotProduct(f.Y) });
+                    }
                     foreach (bool vertical in new[] { true, false })
                     {
                         var a = vertical ? f.Y : f.X; if (GeoUtil.Parallel(a, axis) || Math.Abs(a.DotProduct(axis)) > 0.01) continue;
@@ -204,6 +214,7 @@ namespace Ook.Steel.Core
                     catch (Exception ex) { st.RollBack(); Log.Write($"Dimension {c.Key} in '{f.V.Name}': {ex.Message}"); }
                 }
             }
+            Made = done;
             Log.Write($"Dimensions in '{f.V.Name}': {done} of {chains.Select(c => c.Key).Distinct().Count()}");
         }
 
@@ -257,6 +268,23 @@ namespace Ook.Steel.Core
             foreach (var m in members)
                 foreach (var s in GeoUtil.Solids(m))
                     try { if (s.IntersectWithCurve(ln, new SolidCurveIntersectionOptions()) is SolidCurveIntersection x && x.SegmentCount > 0) return true; } catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+            return false;
+        }
+
+        /// <summary>A bolt lying across the view: its head or its nut is beyond the cutting plane and no beam or column stands before it.</summary>
+        static bool EndSeen(Frame f, FamilyInstance b, List<Element> members)
+        {
+            var p = ((LocationPoint)b.Location).Point; var z = b.GetTransform().BasisZ.Normalize();
+            double depth = (p - f.V.Origin).DotProduct(f.Look); if (depth < -U.Ft(5)) return false;      // cut away
+            if (depth < U.Ft(2)) return true;                                                          // cut along its axis
+            var (mn, mx) = GeoUtil.Extents(b, p, z, f.Look, z.CrossProduct(f.Look));
+            foreach (double end in new[] { mn[0] + U.Ft(2), mx[0] - U.Ft(2) })
+            {
+                var o = p + z * end; var ln = Line.CreateBound(o - f.Look * depth, o); bool free = true;
+                foreach (var s in members.SelectMany(GeoUtil.Solids))
+                    try { if (s.IntersectWithCurve(ln, new SolidCurveIntersectionOptions()) is SolidCurveIntersection x && x.SegmentCount > 0) { free = false; break; } } catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+                if (free) return true;
+            }
             return false;
         }
 

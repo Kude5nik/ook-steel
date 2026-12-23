@@ -12,6 +12,32 @@ namespace Ook.Steel.Core
     /// the log ("nodeviews"), plus the values that schedules see. Everything is rolled back.</summary>
     static class NodeViewsShot
     {
+        /// <summary>Developer command "DimsTest": the menu "Add dimensions" on the made views of the model, opened one after another: added, added
+        /// again with another type (no doubles), removed. Rolled back.</summary>
+        public static Result Dims(UIApplication ui)
+        {
+            var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; var start = uidoc.ActiveView;
+            int Count(View v) => new FilteredElementCollector(doc, v.Id).OfClass(typeof(Dimension)).GetElementCount();
+            foreach (var v in uidoc.GetOpenUIViews().Select(o => doc.GetElement(o.ViewId)).OfType<View>().ToList())
+                try
+                {
+                    uidoc.ActiveView = v; var offers = NodeViews.DimensionOffers(doc); int was = Count(v);
+                    using (var tg = new TransactionGroup(doc, "Ook dimensions test"))
+                    {
+                        tg.Start();
+                        NodeViews.SetDimensions(doc, offers[0].Key, null); int one = Count(v);
+                        NodeViews.SetDimensions(doc, offers[Math.Min(1, offers.Count - 2)].Key, null); int two = Count(v);
+                        NodeViews.SetDimensions(doc, "", null); int none = Count(v);
+                        tg.RollBack();
+                        Log.Write($"DIMS '{v.Name}': {offers.Count - 1} type(s), first {offers[0].Label}; before {was}, added {one}, other type {two}, removed {none}, rolled back {Count(v)}");
+                    }
+                }
+                catch (OokException ex) { Log.Write($"DIMS '{v.Name}': {ex.Message}"); }
+                catch (Exception ex) { Log.Write($"DIMS FAIL '{v.Name}': {ex}"); }
+            uidoc.ActiveView = start;
+            return Result.Succeeded;
+        }
+
         public static void Run(UIApplication ui, string arg)
         {
             var doc = ui.ActiveUIDocument.Document; int n = int.TryParse(arg.Split(' ')[0], out var q) ? q : 1; bool rebuild = arg.Contains("rebuild");

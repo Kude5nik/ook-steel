@@ -49,7 +49,7 @@ You get drawing views of one node: sections from the sides of the ViewCube and a
 
 You can pick the scale, the sides and whether to turn the views to the column. Run it again to update the same views.
 
-Beams and columns cut off by the view get break lines. Tick **Dimensions** to add bolt spacing, edge distances, plate sizes and the gap; choose the dimension type of your project. In crowded nodes some dimensions have to be moved by hand.
+Beams and columns cut off by the view get break lines. To add dimensions, open one of the sections, press **Connection Templates → Add dimensions** and choose a dimension type of your project: you get bolt spacing, edge distances, plate sizes and gaps on this view. The same menu changes the type or removes them; your own dimensions stay. In crowded nodes some dimensions have to be moved by hand.
 
 ## Welds
 

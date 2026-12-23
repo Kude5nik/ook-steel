@@ -5,7 +5,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Current state (2026-12-23 18:20 Kyiv; update this section first)
 - Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
-- v117 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:00 Kyiv), `/mnt/project-files/code/deploy/v117/`: v116 + clean updates (see "v117"). Run in 2022 only.
+- v118 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:15 Kyiv), `/mnt/project-files/code/deploy/v118/`: v117 + dimensions per view (see "v118"). Run in 2022 only.
+- v117, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:00 Kyiv), `/mnt/project-files/code/deploy/v117/`: v116 + clean updates (see "v117"). Run in 2022 only.
 - v116 = v115 + window fix, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 18:47 Kyiv), `/mnt/project-files/code/deploy/v116/`: v115 + dimensions window (see "v116"). Run in 2022 only.
 - v115 = v114 + several beams at one column. Installed on HOME-PC for Revit 2022–2027 with the button folders (2026-12-23 18:29 Kyiv); files in `/mnt/project-files/code/deploy/v115/`. Run only in 2022: short node test 85 passed, 0 failed; schedules, node views, delete button, damaged weld family, `SwitchTest` (switch Welds, status colours), `EachTest` (4 columns with 4 beams, pinned and R1 + P2w: built together, no overlaps).
 - Not run: the windows of the several-beams flow by hand in Revit (order of windows, Back, Cancel, the overlap question), v115 in 2023–2027.
@@ -449,3 +450,9 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - A second copy of the plugin (folders of pyRevit and its custom extension folders) is reported once per Revit session, with the paths; never deleted. Not tried with a real second copy; on HOME-PC the search finds none.
 - The version stands at the top of the dimensions window: `Version` in Directory.Build.props, v117 = 0.117; raise it with every build handed over.
 - Updating for other people: README, "Update" (delete the old folder, put the new one). With installation by Git URL (planned release) pyRevit → Update should also remove old files, because git does; to be checked before the release.
+
+## v118: dimensions per view (Pavel 2026-12-23 19:03 Kyiv)
+- Dimensions are no longer an option of Node Views. Button "Add dimensions" in Connection Templates, beside "Add schedule": for the OPEN view, menu = dimension types of the project (present one first), last line removes them. Works on sections made with Node Views, also renamed ones; a section drawn by the user gets a message. The user's own dimensions stay; an update of the views keeps the plugin's dimensions where they were.
+- Every view is dimensioned on its own. Before, a plate seen from its edge was left out when another view showed it from the front, so views B and C had one dimension each. Plates seen from the edge now get bolts, size and thickness. Parts whose bolts are all hidden behind a beam or column are left out.
+- Tests: `NodeViewsShot n` (pictures), `DimsTest` (the button on the open views: added, other type, removed, rolled back; no doubles).
+- Known: nodes built by v113 or older get no bolt dimensions (message: Edit Connection, OK).

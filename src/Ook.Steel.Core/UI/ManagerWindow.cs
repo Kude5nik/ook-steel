@@ -29,9 +29,9 @@ namespace Ook.Steel.Core.UI
         readonly TreeView _tree = new TreeView { MinWidth = 330 };
         readonly TextBlock _info = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Width = 230 };
         readonly Dictionary<string, Button> _btn = new Dictionary<string, Button>();
-        readonly CheckBox _onlySel; readonly Func<int> _selected; readonly Func<List<ScheduleOffer>> _schedules;
+        readonly CheckBox _onlySel; readonly Func<int> _selected; readonly Func<List<ScheduleOffer>> _schedules, _dims;
 
-        public ManagerWindow(Func<List<MgrGroup>> load, Func<int> selectedInModel, int connections, bool checkShown, Func<string, MgrRow, bool, bool> act, Func<List<ScheduleOffer>> schedules)
+        public ManagerWindow(Func<List<MgrGroup>> load, Func<int> selectedInModel, int connections, bool checkShown, Func<string, MgrRow, bool, bool> act, Func<List<ScheduleOffer>> schedules, Func<List<ScheduleOffer>> dims)
         {
             _load = load; _act = act; _selected = selectedInModel; int picked = _selected();
             Look.OwnByRevit(this);
@@ -52,7 +52,7 @@ namespace Ook.Steel.Core.UI
             bottom.Children.Add(files);
             root.Children.Add(bottom);
 
-            _schedules = schedules; var check = CheckBar(connections, checkShown); DockPanel.SetDock(check, Dock.Top); root.Children.Add(check);
+            _schedules = schedules; _dims = dims; var check = CheckBar(connections, checkShown); DockPanel.SetDock(check, Dock.Top); root.Children.Add(check);
 
             _onlySel = new CheckBox
             {
@@ -99,25 +99,29 @@ namespace Ook.Steel.Core.UI
             {
                 var off = Btn("uncheck", "Switch off the check colours", false); off.VerticalContentAlignment = VerticalAlignment.Center; off.Padding = new Thickness(14, 4, 14, 4); bar.Children.Add(off);
             }
-            var add = new Button { Content = Lang.T("Add schedule") + " ▾", Padding = new Thickness(14, 4, 14, 4), VerticalContentAlignment = VerticalAlignment.Center, IsEnabled = connections > 0,
+            var add = new Button { Content = Lang.T("Add schedule") + " ▾", Padding = new Thickness(14, 4, 14, 4), HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center, IsEnabled = connections > 0,
                 ToolTip = Lang.T("Schedules of bolts, plates, angles and welds. The menu shows what your own schedules already list.") };
-            add.Click += (s, e) => ScheduleMenu(add);
-            bar.Children.Add(add);
+            add.Click += (s, e) => Menu(add, _schedules, "schedule:");
+            var two = new System.Windows.Controls.Primitives.UniformGrid { Columns = 1 }; bar.Children.Add(two); two.Children.Add(add); add.Margin = new Thickness(0, 0, 0, 4);
+            var dim = new Button { Content = Lang.T("Add dimensions") + " ▾", Padding = new Thickness(14, 4, 14, 4), HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = Lang.T("Bolts, plates and gaps in the open view made with Node Views. Choose the dimension type.") + " " + Lang.T("They stand outside the picture. In crowded nodes move some of them by hand; your own dimensions stay when the views are updated.") };
+            dim.Click += (s, e) => Menu(dim, _dims, "dims:");
+            two.Children.Add(dim);
             return bar;
         }
 
         static string OnlyText(int n) => Lang.T("Only connections selected in the model") + " (" + n + ")";
         bool Only => _onlySel.IsChecked == true && _onlySel.Visibility == Visibility.Visible;
 
-        void ScheduleMenu(Button at)
+        void Menu(Button at, Func<List<ScheduleOffer>> load, string prefix)
         {
             List<ScheduleOffer> offers;
-            try { offers = _schedules(); } catch (Exception ex) { Log.Write("Schedules: " + ex); Msg.Info(Lang.T(ex.Message), null, this); return; }
+            try { offers = load(); } catch (Exception ex) { if (!(ex is OokException)) Log.Write("Menu " + prefix + " " + ex); Msg.Info(Lang.T(ex.Message), null, this); return; }
             var menu = new ContextMenu { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
             foreach (var o in offers)
             {
                 if (o == offers[offers.Count - 1]) menu.Items.Add(new Separator());
-                var item = new MenuItem { Header = new TextBlock { Text = o.Label }, IsEnabled = o.Enabled }; string key = "schedule:" + o.Key;
+                var item = new MenuItem { Header = new TextBlock { Text = o.Label }, IsEnabled = o.Enabled }; string key = prefix + o.Key;
                 item.Click += (s, e) => Do(key); menu.Items.Add(item);
             }
             menu.IsOpen = true;

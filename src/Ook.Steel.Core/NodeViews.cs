@@ -19,7 +19,7 @@ namespace Ook.Steel.Core
         public List<string> Sides = new List<string>();   // Front, Right, Back, Left, Top, Bottom (order of NodeViews.AllSides)
         public bool View3D = true;
         public bool Rotate;                               // sides turned to the nearest column (object) face
-        public bool Dims; public ElementId DimType;       // dimensions and their type from the project
+        public bool Dims; public ElementId DimType;       // dimensions at once (pictures for tests); the user adds them per view in Connection Templates
         public bool UseBox;                               // limits = section box of the open 3D view
     }
 
@@ -417,15 +417,17 @@ namespace Ook.Steel.Core
         {
             var res = new List<Made>();
             var sc = Schema.Lookup(SchemaGuid); if (sc == null) return res;
-            HashSet<string> Set(string x) => new HashSet<string>(x.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
             foreach (var v in new FilteredElementCollector(doc).OfClass(typeof(View)).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).Cast<View>())
-            {
-                var ent = v.GetEntity(sc); if (!ent.IsValid()) continue;
-                var p = ParamSet.Parse(ent.Get<string>(FData));
-                var m = new Made { View = v, Name = p.S("name"), Side = p.S("side"), Letter = p.S("letter"), Scale = p.I("scale", 10), Rotate = p.B("rot"), UseBox = p.B("box"), Conns = Set(p.S("conns")), Els = Set(p.S("els")), Auto = Set(p.S("auto")), Dims = p.B("dims"), DimType = p.S("dimtype") };
-                if (string.Equals(v.Name, m.Name + " " + m.Letter, StringComparison.CurrentCultureIgnoreCase)) res.Add(m);
-            }
+                if (Read(v, sc) is Made m && string.Equals(v.Name, m.Name + " " + m.Letter, StringComparison.CurrentCultureIgnoreCase)) res.Add(m);
             return res;
+        }
+
+        static Made Read(View v, Schema sc)
+        {
+            HashSet<string> Set(string x) => new HashSet<string>(x.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries));
+            var ent = v.GetEntity(sc); if (!ent.IsValid()) return null;
+            var p = ParamSet.Parse(ent.Get<string>(FData));
+            return new Made { View = v, Name = p.S("name"), Side = p.S("side"), Letter = p.S("letter"), Scale = p.I("scale", 10), Rotate = p.B("rot"), UseBox = p.B("box"), Conns = Set(p.S("conns")), Els = Set(p.S("els")), Auto = Set(p.S("auto")), Dims = p.B("dims"), DimType = p.S("dimtype") };
         }
 
         /// <summary>The views made earlier for the same thing: a common connection; without connections the same elements;
@@ -469,10 +471,42 @@ namespace Ook.Steel.Core
                     .WherePasses(new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_Columns }))
                     .Where(e => own.Contains(e.Id) || Long(e) && ConnectionStore.IdOf(e) == null && Size(e) > 500).ToList();
                 var type = doc.GetElement(m.DimType) is DimensionType dt ? dt.Id : ElementId.InvalidElementId;
-                m.Auto = new HashSet<string>(NodeAnnotations.Update(doc, m.View, members, parts, m.Auto, m.Dims, type, secs.Where(x => x != m && x.Dims).Select(x => x.View.ViewDirection).ToList()));
+                m.Auto = new HashSet<string>(NodeAnnotations.Update(doc, m.View, members, parts, m.Auto, m.Dims, type));
                 m.Save(); noAxes |= m.Dims && NodeAnnotations.NoBoltAxes;
             }
             return noAxes;
+        }
+
+        const string OldBolts = "The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again.";
+
+        /// <summary>The open view, when it is a section made by the tool (also one that the user renamed).</summary>
+        static Made Open(Document doc)
+        {
+            var sc = Schema.Lookup(SchemaGuid); var m = doc.ActiveView is ViewSection v && sc != null ? Read(v, sc) : null;
+            return m ?? throw new OokException("Dimensions are added to the open view. Open a view made with Node Views (not the 3D one) and press the button again.");
+        }
+
+        /// <summary>Menu "Add dimensions" in Connection Templates (Pavel 2026-12-23): the dimension types of the project, the present one first.</summary>
+        public static List<ScheduleOffer> DimensionOffers(Document doc)
+        {
+            var m = Open(doc); var types = NodeAnnotations.Types(doc); if (types.Count == 0) throw new OokException("The project has no linear dimension type.");
+            var first = (m.Dims ? doc.GetElement(m.DimType) as DimensionType : null)?.Id ?? NodeAnnotations.DefaultType(doc);
+            return types.OrderBy(t => t.Id == first ? 0 : 1).Select(t => new ScheduleOffer { Key = t.UniqueId, Label = (m.Dims && t.Id == first ? "✓ " : "") + t.Name, Enabled = true })
+                .Concat(new[] { new ScheduleOffer { Key = "", Label = Lang.T("Remove the dimensions of the plugin"), Enabled = m.Dims } }).ToList();
+        }
+
+        /// <summary>Dimensions of the open view: made, made anew with another type, or removed (key ""). The user's own dimensions stay.</summary>
+        public static void SetDimensions(Document doc, string typeKey, System.Windows.Window owner)
+        {
+            var m = Open(doc); NodeAnnotations.Ensure(doc); bool old;
+            using (var t = new Transaction(doc, "Ook: dimensions"))
+            {
+                t.Start(); m.Dims = typeKey != ""; if (m.Dims) m.DimType = typeKey;
+                old = Annotate(doc, new List<Made> { m }, null);
+                if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the dimensions.");
+            }
+            if (old) Msg.Info(Lang.T(OldBolts), null, owner);
+            else if (m.Dims && NodeAnnotations.Made == 0) Msg.Info(Lang.T("There is nothing to dimension in this view: no bolted plates or angles are seen square to it."), null, owner);
         }
 
         /// <summary>Names of all views of the model, with the views that have each.</summary>
@@ -487,7 +521,7 @@ namespace Ook.Steel.Core
             if (made.Count > 0)
             {
                 var set = made.GroupBy(m => m.Name).OrderByDescending(g => g.Max(m => Ids.Value(m.View.Id))).First().ToList(); // the latest set
-                o.Name = set[0].Name; o.Scale = set[0].Scale; o.Rotate = set[0].Rotate; o.Dims = set.Any(m => m.Dims); o.DimType = (doc.GetElement(set[0].DimType) as DimensionType)?.Id;
+                o.Name = set[0].Name; o.Scale = set[0].Scale; o.Rotate = set[0].Rotate;
                 if (src.BoxView != null) o.UseBox = set[0].UseBox || o.UseBox;
                 o.Sides = AllSides.Where(s => set.Any(a => a.Side == s)).ToList(); o.View3D = set.Any(a => a.Side == Id3D);
                 return o;
@@ -537,8 +571,9 @@ namespace Ook.Steel.Core
             var now = new List<Made>();
             void Remember(View v, string side, string letter)
             {
-                now.Add(new Made { View = v, Name = name, Side = side, Letter = letter, Scale = o.Scale, Rotate = o.Rotate, UseBox = o.UseBox, Dims = o.Dims,
-                    DimType = o.DimType == null ? "" : doc.GetElement(o.DimType)?.UniqueId ?? "", Auto = stored.FirstOrDefault(m => m.Side == side)?.Auto ?? new HashSet<string>(),
+                var was = stored.FirstOrDefault(m => m.Side == side);
+                now.Add(new Made { View = v, Name = name, Side = side, Letter = letter, Scale = o.Scale, Rotate = o.Rotate, UseBox = o.UseBox, Dims = o.Dims || was?.Dims == true,
+                    DimType = o.DimType == null ? was?.DimType ?? "" : doc.GetElement(o.DimType)?.UniqueId ?? "", Auto = was?.Auto ?? new HashSet<string>(),
                     Conns = new HashSet<string>(src.Conns.Select(c => c.Id)), Els = new HashSet<string>(src.Elements.Select(e => e.UniqueId)) });
                 now[now.Count - 1].Save();
                 res.BySide[side] = v.Id;
@@ -618,7 +653,7 @@ namespace Ook.Steel.Core
                     mark.Show(src.Conns.SelectMany(r => r.Members.Concat(r.Parts)).Select(doc.GetElement).Concat(src.Elements));
                     var before = MadeFor(doc, src).Select(m => m.Name).Distinct().ToList();
                     var w = new NodeViewsWindow(Initial(doc, src), b => Angle(doc, src, b), HasColumn(doc, src), NameCheck(doc, src),
-                        n => before.Contains(n, StringComparer.CurrentCultureIgnoreCase), src.BoxView != null, src.FromBox, NodeAnnotations.Types(doc), NodeAnnotations.DefaultType(doc));
+                        n => before.Contains(n, StringComparer.CurrentCultureIgnoreCase), src.BoxView != null, src.FromBox);
                     if (w.ShowDialog() != true) return Result.Cancelled;
                     Outcome res;
                     Families.WeldLineFamily.Ensure(doc, w.Options.Scale); NodeAnnotations.Ensure(doc);
@@ -632,7 +667,8 @@ namespace Ook.Steel.Core
                     if (res.Created.Count > 0) msg += Lang.T("Views created") + ":\n" + List(res.Created);
                     if (res.Updated.Count > 0) msg += (msg == "" ? "" : "\n\n") + Lang.T("Views updated") + ":\n" + List(res.Updated);
                     if (res.Remade.Count > 0) msg += "\n\n" + Lang.T("Made anew because the node or its direction changed (dimensions in them are lost)") + ": " + string.Join(", ", res.Remade);
-                    if (w.Options.Dims && res.NoBoltAxes) msg += "\n\n" + Lang.T("The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then update the views.");
+                    if (res.NoBoltAxes) msg += "\n\n" + Lang.T(OldBolts);
+                    else if (res.Created.Any(i => doc.GetElement(i) is ViewSection)) msg += "\n\n" + Lang.T("Dimensions: open a view, then Connection Templates → Add dimensions.");
                     Log.Write("Node views 1:" + w.Options.Scale + ": " + msg.Replace("\n", " "));
                     Msg.Info(msg);
                     return Result.Succeeded;
