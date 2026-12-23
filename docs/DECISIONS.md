@@ -5,8 +5,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Current state (2026-12-23 18:20 Kyiv; update this section first)
 - Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
-- v114 is tested in Revit 2022 (short node test 85 passed, 0 failed; schedules, node views, windows, delete button, damaged weld family) and installed for 2023–2027 with the button folders; files in `/mnt/project-files/code/deploy/v114/`. 2022 has the test DLL a14 (v114 plus the flow below).
-- Next: `SwitchTest` (switch Welds, status colours), `EachTest` (several beams one after another), `UiShots`, then build and install v115. pyRevit Reload is needed once for the ribbon.
+- v115 = v114 + several beams at one column. Installed on HOME-PC for Revit 2022–2027 with the button folders (2026-12-23 18:29 Kyiv); files in `/mnt/project-files/code/deploy/v115/`. Run only in 2022: short node test 85 passed, 0 failed; schedules, node views, delete button, damaged weld family, `SwitchTest` (switch Welds, status colours), `EachTest` (4 columns with 4 beams, pinned and R1 + P2w: built together, no overlaps).
+- Not run: the windows of the several-beams flow by hand in Revit (order of windows, Back, Cancel, the overlap question), v115 in 2023–2027.
 - No new nodes or categories for now, only what exists; the lock nut stays in the bolt family, switched off (Pavel 2026-12-23 15:35 Kyiv).
 - Proposed order after the test (Pavel has not confirmed every point): he tries v114 on a real project; short checks in 2024 and 2026; install on somebody else's PC; release in a separate public repository; one YouTube video. Release only on his word.
 - Helper scripts: `/mnt/project-files/code/tools/` (lang.py = missing translations, run from the repository root; spell.py = spell check, needs spylls and the npm dictionary-* packages in /tmp/sp; nt.sh = reads a test from the log).
