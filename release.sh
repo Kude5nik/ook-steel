@@ -1,0 +1,30 @@
+#!/bin/bash
+# Fills a clone of the public repository (Kude5nik/OokSteel) with the ready extension from dist/ (run build.sh first).
+# pyRevit clones the default branch into OokSteel.extension, so the extension stands at the root of that repository.
+# Usage: ./release.sh <clone folder>; then commit and push there. Developer tools (OokSteelDev.extension) never go in.
+set -e
+cd "$(dirname "$0")"
+to=$1; [ -d "$to/.git" ] || { echo "Not a git clone: $to"; exit 1; }
+for v in 2022 2023 2024 2025 2026 2027; do [ -f dist/OokSteel.extension/dlls/$v/Ook.Steel.dll ] || { echo "No build for $v, run ./build.sh"; exit 1; }; done
+find "$to" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+cp -r dist/OokSteel.extension/. "$to/"
+cp README.md LICENSE "$to/"
+# files byte for byte as built; what the plugin writes beside its DLL is not a change for git
+echo '* -text' > "$to/.gitattributes"
+printf '%s\n' '*.log' '*.pyc' '__pycache__/' 'dlls/*/*' '!dlls/*/Ook.Steel.dll' > "$to/.gitignore"
+cat > "$to/extension.json" <<'J'
+{
+    "builtin": "False",
+    "type": "extension",
+    "rocket_mode_compatible": "True",
+    "name": "OokSteel",
+    "description": "Steel connections for Revit 2022-2027: plates, bolts, welds, node views, dimensions, schedules",
+    "author": "Instagram: @semko_paulo",
+    "author_profile": "https://www.instagram.com/semko_paulo",
+    "url": "https://github.com/Kude5nik/OokSteel.git",
+    "website": "https://github.com/Kude5nik/OokSteel",
+    "image": "",
+    "dependencies": []
+}
+J
+sed -n 's/.*<Version>\(.*\)\.0<.*/\1/p' Directory.Build.props

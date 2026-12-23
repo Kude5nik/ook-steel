@@ -2,25 +2,28 @@
 
 A pyRevit extension for Revit 2022–2027. It builds steel connections (plates, bolts, welds, cuts) between beams and columns that are already in your model. You do no strength calculation in it. It checks detailing rules (weld sizes, bolt spacing, edge distances) by EN 1993-1-8.
 
-Author: **Semko Pavel**. Free for everyone, also for paid projects; selling the plugin needs the author's consent (see [LICENSE](LICENSE)).
+Author: [Instagram: @semko_paulo](https://www.instagram.com/semko_paulo). Free for everyone, also for paid projects; selling the plugin needs the author's consent (see [LICENSE](LICENSE)).
 
 Only detailing is checked. The strength of a connection depends on the forces in the members and must be verified by calculation.
 
 ## Install
 
-1. Install [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases). Revit 2027 needs pyRevit 6.5 or newer.
-2. Copy the folder `OokSteel.extension` to `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories).
-3. Restart Revit. The buttons are on the **Ook** tab.
+1. Install [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases), version 6.5.5 or newer.
+2. In Revit open **pyRevit → Extensions**. In the part for adding your own extension paste the Git URL `https://github.com/Kude5nik/OokSteel.git` and press the add and install button.
+3. Revit loads the buttons. They are on the **Ook** tab.
+
+Without Git, or with an older pyRevit: download `OokSteel.zip` from [Releases](https://github.com/Kude5nik/OokSteel/releases), unblock it (right click → Properties → Unblock), unpack the folder `OokSteel.extension` into `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories) and restart Revit.
+
+Use one way only. If the plugin is installed twice, it tells you where the copies are.
 
 If a new Revit version is installed later, run the pyRevit installer once more so that pyRevit appears in it. The plugin itself needs nothing.
 
 ## Update
 
-1. Close Revit.
-2. Delete the old folder `OokSteel.extension` and put the new one in its place. Do not copy the new one over the old one: buttons that no longer exist would stay on the ribbon.
-3. Start Revit. If it stayed open, press **pyRevit → Reload**.
+- **Installed by Git URL:** press **pyRevit → Update**, then restart Revit.
+- **Installed from the ZIP:** close Revit, delete the old folder `OokSteel.extension` and put the new one in its place. Do not copy the new one over the old one: buttons that no longer exist would stay on the ribbon.
 
-Your connections and templates are stored in the project, so nothing is lost. The version is written at the top of the sizes window. If the plugin is installed twice, it tells you where the copies are.
+Your connections and templates are stored in the project, so nothing is lost. The version is written at the top of the sizes window.
 
 ## Beam to Column
 

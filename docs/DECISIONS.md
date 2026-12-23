@@ -470,3 +470,8 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - "Dimensions" is a split button (`Dimensions.splitpushbutton`): the button dimensions the open view, the arrow under it holds "Dimension Type". Choosing a type stores it for the button and dimensions the open view at once when it was made with Node Views. The old folder `Dimensions.pushbutton` of v119 is in `Installation.Retired`.
 - The list no longer shows the dimension families themselves ("Linear Dimension Style"), which Revit returns as types.
 - A plain button turned into a split button (or any other kind) under the SAME folder name needs a Revit restart: after a pyRevit Reload Revit still holds the old name ("Failed to create split button. The name already exists", seen by Pavel 20:02). In a released version give the new button folder another name, or tell the users to restart.
+
+## Release on GitHub (Pavel 2026-12-23 20:04 Kyiv: "начинай делать на гитхаб, что б была возможность поставить через него")
+- Public repository `Kude5nik/OokSteel`, default branch `main`, the ready extension at its root (pyRevit clones the default branch into `OokSteel.extension`; its window has no field for a branch). Filled by `./build.sh` and `./release.sh <clone>`; the first commit is kept in `/mnt/project-files/code/release/OokSteel-public.bundle`. Pavel creates the repository himself: sessions cannot create one.
+- Never rewrite the history of that repository: pyRevit → Update pulls, a forced push breaks the update for everybody.
+- To check on a real PC: pyRevit → Extensions with the Git URL, then Update after the next version. On HOME-PC the hand-copied `OokSteel.extension` must go first, else the plugin is there twice.
