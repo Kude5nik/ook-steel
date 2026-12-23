@@ -61,6 +61,8 @@ You see every template with its connections. Here you can edit a template (all i
 
 ## Schedules
 
+The **Schedules** button makes ready schedules of plates, bolts, angles and welds. In its window you can type your own standards and names, which go to all parts of the project, and tick more parameters of your project as columns. The schedules are ordinary Revit schedules: change them as you like, the plugin does not touch them again.
+
 Plates, angles, bolts and welds share the same parameters, so they fit in ordinary Revit schedules:
 
 | Parameter | Content |
@@ -70,7 +72,8 @@ Plates, angles, bolts and welds share the same parameters, so they fit in ordina
 | Part Length | length of the plate, bolt or weld |
 | Assembly Mark | free for you |
 | Ook Mass | mass of the part; for a bolt with its nut and washers |
-| Ook Size | size in one text, for example 20x165x450 or M20x65 |
+| Ook Total Mass | the same value again, for a second column with totals |
+| Ook Size | size in one text, for example 20x165x450, M20x65 or z8 for a weld |
 | Ook Status, Ook Ship Mark, Ook Part Role | result of the check, shipping piece, role in the connection |
 
 After you change a part by hand, press **Check all connections**: length, mass and size are measured again.

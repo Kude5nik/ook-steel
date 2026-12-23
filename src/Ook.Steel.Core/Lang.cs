@@ -22,6 +22,8 @@ namespace Ook.Steel.Core
         public static string Code { get; private set; } = "en";
         static Dictionary<string, string> _map = new Dictionary<string, string>();
         static Regex _rx;
+        /// <summary>Common words that are headings of the Schedules window: translated only when they are the whole text, never inside a sentence.</summary>
+        static readonly HashSet<string> WholeOnly = new HashSet<string> { "Standard", "Name", "Class", "Count", "Example", "Schedule", "Schedules" };
         static string _folder;
 
         /// <summary>Called once per command. locale: pyRevit locale code (e.g. "ru", "de_de", "uk") or null.</summary>
@@ -73,7 +75,7 @@ namespace Ook.Steel.Core
             }
             catch (Exception ex) { Log.Write("Lang: " + ex.Message); }
             if (_map.Count == 0) { Code = "en"; return; }
-            var keys = _map.Keys.Where(k => k.Length > 1).OrderByDescending(k => k.Length).Select(Regex.Escape);
+            var keys = _map.Keys.Where(k => k.Length > 1 && !WholeOnly.Contains(k)).OrderByDescending(k => k.Length).Select(Regex.Escape);
             _rx = new Regex(@"(?<![\p{L}\p{N}])(" + string.Join("|", keys) + @")(?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
         }
 

@@ -436,9 +436,13 @@ namespace Ook.Steel.Core.Geometry
         }
 
         /// <summary>Weld symbols on drawings.</summary>
-        const string WeldStandard = "EN ISO 2553";
+        internal const string WeldStandard = "EN ISO 2553";
         internal static void WeldName(FamilyInstance fi, bool butt, bool site) =>
-            FamilyService.Name(fi.Symbol, WeldStandard, Lang.T(butt ? (site ? "Butt weld, site" : "Butt weld, shop") : site ? "Fillet weld, site" : "Fillet weld, shop"), fi);
+            FamilyService.Name(fi.Symbol, !string.IsNullOrEmpty(fi.Symbol.get_Parameter(FamilyService.StandardGuid)?.AsString()) ? WeldStandard
+                // a new weld type takes over the standard that the user typed for the others
+                : new FilteredElementCollector(fi.Document).OfClass(typeof(FamilySymbol)).OfCategory(BuiltInCategory.OST_StructConnections).Cast<FamilySymbol>()
+                    .Where(s => s.FamilyName == FamilyService.WeldName || WeldButtFamily.IsButt(s.FamilyName)).Select(s => s.get_Parameter(FamilyService.StandardGuid)?.AsString()).FirstOrDefault(s => !string.IsNullOrEmpty(s)) ?? WeldStandard,
+                Lang.T(butt ? (site ? "Butt weld, site" : "Butt weld, shop") : site ? "Fillet weld, site" : "Fillet weld, shop"), fi);
 
         /// <summary>Fillet weld on a host face (outward normal n), running from start along dir for lengthMm,
         /// triangle on the side 'side' (unit vector in the face plane, perpendicular to dir).</summary>

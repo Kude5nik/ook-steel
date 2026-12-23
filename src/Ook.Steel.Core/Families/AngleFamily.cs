@@ -132,7 +132,8 @@ namespace Ook.Steel.Core.Families
             var (num, txt) = EnValues(a);
             foreach (var kv in num) { var p = ParamNames.Get(ns, kv.Key); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Double) p.Set(kv.Value); }
             foreach (var kv in txt) { var p = ParamNames.Get(ns, kv.Key); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.String) p.Set(kv.Value); }
-            // a standard typed by the user goes over to the new size
+            // a standard and a wording typed by the user go over to the new size: "L 90x9" gives "L 100x10"
+            if (syms.FirstOrDefault(IsEn) is FamilySymbol old && Schedules.Split(Text(old, ParamNames.ProfileName)) is (string, string) word && ParamNames.Get(ns, ParamNames.ProfileName) is Parameter pn && !pn.IsReadOnly) pn.Set(word.Item1 + EnTypeName(a).Replace(" EN", ""));
             if (syms.FirstOrDefault(IsEn) is FamilySymbol like && Text(like, ParamNames.Standard) != "" && ParamNames.Get(ns, ParamNames.Standard) is Parameter st && !st.IsReadOnly) st.Set(Text(like, ParamNames.Standard));
             if (!ns.IsActive) ns.Activate();
             Log.Write($"Created angle type {ns.Name} ({EnStandard})");

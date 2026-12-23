@@ -106,12 +106,13 @@ namespace Ook.Steel.Core
             }
         }
 
-        public static readonly Guid MassGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a04"), SizeGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a05");
+        public static readonly Guid MassGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a04"), SizeGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a05"), TotalGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a06");
         public static readonly Guid LengthGuid = new Guid("748a2515-4cc9-4b74-9a69-339a8d65a212"), ClassGuid = new Guid("4d81aeb6-b3dc-41f7-94b3-f4f3716c5ac6"), AssemblyGuid = new Guid("5d369dfb-17a2-4ae2-a1a1-bdfc33ba7405");
-        public const string MassName = "Ook Mass", SizeName = "Ook Size";
+        public const string MassName = "Ook Mass", SizeName = "Ook Size", TotalName = "Ook Total Mass";
 
         /// <summary>What schedules need beside the plugin's own marks (Pavel 2026-12-23: without good schedules nobody uses the plugin). The first five are
-        /// the shared parameters of Pavel's plate and angle families, given here to bolts and welds too; the last two are written for every part.</summary>
+        /// the shared parameters of Pavel's plate and angle families, given here to bolts and welds too; the others are written for every part.
+        /// A Revit schedule takes a parameter once, so the total mass is a second parameter with the same value.</summary>
         static readonly (Guid g, string name, bool type, bool number, BuiltInCategory[] cats, string desc)[] ForSchedules =
         {
             (FamilyService.StandardGuid, ParamNames.Standard, true, false, new[] { BuiltInCategory.OST_StructConnections }, "Standard of the bolt or weld, free text"),
@@ -120,6 +121,7 @@ namespace Ook.Steel.Core
             (AssemblyGuid, ParamNames.AssemblyMark, false, false, Cats, "Assembly mark, free for the user"),
             (LengthGuid, ParamNames.PlateLength, false, true, new[] { BuiltInCategory.OST_StructConnections }, "Bolt length or weld length, written by Ook Steel"),
             (MassGuid, MassName, false, true, new[] { BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_StructConnections }, "Mass of the plate, angle, bolt set or weld, written by Ook Steel"),
+            (TotalGuid, TotalName, false, true, new[] { BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_StructConnections }, "Same value as Ook Mass, for a second column with totals"),
             (SizeGuid, SizeName, false, false, new[] { BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_StructConnections }, "Size of the part in one text, written by Ook Steel"),
         };
 
@@ -151,7 +153,7 @@ namespace Ook.Steel.Core
                                 ok = own != null && doc.ParameterBindings.Insert(own, bind, GroupTypeId.IdentityData);
                                 if (!ok)
                                 {
-                                    var spec = !w.number ? SpecTypeId.String.Text : w.g == MassGuid ? SpecTypeId.Mass : SpecTypeId.Length;
+                                    var spec = !w.number ? SpecTypeId.String.Text : w.g == MassGuid || w.g == TotalGuid ? SpecTypeId.Mass : SpecTypeId.Length;
                                     ok = doc.ParameterBindings.Insert(grp.Definitions.Create(new ExternalDefinitionCreationOptions(w.name, spec) { GUID = w.g, UserModifiable = true, Description = w.desc }), bind, GroupTypeId.IdentityData);
                                 }
                             }
@@ -194,13 +196,13 @@ namespace Ook.Steel.Core
                     {
                         len = Mm("Length"); bool butt = WeldButtFamily.IsButt(fi.Symbol.FamilyName);
                         Place.WeldName(fi, butt, Probe.IsSiteWeld(fi));     // welds of older builds get their names here
-                        size = (butt ? "t" + U.F(Mm("Thickness")) : "z" + (fi.LookupParameter("Leg")?.AsInteger() ?? 0)) + ", L=" + U.F(Math.Round(len));
+                        size = (butt ? "t" + U.F(Mm("Thickness")) : "z" + (fi.LookupParameter("Leg")?.AsInteger() ?? 0));     // the length has its own column: schedules add it up
                     }
                     else if (Probe.IsPlate(fi)) size = $"{U.F(U.Mm(fi.Symbol.get_Parameter(FamilyService.ThicknessGuid)?.AsDouble() ?? 0))}x{U.F(Math.Round(Mm(ParamNames.PlateWidth), 1))}x{U.F(Math.Round(Mm(ParamNames.PlateLength), 1))}";
-                    else if (fi.Location is LocationCurve lc) size = (ParamNames.Get(fi.Symbol, ParamNames.ProfileName)?.AsString() ?? fi.Symbol.Name) + ", L=" + U.F(Math.Round(U.Mm(lc.Curve.Length)));
+                    else if (fi.Location is LocationCurve lc) size = "L" + (Schedules.Split(ParamNames.Get(fi.Symbol, ParamNames.ProfileName)?.AsString()) ?? Schedules.Split(fi.Symbol.Name) ?? ("", "")).size + ", L=" + U.F(Math.Round(U.Mm(lc.Curve.Length)));
                     else continue;
                     if (len > 0 && fi.get_Parameter(LengthGuid) is Parameter pl && !pl.IsReadOnly && Math.Abs(pl.AsDouble() - U.Ft(len)) > 1e-6) pl.Set(U.Ft(len));
-                    if (fi.get_Parameter(MassGuid) is Parameter pm && !pm.IsReadOnly && Math.Abs(pm.AsDouble() - mass) > 1e-4) pm.Set(mass);
+                    foreach (var g in new[] { MassGuid, TotalGuid }) if (fi.get_Parameter(g) is Parameter pm && !pm.IsReadOnly && Math.Abs(pm.AsDouble() - mass) > 1e-4) pm.Set(mass);
                     Set(fi, SizeGuid, size);
                     if (Probe.IsBolt(fi) && fi.Symbol.get_Parameter(ClassGuid) is Parameter pc && !pc.IsReadOnly && string.IsNullOrEmpty(pc.AsString())) pc.Set(fi.Symbol.LookupParameter(ParamNames.BoltGrade)?.AsString() ?? "");
                 }

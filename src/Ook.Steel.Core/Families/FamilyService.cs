@@ -128,9 +128,10 @@ namespace Ook.Steel.Core.Families
             if (s == null)
             {
                 s = (FamilySymbol)BoltType(doc, dMm).Duplicate(name); Log.Write("Created bolt type " + name);
-                string Size(FamilySymbol x) => "M" + SymD(x);
-                var like = all.FirstOrDefault(x => System.Text.RegularExpressions.Regex.IsMatch(x.Name, @"^M\d+x\d+$") && (Text(x, NameGuid) ?? "").Contains(Size(x)));
-                if (s.get_Parameter(NameGuid) is Parameter p && !p.IsReadOnly) p.Set(like == null ? Lang.T("Bolt") + " M" + dMm : Text(like, NameGuid).Replace(Size(like), "M" + dMm));
+                var like = all.FirstOrDefault(x => System.Text.RegularExpressions.Regex.IsMatch(x.Name, @"^M\d+x\d+$") && Schedules.Split(Text(x, NameGuid)).HasValue);
+                // "Bolt M20 HV" of the user gives "Bolt M24 HV"
+                string Like() { var (pre, size) = Schedules.Split(Text(like, NameGuid)).Value; return pre + dMm + size.TrimStart("0123456789".ToCharArray()); }
+                if (s.get_Parameter(NameGuid) is Parameter p && !p.IsReadOnly) p.Set(like == null ? Lang.T("Bolt") + " M" + dMm : Like());
                 if (like != null && s.get_Parameter(StandardGuid) is Parameter q && !q.IsReadOnly) q.Set(Text(like, StandardGuid) ?? "");
                 if (like != null) foreach (var g in new[] { ShopParams.ClassGuid }) if (s.get_Parameter(g) is Parameter c && !c.IsReadOnly) c.Set(Text(like, g) ?? "");
                 SetText(s, "Bolt Designation", "Bolt EN ISO 4014 " + name);
