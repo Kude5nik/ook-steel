@@ -32,7 +32,7 @@ namespace Ook.Steel.Core
                 try
                 {
                     var d = v.Definition; string Name(ScheduleFieldId id) { var f = d.GetField(id); return f.GetName(); }
-                    Log.Write($"SCHED schedule '{v.Name}' category {Ids.Value(d.CategoryId)}: " + string.Join("; ", d.GetFieldOrder().Select(id => { var f = d.GetField(id); return f.GetName() + (f.ColumnHeading == f.GetName() ? "" : " [" + f.ColumnHeading + "]") + (f.IsHidden ? " (hidden)" : ""); }))
+                    Log.Write($"SCHED schedule '{v.Name}' category {Ids.Value(d.CategoryId)}: " + string.Join("; ", d.GetFieldOrder().Select(id => { var f = d.GetField(id); return f.GetName() + (f.ColumnHeading == f.GetName() ? "" : " [" + f.ColumnHeading + "]") + (f.IsHidden ? " (hidden)" : $" <{U.F(Math.Round(U.Mm(f.SheetColumnWidth), 1))} mm, {f.HorizontalAlignment}>"); }))
                         + " | filters: " + string.Join("; ", d.GetFilters().Select(f => Name(f.FieldId) + " " + f.FilterType + (f.IsStringValue ? " '" + f.GetStringValue() + "'" : f.IsDoubleValue ? " " + f.GetDoubleValue() : f.IsIntegerValue ? " " + f.GetIntegerValue() : ""))));
                 }
                 catch (Exception ex) { Log.Write($"SCHED schedule '{v.Name}': {ex.Message}"); }

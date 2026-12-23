@@ -29,7 +29,7 @@ namespace Ook.Steel.Core
                 }
                 ManagerWindow w = null;
                 var all = ConnectionStore.All(doc);
-                w = new ManagerWindow(() => Load(doc), sel.Count, all.Count, Status.Shown(doc, doc.ActiveView, all), (a, row, only) => Act(uidoc, w, a, row, only ? sel : null));
+                w = new ManagerWindow(() => Load(doc), sel.Count, all.Count, Status.Shown(doc, doc.ActiveView, all), (a, row, only) => Act(uidoc, w, a, row, only ? sel : null), () => Schedules.Offers(doc));
                 w.ShowDialog();
                 return Result.Succeeded;
             }
@@ -42,7 +42,7 @@ namespace Ook.Steel.Core
 
         static bool IsOrphan(Document doc, ConnectionRecord r) => r.Members.Any(m => doc.GetElement(m) == null);
 
-        static List<MgrGroup> Load(Document doc)
+        internal static List<MgrGroup> Load(Document doc)
         {
             var recs = ConnectionStore.All(doc);
             var tpls = Templates.All(doc);
@@ -85,6 +85,7 @@ namespace Ook.Steel.Core
         static bool Act(Autodesk.Revit.UI.UIDocument uidoc, ManagerWindow w, string a, MgrRow row, HashSet<string> only)
         {
             var doc = uidoc.Document;
+            if (a.StartsWith("schedule:")) { Schedules.Make(uidoc, a.Substring(9), w); return false; }
             switch (a)
             {
                 case "check": Status.Command(uidoc); return true;

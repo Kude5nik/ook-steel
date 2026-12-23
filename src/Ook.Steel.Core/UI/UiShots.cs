@@ -62,7 +62,7 @@ namespace Ook.Steel.Core.UI
                 (new NodeViewOptions { Name = Lang.T("Node") + " 2", Scale = 50, Rotate = true, UseBox = true, Sides = new List<string> { "Front", "Right", "Top" } }, 12.5, false, false, true, true, "node-views-box")
             }) Shot(new NodeViewsWindow(o, u => a, col, s => null, s => has, box, forced, NodeAnnotations.Types(doc), NodeAnnotations.DefaultType(doc)), folder, file);
             var lang = Lang.Code;
-            try { foreach (var code in new[] { "en", "ru", "de", "fr", "pl" }) { Lang.Set(code); Shot(new SchedulesWindow(Schedules.Read(doc, ConnectionStore.All(doc)), Schedules.MoreColumns(doc)), folder, "schedules-" + code); } }
+            try { foreach (var code in new[] { "en", "ru", "de", "fr", "pl" }) { Lang.Set(code); Shot(new ManagerWindow(() => Manager.Load(doc), 2, 5, true, (a, r, o) => false, () => new List<ScheduleOffer>()), folder, "templates-" + code); } }
             finally { Lang.Set(lang); }
             Shot(new CatalogWindow(null, new Dictionary<string, int> { [Registry.Types.Keys.First()] = 3 }), folder, "catalog");
             Log.Write($"UI shots: done, {Math.Min(n, 4)} pair(s), selection left {uidoc.Selection.GetElementIds().Count}, {folder}");

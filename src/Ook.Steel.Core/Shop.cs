@@ -108,8 +108,8 @@ namespace Ook.Steel.Core
 
         public static readonly Guid MassGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a04"), SizeGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a05"), TotalGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a06");
         public static readonly Guid WeldStandardGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a07"), WeldNameGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a08");
-        /// <summary>In Pavel's plate and angle families: count by running metres (tick), true length. His own schedules calculate with them.</summary>
-        public static readonly Guid MetresGuid = new Guid("844a01e2-19fc-4dc5-baa0-a4bda30ef1f6"), TrueLengthGuid = new Guid("b62d0a35-0f0f-432d-9d3d-e821093a7d02");
+        /// <summary>In Pavel's plate and angle families: width, count by running metres (tick), true length. His own schedules calculate with them.</summary>
+        public static readonly Guid WidthGuid = new Guid("8f2e4f93-9472-4941-a65d-0ac468fd6a5d"), MetresGuid = new Guid("844a01e2-19fc-4dc5-baa0-a4bda30ef1f6"), TrueLengthGuid = new Guid("b62d0a35-0f0f-432d-9d3d-e821093a7d02");
         public static readonly Guid LengthGuid = new Guid("748a2515-4cc9-4b74-9a69-339a8d65a212"), ClassGuid = new Guid("4d81aeb6-b3dc-41f7-94b3-f4f3716c5ac6"), AssemblyGuid = new Guid("5d369dfb-17a2-4ae2-a1a1-bdfc33ba7405");
         public const string MassName = "Ook Mass", SizeName = "Ook Size", TotalName = "Ook Total Mass";
 

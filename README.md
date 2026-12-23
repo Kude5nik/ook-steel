@@ -61,7 +61,7 @@ You see every template with its connections. Here you can edit a template (all i
 
 ## Schedules
 
-The **Schedules** button makes ready schedules of plates, bolts, angles and welds. In its window you can type your own standards and names, which go to all parts of the project, and tick more parameters of your project as columns. The schedules are ordinary Revit schedules: change them as you like, the plugin does not touch them again.
+Press **Add schedule** at the top of **Connection Templates** and choose bolts, plates, angles (total length in metres, or every length) or welds. The menu shows which parts your own schedules already list, so nothing is counted twice; it looks at the content, so a renamed, edited or copied schedule is recognised too. The new schedules are ordinary Revit schedules in English: rename them, change columns, standards and names as you like.
 
 Plates, angles, bolts and welds share the same parameters, so they fit in ordinary Revit schedules:
 

@@ -95,8 +95,3 @@ P(d,[(2,18),(34,18),(42,26),(94,26),(94,90),(2,90)],(245,200,90),3)
 R(d,[14,34,82,84],PAPER,3); node_sm(d,22,36,0.5)
 save(im,'tpl-c')
 
-# Schedules: table with a dark heading row (2026-12-23)
-im,d=new(); R(d,[5,10,91,86],PAPER,4); R(d,[5,10,91,30],PLT,4)
-for y in (48,67): L(d,[(5,y),(91,y)],INK,3)
-for x in (36,66): L(d,[(x,10),(x,86)],INK,3)
-save(im,'schedules')

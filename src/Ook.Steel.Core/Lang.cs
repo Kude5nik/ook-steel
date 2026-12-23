@@ -22,8 +22,6 @@ namespace Ook.Steel.Core
         public static string Code { get; private set; } = "en";
         static Dictionary<string, string> _map = new Dictionary<string, string>();
         static Regex _rx;
-        /// <summary>Common words that are headings of the Schedules window: translated only when they are the whole text, never inside a sentence.</summary>
-        static readonly HashSet<string> WholeOnly = new HashSet<string> { "Standard", "Name", "Class", "Count", "Example", "Schedule", "Schedules" };
         static string _folder;
 
         /// <summary>Called once per command. locale: pyRevit locale code (e.g. "ru", "de_de", "uk") or null.</summary>
@@ -75,7 +73,7 @@ namespace Ook.Steel.Core
             }
             catch (Exception ex) { Log.Write("Lang: " + ex.Message); }
             if (_map.Count == 0) { Code = "en"; return; }
-            var keys = _map.Keys.Where(k => k.Length > 1 && !WholeOnly.Contains(k)).OrderByDescending(k => k.Length).Select(Regex.Escape);
+            var keys = _map.Keys.Where(k => k.Length > 1).OrderByDescending(k => k.Length).Select(Regex.Escape);
             _rx = new Regex(@"(?<![\p{L}\p{N}])(" + string.Join("|", keys) + @")(?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
         }
 
@@ -86,15 +84,6 @@ namespace Ook.Steel.Core
             if (name == null) return null;
             using (var s = asm.GetManifestResourceStream(name))
             using (var r = new StreamReader(s, Encoding.UTF8)) return r.ReadToEnd();
-        }
-
-        /// <summary>A text in all languages of the plugin: names in a project may come from a colleague with another Revit language.</summary>
-        public static List<string> InAll(string en)
-        {
-            var res = new List<string> { en, T(en) };
-            foreach (var code in new[] { "ru", "de", "fr", "pl" })
-                foreach (var l in (ReadEmbedded(code) ?? "").Split('\n')) if (l.StartsWith(en + " => ", StringComparison.Ordinal)) res.Add(l.Substring(en.Length + 4).Trim());
-            return res.Distinct().ToList();
         }
 
         /// <summary>Lines "English => Translation"; '#' starts a comment; "\n" in a line means a line break.</summary>
