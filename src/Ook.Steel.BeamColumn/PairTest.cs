@@ -163,9 +163,10 @@ namespace Ook.Steel.BeamColumn
                             {
                                 SelfTest.Quiet(t); t.Start();
                                 var cs = c.Drawn ? (c.Shape == "twin" ? (beams.TryGetValue("twin", out var tw) ? tw.Skip((int)c.A).FirstOrDefault() : null) : PickBeam(beams, "I", c.A)) : PickColumn(cols, c);
+                                bool drawn = c.Drawn; if (cs == null && !drawn && (cs = PickColumn(beams, c)) != null) drawn = true;   // tubes drawn with the beam tool
                                 if (cs == null) { Say($"SKIP {c.Name}: no {c.Shape} column family in the model"); t.RollBack(); continue; }
                                 var at = new XYZ(U.Ft(200000), U.Ft(150000), level.ProjectElevation);
-                                var col = c.Drawn ? Standing(doc, cs, at, level, top || c.Cut ? 2500 : 4000) : Column(doc, cs, at, level, top ? 2500 : 4000); members.Add(col);
+                                var col = drawn ? Standing(doc, cs, at, level, top || c.Cut ? 2500 : 4000) : Column(doc, cs, at, level, top ? 2500 : 4000); members.Add(col);
                                 var ctx0 = c.Shape == "round" ? null : Section.Read(col);
                                 var x = ctx0 == null ? XYZ.BasisX : c.Web ? ctx0.W : ctx0.D;
                                 for (int i = 0; i < c.Angles.Length; i++)

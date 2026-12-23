@@ -52,10 +52,8 @@ namespace Ook.Steel.BeamColumn
         {
             double up = t.Top - BeamTop(t, 0);
             if (up > Pairs.ReachMm || up < -Pairs.ReachMm || ColumnTop.Fixed(t.C.Column) != null || ColumnTop.Taken(doc, t.C.Column, t.C.Beam)) return false;
-            var top = t.Cx + t.Up * U.Ft(t.Top); double r = U.Ft(Math.Max(t.CD, t.CW) / 2), dz = U.Ft(100);
-            var box = new Outline(top - new XYZ(r, r, dz), top + new XYZ(r, r, dz));
-            return !new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType()
-                .WherePasses(new BoundingBoxIntersectsFilter(box)).Any(e => e.Id != t.C.Column.Id && ColumnTop.Height(e, t.Up, top) > 100);
+            var top = t.Cx + t.Up * U.Ft(t.Top); double r = U.Ft(Math.Max(t.CD, t.CW) / 2);
+            return !ColumnTop.Stands(doc, t.C.Column, t.Up, top, r);
         }
 
         public virtual ParamSet Defaults(Document doc, object ctx)

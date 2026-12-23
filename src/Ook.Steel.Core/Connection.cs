@@ -155,6 +155,11 @@ namespace Ook.Steel.Core
         /// <summary>Set by a category: which beams a subtype for several beams takes (a line on its card), by kind.</summary>
         /// <summary>Called inside the transaction before a connection is built; true: a member was changed, the joint is analysed again.</summary>
         public static System.Func<Document, object, Storage.ConnectionRecord, bool> BeforeBuild;
+        /// <summary>Called inside the transaction after the parts are built: by how much (mm) the column has to be lengthened so that every part finds
+        /// steel behind it (0: it reaches far enough, or it cannot be changed: a warning is added). Then the parts are taken back, Lengthen is
+        /// called, and the connection is built again.</summary>
+        public static System.Func<Document, object, Storage.ConnectionRecord, double> TopShort;
+        public static System.Action<Document, object, Storage.ConnectionRecord, double> Lengthen;
         /// <summary>Subtypes whose beam lies on the column top. Where both these and side joints fit, the subtype window asks which (Pavel 2026-12-23).</summary>
         public static readonly HashSet<string> OnTop = new HashSet<string>();
         public static readonly Dictionary<string, string> Limits = new Dictionary<string, string>();

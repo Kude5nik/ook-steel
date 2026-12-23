@@ -26,7 +26,11 @@ namespace Ook.Steel.BeamColumn
             var e = _ends.GetOrCreateValue(c);
             if (e.Stamp != _stamp) { e.H.Clear(); e.Stamp = _stamp; }
             string k = $"{up.X:F6} {up.Y:F6} {up.Z:F6} {origin.DotProduct(up):F6}";
-            if (!e.H.TryGetValue(k, out var h)) e.H[k] = h = Height(c.Column, up, origin) + (!c.Over && up.DotProduct(c.Up) > 0 ? CutBack(c) : 0);
+            if (!e.H.TryGetValue(k, out var h)) 
+            {
+                double cut = !c.Over && up.DotProduct(c.Up) > 0 ? CutBack(c) : 0;
+                e.H[k] = h = cut > 0 ? EndLow(c.Column, up, origin) + cut : Height(c.Column, up, origin);
+            }
             return h;
         }
 
@@ -39,7 +43,7 @@ namespace Ook.Steel.BeamColumn
             if (!(c.Column is FamilyInstance col) || !Pairs.IsVerticalFraming(col) || !(col.Location is LocationCurve lc) || !(lc.Curve is Line ln) || c.Oh == null || c.V == null) return 0;
             int end = TopEnd(ln, c.Up); var ext = Ext(col, end);
             if (ext == null || !StructuralFramingUtils.IsJoinAllowedAtEnd(col, end)) return 0;
-            double real = Height(col, c.Up, c.ColAxisPt), drawn = U.Mm((ln.GetEndPoint(end) - c.ColAxisPt).DotProduct(c.Up) + ext.AsDouble());
+            double real = EndLow(col, c.Up, c.ColAxisPt), drawn = U.Mm((ln.GetEndPoint(end) - c.ColAxisPt).DotProduct(c.Up) + ext.AsDouble());
             if (drawn - real < 1) return 0;
             double k = c.O.DotProduct(c.Oh);
             var over = c.EndPt + c.O * ((c.ColAxisPt - c.EndPt).DotProduct(c.Oh) / k); // the beam line at the column axis
@@ -64,19 +68,100 @@ namespace Ook.Steel.BeamColumn
                 return false;
             }
             double cut = CutBack(c); if (cut <= 0) return false;
-            double was = Height(col, c.Up, c.ColAxisPt);
+            double was = EndLow(col, c.Up, c.ColAxisPt);
             StructuralFramingUtils.DisallowJoinAtEnd(col, end); doc.Regenerate();
             rec.State[Freed] = end.ToString(); _stamp++;
-            double back = Height(col, c.Up, c.ColAxisPt) - was;
+            double back = EndLow(col, c.Up, c.ColAxisPt) - was;
             Log.Write($"Column {Ids.Value(col.Id)}: Revit had cut {U.F(cut)} mm off its top, {U.F(back)} mm came back");
             if (back < cut - 5) throw new OokException($"Revit did not bring the column top back to where it was drawn ({U.F(cut - back)} mm short).");
             Flow.Warnings.Add($"Column {Ids.Value(col.Id)}: Revit had cut its top back by {U.F(Math.Round(cut))} mm, now it has the length it was drawn with. Connect the other beams at this top too");
             return true;
         }
 
+        // ---------------- a column that ends too low for a side joint ----------------
+        /// <summary>State: this connection has lengthened the column so that its parts have steel behind them; value: the top before, mm.</summary>
+        const string Reach = "col.reach";
+
+        /// <summary>Another column stands on the point 'top' of this one.</summary>
+        public static bool Stands(Document doc, Element col, XYZ up, XYZ top, double r)
+        {
+            var d = new XYZ(r, r, U.Ft(100)); var box = new BoundingBoxIntersectsFilter(new Outline(top - d, top + d));
+            return new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming }.Any(cat => new FilteredElementCollector(doc).OfCategory(cat)
+                .WhereElementIsNotElementType().WherePasses(box).Any(e => e.Id != col.Id && (cat == BuiltInCategory.OST_StructuralColumns || Pairs.IsVerticalFraming(e)) && Height(e, up, top) > 100));
+        }
+
+        /// <summary>The column's top and the highest point of the given parts that stand at the column (plates, angles, welds; not bolts), mm along
+        /// the column axis from the model origin.</summary>
+        static (double top, double need, XYZ up) Tops(Document doc, Element col, IEnumerable<ElementId> parts)
+        {
+            var fi = (FamilyInstance)col; var tr = fi.GetTransform();
+            var up = fi.Location is LocationCurve lc && lc.Curve is Line ln ? ln.Direction : XYZ.BasisZ; if (up.Z < 0) up = -up;
+            var x = new[] { tr.BasisX, tr.BasisY, tr.BasisZ }.OrderBy(b => Math.Abs(b.Normalize().DotProduct(up))).First(); x = (x - up * x.DotProduct(up)).Normalize(); var y = up.CrossProduct(x);
+            double[] lo = { double.MaxValue, double.MaxValue }, hi = { double.MinValue, double.MinValue }; double top = double.MinValue, need = double.MinValue, near = U.Ft(45);
+            IEnumerable<XYZ> Points(Element e) => GeoUtil.Solids(e).SelectMany(s => s.Edges.Cast<Edge>()).SelectMany(e2 => e2.Tessellate());
+            foreach (var q in Points(col))
+            {
+                double a = q.DotProduct(x), b = q.DotProduct(y); top = Math.Max(top, q.DotProduct(up));
+                lo[0] = Math.Min(lo[0], a); hi[0] = Math.Max(hi[0], a); lo[1] = Math.Min(lo[1], b); hi[1] = Math.Max(hi[1], b);
+            }
+            foreach (var e in parts.Select(doc.GetElement).Where(e => e != null && !(e is FamilyInstance b && Core.Families.FamilyService.BoltNames.Contains(b.Symbol.FamilyName)) && !Core.Families.CutterFamily.Is(e)))
+                foreach (var q in Points(e))
+                {
+                    double a = q.DotProduct(x), w = q.DotProduct(y);
+                    if (a > lo[0] - near && a < hi[0] + near && w > lo[1] - near && w < hi[1] + near) need = Math.Max(need, q.DotProduct(up));
+                }
+            return (U.Mm(top), need == double.MinValue ? double.MinValue : U.Mm(need), up);
+        }
+
+        /// <summary>After a side joint is built: stiffeners, end plates or angles stand above the column top (the column was drawn to the top of the
+        /// beam). By how much the column has to be lengthened along its axis (mm, at most Pairs.ReachMm); 0: nothing to do, or a warning.</summary>
+        public static double Short(Document doc, BeamColumnCtx c, ConnectionRecord rec)
+        {
+            if (c.Over || rec.State.ContainsKey(Mode)) return 0;           // cap plates set the column top themselves
+            var (top, need, up) = Tops(doc, c.Column, rec.Parts);
+            if (need < top + 0.5) return 0;
+            double more = U.Ceil5(need - top + 5);
+            var at = c.ColAxisPt + up * (U.Ft(top) - c.ColAxisPt.DotProduct(up));
+            string why = Fixed(c.Column) ?? (more > Pairs.ReachMm ? $"more than {U.F(Pairs.ReachMm)} mm"
+                : Stands(doc, c.Column, up, at, U.Ft(100)) ? "another column stands on it: put the joint of the two columns above the beam"
+                : Holder(doc, rec, c.Column.Id) is ConnectionRecord h && !h.State.ContainsKey(Reach) ? "another connection already has a cap plate on it" : null);
+            if (why == null) return more;
+            Flow.Warnings.Add($"Parts of this connection stand up to {U.F(Math.Round(need - top))} mm above the column top. The column was not lengthened: {why}");
+            return 0;
+        }
+
+        /// <summary>The other connection that has set the top of this column.</summary>
+        static ConnectionRecord Holder(Document doc, ConnectionRecord rec, ElementId col) =>
+            ConnectionStore.All(doc).FirstOrDefault(r => r.Id != rec.Id && r.State.ContainsKey(Mode) && r.Members.Count > 0 && r.Members[0] == col);
+
+        static void Hand(ConnectionRecord from, ConnectionRecord to)
+        {
+            foreach (var k in from.State.Keys.Where(k => k.StartsWith("col.")).ToList()) { to.State[k] = from.State[k]; from.State.Remove(k); }
+        }
+
+        public static void Lengthen(Document doc, BeamColumnCtx c, ConnectionRecord rec, double more)
+        {
+            // a neighbour has lengthened it already, not enough for this one: the original state moves here
+            if (Holder(doc, rec, c.Column.Id) is ConnectionRecord h) { Hand(h, rec); ConnectionStore.UpdateState(doc, h); }
+            if (!rec.State.ContainsKey(Reach)) rec.State.Set(Reach, Tops(doc, c.Column, new ElementId[0]).top);
+            SetTop(doc, c, Height(c.Column, c.Up, c.ColAxisPt) + more, rec); _stamp++;
+            Flow.Warnings.Add($"Column {Ids.Value(c.Column.Id)} lengthened along its axis by {U.F(more)} mm: it ended lower than the parts of this connection");
+        }
+
+        /// <summary>The connection goes: the column gets its length back, or a neighbour that needs the length keeps it.</summary>
+        static void GiveBack(Document doc, ConnectionRecord rec)
+        {
+            if (!rec.State.ContainsKey(Reach) || rec.Members.Count < 1 || !(doc.GetElement(rec.Members[0]) is FamilyInstance col)) return;
+            double before = rec.State.D(Reach);
+            var next = ConnectionStore.All(doc).FirstOrDefault(r => r.Id != rec.Id && r.Members.Count > 0 && r.Members[0] == col.Id && !r.State.ContainsKey(Mode) && Tops(doc, col, r.Parts).need > before + 0.5);
+            if (next != null) { Hand(rec, next); ConnectionStore.UpdateState(doc, next); _stamp++; }
+            else Restore(doc, rec);
+        }
+
         /// <summary>Gives the join at the upper column end back, unless another connection still needs it off.</summary>
         public static void Release(Document doc, ConnectionRecord rec)
         {
+            GiveBack(doc, rec);
             if (!rec.State.TryGetValue(Freed, out _) || rec.Members.Count < 1) return;
             int end = rec.State.I(Freed); rec.State.Remove(Freed); _stamp++;
             if (doc.GetElement(rec.Members[0]) is FamilyInstance col && !StructuralFramingUtils.IsJoinAllowedAtEnd(col, end) && !HeldFree(doc, col.Id, rec.Id))
@@ -102,6 +187,18 @@ namespace Ook.Steel.BeamColumn
             foreach (var so in GeoUtil.Solids(col)) foreach (Edge e in so.Edges) foreach (var q in e.Tessellate()) h = Math.Max(h, (q - origin).DotProduct(up));
             if (h == double.MinValue) throw new OokException("Column geometry not found.");
             return U.Mm(h);
+        }
+
+        /// <summary>Lowest point of the column's upper end: like Height when it is cut square, lower when Revit has mitred it with the beam.</summary>
+        static double EndLow(Element col, XYZ up, XYZ origin)
+        {
+            double top = Height(col, up, origin), low = top;
+            foreach (var so in GeoUtil.Solids(col)) foreach (var f in so.Faces.OfType<PlanarFace>().Where(f => f.FaceNormal.DotProduct(up) > 0.3))
+            {
+                var h = f.Triangulate()?.Vertices.Select(q => U.Mm((q - origin).DotProduct(up))).ToList();
+                if (h != null && h.Count > 0 && h.Max() > top - 1) low = Math.Min(low, h.Min());
+            }
+            return low;
         }
 
         /// <summary>Reason why the column top cannot be set by the plugin, or null.</summary>

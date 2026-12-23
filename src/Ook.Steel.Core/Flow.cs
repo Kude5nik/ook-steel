@@ -396,7 +396,22 @@ namespace Ook.Steel.Core
                     Place.WorkPlanes.Clear();
                     Neighbours.Begin(doc, rec);
                     if (Registry.BeforeBuild?.Invoke(doc, ctx, rec) == true) ctx = type.Analyze(doc, members); // a member changed
-                    var main = type.Build(doc, ctx, p, rec);
+                    var keep = new ParamSet(rec.State); int notes = Warnings.Count; Element main;
+                    using (var st = new SubTransaction(doc))
+                    {
+                        st.Start(); main = type.Build(doc, ctx, p, rec); doc.Regenerate();
+                        double more = Registry.TopShort?.Invoke(doc, ctx, rec) ?? 0;
+                        if (more <= 0) st.Commit();
+                        else
+                        {
+                            // the column ends too low for this connection: it is lengthened first, then everything is built once more
+                            st.RollBack();
+                            rec.State = keep; rec.Parts.Clear(); Warnings.RemoveRange(notes, Warnings.Count - notes); Place.WorkPlanes.Clear();
+                            Registry.Lengthen(doc, ctx, rec, more);
+                            ctx = type.Analyze(doc, members); Neighbours.Begin(doc, rec);
+                            main = type.Build(doc, ctx, p, rec);
+                        }
+                    }
                     Neighbours.End(rec);
                     if (Place.WorkPlanes.Count > 0) rec.State[WorkPlanesKey] = string.Join(",", Place.WorkPlanes.Select(Ids.Value));
                     else rec.State.Remove(WorkPlanesKey);

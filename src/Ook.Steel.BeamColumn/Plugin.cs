@@ -78,7 +78,10 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.TubeExternalDiaphragmsMulti"] = "S1m", ["BeamColumn.TubeThroughDiaphragmsMulti"] = "S2m", ["BeamColumn.TubeStubSpliceMulti"] = "S3m",
                 ["BeamColumn.RoundExternalRingMulti"] = "C1m", ["BeamColumn.RoundThroughDiaphragmsMulti"] = "C2m", ["BeamColumn.RoundStubSpliceMulti"] = "C3m" })
                 Registry.Codes[kv.Key] = kv.Value;
-            Registry.BeforeBuild = (doc, ctx, rec) => (ctx as BeamColumnCtx ?? (ctx as TwoSidedCtx)?.C1 ?? (ctx as TubeMultiCtx)?.C1) is BeamColumnCtx c && ColumnTop.Free(doc, c, rec);
+            BeamColumnCtx One(object ctx) => ctx as BeamColumnCtx ?? (ctx as TwoSidedCtx)?.C1 ?? (ctx as TubeMultiCtx)?.C1;
+            Registry.BeforeBuild = (doc, ctx, rec) => One(ctx) is BeamColumnCtx c && ColumnTop.Free(doc, c, rec);
+            Registry.TopShort = (doc, ctx, rec) => One(ctx) is BeamColumnCtx c ? ColumnTop.Short(doc, c, rec) : 0;
+            Registry.Lengthen = (doc, ctx, rec, mm) => ColumnTop.Lengthen(doc, One(ctx), rec, mm);
             Registry.OnTop.UnionWith(new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid" }.Select(k => "BeamColumn." + k));
             Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Recommend = Recommend.Of;
             Registry.Join = Beside.Join; Registry.Advice = Beside.Advice;
