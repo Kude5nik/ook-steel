@@ -471,6 +471,14 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - The list no longer shows the dimension families themselves ("Linear Dimension Style"), which Revit returns as types.
 - A plain button turned into a split button (or any other kind) under the SAME folder name needs a Revit restart: after a pyRevit Reload Revit still holds the old name ("Failed to create split button. The name already exists", seen by Pavel 20:02). In a released version give the new button folder another name, or tell the users to restart.
 
+## v121: connections at one column know each other (Pavel 2026-12-23 20:19 Kyiv: the recommended types did not fit together for an I column with beams 600 and 400 on the flanges and 392 at the web)
+- Cause: every beam got its recommendation alone. R4w put its flange plates, P4w its beam into the column stiffeners of D1; in D1 itself the stiffeners of the 400 beam stood on the bolts of the 600 beam.
+- `Between.cs` (Registry.Beside): before the cards every type is told what the connections set for the other beams, and those built in the model, have between the column flanges or round the tube (`BeamColumnCtx.Near`). Types that cannot stand there are greyed with the reason; types that need a change (no own stiffeners beside R4w or P2w) get an orange line and are never recommended.
+- Sizes follow: P1w keeps clear of stiffeners, P1/H1 end outside diaphragms and beams beside them, R1/D1 bolt rows clear the stiffeners of the other beam. `Flow.FitBeside`: a connection set earlier is fitted again before the build, only its Auto values and untouched ticks.
+- Cap plate: once per column, none by default beside a rigid connection.
+- D1: defaults from the larger beam, whichever was picked first; "Middle bolt rows" is for the deeper beam, the other one takes fewer. Inner rows more than 300 apart are a warning now.
+- Test: `EachTest` or `EachTest <column ids>`, storey by storey, 4 ways each.
+
 ## Release on GitHub (Pavel 2026-12-23 20:04 Kyiv: "начинай делать на гитхаб, что б была возможность поставить через него")
 - Public repository `SemkoPaulo/OokSteel`, default branch `main`, the ready extension at its root (pyRevit clones the default branch into `OokSteel.extension`; its window has no field for a branch). Filled by `./build.sh` and `./release.sh <clone>`; the first commit is kept in `/mnt/project-files/code/release/OokSteel-public.bundle`. Published 2026-12-23 20:12 Kyiv, v0.120. Sessions cannot create repositories or GitHub Releases: the ZIP link is the one GitHub makes from `main`.
 - Never rewrite the history of that repository: pyRevit → Update pulls, a forced push breaks the update for everybody.
