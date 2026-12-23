@@ -58,34 +58,31 @@ namespace Ook.Steel.Core
                         if (p.G.Count > 1 && !twice && (ids == null || ids.Contains(Ids.Value(p.G[0].col.Id).ToString()))) places.Add(p);
                     }
                     bool Over() => win.StopRequested || File.Exists(stop) || time.Elapsed.TotalMinutes > limit;
+                    // the families are loaded once per run: every rolled back build loaded them anew, 1800 times in 80 minutes, until Revit closed (2026-12-23)
                     if (mode != "places")
-                        foreach (var p in places)
+                        using (var fam = new TransactionGroup(doc, "Ook families"))
                         {
-                            if (Over()) { Say("NOT DONE " + p.Name); continue; }
-                            Say("--- " + p.Name);
-                            // the families are loaded once per place: every rolled back build loaded them anew, 1800 times in 80 minutes, until Revit closed (2026-12-23)
-                            using (var fam = new TransactionGroup(doc, "Ook families"))
+                            fam.Start(); Families.FamilyService.PrepareStandard(doc, true); Families.CutterFamily.Ensure(doc);
+                            foreach (var p in places)
                             {
-                                fam.Start(); Families.FamilyService.PrepareStandard(doc, true); Families.CutterFamily.Ensure(doc);
-                                Place1(p, ref pass, ref fail); fam.RollBack();
-                            }
-                        }
-                    void Place1(Place p, ref int pass1, ref int fail1)
-                        {
-                            if (!sizes) { Combos(doc, p.G, mode, "", Say, Over, win, time, ref pass1, ref fail1); return; }
-                            int no = 0;
-                            foreach (var (name, change) in Sizes(doc, p.G))
-                            {
-                                if (++no < (int.TryParse(Opt("from"), out var fr) ? fr : 1)) continue;
-                                if (Over()) { Say("NOT DONE " + name); continue; }
-                                using (var tg = new TransactionGroup(doc, "Ook sizes"))
+                                if (Over()) { Say("NOT DONE " + p.Name); continue; }
+                                Say("--- " + p.Name);
+                                if (!sizes) { Combos(doc, p.G, mode, "", Say, Over, win, time, ref pass, ref fail); continue; }
+                                int no = 0;
+                                foreach (var (name, change) in Sizes(doc, p.G))
                                 {
-                                    tg.Start(); bool ok;
-                                    using (var t = new Transaction(doc, "sizes")) { SelfTest.Quiet(t); t.Start(); try { change(); ok = t.Commit() == TransactionStatus.Committed; } catch (Exception ex) { ok = false; Say($"SKIP {name}: {ex.Message}"); if (t.HasStarted() && !t.HasEnded()) t.RollBack(); } }
-                                    if (ok) Combos(doc, p.G.Select(x => (doc.GetElement(x.col.Id), doc.GetElement(x.beam.Id))).ToList(), mode, name + ": ", Say, Over, win, time, ref pass1, ref fail1);
-                                    tg.RollBack();
+                                    if (++no < (int.TryParse(Opt("from"), out var fr) ? fr : 1)) continue;
+                                    if (Over()) { Say("NOT DONE " + name); continue; }
+                                    using (var tg = new TransactionGroup(doc, "Ook sizes"))
+                                    {
+                                        tg.Start(); bool ok;
+                                        using (var t = new Transaction(doc, "sizes")) { SelfTest.Quiet(t); t.Start(); try { change(); ok = t.Commit() == TransactionStatus.Committed; } catch (Exception ex) { ok = false; Say($"SKIP {name}: {ex.Message}"); if (t.HasStarted() && !t.HasEnded()) t.RollBack(); } }
+                                        if (ok) Combos(doc, p.G.Select(x => (doc.GetElement(x.col.Id), doc.GetElement(x.beam.Id))).ToList(), mode, name + ": ", Say, Over, win, time, ref pass, ref fail);
+                                        tg.RollBack();
+                                    }
                                 }
                             }
+                            fam.RollBack();
                         }
                 }
                 catch (Exception ex) { Say("BROKEN: " + ex); }
