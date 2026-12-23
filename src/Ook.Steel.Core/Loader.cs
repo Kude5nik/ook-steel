@@ -34,6 +34,7 @@ namespace Ook.Steel.Core
                 int sp = command.IndexOf(' ');
                 if (sp > 0 && ArgCommands.TryGetValue(command.Substring(0, sp), out var fa)) { fa(ui, command.Substring(sp + 1).Trim()); return; }
                 if (InProject.Contains(command) && ui.ActiveUIDocument?.Document.IsFamilyDocument == true) { Msg.Info(Lang.T("Open a project: this tool does not work in the family editor.")); return; }
+                if (InProject.Contains(command)) Installation.WarnCopies(folder);
                 if (!Commands.TryGetValue(command, out var f)) { Msg.Info(Lang.T("Unknown command") + ": " + command); return; }
                 f(ui);
             }
@@ -52,6 +53,7 @@ namespace Ook.Steel.Core
             if (_init) return;
             _init = true;
             Log.SetFolder(folder);
+            Installation.RemoveRetired(folder);
             Commands["Edit"] = Flow.Edit;
             Commands["SelfTest"] = SelfTest.Run;
             Commands["Watch"] = ui => Result.Succeeded; // the watcher starts in Run for every command
@@ -60,7 +62,7 @@ namespace Ook.Steel.Core
             Commands["SelfTestSlopes"] = ui => { SelfTest.IgnoreSelection = true; SelfTest.Only = "-"; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; SelfTest.Only = null; } }; // the extra variants only (sloped beams, cap tick)
             Commands["SelfTestSelected"] = ui => SelfTest.Run(ui, false);
             Commands["FamilyProbe"] = FamilyProbe.Run; Commands["BoltFamilyMake"] = FamilyProbe.Make; Commands["BoltFamilyDetail"] = Families.DetailLevels.Make; Commands["FamilyEnglish"] = Families.FamilyEnglish.Run;   // developer tools (command file only)
-            Commands["UiShots"] = UI.UiShots.Run;  Commands["ScheduleProbe"] = ScheduleProbe.Run; Commands["SchedulesTest"] = Schedules.Test; Commands["RemoveTest"] = SelfTest.RemoveTest; Commands["SwitchTest"] = SelfTest.SwitchTest; Commands["EachTest"] = SelfTest.EachTest; Commands["SizeTest"] = SelfTest.SizeTest;
+            Commands["UiShots"] = UI.UiShots.Run;  Commands["ScheduleProbe"] = ScheduleProbe.Run; Commands["SchedulesTest"] = Schedules.Test; Commands["RemoveTest"] = SelfTest.RemoveTest; Commands["SwitchTest"] = SelfTest.SwitchTest; Commands["EachTest"] = SelfTest.EachTest; Commands["SizeTest"] = SelfTest.SizeTest; Commands["Copies"] = ui => { Installation.WarnCopies(folder); return Result.Succeeded; };
             ArgCommands["FamilyEnglish"] = (ui, a) => Families.FamilyEnglish.Run(ui, a.Split(',')); ArgCommands["NodeViewsShot"] = NodeViewsShot.Run; ArgCommands["WeldLineTest"] = (ui, a) => Families.WeldLineFamily.Test(ui, int.Parse(a));
             Commands["UpdateWelds"] = WeldSymbols.Command;
             Commands["NodeViews"] = NodeViews.Command;

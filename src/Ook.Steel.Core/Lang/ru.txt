@@ -1460,3 +1460,7 @@ Go through all beams again => Пройти все балки заново
 Each window opens with the values you have set. => Каждое окно откроется с вашими значениями.
 These beams stay as they were => Эти балки остались как были
 Press Enter or go to another field to check the size => Нажмите Enter или перейдите в другое поле, чтобы проверить размер
+Ook Steel is installed more than once, so old buttons or an old version may appear. Keep one folder, delete the others and press pyRevit → Reload. => Ook Steel установлен несколько раз, поэтому могут появляться старые кнопки или старая версия. Оставьте одну папку, удалите остальные и нажмите pyRevit → Reload.
+In use now => Сейчас работает
+Other copies => Другие копии
+Version => Версия

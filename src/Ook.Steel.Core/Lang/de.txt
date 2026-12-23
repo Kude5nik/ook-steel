@@ -1434,3 +1434,7 @@ Go through all beams again => Alle Träger noch einmal durchgehen
 Each window opens with the values you have set. => Jedes Fenster öffnet sich mit Ihren Werten.
 These beams stay as they were => Diese Träger bleiben unverändert
 Press Enter or go to another field to check the size => Eingabetaste drücken oder in ein anderes Feld wechseln, um das Maß zu prüfen
+Ook Steel is installed more than once, so old buttons or an old version may appear. Keep one folder, delete the others and press pyRevit → Reload. => Ook Steel ist mehrfach installiert, daher können alte Schaltflächen oder eine alte Version erscheinen. Einen Ordner behalten, die anderen löschen und pyRevit → Reload drücken.
+In use now => Jetzt in Gebrauch
+Other copies => Weitere Kopien
+Version => Version

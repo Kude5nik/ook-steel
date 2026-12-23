@@ -46,6 +46,7 @@ namespace Ook.Steel.Core.UI
                 var link = new Hyperlink(new Run(Lang.T("Video") + " (F1)")); link.Click += (s, e) => Open(url);
                 line.Inlines.Add(new Run(" · ")); line.Inlines.Add(link);
             }
+            line.Inlines.Add(new Run(" · " + Lang.T("Version") + " " + Installation.Version));
             sp.Children.Add(line);
             return new Border { Child = sp, Background = new SolidColorBrush(Color.FromRgb(0xfb, 0xf6, 0xe9)), CornerRadius = new CornerRadius(3), Padding = new Thickness(8, 4, 8, 5), Margin = new Thickness(0, 0, 0, 10) };
         }

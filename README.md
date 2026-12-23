@@ -14,6 +14,14 @@ Only detailing is checked. The strength of a connection depends on the forces in
 
 If a new Revit version is installed later, run the pyRevit installer once more so that pyRevit appears in it. The plugin itself needs nothing.
 
+## Update
+
+1. Close Revit.
+2. Delete the old folder `OokSteel.extension` and put the new one in its place. Do not copy the new one over the old one: buttons that no longer exist would stay on the ribbon.
+3. Start Revit. If it stayed open, press **pyRevit → Reload**.
+
+Your connections and templates are stored in the project, so nothing is lost. The version is written at the top of the sizes window. If the plugin is installed twice, it tells you where the copies are.
+
 ## Beam to Column
 
 1. Press **Beam to Column**.

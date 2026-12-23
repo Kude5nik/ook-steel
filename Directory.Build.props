@@ -25,7 +25,8 @@
     <RevitApi Condition="'$(RevitVersion)'=='2026'">[2026.0.4]</RevitApi>
     <RevitApi Condition="'$(RevitVersion)'=='2027'">[2027.0.0]</RevitApi>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <Version>0.1.0</Version>
+    <!-- shown in the dimensions window; raise with every build that is handed over (v117 = 0.117) -->
+    <Version>0.117.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitApi)" ExcludeAssets="runtime" />
