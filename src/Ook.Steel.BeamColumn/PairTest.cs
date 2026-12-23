@@ -70,7 +70,9 @@ namespace Ook.Steel.BeamColumn
                     : doc.Create.NewFamilyInstance(Line.CreateBound(new XYZ(U.Ft(150000), U.Ft(160000), level.ProjectElevation), new XYZ(U.Ft(153000), U.Ft(160000), level.ProjectElevation)), sym, level, StructuralType.Beam);
                 doc.Regenerate();
                 try { var s = Section.Read(fi); return s.Pair != null ? "twin" : s.Box ? "box" : s.Channel ? "channel" : "I"; }
-                catch (OokException) { var r = GeoUtil.Cylinders(fi, column ? XYZ.BasisZ : XYZ.BasisX).Select(x => x.r).ToList(); return r.Count > 1 && r.Max() - r.Min() > U.Ft(1) ? "round" : null; /* a tube, not a solid column */ }
+                catch (OokException) { var r = GeoUtil.Cylinders(fi, column ? XYZ.BasisZ : XYZ.BasisX).Select(x => x.r).ToList(); var bx = fi.get_BoundingBox(null);
+                    double wide = bx.Max.Y - bx.Min.Y;
+                    return r.Count > 1 && r.Max() - r.Min() > U.Ft(1) && Math.Abs(2 * r.Max() - wide) < U.Ft(2) ? "round" : null; /* a tube, not a solid column or an angle with its root radii */ }
                 finally { doc.Delete(fi.Id); }
             }
             catch (Exception ex) { Log.Write($"PAIR family {fam.Name}: {ex.Message}"); return null; }
@@ -92,6 +94,8 @@ namespace Ook.Steel.BeamColumn
         {
             if (!sym.IsActive) { sym.Activate(); doc.Regenerate(); }
             var fi = doc.Create.NewFamilyInstance(Line.CreateBound(p, p + XYZ.BasisZ * U.Ft(height)), sym, level, StructuralType.Beam);
+            fi.get_Parameter(BuiltInParameter.YZ_JUSTIFICATION)?.Set(0);
+            foreach (var j in new[] { BuiltInParameter.Y_JUSTIFICATION, BuiltInParameter.Z_JUSTIFICATION }) fi.get_Parameter(j)?.Set((int)YJustification.Center);   /* the steel stands on its line; the same number for both */
             doc.Regenerate();
             return fi;
         }

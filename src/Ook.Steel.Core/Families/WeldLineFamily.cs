@@ -20,7 +20,7 @@ namespace Ook.Steel.Core.Families
         /// <summary>On paper, mm (half of the first version, Pavel 2026-12-23).</summary>
         public const double Step = 1.0, Tick = 1.0, Cross = 0.7;
         /// <summary>Shorter lines (in steps) are not drawn with the family: an array needs two members.</summary>
-        public const int MinMarks = 3;
+        public const int MinMarks = 2;
 
         public static string Name(int scale, bool site) => $"{Prefix} {(site ? "Site" : "Shop")} 1-{scale}";
         public static bool Is(string family) => family != null && family.StartsWith(Prefix, StringComparison.Ordinal);

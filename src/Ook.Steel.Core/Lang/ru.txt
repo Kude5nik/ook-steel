@@ -1391,3 +1391,5 @@ Revit had cut its top back by => Revit обрезал её верх на
 mm, now it has the length it was drawn with. Connect the other beams at this top too => мм, теперь у неё снова начерченная длина. Соедините узлами и остальные балки у этого верха
 Revit did not bring the column top back to where it was drawn => Revit не вернул верх колонны туда, где она начерчена
 mm short). => мм не хватает).
+A selected member is in a model group that is placed more than once. Revit lets members of such a group be trimmed only in the group editor, for all copies at once. Ungroup it (Modify, Ungroup) or duplicate its group type for this place, then build the connection. => Выбранный элемент входит в группу модели, которая размещена несколько раз. Revit разрешает подрезать элементы такой группы только в редакторе групп, сразу во всех копиях. Разгруппируйте её (Изменить, Разгруппировать) или дублируйте тип группы для этого места и стройте узел.
+Revit did not accept the weld symbols, the view was not changed. => Revit не принял обозначения швов, вид не изменён.

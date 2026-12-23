@@ -141,7 +141,7 @@ namespace Ook.Steel.BeamColumn
             ReadBeam(doc, c);
             // a beam that lies on the column (caps T1–T5) is not a beam framing into its side
             double k = Math.Cos(c.SlopeDeg * Math.PI / 180), beamBot = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up)) + c.yBot / k;
-            if (ColumnTop.Height(c.Column, c.Up, c.ColAxisPt) < beamBot + 1) throw new OokException("The beam lies on the column top: use the column cap subtypes (T).");
+            if (ColumnTop.Height(c, c.Up, c.ColAxisPt) < beamBot + 1) throw new OokException("The beam lies on the column top: use the column cap subtypes (T).");
             return c;
         }
 

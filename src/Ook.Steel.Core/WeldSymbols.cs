@@ -31,7 +31,7 @@ namespace Ook.Steel.Core
             try
             {
                 WeldLineFamily.Ensure(doc, v.Scale);
-                using (var t = new Transaction(doc, "Ook: weld symbols")) { t.Start(); int n = Update(doc, v); t.Commit(); return n; }
+                using (var t = new Transaction(doc, "Ook: weld symbols")) { SelfTest.Quiet(t); t.Start(); int n = Update(doc, v); return t.Commit() == TransactionStatus.Committed ? n : 0; }
             }
             catch (Exception ex) { Log.Write("Weld symbols: " + ex); return 0; }
         }
@@ -161,11 +161,14 @@ namespace Ook.Steel.Core
             }
         }
 
-        /// <summary>Marks of one weld as one detail group.</summary>
+        /// <summary>Marks of one weld as one detail group; a single line is one element already. The lines are finished (Regenerate) before they
+        /// are grouped: Revit otherwise finishes them afterwards and warns "A group has been changed outside group edit mode".</summary>
         static void AsGroup(Document doc, View v, List<Curve> curves, GraphicsStyle style, ElementId weld)
         {
             var ids = new List<ElementId>();
             foreach (var c in curves) { var dc = doc.Create.NewDetailCurve(v, c); dc.LineStyle = style; ids.Add(dc.Id); }
+            if (ids.Count == 1) return;
+            doc.Regenerate();
             var g = doc.Create.NewGroup(ids);
             try { g.GroupType.Name = $"{GroupPrefix}{Ids.Value(weld)} v{Ids.Value(v.Id)}"; }
             catch (Exception ex) { Log.Write("Weld symbols: group name: " + ex.Message); g.GroupType.Name = GroupPrefix + Guid.NewGuid().ToString("N"); }
@@ -283,7 +286,8 @@ namespace Ook.Steel.Core
             WeldLineFamily.Ensure(doc, v.Scale);
             using (var t = new Transaction(doc, "Ook: update weld symbols"))
             {
-                t.Start(); n = Update(doc, v); t.Commit();
+                SelfTest.Quiet(t); t.Start(); n = Update(doc, v);
+                if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the weld symbols, the view was not changed.");
             }
             Log.Write($"Weld symbols: {n} weld(s) drawn in view '{v.Name}' 1:{v.Scale}");
             return Result.Succeeded;

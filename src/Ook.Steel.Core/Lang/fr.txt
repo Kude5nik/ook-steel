@@ -1365,3 +1365,5 @@ Revit had cut its top back by => Revit avait raccourci son sommet de
 mm, now it has the length it was drawn with. Connect the other beams at this top too => mm, il a retrouvé la longueur dessinée. Assemblez aussi les autres poutres à ce sommet
 Revit did not bring the column top back to where it was drawn => Revit n'a pas ramené le sommet du poteau là où il est dessiné
 mm short). => mm manquants).
+A selected member is in a model group that is placed more than once. Revit lets members of such a group be trimmed only in the group editor, for all copies at once. Ungroup it (Modify, Ungroup) or duplicate its group type for this place, then build the connection. => Un élément choisi fait partie d'un groupe de modèle placé plusieurs fois. Revit ne permet de couper les éléments d'un tel groupe que dans l'éditeur de groupes, pour toutes les copies à la fois. Dissociez le groupe (Modifier, Dissocier) ou dupliquez son type pour cet endroit, puis créez l'assemblage.
+Revit did not accept the weld symbols, the view was not changed. => Revit n'a pas accepté les symboles de soudure, la vue n'a pas été modifiée.

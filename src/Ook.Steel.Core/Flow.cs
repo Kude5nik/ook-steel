@@ -192,7 +192,7 @@ namespace Ook.Steel.Core
                     got[slot] = e;
                     mark.Show(got.Where(g => g != null));
                 }
-                members.AddRange(got);
+                members.AddRange(got); CheckGroups(doc, members);
                 var ctxs = new Dictionary<IConnectionType, object>();
                 var reasons = new Dictionary<IConnectionType, string>();
                 foreach (var t in list)
@@ -363,10 +363,19 @@ namespace Ook.Steel.Core
             return done > 0 ? Result.Succeeded : Result.Cancelled;
         }
 
+        /// <summary>Members of the user's own model groups: with one copy of the group Revit allows the change, with more it refuses.</summary>
+        static void CheckGroups(Document doc, IEnumerable<Element> members)
+        {
+            foreach (var m in members)
+                if (doc.GetElement(m.GroupId) is Group g && g.GroupType != null && g.GroupType.Groups.Size > 1)
+                    throw new OokException("A selected member is in a model group that is placed more than once. Revit lets members of such a group be trimmed only in the group editor, for all copies at once. Ungroup it (Modify, Ungroup) or duplicate its group type for this place, then build the connection.");
+        }
+
         /// <summary>Builds (or rebuilds when old != null) one connection as a single undo step.</summary>
         public static ConnectionRecord Run(Document doc, IConnectionType type, IList<Element> members, ParamSet p, ConnectionRecord old, string title)
         {
             if (!Quiet) Warnings.Clear();
+            CheckGroups(doc, members);
             ConnectionRecord result;
             Log.Write($"Run {type.Kind}: " + string.Join("; ", p.Select(kv => kv.Key + "=" + kv.Value)));
             using (var tg = new TransactionGroup(doc, "Ook: " + type.Title))

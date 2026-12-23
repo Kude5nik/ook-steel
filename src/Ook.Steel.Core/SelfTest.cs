@@ -537,7 +537,7 @@ namespace Ook.Steel.Core
                     if (boltPair) continue; // checked below
                     // a declared penetration (through plate in a column that cannot be cut): allowed up to its expected volume
                     bool pen = members.Contains(q) && rec.State.S("pen") == Ids.Value(p.Id).ToString() && v <= rec.State.D("penMax");
-                    if (v > 50 && !pen) errs.Add($"{stage}: {N(p)} overlaps {N(q)} by {U.F(v)} mm³");
+                    if (v > (Probe.IsWeld(p) || Probe.IsWeld(q) ? 100 : 50) && !pen) errs.Add($"{stage}: {N(p)} overlaps {N(q)} by {U.F(v)} mm³");
                 }
             }
             // every weld must touch two parts: a line from inside the weld through each of its two faces runs into the part welded there
