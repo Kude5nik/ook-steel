@@ -181,7 +181,8 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Highest point of the column along its axis, mm from the given point.</summary>
-        public static double Height(Element col, XYZ up, XYZ origin)
+        public static double Height(Element col, XYZ up, XYZ origin) => Measure.Of(col, "height " + Measure.Key(up) + " " + Measure.Key(origin), () => HeightNow(col, up, origin));
+        static double HeightNow(Element col, XYZ up, XYZ origin)
         {
             double h = double.MinValue;
             foreach (var so in GeoUtil.Solids(col)) foreach (Edge e in so.Edges) foreach (var q in e.Tessellate()) h = Math.Max(h, (q - origin).DotProduct(up));

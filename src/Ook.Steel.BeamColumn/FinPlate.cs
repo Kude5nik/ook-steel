@@ -173,10 +173,10 @@ namespace Ook.Steel.BeamColumn
                 c.ColAxisPt = cyl[0].origin;
                 c.ColDepthN = c.ColFaceB = 2 * c.ColRadius;
                 (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(col);
-                Log.Write($"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
+                Measure.Note(c.Column, "material", () => $"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
             }
             if (c.Col != null && c.Col.Channel) throw new OokException("Single channel columns are not supported. Two channels as one column: model them as one family.");
-            Log.Write($"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.Box ? $"tube {U.F(U.Mm(c.Col.H))}x{U.F(U.Mm(c.Col.B))}x{U.F(U.Mm(c.Col.WallT))} r={U.F(U.Mm(c.Col.CornerR))}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
+            Measure.Note(beam, "pair " + Ids.Value(col.Id), () => $"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.Box ? $"tube {U.F(U.Mm(c.Col.H))}x{U.F(U.Mm(c.Col.B))}x{U.F(U.Mm(c.Col.WallT))} r={U.F(U.Mm(c.Col.CornerR))}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
 
             return c;
         }
@@ -240,7 +240,7 @@ namespace Ook.Steel.BeamColumn
                     c.F = c.Col.Origin + a * (nF.DotProduct(a) > 0 ? hi : lo);
                     c.ColDepthN = U.Mm(hi - lo); c.ColFaceB = U.Mm(whi - wlo);
                     (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(c.Column);
-                    Log.Write($"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
+                    Measure.Note(c.Column, "material", () => $"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
                     c.ColFaceTf = U.Mm(alongD ? c.Col.WallD : c.Col.WallW); c.ColSideT = U.Mm(alongD ? c.Col.WallW : c.Col.WallD);
                     c.OnSeam = alongD && c.Col.Pair != null;
                     c.ColA = w;
@@ -282,19 +282,25 @@ namespace Ook.Steel.BeamColumn
                 c.Channel = true; c.RootR = U.Mm(c.Bm.RootR); c.Taper = c.Bm.Taper;
                 c.Open = (c.Bm.BackAtMax ? -1 : 1) * Math.Sign(c.Right.DotProduct(c.Bm.W));
             }
-            if (!c.Square) Log.Write($"Slope {U.F(c.SlopeDeg)}°, skew {U.F(c.SkewDeg)}°{(c.Round ? ", round column" : "")}");
+            if (!c.Square) Measure.Note(c.Beam, "slope " + Ids.Value(c.Column.Id), () => $"Slope {U.F(c.SlopeDeg)}°, skew {U.F(c.SkewDeg)}°{(c.Round ? ", round column" : "")}");
 
-            var bf = FamilyService.Find(doc, FamilyService.HoleBolts);
+            var bf = Measure.Of(c.Beam, "bolt family", () => FamilyService.Find(doc, FamilyService.HoleBolts));
             c.BoltSizes = FamilyService.BoltSizes(doc);
+            // a copy each time: a context must not share its table with another one
+            c.BoltDims = new Dictionary<int, (double e, double m, double h)>(Measure.Of(c.Beam, "bolt sizes", () => { ReadBolts(c.BoltDims, bf); return c.BoltDims; }));
+        }
+
+        static void ReadBolts(Dictionary<int, (double e, double m, double h)> dims, Family bf)
+        {
             if (bf != null)
                 foreach (var s in FamilyService.Symbols(bf).Where(x => !BlindBolt.Is(x)))
                 {
                     var d = FamilyService.TypeLength(s, "d"); if (!d.HasValue) continue;
                     int dm = (int)Math.Round(U.Mm(d.Value));
-                    c.BoltDims[dm] = (U.Mm(FamilyService.TypeLength(s, "e") ?? U.Ft(1.8 * dm)), U.Mm(FamilyService.TypeLength(s, "m") ?? U.Ft(0.8 * dm)), U.Mm(FamilyService.TypeLength(s, "h") ?? U.Ft(0.2 * dm)));
+                    dims[dm] = (U.Mm(FamilyService.TypeLength(s, "e") ?? U.Ft(1.8 * dm)), U.Mm(FamilyService.TypeLength(s, "m") ?? U.Ft(0.8 * dm)), U.Mm(FamilyService.TypeLength(s, "h") ?? U.Ft(0.2 * dm)));
                 }
             foreach (var kv in FamilyService.Iso)
-                if (!c.BoltDims.ContainsKey(kv.Key)) c.BoltDims[kv.Key] = (kv.Value.e, kv.Value.m, kv.Value.h);
+                if (!dims.ContainsKey(kv.Key)) dims[kv.Key] = (kv.Value.e, kv.Value.m, kv.Value.h);
         }
 
         /// <summary>Applicability filter shared by every beam-to-column type: face (flange/web), slope, skew and round columns.

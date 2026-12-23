@@ -117,6 +117,8 @@ namespace Ook.Steel.Core.Families
             {
                 s = (FamilySymbol)FamilyService.BoltType(doc, d).Duplicate(TypeName(d));
                 Line("created type " + s.Name);
+                foreach (var (g, v) in new[] { (FamilyService.StandardGuid, "Hollo-Bolt"), (FamilyService.NameGuid, Lang.T("Blind bolt") + " M" + d) })
+                    if (s.get_Parameter(g) is Parameter q && !q.IsReadOnly) q.Set(v);
             }
             void Num(string n, double v) { var p = ParamNames.Get(s, n); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Double && Math.Abs(p.AsDouble() - v) > 1e-9) p.Set(v); }
             void Off(string n) { var p = ParamNames.Get(s, n); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Integer && p.AsInteger() != 0) p.Set(0); }
@@ -125,7 +127,7 @@ namespace Ook.Steel.Core.Families
             Num(ParamNames.NutMass, 0); Num(ParamNames.WasherMass, 0);
             Off(ParamNames.ShowNut); Off(ParamNames.LockNut); Off(ParamNames.WasherNut);
             Text(ParamNames.Get(s, "Bolt Designation"), $"Blind bolt M{d}, Hollo-Bolt or similar"); Text(ParamNames.Get(s, "Nut Designation"), "-"); Text(ParamNames.Get(s, "Washer Designation"), "-");
-            Text(ParamNames.Get(s, "Strength Class"), "8.8");
+            Text(ParamNames.Get(s, ParamNames.StrengthClass), "8.8"); Text(s.LookupParameter(ParamNames.BoltGrade), "8.8");
             Text(s.get_Parameter(BuiltInParameter.ALL_MODEL_DESCRIPTION), $"Special blind bolt M{d} for closed sections (Hollo-Bolt type)");
             Text(s.get_Parameter(BuiltInParameter.ALL_MODEL_TYPE_COMMENTS), $"Special bolt, tightened from one side. Hole {U.F(z.Hole)} mm. Do not replace with an ordinary bolt: its nut cannot be fitted inside the tube.");
             var nut = s.LookupParameter(ParamNames.ShowNut);

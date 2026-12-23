@@ -13,7 +13,7 @@ namespace Ook.Steel.Core
     /// plane, starting on the joint line. Spacing and size are fixed on paper, so they follow the view scale. One weld = one element: the line
     /// based family WeldLineFamily, for round and very short welds (or without the family) a detail group. The body of a fillet weld that got
     /// a symbol is hidden in the view; end-on triangles and butt welds stay; welds covered by other parts get no symbol (Pavel 2026-12-23).
-    /// "Update Welds" (or any connection build) clears and redraws them in the view.
+    /// The button "Welds" switches them on and off; a connection build redraws them.
     /// </summary>
     public static class WeldSymbols
     {
@@ -30,6 +30,13 @@ namespace Ook.Steel.Core
             if (!Supports(v)) return 0;
             try
             {
+                if (IsOff(doc, v))
+                {
+                    // switched off with the button: welds built since then are hidden too
+                    var fresh = AllWelds(doc, e => !e.IsHidden(v) && e.CanBeHidden(v));
+                    if (fresh.Count > 0) using (var t = new Transaction(doc, "Ook: welds")) { SelfTest.Quiet(t); t.Start(); v.HideElements(fresh); t.Commit(); }
+                    return 0;
+                }
                 WeldLineFamily.Ensure(doc, v.Scale);
                 using (var t = new Transaction(doc, "Ook: weld symbols")) { SelfTest.Quiet(t); t.Start(); int n = Update(doc, v); return t.Commit() == TransactionStatus.Committed ? n : 0; }
             }
@@ -277,20 +284,94 @@ namespace Ook.Steel.Core
             return true;
         }
 
-        /// <summary>Command: redraw weld symbols in the active view.</summary>
+        // ---------- the button "Welds" ----------
+
+        /// <summary>Symbols drawn in the view, old and new kinds.</summary>
+        static bool HasSymbols(Document doc, View v)
+        {
+            if (new FilteredElementCollector(doc, v.Id).OfClass(typeof(Group)).Cast<Group>().Any(g => g.GroupType != null && g.GroupType.Name.StartsWith(GroupPrefix, StringComparison.Ordinal))) return true;
+            if (new FilteredElementCollector(doc, v.Id).OfCategory(BuiltInCategory.OST_DetailComponents).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>().Any(fi => WeldLineFamily.Is(fi.Symbol?.Family?.Name))) return true;
+            return new FilteredElementCollector(doc, v.Id).OfClass(typeof(CurveElement)).Cast<CurveElement>().Any(c => c.LineStyle?.Name == StyleName);
+        }
+
+        static List<ElementId> AllWelds(Document doc, Func<Element, bool> which) =>
+            new FilteredElementCollector(doc).OfClass(typeof(FamilyInstance)).OfCategory(BuiltInCategory.OST_StructConnections).Where(e => IsWeld(e) && which(e)).Select(e => e.Id).ToList();
+
+        /// <summary>The welds of a plan or section were switched off: bodies hidden and no symbols (with symbols the bodies are hidden too).</summary>
+        static bool IsOff(Document doc, View v) => AllWelds(doc, e => e.IsHidden(v)).Count > 0 && !HasSymbols(doc, v);
+
+        const string FilterName = "OOK Welds off";
+        /// <summary>View filter for all weld families: in a 3D view it hides also the welds that are built later.</summary>
+        static ParameterFilterElement Filter(Document doc, bool make)
+        {
+            var f = new FilteredElementCollector(doc).OfClass(typeof(ParameterFilterElement)).Cast<ParameterFilterElement>().FirstOrDefault(x => x.Name == FilterName);
+            if (f != null || !make) return f;
+            var cats = new List<ElementId> { new ElementId(BuiltInCategory.OST_StructConnections) };
+            foreach (var p in new[] { BuiltInParameter.ALL_MODEL_FAMILY_NAME, BuiltInParameter.SYMBOL_FAMILY_NAME_PARAM })
+            {
+#if REVIT2022
+                var rule = ParameterFilterRuleFactory.CreateBeginsWithRule(new ElementId(p), FamilyService.WeldName, true);
+#else
+                var rule = ParameterFilterRuleFactory.CreateBeginsWithRule(new ElementId(p), FamilyService.WeldName);
+#endif
+                var ef = new ElementParameterFilter(rule);
+                if (ParameterFilterElement.ElementFilterIsAcceptableForParameterFilterElement(doc, new HashSet<ElementId>(cats), ef)) return ParameterFilterElement.Create(doc, FilterName, cats, ef);
+            }
+            return null;
+        }
+
+        /// <summary>3D view: shows or hides the bodies of all welds. The filter is used when the view itself owns its filters; under a view
+        /// template the welds are hidden one by one, the template stays as it is. Returns whether they are shown now.</summary>
+        static bool Toggle3D(Document doc, View v)
+        {
+            var f = Filter(doc, false); var hidden = AllWelds(doc, e => e.IsHidden(v));
+            bool filtered = f != null && v.GetFilters().Contains(f.Id) && !v.GetFilterVisibility(f.Id);
+            if (filtered || hidden.Count > 0)
+            {
+                if (filtered) try { v.RemoveFilter(f.Id); } catch (Exception ex) { Log.Write("Welds: " + ex.Message); throw new OokException("The view template of this view controls the filters: switch the welds on in the template."); }
+                if (hidden.Count > 0) v.UnhideElements(hidden);
+                return true;
+            }
+            bool own = v.ViewTemplateId == ElementId.InvalidElementId
+                || doc.GetElement(v.ViewTemplateId) is View tpl && tpl.GetNonControlledTemplateParameterIds().Contains(new ElementId(BuiltInParameter.VIS_GRAPHICS_FILTERS));
+            f = own ? Filter(doc, true) : null;
+            if (f != null) { if (!v.GetFilters().Contains(f.Id)) v.AddFilter(f.Id); v.SetFilterVisibility(f.Id, false); }
+            else { var all = AllWelds(doc, e => e.CanBeHidden(v)); if (all.Count > 0) v.HideElements(all); }
+            return false;
+        }
+
+        /// <summary>Button "Welds" (Pavel 2026-12-23): in a 3D view shows or hides the weld bodies; in a plan or section draws the symbols for the
+        /// scale of the view, pressed again removes them together with the welds.</summary>
         public static Result Command(UIApplication ui)
         {
-            var doc = ui.ActiveUIDocument.Document; var v = doc.ActiveView;
-            if (!Supports(v)) { Msg.Info(Lang.T("Weld symbols are drawn in plans, sections, elevations and detail views. Open one of them and run Update Welds again.")); return Result.Cancelled; }
-            int n;
-            WeldLineFamily.Ensure(doc, v.Scale);
-            using (var t = new Transaction(doc, "Ook: update weld symbols"))
+            var doc = ui.ActiveUIDocument.Document; var v = doc.ActiveView; bool in3d = v is View3D && !v.IsTemplate;
+            if (!in3d && !Supports(v)) { Msg.Info(Lang.T("Welds are switched on and off in 3D views, plans, sections, elevations and detail views. Open one of them and press the button again.")); return Result.Cancelled; }
+            if (AllWelds(doc, e => true).Count == 0) { Msg.Info(Lang.T("There are no welds of Ook connections in the model.")); return Result.Cancelled; }
+            string note;
+            if (!in3d) WeldLineFamily.Ensure(doc, v.Scale);
+            using (var t = new Transaction(doc, "Ook: welds"))
             {
-                SelfTest.Quiet(t); t.Start(); n = Update(doc, v);
+                SelfTest.Quiet(t); t.Start();
+                if (in3d) note = Toggle3D(doc, v) ? "Welds are shown in this view" : "Welds are hidden in this view";
+                else if (HasSymbols(doc, v)) { Off(doc, v); note = "Welds and weld symbols are switched off in this view"; }
+                else
+                {
+                    bool off = IsOff(doc, v); int n = Update(doc, v);
+                    note = n > 0 ? "Weld symbols drawn for the scale 1:" + v.Scale : off ? "Welds are shown in this view" : "Welds are hidden in this view";
+                    if (n == 0 && !off) Off(doc, v);        // only welds seen end-on: nothing to draw, so the button hides them
+                    Log.Write($"Weld symbols: {n} weld(s) drawn in view '{v.Name}' 1:{v.Scale}");
+                }
                 if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the weld symbols, the view was not changed.");
             }
-            Log.Write($"Weld symbols: {n} weld(s) drawn in view '{v.Name}' 1:{v.Scale}");
+            Log.Write("Welds button: " + note);
+            if (!Flow.Quiet) Msg.Toast(Lang.T(note));
             return Result.Succeeded;
+        }
+
+        static void Off(Document doc, View v)
+        {
+            Clear(doc, v, Style(doc));
+            var all = AllWelds(doc, e => !e.IsHidden(v) && e.CanBeHidden(v)); if (all.Count > 0) v.HideElements(all);
         }
     }
 }

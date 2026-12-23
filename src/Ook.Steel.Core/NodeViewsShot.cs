@@ -1,0 +1,54 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using Ook.Steel.Core.Storage;
+
+namespace Ook.Steel.Core
+{
+    /// <summary>Developer command "NodeViewsShot n": node views with break lines and dimensions of the last n nodes of the model as pictures next to
+    /// the log ("nodeviews"), plus the values that schedules see. Everything is rolled back.</summary>
+    static class NodeViewsShot
+    {
+        public static void Run(UIApplication ui, string arg)
+        {
+            var doc = ui.ActiveUIDocument.Document; int n = int.TryParse(arg.Split(' ')[0], out var q) ? q : 1; bool rebuild = arg.Contains("rebuild");
+            var dir = Path.Combine(Path.GetDirectoryName(Log.PathName), "nodeviews"); Directory.CreateDirectory(dir);
+            var recs = ConnectionStore.All(doc).Where(r => r.Members.All(m => doc.GetElement(m) != null)).ToList(); recs.Reverse();
+            using (var tg = new TransactionGroup(doc, "Ook pictures"))
+            {
+                tg.Start();
+                try
+                {
+                    Families.WeldLineFamily.Ensure(doc, 10); NodeAnnotations.Ensure(doc); ShopParams.Ensure(doc); int k = 0;
+                    foreach (var was in recs.Take(n))
+                    {
+                        var rec = was;
+                        if (rebuild) try { rec = Flow.Run(doc, Registry.Types[was.Kind], was.Members.Select(doc.GetElement).ToList(), new ParamSet(was.Params), was, "rebuild"); } catch (Exception ex) { Log.Write("SHOT not rebuilt: " + ex.Message); }
+                        k++; var src = NodeViews.SourceOf(doc, rec.Parts.Select(doc.GetElement).Where(e => e != null), null);
+                        var o = new NodeViewOptions { Name = "OOK SHOT " + k, Scale = 10, Sides = new List<string> { "Front", "Right", "Top" }, View3D = false, Rotate = true, Dims = true, DimType = NodeAnnotations.DefaultType(doc) };
+                        NodeViews.Outcome res;
+                        using (var t = new Transaction(doc, "views")) { SelfTest.Quiet(t); t.Start(); ShopParams.Fill(doc, rec); res = NodeViews.Build(doc, src, o); Log.Write("SHOT " + rec.Kind + " " + rec.Id + ": " + t.Commit()); }
+                        foreach (var kv in res.BySide)
+                        {
+                            var opt = new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = Path.Combine(dir, k + "-" + kv.Key), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 1600 };
+                            opt.SetViewsAndSheets(new List<ElementId> { kv.Value });
+                            foreach (var old in Directory.GetFiles(dir, k + "-" + kv.Key + "*.png")) File.Delete(old);
+                            doc.ExportImage(opt);
+                            foreach (var made in Directory.GetFiles(dir, k + "-" + kv.Key + "*.png")) { var dst = Path.Combine(dir, k + "-" + kv.Key + ".png"); if (made != dst) File.Move(made, dst); }
+                        }
+                        foreach (var g in rec.Parts.Select(doc.GetElement).OfType<FamilyInstance>().GroupBy(p => p.Symbol.Id))
+                        {
+                            var e = g.First(); string V(Element x, Guid id) { var p = x.get_Parameter(id); return p == null ? "-" : p.Definition.Name + "=" + (p.AsValueString() ?? p.AsString()); }
+                            Log.Write($"SHOT   {e.Symbol.FamilyName} : {e.Symbol.Name} x{g.Count()}: {V(e.Symbol, Families.FamilyService.StandardGuid)}; {V(e.Symbol, Families.FamilyService.NameGuid)}; {V(e.Symbol, ShopParams.ClassGuid)}; {V(e, ShopParams.LengthGuid)}; {V(e, ShopParams.AssemblyGuid)}; {V(e, ShopParams.MassGuid)}; {V(e, ShopParams.SizeGuid)}");
+                        }
+                    }
+                }
+                catch (Exception ex) { Log.Write("SHOT failed: " + ex); }
+                finally { tg.RollBack(); }
+            }
+        }
+    }
+}

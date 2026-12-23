@@ -21,7 +21,8 @@ namespace Ook.Steel.Core.Geometry
         public static Options Opt(bool refs = true) => new Options { ComputeReferences = refs, DetailLevel = ViewDetailLevel.Fine, IncludeNonVisibleObjects = false };
 
         /// <summary>All solids of an element in world coordinates.</summary>
-        public static List<Solid> Solids(Element e)
+        public static List<Solid> Solids(Element e) => Measure.Of(e, "solids", () => SolidsNow(e));
+        static List<Solid> SolidsNow(Element e)
         {
             var res = new List<Solid>();
             Collect(e.get_Geometry(Opt(false)), res, Transform.Identity, true);
@@ -40,7 +41,8 @@ namespace Ook.Steel.Core.Geometry
 
         /// <summary>Planar faces with hosting references. For geometry instances the reference comes from symbol geometry
         /// (same enumeration order as instance geometry).</summary>
-        public static List<FaceInfo> PlanarFaces(Element e)
+        public static List<FaceInfo> PlanarFaces(Element e) => Measure.Of(e, "faces", () => PlanarFacesNow(e));
+        static List<FaceInfo> PlanarFacesNow(Element e)
         {
             var res = new List<FaceInfo>();
             var ge = e.get_Geometry(Opt(true));
@@ -60,7 +62,8 @@ namespace Ook.Steel.Core.Geometry
 
         /// <summary>Planar faces that describe the section of a member. Some column families have a base or head plate inside: its narrow edges
         /// (shorter than 60 mm along the axis) are left out when the member itself is longer.</summary>
-        public static List<FaceInfo> SectionFaces(Element e, XYZ axis)
+        public static List<FaceInfo> SectionFaces(Element e, XYZ axis) => Measure.Of(e, "section faces " + Measure.Key(axis), () => SectionFacesNow(e, axis));
+        static List<FaceInfo> SectionFacesNow(Element e, XYZ axis)
         {
             var all = PlanarFaces(e); var plate = PlateEdges(e, axis, all);
             return plate.Count == 0 ? all : all.Except(plate).ToList();
@@ -101,7 +104,8 @@ namespace Ook.Steel.Core.Geometry
             }
         }
 
-        public static List<double> CylinderRadii(Element e, XYZ axis)
+        public static List<double> CylinderRadii(Element e, XYZ axis) => Measure.Of(e, "radii " + Measure.Key(axis), () => CylinderRadiiNow(e, axis));
+        static List<double> CylinderRadiiNow(Element e, XYZ axis)
         {
             var res = new List<(double r, double len)>();
             foreach (var s in Solids(e))
@@ -117,7 +121,8 @@ namespace Ook.Steel.Core.Geometry
         }
 
         /// <summary>Cylindrical faces coaxial with 'axis': radius and a point on the cylinder axis (world), largest first.</summary>
-        public static List<(double r, XYZ origin)> Cylinders(Element e, XYZ axis)
+        public static List<(double r, XYZ origin)> Cylinders(Element e, XYZ axis) => Measure.Of(e, "cylinders " + Measure.Key(axis), () => CylindersNow(e, axis));
+        static List<(double r, XYZ origin)> CylindersNow(Element e, XYZ axis)
         {
             var res = new List<(double, XYZ)>();
             foreach (var s in Solids(e))

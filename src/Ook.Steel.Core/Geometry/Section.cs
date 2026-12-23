@@ -163,7 +163,8 @@ namespace Ook.Steel.Core.Geometry
             throw new OokException($"Element {Ids.Value(e.Id)} has no straight location line.");
         }
 
-        public static Section Read(Element e)
+        public static Section Read(Element e) => Measure.Of(e, "section", () => ReadNow(e));
+        static Section ReadNow(Element e)
         {
             var axis = AxisOf(e, out var origin, out _);
             var fi = e as FamilyInstance;

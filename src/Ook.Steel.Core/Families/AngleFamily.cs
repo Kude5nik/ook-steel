@@ -132,6 +132,8 @@ namespace Ook.Steel.Core.Families
             var (num, txt) = EnValues(a);
             foreach (var kv in num) { var p = ParamNames.Get(ns, kv.Key); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Double) p.Set(kv.Value); }
             foreach (var kv in txt) { var p = ParamNames.Get(ns, kv.Key); if (p != null && !p.IsReadOnly && p.StorageType == StorageType.String) p.Set(kv.Value); }
+            // a standard typed by the user goes over to the new size
+            if (syms.FirstOrDefault(IsEn) is FamilySymbol like && Text(like, ParamNames.Standard) != "" && ParamNames.Get(ns, ParamNames.Standard) is Parameter st && !st.IsReadOnly) st.Set(Text(like, ParamNames.Standard));
             if (!ns.IsActive) ns.Activate();
             Log.Write($"Created angle type {ns.Name} ({EnStandard})");
             if (syms.All(x => !IsEn(x)))

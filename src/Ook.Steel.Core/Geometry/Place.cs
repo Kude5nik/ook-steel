@@ -246,11 +246,12 @@ namespace Ook.Steel.Core.Geometry
         /// blind: a bolt type without the nut; the host face is then the inner side of the tube wall, the normal n points into the tube.</summary>
         public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double gripMm, double nominalMm, bool blind = false)
         {
-            var sym = blind ? BlindBolt.Type(doc, dMm) : FamilyService.BoltType(doc, dMm);
+            var sym = blind ? BlindBolt.Type(doc, dMm) : FamilyService.BoltType(doc, dMm, nominalMm);
             var face = GeoUtil.FaceAt(plate, n, p, Core.U.Ft(2)) ?? throw new OokException("Plate face for bolts not found.");
             var loc = p - n * (p - face.Origin).DotProduct(n);
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, refDir, sym);
             var pg = ParamNames.Get(fi, ParamNames.Grip); var pl = ParamNames.Get(fi, ParamNames.BoltLength);
+            FamilyService.Name(sym, blind ? "Hollo-Bolt" : "EN ISO 4014", Lang.T(blind ? "Blind bolt" : "Bolt") + " M" + dMm, fi);
             if (pg == null || pl == null) throw new OokException("The bolt family in the project is not the one of the plugin: " + sym.FamilyName);
             pg.Set(Core.U.Ft(gripMm)); pl.Set(Core.U.Ft(nominalMm));
             if (blind) foreach (var off in new[] { ParamNames.WasherNut, ParamNames.LockNut }) { var q = ParamNames.Get(fi, off); if (q != null && !q.IsReadOnly) q.Set(0); }
@@ -410,6 +411,7 @@ namespace Ook.Steel.Core.Geometry
             var loc = p - n * (p - face.Origin).DotProduct(n);
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, x, sym);
             fi.LookupParameter("Leg")?.Set(legMm);
+            WeldName(fi, false, site);
             fi.LookupParameter("Angle")?.Set(Math.Min(2 * Math.PI, sweepRad));
             fi.LookupParameter("Length")?.Set(Core.U.Ft(rMm * Math.Min(2 * Math.PI, sweepRad)));
             return fi;
@@ -428,9 +430,15 @@ namespace Ook.Steel.Core.Geometry
             if (n.CrossProduct(x).DotProduct(side) < 0) { x = -dir; s0 = start + dir * Core.U.Ft(lengthMm); }
             var loc = s0 - n * (s0 - face.Origin).DotProduct(n);
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, x, sym);
+            WeldName(fi, true, site);
             fi.LookupParameter("Length")?.Set(Core.U.Ft(lengthMm));
             return fi;
         }
+
+        /// <summary>Weld symbols on drawings.</summary>
+        const string WeldStandard = "EN ISO 2553";
+        internal static void WeldName(FamilyInstance fi, bool butt, bool site) =>
+            FamilyService.Name(fi.Symbol, WeldStandard, Lang.T(butt ? (site ? "Butt weld, site" : "Butt weld, shop") : site ? "Fillet weld, site" : "Fillet weld, shop"), fi);
 
         /// <summary>Fillet weld on a host face (outward normal n), running from start along dir for lengthMm,
         /// triangle on the side 'side' (unit vector in the face plane, perpendicular to dir).</summary>
@@ -444,6 +452,7 @@ namespace Ook.Steel.Core.Geometry
             if (n.CrossProduct(x).DotProduct(side) < 0) { x = -dir; s0 = start + dir * Core.U.Ft(lengthMm); }
             var loc = s0 - n * (s0 - face.Origin).DotProduct(n);
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, x, sym);
+            WeldName(fi, false, site);
             fi.LookupParameter("Length")?.Set(Core.U.Ft(lengthMm));
             fi.LookupParameter("Leg")?.Set(legMm);
             return fi;

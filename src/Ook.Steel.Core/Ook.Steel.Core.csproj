@@ -3,6 +3,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Resources\Plate.rfa" LogicalName="Ook.Steel.Core.Plate.rfa" />
     <EmbeddedResource Include="Resources\WeldBase.rfa" LogicalName="Ook.Steel.Core.WeldBase.rfa" />
+    <EmbeddedResource Include="Resources\BreakLine.rfa" LogicalName="Ook.Steel.Core.BreakLine.rfa" />
     <EmbeddedResource Include="Resources\Cutter.rfa" LogicalName="Ook.Steel.Core.Cutter.rfa" />
     <EmbeddedResource Include="Resources\Bolts.rfa" LogicalName="Ook.Steel.Core.Bolts.rfa" />
     <EmbeddedResource Include="Resources\AngleEqual.rfa" LogicalName="Ook.Steel.Core.AngleEqual.rfa" />

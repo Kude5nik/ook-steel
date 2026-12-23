@@ -95,12 +95,18 @@ namespace Ook.Steel.Colors
                     rec.Parts.AddRange(new FilteredElementCollector(doc2).OfCategory(BuiltInCategory.OST_StructConnections).WhereElementIsNotElementType().ToElementIds());
                     using (var t = new Transaction(doc2, "reset"))
                     {
-                        // start from a clean state: no colour filters and a Realistic, Coarse view
+                        // start from a clean state: only the member types coloured in the active view
                         t.Start();
                         var old = ColorService.Load(doc2);
                         if (old.Count > 0) doc2.Delete(old.Values.Select(v => v.FilterId).ToList());
-                        ColorService.Save(doc2, new Dictionary<string, ColorEntry>(), ColorMode.Role);
-                        try { doc2.ActiveView.DisplayStyle = DisplayStyle.Realistic; doc2.ActiveView.DetailLevel = ViewDetailLevel.Coarse; } catch { }
+                        var start = new Dictionary<string, ColorEntry>();
+                        foreach (var id in rec.Members)
+                        {
+                            var tg0 = ColorService.TargetOf(doc2.GetElement(id), doc2.GetElement(doc2.GetElement(id).GetTypeId()) as FamilySymbol, ColorMode.Role);
+                            if (tg0 != null && !start.ContainsKey(tg0.Key)) start[tg0.Key] = ColorService.CreateFilter(doc2, tg0, ColorService.NextColor(tg0, start, ColorMode.Role));
+                        }
+                        ColorService.Save(doc2, start, ColorMode.Role, new string[0]);
+                        if (ColorService.CanColor(doc2.ActiveView)) ColorService.ApplyTo(doc2, ColorService.FilterHolder(doc2, doc2.ActiveView), start.Values, true);
                         t.Commit();
                     }
                     ColorService.AfterBuild(doc2, rec);
@@ -113,8 +119,6 @@ namespace Ook.Steel.Colors
                         var h2 = ColorService.FilterHolder(doc2, av);
                         var on2 = new HashSet<long>(h2.GetFilters().Select(Ids.Value));
                         if (after.Values.Any(v => !on2.Contains(Ids.Value(v.FilterId)))) errs.Add("after build: filters not added to the active view");
-                        if (av.DisplayStyle != DisplayStyle.HLR) errs.Add($"after build: view style is {av.DisplayStyle}, not Hidden Line");
-                        if (av.DetailLevel == ViewDetailLevel.Coarse) errs.Add("after build: view is still Coarse");
                     }
                 }
                 catch (Exception ex) { errs.Add("exception: " + ex); }

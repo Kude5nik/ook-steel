@@ -41,13 +41,11 @@ You get drawing views of one node: sections from the sides of the ViewCube and a
 
 You can pick the scale, the sides and whether to turn the views to the column. Run it again to update the same views.
 
-## Update Welds
+Beams and columns cut off by the view get break lines. Tick **Dimensions** to add bolt spacing, edge distances, plate sizes and the gap; choose the dimension type of your project. In crowded nodes some dimensions have to be moved by hand.
 
-This button redraws the weld symbols in the open plan, section or elevation, sized for the view scale. Ticks mean shop welds and crosses mean site welds. Each weld is one element, and welds covered by other parts get no symbol. Run it again after you change the view scale.
+## Welds
 
-## Connection Status
-
-This button checks every connection again and colours its parts in the open view: green OK, yellow warnings, red errors. It also fills the parameters **Ook Status** and **Ook Ship Mark**. Press it again to refresh the colours or to clear them.
+This button switches the welds of the open view on and off. In a 3D view it shows or hides the weld bodies. In a plan, section, elevation or detail it draws the weld symbols, sized for the view scale: ticks mean shop welds and crosses mean site welds. Press it again to remove them. After you change the view scale, switch the welds off and on.
 
 ## Section Colors
 
@@ -55,6 +53,24 @@ This button colours columns, beams, plates, bolts and welds with view filters: b
 
 ## Connection Templates
 
+**Check all connections** at the top of the window checks every connection again and colours its parts in the open view: green OK, yellow warnings, red errors. While the colours are shown, the window has a button to switch them off.
+
 You see every template with its connections. Here you can edit a template (all its connections are rebuilt), replace its connections with another type, select them, detach one from its template, rename or delete a template, and export or import templates to a file.
 
 **All connection types…** shows every connection type with its picture, one tab per category, without picking any members. Each card says how many such connections the model has.
+
+## Schedules
+
+Plates, angles, bolts and welds share the same parameters, so they fit in ordinary Revit schedules:
+
+| Parameter | Content |
+|---|---|
+| Standard, Profile Name | standard and name; type values, change them to your own norms, the plugin keeps your text |
+| Strength Class | class of the bolt |
+| Part Length | length of the plate, bolt or weld |
+| Assembly Mark | free for you |
+| Ook Mass | mass of the part; for a bolt with its nut and washers |
+| Ook Size | size in one text, for example 20x165x450 or M20x65 |
+| Ook Status, Ook Ship Mark, Ook Part Role | result of the check, shipping piece, role in the connection |
+
+After you change a part by hand, press **Check all connections**: length, mass and size are measured again.

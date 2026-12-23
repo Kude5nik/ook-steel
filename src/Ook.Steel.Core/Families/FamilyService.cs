@@ -17,15 +17,16 @@ namespace Ook.Steel.Core.Families
         /// (Pavel 2026-12-22: European standards by default). A plate family already in the project is left as it is.</summary>
         public const string PlateStandard = "EN 10029";
         /// <summary>The bolt family placed by the plugin: Pavel's "398" (2026-12-22) with sizes and names by EN ISO, see docs/DECISIONS.md.</summary>
-        public const string BoltFamily = "Bolt (EN ISO 4014)";
-        /// <summary>The same family with Russian parameter names, in nodes of v96–v104.</summary>
-        public const string BoltFamilyOld = "Bolts (EN ISO 4014)";
+        public const string BoltFamily = "Bolt EN ISO 4014";
+        /// <summary>The same family with Russian parameter names, in nodes of v96–v104 and v105–v113.</summary>
+        const string BoltFamilyOld = "Bolts (EN ISO 4014)", BoltFamily113 = "Bolt (EN ISO 4014)";
         /// <summary>Bolt families with a void for the hole.</summary>
-        public static readonly string[] HoleBolts = { BoltFamily, BoltFamilyOld };
+        public static readonly string[] HoleBolts = { BoltFamily, BoltFamily113, BoltFamilyOld };
         /// <summary>All bolt families the plugin knows; the last two are in nodes built before v96.</summary>
-        public static readonly string[] BoltNames = { BoltFamily, BoltFamilyOld, "Стальные болты", "Bolts" };
+        public static readonly string[] BoltNames = { BoltFamily, BoltFamily113, BoltFamilyOld, "Стальные болты", "Bolts" };
         public const string WeldName = "OOK_Weld";
         public static readonly Guid ThicknessGuid = new Guid("293f055d-6939-4611-87b7-9a50d0c1f50e"); // Plate Thickness
+        public static readonly Guid StandardGuid = new Guid("d8924108-c08b-4f04-bbec-f896c1e7ea54");  // Standard
         public static readonly Guid NameGuid = new Guid("ea936fdb-ad81-48e5-97d9-d5d4a2ece334");      // Profile Name
         public static readonly Guid ProfileGuid = new Guid("2c8d3e89-0389-4e13-ac2c-7f2c742ff546");   // Profile
 
@@ -117,6 +118,42 @@ namespace Ook.Steel.Core.Families
             return s;
         }
 
+        /// <summary>Bolt type for a diameter and a length, "M20x65": schedules count bolts by type, and the name and the standard are type values
+        /// that the user may change (Pavel 2026-12-23). The name is "Bolt M20" without the length: his schedule joins it with the length ("Bolt M20" x 65).
+        /// A new size takes over the wording of the sizes that the project already has.</summary>
+        public static FamilySymbol BoltType(Document doc, int dMm, double lengthMm)
+        {
+            string name = $"M{dMm}x{U.F(lengthMm)}"; var all = Symbols(EnsureBolts(doc)).ToList();
+            var s = all.FirstOrDefault(x => x.Name == name);
+            if (s == null)
+            {
+                s = (FamilySymbol)BoltType(doc, dMm).Duplicate(name); Log.Write("Created bolt type " + name);
+                string Size(FamilySymbol x) => "M" + SymD(x);
+                var like = all.FirstOrDefault(x => System.Text.RegularExpressions.Regex.IsMatch(x.Name, @"^M\d+x\d+$") && (Text(x, NameGuid) ?? "").Contains(Size(x)));
+                if (s.get_Parameter(NameGuid) is Parameter p && !p.IsReadOnly) p.Set(like == null ? Lang.T("Bolt") + " M" + dMm : Text(like, NameGuid).Replace(Size(like), "M" + dMm));
+                if (like != null && s.get_Parameter(StandardGuid) is Parameter q && !q.IsReadOnly) q.Set(Text(like, StandardGuid) ?? "");
+                if (like != null) foreach (var g in new[] { ShopParams.ClassGuid }) if (s.get_Parameter(g) is Parameter c && !c.IsReadOnly) c.Set(Text(like, g) ?? "");
+                SetText(s, "Bolt Designation", "Bolt EN ISO 4014 " + name);
+                s.get_Parameter(BuiltInParameter.ALL_MODEL_DESCRIPTION)?.Set($"Bolt EN ISO 4014 {name}, nut EN ISO 4032 M{dMm}, washers EN ISO 7089 {dMm}");
+            }
+            Name(s, "EN ISO 4014", Lang.T("Bolt") + " M" + dMm);
+            if (!s.IsActive) s.Activate();
+            return s;
+        }
+
+        static string Text(Element e, Guid g) => e.get_Parameter(g)?.AsString();
+
+        /// <summary>Fills the standard and the name of a type (or of the placed part when the project keeps them there) where they are empty; what
+        /// the user typed stays.</summary>
+        public static void Name(FamilySymbol s, string standard, string name, FamilyInstance placed = null)
+        {
+            foreach (var (g, v) in new[] { (StandardGuid, standard), (NameGuid, name) })
+            {
+                var p = s.get_Parameter(g) ?? placed?.get_Parameter(g);
+                if (p != null && !p.IsReadOnly && p.StorageType == StorageType.String && string.IsNullOrEmpty(p.AsString())) p.Set(v);
+            }
+        }
+
         static void SetText(Element e, string name, string value)
         {
             var p = ParamNames.Get(e, name);
@@ -140,9 +177,10 @@ namespace Ook.Steel.Core.Families
             if (exist != null) name += "_ook";
             var ns = (FamilySymbol)src.Duplicate(name);
             ns.get_Parameter(ThicknessGuid).Set(U.Ft(tMm));
-            var txt = "—" + U.F(tMm);
-            var pn = ns.get_Parameter(NameGuid); if (pn != null && !pn.IsReadOnly) pn.Set(txt);
-            var pp = ns.get_Parameter(ProfileGuid); if (pp != null && !pp.IsReadOnly) pp.Set(txt);
+            // the wording of the type it is made from: "—20" gives "—25", "PL 20" (typed by the user) gives "PL 25"
+            string old = U.F(U.Mm(src.get_Parameter(ThicknessGuid).AsDouble()));
+            foreach (var g in new[] { NameGuid, ProfileGuid })
+                if (ns.get_Parameter(g) is Parameter q && !q.IsReadOnly) { var w = Text(src, g); q.Set(w != null && w.EndsWith(old, StringComparison.Ordinal) ? w.Substring(0, w.Length - old.Length) + U.F(tMm) : "—" + U.F(tMm)); }
             if (!ns.IsActive) ns.Activate();
             Log.Write("Created plate type " + name);
             return ns;

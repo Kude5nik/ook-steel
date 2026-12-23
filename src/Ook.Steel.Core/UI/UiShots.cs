@@ -60,7 +60,7 @@ namespace Ook.Steel.Core.UI
                 (new NodeViewOptions { Name = Lang.T("Node") + " 1", Sides = new List<string> { "Front", "Right", "Top" } }, 0.0, true, false, false, false, "node-views"),
                 (new NodeViewOptions { Name = Lang.T("Node") + " 1", Scale = 25, Rotate = true, Sides = new List<string> { "Front", "Bottom" } }, 30.0, true, true, true, false, "node-views-turned"),
                 (new NodeViewOptions { Name = Lang.T("Node") + " 2", Scale = 50, Rotate = true, UseBox = true, Sides = new List<string> { "Front", "Right", "Top" } }, 12.5, false, false, true, true, "node-views-box")
-            }) Shot(new NodeViewsWindow(o, u => a, col, s => null, s => has, box, forced), folder, file);
+            }) Shot(new NodeViewsWindow(o, u => a, col, s => null, s => has, box, forced, NodeAnnotations.Types(doc), NodeAnnotations.DefaultType(doc)), folder, file);
             Shot(new CatalogWindow(null, new Dictionary<string, int> { [Registry.Types.Keys.First()] = 3 }), folder, "catalog");
             Log.Write($"UI shots: done, {Math.Min(n, 4)} pair(s), selection left {uidoc.Selection.GetElementIds().Count}, {folder}");
             return Result.Succeeded;

@@ -195,11 +195,14 @@ namespace Ook.Steel.Core
                 members.AddRange(got); CheckGroups(doc, members);
                 var ctxs = new Dictionary<IConnectionType, object>();
                 var reasons = new Dictionary<IConnectionType, string>();
-                foreach (var t in list)
-                {
-                    try { ctxs[t] = t.Analyze(doc, members); }
-                    catch (OokException ex) { reasons[t] = ex.Message; }
-                }
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                using (Measure.Scope(doc))
+                    foreach (var t in list)
+                    {
+                        try { ctxs[t] = t.Analyze(doc, members); }
+                        catch (OokException ex) { reasons[t] = ex.Message; }
+                    }
+                Log.Write($"Analysis: {list.Count} types, {clock.ElapsedMilliseconds} ms");
                 if (ctxs.Count == 0)
                     throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
                 mark.Show(members);
@@ -246,25 +249,28 @@ namespace Ook.Steel.Core
             var ctxs = new Dictionary<IConnectionType, Dictionary<int, object>>();
             var reasons = new Dictionary<IConnectionType, string>();
             var counts = new Dictionary<IConnectionType, string>(); Covered.Clear();
-            foreach (var t in list)
-            {
-                var fit = new Dictionary<int, object>(); string why = null;
-                for (int i = 0; i < sets.Count; i++)
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            using (Measure.Scope(doc)) // nothing changes in the model until the windows are closed
+                foreach (var t in list)
                 {
-                    try { fit[i] = t.Analyze(doc, sets[i]); }
-                    catch (OokException ex) { why = why ?? ex.Message; }
-                    catch (Exception ex) { Log.Write(ex.ToString()); why = why ?? ex.Message; }
+                    var fit = new Dictionary<int, object>(); string why = null;
+                    for (int i = 0; i < sets.Count; i++)
+                    {
+                        try { fit[i] = t.Analyze(doc, sets[i]); }
+                        catch (OokException ex) { why = why ?? ex.Message; }
+                        catch (Exception ex) { Log.Write(ex.ToString()); why = why ?? ex.Message; }
+                    }
+                    ctxs[t] = fit;
+                    if (fit.Count == 0) reasons[t] = why;
+                    else
+                    {
+                        // one connection may take several beams: beams are counted, so the types can be compared (Pavel 2026-12-23)
+                        var beams = new HashSet<string>(fit.SelectMany(kv => BeamsOf(t, kv.Value, sets[kv.Key])));
+                        Covered[t.Kind] = beams.Count;
+                        counts[t] = Lang.T("Connections") + ": " + fit.Count + " · " + Lang.T("beams") + ": " + beams.Count + " / " + sets.Count;
+                    }
                 }
-                ctxs[t] = fit;
-                if (fit.Count == 0) reasons[t] = why;
-                else
-                {
-                    // one connection may take several beams: beams are counted, so the types can be compared (Pavel 2026-12-23)
-                    var beams = new HashSet<string>(fit.SelectMany(kv => t is IAllMembers a ? a.AllMembers(kv.Value).Skip(1).Select(b => Pairs.Key(sets[kv.Key][0].Id, b.Id)) : new[] { Pairs.Key(sets[kv.Key][0].Id, sets[kv.Key][1].Id) }));
-                    Covered[t.Kind] = beams.Count;
-                    counts[t] = Lang.T("Connections") + ": " + fit.Count + " · " + Lang.T("beams") + ": " + beams.Count + " / " + sets.Count;
-                }
-            }
+            Log.Write($"Analysis: {sets.Count} places, {list.Count} types, {clock.ElapsedMilliseconds} ms");
             if (reasons.Count == list.Count)
                 throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
         choose:
@@ -300,7 +306,8 @@ namespace Ook.Steel.Core
             else { rule = tpl; if (updateTemplate) { tpl.Values = pw.TemplateValues(); tpl.Auto = pw.AutoKeys; } }
 
             // check every place first
-            var ready = new List<(IList<Element> m, ParamSet p)>();
+            var ready = new List<(IList<Element> m, ParamSet p, List<string> beams)>();
+            var fitting = new HashSet<string>(); // beams the subtype takes, also as the second, third… beam of a connection
             var skipped = new List<string>();
             foreach (var kv in fits.OrderBy(k => k.Key))
             {
@@ -308,10 +315,11 @@ namespace Ook.Steel.Core
                 if (string.IsNullOrEmpty(rule.Name)) p.Remove(Templates.Key);
                 if (pw.Values.B(Check.ForceKey)) p.Set(Check.ForceKey, true);
                 var err = Check.Blocking(type.Evaluate(kv.Value, p), p);
+                var beams = BeamsOf(type, kv.Value, sets[kv.Key]).ToList(); fitting.UnionWith(beams);
                 if (err != null) skipped.Add(Pairs.Where(sets[kv.Key]) + ": " + Lang.T(err.Text));
-                else ready.Add((sets[kv.Key], p));
+                else ready.Add((sets[kv.Key], p, beams));
             }
-            int notFit = sets.Count - fits.Count;
+            var notFit = sets.Where(m => !fitting.Contains(Pairs.Key(m[0].Id, m[1].Id))).ToList();
             if (ready.Count == 0)
                 throw new OokException(Lang.T("The checks fail at every place") + ":\n\n" + string.Join("\n", skipped.Take(20)));
             if (skipped.Count > 0)
@@ -328,7 +336,7 @@ namespace Ook.Steel.Core
             }
 
             mark.Clear();
-            int done = 0; var failed = new List<string>(); string rebuilt = null;
+            int done = 0; var connected = new HashSet<string>(); var failed = new List<string>(); string rebuilt = null;
             using (var tg = new TransactionGroup(doc, "Ook: " + type.Title + " ×" + ready.Count))
             {
                 tg.Start();
@@ -336,9 +344,9 @@ namespace Ook.Steel.Core
                 Batch = true; BatchNotes.Clear();
                 try
                 {
-                    foreach (var (m, p) in ready)
+                    foreach (var (m, p, beams) in ready)
                     {
-                        try { Run(doc, type, m, p, null, type.Title); done++; }
+                        try { Run(doc, type, m, p, null, type.Title); done++; connected.UnionWith(beams); }
                         catch (OokException ex) { failed.Add(Pairs.Where(m) + ": " + Lang.T(ex.Message)); }
                         catch (Exception ex) { Log.Write(ex.ToString()); failed.Add(Pairs.Where(m) + ": " + ex.Message); }
                     }
@@ -350,10 +358,10 @@ namespace Ook.Steel.Core
                 BatchNotes.Clear(); BatchNotes.AddRange(notes);
             }
 
-            var msg = (Registry.Code(type.Kind) is string code ? code + " · " : "") + Lang.T(type.Title) + "\n" + Lang.T("Connections built") + ": " + done + " / " + sets.Count;
+            var msg = (Registry.Code(type.Kind) is string code ? code + " · " : "") + Lang.T(type.Title) + "\n" + Lang.T("Connections built") + ": " + done + "\n" + Lang.T("Beams connected") + ": " + connected.Count + " / " + sets.Count;
             var lines = skipped.Concat(failed).ToList();
             if (lines.Count > 0) msg += "\n\n" + Lang.T("Skipped") + ":\n" + string.Join("\n", lines.Take(30)) + (lines.Count > 30 ? "\n…" : "");
-            if (notFit > 0) msg += "\n\n" + Lang.T("The subtype does not fit these members") + ": " + notFit;
+            if (notFit.Count > 0) msg += "\n\n" + Lang.T("The subtype does not fit these beams, they stay as they were") + ":\n" + string.Join("\n", notFit.Take(15).Select(Pairs.Where)) + (notFit.Count > 15 ? "\n…" : "");
             if (already > 0) msg += "\n" + Lang.T("Already had a connection") + ": " + already;
             if (rebuilt != null) msg += "\n\n" + rebuilt;
             if (BatchNotes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", BatchNotes.Take(15)));
@@ -362,6 +370,10 @@ namespace Ook.Steel.Core
             if (!Quiet) Msg.Info(msg);
             return done > 0 ? Result.Succeeded : Result.Cancelled;
         }
+
+        /// <summary>Column + beam keys of the beams a connection takes: a subtype for several beams finds the others itself.</summary>
+        static IEnumerable<string> BeamsOf(IConnectionType type, object ctx, IList<Element> pair) =>
+            type is IAllMembers a ? a.AllMembers(ctx).Skip(1).Select(b => Pairs.Key(pair[0].Id, b.Id)) : new[] { Pairs.Key(pair[0].Id, pair[1].Id) };
 
         /// <summary>Members of the user's own model groups: with one copy of the group Revit allows the change, with more it refuses.</summary>
         static void CheckGroups(Document doc, IEnumerable<Element> members)

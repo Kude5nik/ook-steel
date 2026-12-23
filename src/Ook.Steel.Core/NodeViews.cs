@@ -19,6 +19,7 @@ namespace Ook.Steel.Core
         public List<string> Sides = new List<string>();   // Front, Right, Back, Left, Top, Bottom (order of NodeViews.AllSides)
         public bool View3D = true;
         public bool Rotate;                               // sides turned to the nearest column (object) face
+        public bool Dims; public ElementId DimType;       // dimensions and their type from the project
         public bool UseBox;                               // limits = section box of the open 3D view
     }
 
@@ -400,13 +401,13 @@ namespace Ook.Steel.Core
         /// <summary>One view made by the tool, with what it was made for.</summary>
         class Made
         {
-            public View View; public string Name, Side, Letter; public int Scale; public bool Rotate, UseBox;
-            public HashSet<string> Conns = new HashSet<string>(), Els = new HashSet<string>();
+            public View View; public string Name, Side, Letter; public int Scale; public bool Rotate, UseBox, Dims; public string DimType = "";
+            public HashSet<string> Conns = new HashSet<string>(), Els = new HashSet<string>(), Auto = new HashSet<string>();   // Auto: break lines and dimensions of the tool
 
             public void Save()
             {
-                var p = new ParamSet { ["name"] = Name, ["side"] = Side, ["letter"] = Letter, ["conns"] = string.Join(";", Conns), ["els"] = string.Join(";", Els) };
-                p.Set("scale", Scale); p.Set("rot", Rotate); p.Set("box", UseBox);
+                var p = new ParamSet { ["name"] = Name, ["side"] = Side, ["letter"] = Letter, ["conns"] = string.Join(";", Conns), ["els"] = string.Join(";", Els), ["auto"] = string.Join(";", Auto), ["dimtype"] = DimType };
+                p.Set("scale", Scale); p.Set("rot", Rotate); p.Set("box", UseBox); p.Set("dims", Dims);
                 var ent = new Entity(GetSchema()); ent.Set(FData, p.Serialize()); View.SetEntity(ent);
             }
         }
@@ -421,7 +422,7 @@ namespace Ook.Steel.Core
             {
                 var ent = v.GetEntity(sc); if (!ent.IsValid()) continue;
                 var p = ParamSet.Parse(ent.Get<string>(FData));
-                var m = new Made { View = v, Name = p.S("name"), Side = p.S("side"), Letter = p.S("letter"), Scale = p.I("scale", 10), Rotate = p.B("rot"), UseBox = p.B("box"), Conns = Set(p.S("conns")), Els = Set(p.S("els")) };
+                var m = new Made { View = v, Name = p.S("name"), Side = p.S("side"), Letter = p.S("letter"), Scale = p.I("scale", 10), Rotate = p.B("rot"), UseBox = p.B("box"), Conns = Set(p.S("conns")), Els = Set(p.S("els")), Auto = Set(p.S("auto")), Dims = p.B("dims"), DimType = p.S("dimtype") };
                 if (string.Equals(v.Name, m.Name + " " + m.Letter, StringComparison.CurrentCultureIgnoreCase)) res.Add(m);
             }
             return res;
@@ -448,6 +449,30 @@ namespace Ook.Steel.Core
             var views = AllMade(doc).Where(m => m.Conns.Contains(connId)).Select(m => m.View).OfType<ViewSection>().ToList();
             if (views.Count == 0) return;
             foreach (var v in views) WeldSymbols.Refresh(doc, v);
+            foreach (var set in AllMade(doc).Where(m => m.Conns.Contains(connId)).GroupBy(m => m.Name).ToList())
+                using (var t = new Transaction(doc, "Ook: node views")) { SelfTest.Quiet(t); t.Start(); Annotate(doc, set.ToList(), null); t.Commit(); }
+        }
+
+        /// <summary>Break lines and dimensions of one set of views. Inside a transaction.</summary>
+        static bool Annotate(Document doc, List<Made> set, Source src)
+        {
+            var secs = set.Where(m => m.View is ViewSection).ToList(); bool noAxes = false;
+            foreach (var m in secs)
+            {
+                var recs = m.Conns.Select(id => ConnectionStore.Load(doc, id)).Where(r => r != null).ToList();
+                var els = src?.Elements ?? m.Els.Select(doc.GetElement).Where(e => e != null).ToList();
+                bool Long(Element e) => IsColumn(e) || IsCat(e, BuiltInCategory.OST_StructuralFraming) && !Probe.IsPlate(e);
+                var parts = recs.SelectMany(r => r.Parts).Distinct().Select(doc.GetElement).Where(e => e != null).Concat(els.Where(e => !Long(e))).ToList();
+                var own = new HashSet<ElementId>(recs.SelectMany(r => r.Members).Concat(els.Where(Long).Select(e => e.Id)));
+                // members that belong to no connection of the node but cross the view are cut off too; plates and angles of connections are not
+                var members = new FilteredElementCollector(doc, m.View.Id).WhereElementIsNotElementType()
+                    .WherePasses(new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_Columns }))
+                    .Where(e => own.Contains(e.Id) || Long(e) && ConnectionStore.IdOf(e) == null && Size(e) > 500).ToList();
+                var type = doc.GetElement(m.DimType) is DimensionType dt ? dt.Id : ElementId.InvalidElementId;
+                m.Auto = new HashSet<string>(NodeAnnotations.Update(doc, m.View, members, parts, m.Auto, m.Dims, type, secs.Where(x => x != m && x.Dims).Select(x => x.View.ViewDirection).ToList()));
+                m.Save(); noAxes |= m.Dims && NodeAnnotations.NoBoltAxes;
+            }
+            return noAxes;
         }
 
         /// <summary>Names of all views of the model, with the views that have each.</summary>
@@ -462,7 +487,7 @@ namespace Ook.Steel.Core
             if (made.Count > 0)
             {
                 var set = made.GroupBy(m => m.Name).OrderByDescending(g => g.Max(m => Ids.Value(m.View.Id))).First().ToList(); // the latest set
-                o.Name = set[0].Name; o.Scale = set[0].Scale; o.Rotate = set[0].Rotate;
+                o.Name = set[0].Name; o.Scale = set[0].Scale; o.Rotate = set[0].Rotate; o.Dims = set.Any(m => m.Dims); o.DimType = (doc.GetElement(set[0].DimType) as DimensionType)?.Id;
                 if (src.BoxView != null) o.UseBox = set[0].UseBox || o.UseBox;
                 o.Sides = AllSides.Where(s => set.Any(a => a.Side == s)).ToList(); o.View3D = set.Any(a => a.Side == Id3D);
                 return o;
@@ -496,7 +521,7 @@ namespace Ook.Steel.Core
             };
         }
 
-        public class Outcome { public List<ElementId> Created = new List<ElementId>(), Updated = new List<ElementId>(); public List<string> Remade = new List<string>(); public Dictionary<string, ElementId> BySide = new Dictionary<string, ElementId>(); }
+        public class Outcome { public bool NoBoltAxes; public List<ElementId> Created = new List<ElementId>(), Updated = new List<ElementId>(); public List<string> Remade = new List<string>(); public Dictionary<string, ElementId> BySide = new Dictionary<string, ElementId>(); }
 
         /// <summary>Creates or updates the views inside an open transaction.</summary>
         public static Outcome Build(Document doc, Source src, NodeViewOptions o)
@@ -509,10 +534,13 @@ namespace Ook.Steel.Core
             var stored = MadeFor(doc, src).Where(m => string.Equals(m.Name, name, StringComparison.CurrentCultureIgnoreCase)).ToList();
             var letters = new HashSet<string>(stored.Select(m => m.Letter)); // a letter once given never moves to another side
             string Free() { var l = Enumerable.Range(0, 26).Select(i => ((char)('A' + i)).ToString()).First(x => !letters.Contains(x)); letters.Add(l); return l; }
+            var now = new List<Made>();
             void Remember(View v, string side, string letter)
             {
-                new Made { View = v, Name = name, Side = side, Letter = letter, Scale = o.Scale, Rotate = o.Rotate, UseBox = o.UseBox,
-                    Conns = new HashSet<string>(src.Conns.Select(c => c.Id)), Els = new HashSet<string>(src.Elements.Select(e => e.UniqueId)) }.Save();
+                now.Add(new Made { View = v, Name = name, Side = side, Letter = letter, Scale = o.Scale, Rotate = o.Rotate, UseBox = o.UseBox, Dims = o.Dims,
+                    DimType = o.DimType == null ? "" : doc.GetElement(o.DimType)?.UniqueId ?? "", Auto = stored.FirstOrDefault(m => m.Side == side)?.Auto ?? new HashSet<string>(),
+                    Conns = new HashSet<string>(src.Conns.Select(c => c.Id)), Els = new HashSet<string>(src.Elements.Select(e => e.UniqueId)) });
+                now[now.Count - 1].Save();
                 res.BySide[side] = v.Id;
             }
             var type = doc.GetDefaultElementTypeId(ElementTypeGroup.ViewTypeSection);
@@ -551,6 +579,8 @@ namespace Ook.Steel.Core
             doc.Regenerate();
             foreach (var side in AllSides)
                 if (res.BySide.TryGetValue(side, out var id)) WeldSymbols.Update(doc, (View)doc.GetElement(id));
+            // sides made earlier under this name and not ticked now stay in the project as they are
+            res.NoBoltAxes = Annotate(doc, now, src);
             return res;
         }
 
@@ -588,10 +618,10 @@ namespace Ook.Steel.Core
                     mark.Show(src.Conns.SelectMany(r => r.Members.Concat(r.Parts)).Select(doc.GetElement).Concat(src.Elements));
                     var before = MadeFor(doc, src).Select(m => m.Name).Distinct().ToList();
                     var w = new NodeViewsWindow(Initial(doc, src), b => Angle(doc, src, b), HasColumn(doc, src), NameCheck(doc, src),
-                        n => before.Contains(n, StringComparer.CurrentCultureIgnoreCase), src.BoxView != null, src.FromBox);
+                        n => before.Contains(n, StringComparer.CurrentCultureIgnoreCase), src.BoxView != null, src.FromBox, NodeAnnotations.Types(doc), NodeAnnotations.DefaultType(doc));
                     if (w.ShowDialog() != true) return Result.Cancelled;
                     Outcome res;
-                    Families.WeldLineFamily.Ensure(doc, w.Options.Scale);
+                    Families.WeldLineFamily.Ensure(doc, w.Options.Scale); NodeAnnotations.Ensure(doc);
                     using (var t = new Transaction(doc, "Ook: node views " + w.Options.Name))
                     {
                         t.Start(); res = Build(doc, src, w.Options);
@@ -602,6 +632,7 @@ namespace Ook.Steel.Core
                     if (res.Created.Count > 0) msg += Lang.T("Views created") + ":\n" + List(res.Created);
                     if (res.Updated.Count > 0) msg += (msg == "" ? "" : "\n\n") + Lang.T("Views updated") + ":\n" + List(res.Updated);
                     if (res.Remade.Count > 0) msg += "\n\n" + Lang.T("Made anew because the node or its direction changed (dimensions in them are lost)") + ": " + string.Join(", ", res.Remade);
+                    if (w.Options.Dims && res.NoBoltAxes) msg += "\n\n" + Lang.T("The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then update the views.");
                     Log.Write("Node views 1:" + w.Options.Scale + ": " + msg.Replace("\n", " "));
                     Msg.Info(msg);
                     return Result.Succeeded;

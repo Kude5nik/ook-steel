@@ -31,7 +31,7 @@ namespace Ook.Steel.Core.UI
         readonly Dictionary<string, Button> _btn = new Dictionary<string, Button>();
         readonly CheckBox _onlySel;
 
-        public ManagerWindow(Func<List<MgrGroup>> load, int selectedInModel, Func<string, MgrRow, bool, bool> act)
+        public ManagerWindow(Func<List<MgrGroup>> load, int selectedInModel, int connections, bool checkShown, Func<string, MgrRow, bool, bool> act)
         {
             _load = load; _act = act;
             Look.OwnByRevit(this);
@@ -51,6 +51,8 @@ namespace Ook.Steel.Core.UI
             files.Children.Add(Btn("import", "Import templates…", false));
             bottom.Children.Add(files);
             root.Children.Add(bottom);
+
+            var check = CheckBar(connections, checkShown); DockPanel.SetDock(check, Dock.Top); root.Children.Add(check);
 
             _onlySel = new CheckBox
             {
@@ -78,6 +80,26 @@ namespace Ook.Steel.Core.UI
 
             _tree.SelectedItemChanged += (s, e) => Update();
             Fill(null);
+        }
+
+        /// <summary>The check of all connections (it was a ribbon button before, Pavel 2026-12-23): a large button with a traffic light, and beside it, while
+        /// the view shows the colours, the button that removes them.</summary>
+        FrameworkElement CheckBar(int connections, bool shown)
+        {
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+            var light = new StackPanel { Background = new SolidColorBrush(Color.FromRgb(0x33, 0x38, 0x3e)), Margin = new Thickness(0, 0, 12, 0) };
+            foreach (var c in new[] { Color.FromRgb(214, 64, 52), Color.FromRgb(232, 186, 40), Color.FromRgb(96, 170, 96) })
+                light.Children.Add(new System.Windows.Shapes.Ellipse { Width = 11, Height = 11, Margin = new Thickness(4, 2.5, 4, 2.5), Fill = new SolidColorBrush(c) });
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = Lang.T(shown ? "Check all connections again" : "Check all connections"), FontSize = 15, FontWeight = FontWeights.SemiBold });
+            text.Children.Add(new TextBlock { Text = Lang.T("Colours them in the open view: green, yellow, red"), FontSize = 11, Foreground = Brushes.DimGray });
+            var inside = new StackPanel { Orientation = Orientation.Horizontal }; inside.Children.Add(light); inside.Children.Add(text);
+            var b = Btn("check", "", false); b.Content = inside; b.Padding = new Thickness(10, 6, 16, 6); b.IsEnabled = connections > 0; bar.Children.Add(b);
+            if (shown)
+            {
+                var off = Btn("uncheck", "Switch off the check colours", false); off.VerticalContentAlignment = VerticalAlignment.Center; off.Padding = new Thickness(14, 4, 14, 4); bar.Children.Add(off);
+            }
+            return bar;
         }
 
         Button Btn(string key, string text, bool stack = true)

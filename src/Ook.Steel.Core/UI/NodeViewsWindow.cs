@@ -17,7 +17,7 @@ namespace Ook.Steel.Core.UI
         readonly TextBox _own = new TextBox { Width = 50, Padding = new Thickness(2), VerticalContentAlignment = VerticalAlignment.Center };
         readonly List<RadioButton> _scales = new List<RadioButton>();
         readonly Dictionary<string, CheckBox> _sides = new Dictionary<string, CheckBox>();
-        readonly CheckBox _v3d, _rot, _box;
+        readonly CheckBox _v3d, _rot, _box, _dims; readonly ComboBox _dimType;
         readonly TextBlock _rotText = new TextBlock { TextWrapping = TextWrapping.Wrap };
         readonly Func<bool, double> _angle; readonly bool _hasColumn;
         readonly TextBlock _msg = new TextBlock { TextWrapping = TextWrapping.Wrap, MinHeight = 34, Margin = new Thickness(0, 10, 0, 0) };
@@ -30,7 +30,7 @@ namespace Ook.Steel.Core.UI
         /// <param name="angle">turn of the views in plan for "limits from the section box" off/on</param>
         /// <param name="hasSet">views with this name were made earlier for the same objects (they are updated)</param>
         /// <param name="box">the open 3D view has a section box; <paramref name="boxOnly"/>: nothing else was selected, so the box is the only limit</param>
-        public NodeViewsWindow(NodeViewOptions o, Func<bool, double> angle, bool hasColumn, Func<string, string> nameProblem, Func<string, bool> hasSet, bool box, bool boxOnly)
+        public NodeViewsWindow(NodeViewOptions o, Func<bool, double> angle, bool hasColumn, Func<string, string> nameProblem, Func<string, bool> hasSet, bool box, bool boxOnly, List<Autodesk.Revit.DB.DimensionType> dimTypes, Autodesk.Revit.DB.ElementId dimDefault)
         {
             Options = o; _nameProblem = nameProblem; _hasSet = hasSet; _angle = angle; _hasColumn = hasColumn;
             Look.OwnByRevit(this);
@@ -85,6 +85,12 @@ namespace Ook.Steel.Core.UI
             _own.GotKeyboardFocus += (s, e) => own.IsChecked = true; _own.TextChanged += (s, e) => Check();
             sc.Children.Add(_own); root.Children.Add(sc);
 
+            _dims = new CheckBox { IsChecked = o.Dims && dimTypes.Count > 0, IsEnabled = dimTypes.Count > 0, Margin = new Thickness(0, 14, 0, 0), Content = Lang.T("Dimensions: bolts, plates, gap"),
+                ToolTip = Lang.T("They stand outside the picture. In crowded nodes move some of them by hand; your own dimensions stay when the views are updated.") };
+            _dimType = new ComboBox { ItemsSource = dimTypes, DisplayMemberPath = "Name", Margin = new Thickness(18, 6, 0, 0), SelectedItem = dimTypes.FirstOrDefault(t => t.Id == o.DimType) ?? dimTypes.FirstOrDefault(t => t.Id == dimDefault) ?? dimTypes.FirstOrDefault() };
+            _dims.Checked += (s, e) => Check(); _dims.Unchecked += (s, e) => Check(); _dimType.SelectionChanged += (s, e) => Check();
+            root.Children.Add(_dims); root.Children.Add(_dimType);
+
             root.Children.Add(_msg);
             var bp = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
             _ok = new Button { Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
@@ -109,6 +115,7 @@ namespace Ook.Steel.Core.UI
             if (!_ready) return false;
             Options.Name = _name.Text.Trim(); Options.Scale = ScaleValue(); Options.View3D = _v3d.IsChecked == true;
             Options.UseBox = _box.Visibility == Visibility.Visible && _box.IsChecked == true;
+            Options.Dims = _dims.IsChecked == true; Options.DimType = (_dimType.SelectedItem as Autodesk.Revit.DB.DimensionType)?.Id; _dimType.IsEnabled = Options.Dims;
             double a = _angle(Options.UseBox);
             _rot.Visibility = Math.Abs(a) < 0.1 ? Visibility.Collapsed : Visibility.Visible;
             Options.Rotate = _rot.Visibility == Visibility.Visible && _rot.IsChecked == true;

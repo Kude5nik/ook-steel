@@ -31,20 +31,53 @@ namespace Ook.Steel.Core.Families
             }
         }
 
-        public static Result Run(UIApplication ui)
+        /// <summary>What is drawn in a detail family.</summary>
+        static void Dump(Document fd)
+        {
+            Line($"{fd.Title}: {fd.OwnerFamily.FamilyPlacementType}, category {fd.OwnerFamily.FamilyCategory?.Name}");
+            foreach (FamilyParameter p in fd.FamilyManager.Parameters) Line($"  parameter '{p.Definition.Name}' {(p.IsInstance ? "instance" : "type")} {p.StorageType} [{p.Formula}] {fd.FamilyManager.CurrentType?.AsValueString(p)}, {p.AssociatedParameters.Size} link(s)");
+            foreach (var e in new FilteredElementCollector(fd).WhereElementIsNotElementType().Where(e => e is CurveElement || e is FilledRegion || e is FamilyInstance || e is ReferencePlane || e is Dimension || e is Group))
+            {
+                string s = e is CurveElement c ? $"{c.LineStyle?.Name} {Log.P(c.GeometryCurve.IsBound ? c.GeometryCurve.GetEndPoint(0) : null)} .. {Log.P(c.GeometryCurve.IsBound ? c.GeometryCurve.GetEndPoint(1) : null)} {c.GeometryCurve.GetType().Name}"
+                    : e is FilledRegion r ? $"mask {r.IsMasking}, " + string.Join(" | ", r.GetBoundaries().SelectMany(l => l).Select(l => Log.P(l.GetEndPoint(0))))
+                    : e is FamilyInstance i ? $"{i.Symbol.FamilyName} : {i.Symbol.Name} at {Log.P((i.Location as LocationPoint)?.Point)}"
+                    : e is ReferencePlane q ? $"'{q.Name}' {Log.P(q.BubbleEnd)} .. {Log.P(q.FreeEnd)}" : e is Dimension d ? $"label {(LabelOf(d))}, {d.ValueString}, equal {(d.NumberOfSegments > 1 ? d.AreSegmentsEqual.ToString() : "-")}" : e.Name;
+                Line($"  {e.GetType().Name} {e.Id} {s}");
+            }
+        }
+        static string LabelOf(Dimension d) { try { return d.FamilyLabel?.Definition.Name ?? "-"; } catch { return "-"; } }
+
+        public static Result Run(UIApplication ui) => Run(ui, null);
+        /// <param name="only">resource names; null: all</param>
+        public static Result Run(UIApplication ui, string[] only)
         {
             var dir = Path.Combine(Path.GetDirectoryName(Log.PathName), "english"); Directory.CreateDirectory(dir);
-            int bad = 0;
-            foreach (var res in new[] { "Plate", "Bolts", "AngleEqual", "AngleUnequal", "Cutter", "WeldBase" })
+            int bad = 0; bool keepNested = false;
+            foreach (var res in only ?? new[] { "Plate", "Bolts", "AngleEqual", "AngleUnequal", "Cutter", "WeldBase", "BreakLine" })
             {
+                keepNested = res == "Bolts";     // its nested families are linked through shared parameters, see Convert
+            again:
                 Document fd = null; var dst = Path.Combine(dir, res + ".rfa");
                 try
                 {
                     if (File.Exists(dst)) File.Delete(dst);
                     fd = ui.Application.OpenDocumentFile(FamilyService.ExtractResource(res + ".rfa", "src_" + res + ".rfa"));
+                    // names and standards are typed in the project, not made by a formula (Pavel 2026-12-23)
+                    if (res == "Plate" || res.StartsWith("Angle")) Do(fd, "free texts", () =>
+                    {
+                        foreach (var n in new[] { ParamNames.Standard, ParamNames.ProfileName, ParamNames.Profile, ParamNames.Description })
+                            if (ParamNames.Get(fd.FamilyManager, n) is FamilyParameter q && q.IsDeterminedByFormula) { Line($"{res}: formula of '{n}' removed: {q.Formula}"); fd.FamilyManager.SetFormula(q, null); }
+                    });
+                    if (res == "BreakLine") Dump(fd);
+                    // start values of a placed bolt, the same for all types: the plugin sets them for every bolt
+                    if (res == "Bolts") foreach (var n in fd.FamilyManager.Types.Cast<FamilyType>().Select(t => t.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToList())
+                    {
+                        Do(fd, "type", () => fd.FamilyManager.CurrentType = fd.FamilyManager.Types.Cast<FamilyType>().First(t => t.Name == n));
+                        Do(fd, "start values", () => { foreach (var (q, v) in new[] { (ParamNames.Grip, U.Ft(50)), (ParamNames.BoltLength, U.Ft(150)), (ParamNames.BoltMass, 0.0) }) fd.FamilyManager.Set(ParamNames.Get(fd.FamilyManager, q), v); });
+                    }
                     if (res.StartsWith("Angle")) OneAngle(fd, res == "AngleEqual");
                     var before = Snapshot(fd);
-                    Convert(ui.Application, fd, false);
+                    Convert(ui.Application, fd, false, keepNested);
                     bool ok = res != "Bolts" || FamilyProbe.SetSizes(fd, Line);
                     if (!ok) Line("Bolts: sizes are WRONG");
                     ok &= Same(res, before, Snapshot(fd));
@@ -54,10 +87,26 @@ namespace Ook.Steel.Core.Families
                         {
                             fd.FamilyManager.CurrentType = t;
                             fd.FamilyManager.Set(ParamNames.Get(fd.FamilyManager, ParamNames.Standard), FamilyService.PlateStandard);
+                            Line($"plate type {t.Name}: " + string.Join("; ", new[] { ParamNames.ProfileName, ParamNames.Profile }.Select(n => n + " = " + (ParamNames.Get(fd.FamilyManager, n) is FamilyParameter q ? t.AsString(q) : "-"))));
                             fd.FamilyManager.Set(ParamNames.Get(fd.FamilyManager, ParamNames.Description), "Hot-rolled steel plate");
                         }
                     });
                     if (res == "Bolts") BlindBolt.AddSwitch(fd);
+                    if (res == "Bolts") Do(fd, "references", () =>
+                    {
+                        // dimensions hold on to the axes of the bolt: both centre planes have to be references of their kind
+                        foreach (var rp in new FilteredElementCollector(fd).OfClass(typeof(ReferencePlane)).Cast<ReferencePlane>())
+                        {
+                            var q = rp.get_Parameter(BuiltInParameter.ELEM_REFERENCE_NAME); int was = q?.AsInteger() ?? -1; int want = rp.Name == "Center (Left/Right)" ? 1 : rp.Name == "Center (Front/Back)" ? 4 : was;
+                            if (q != null && !q.IsReadOnly && want != was) q.Set(want);
+                            Line($"Bolts: plane '{rp.Name}' normal {Log.P(rp.Normal)} at {Log.P(rp.BubbleEnd)}, reference {was} -> {q?.AsInteger()}");
+                        }
+                    });
+                    if (!ok && !keepNested)
+                    {
+                        // once more from the start: the shared parameters inside the nested families keep their names (nobody sees them in a project)
+                        Line(res + ": again, nested shared parameters stay as they are"); fd.Close(false); fd = null; keepNested = true; goto again;
+                    }
                     if (!ok) { bad++; Line(res + " NOT saved"); continue; }
                     fd.SaveAs(dst, new SaveAsOptions { OverwriteExistingFile = true, MaximumBackups = 1, Compact = true });
                     Line($"{res} saved: {dst}");
@@ -72,16 +121,22 @@ namespace Ook.Steel.Core.Families
 
         // ---------- conversion ----------
         /// <summary>nested: shared parameters of a nested family become ordinary ones, so that they do not meet those of the host family.</summary>
-        static void Convert(Application app, Document fd, bool nested)
+        static void Convert(Application app, Document fd, bool nested, bool keepNested)
         {
-            foreach (var nf in new FilteredElementCollector(fd).OfClass(typeof(Family)).Cast<Family>().Where(f => f.IsEditable && !string.IsNullOrEmpty(f.Name)).ToList()) Nested(app, fd, nf);
             var fm = fd.FamilyManager;
+            var inner = new FilteredElementCollector(fd).OfClass(typeof(Family)).Cast<Family>().Where(f => f.IsEditable && !string.IsNullOrEmpty(f.Name)).ToList();
+            // the bolt (keepNested): its shared parameters become ordinary ones and the definitions inside the nested families stay untouched. Making them
+            // anew under English names deletes the links. What schedules need comes from the project (ShopParams), the same way for bolts and welds.
+            var links = inner.ToDictionary(f => f.Id, f => Links(fd, f, keepNested));
+            foreach (var nf in inner) Nested(app, fd, nf, keepNested, links[nf.Id]);
             foreach (var p in fm.Parameters.Cast<FamilyParameter>().Where(p => ParamNames.HasCyrillic(p.Definition.Name) && !BuiltIn(p)).ToList())
             {
                 string old = p.Definition.Name, en = ParamNames.English(old); bool shared = p.IsShared, inst = p.IsInstance;
+                if (nested && shared && keepNested) continue;
                 if (en == null) { Line($"{fd.Title}: LEFT parameter '{old}'"); continue; }
                 if (!shared) Do(fd, "rename", () => fm.RenameParameter(p, en));
                 else if (nested) Do(fd, "rename", () => fm.ReplaceParameter(p, en, p.Definition.GetGroupTypeId(), inst));
+                else if (keepNested) Do(fd, "rename", () => fm.ReplaceParameter(p, en = Inner(old, en), p.Definition.GetGroupTypeId(), inst));
                 else Shared(app, fd, p, en);
                 Line($"{fd.Title}: parameter '{old}' -> '{en}'{(shared ? " (shared)" : "")}");
             }
@@ -103,6 +158,9 @@ namespace Ook.Steel.Core.Families
             var cat = fd.OwnerFamily.FamilyCategory;
             if (cat != null) foreach (Category c in cat.SubCategories) if (Ids.Value(c.Id) > 0 && ParamNames.HasCyrillic(c.Name)) Line($"{fd.Title}: LEFT subcategory '{c.Name}'");
         }
+
+        /// <summary>Names inside the bolt family that must not look like the schedule parameters of the project.</summary>
+        static string Inner(string old, string en) => old == "Рзм.Длина" ? ParamNames.ShankLength : old == "Мрк.МаркаКонструкции" ? "Inner Mark" : old == "Мтрл.КлассПрочности" ? ParamNames.BoltGrade : en;
 
         static bool BuiltIn(FamilyParameter p) => p.Definition is InternalDefinition d && d.BuiltInParameter != BuiltInParameter.INVALID;
 
@@ -127,41 +185,55 @@ namespace Ook.Steel.Core.Families
             finally { try { if (user != null) app.SharedParametersFilename = user; } catch (Exception ex) { Line("shared parameter file not restored: " + ex.Message); } }
         }
 
-        static void Nested(Application app, Document fd, Family nf)
+        class Link { public ElementId Id; public string Name, Assoc; public Guid? Guid; public object Val; }
+
+        /// <summary>Links and own values of the parameters of a nested family that change their names or are shared: Revit finds them by name after
+        /// loading and would lose them.</summary>
+        static List<Link> Links(Document fd, Family nf, bool shared)
+        {
+            var keep = new List<Link>(); var fm = fd.FamilyManager;
+            foreach (var e in Elements(fd, nf))
+                foreach (Parameter p in e.Parameters)
+                {
+                    if (p.Definition is InternalDefinition d && d.BuiltInParameter != BuiltInParameter.INVALID) continue;
+                    bool guid = shared && p.IsShared; string en = ParamNames.English(p.Definition.Name);
+                    if (!guid && !ParamNames.HasCyrillic(p.Definition.Name)) continue;
+                    keep.Add(new Link { Id = e.Id, Name = en ?? p.Definition.Name, Guid = guid ? p.GUID : (Guid?)null, Assoc = Assoc(fm, p),
+                        Val = p.IsReadOnly ? null : p.StorageType == StorageType.Double ? p.AsDouble() : p.StorageType == StorageType.Integer ? p.AsInteger() : p.StorageType == StorageType.String ? p.AsString() : (object)null });
+                }
+            return keep;
+        }
+        static List<Element> Elements(Document fd, Family nf) =>
+            FamilyService.Symbols(nf).Cast<Element>().Concat(new FilteredElementCollector(fd).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>().Where(i => i.Symbol.Family.Id == nf.Id)).ToList();
+
+        static void Nested(Application app, Document fd, Family nf, bool keepShared, List<Link> keep)
         {
             string name = nf.Name; var nd = fd.EditFamily(nf);
             try
             {
-                var pars = nd.FamilyManager.Parameters.Cast<FamilyParameter>().Where(p => !BuiltIn(p)).Select(p => p.Definition.Name).Where(ParamNames.HasCyrillic).ToList();
+                var pars = nd.FamilyManager.Parameters.Cast<FamilyParameter>().Where(p => !BuiltIn(p) && !(keepShared && p.IsShared)).Select(p => p.Definition.Name).Where(ParamNames.HasCyrillic).ToList();
                 bool inside = pars.Count > 0 || nd.FamilyManager.Types.Cast<FamilyType>().Any(t => ParamNames.HasCyrillic(t.Name));
-                if (!inside && !ParamNames.HasCyrillic(name)) return;
+                if (!inside && !keepShared && !ParamNames.HasCyrillic(name)) return;
                 var fm = fd.FamilyManager;
-                // links and own values of the parameters that change their names: Revit finds them by name after loading and would lose them
-                var keep = new List<(ElementId id, string en, string assoc, object val)>();
-                var elems = FamilyService.Symbols(nf).Cast<Element>().Concat(new FilteredElementCollector(fd).OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>().Where(i => i.Symbol.Family.Id == nf.Id)).ToList();
-                foreach (var e in elems)
-                    foreach (Parameter p in e.Parameters)
-                        if (pars.Contains(p.Definition.Name) && ParamNames.English(p.Definition.Name) is string en)
-                            keep.Add((e.Id, en, Assoc(fm, p), p.IsReadOnly ? null : p.StorageType == StorageType.Double ? p.AsDouble() : p.StorageType == StorageType.Integer ? p.AsInteger() : p.StorageType == StorageType.String ? p.AsString() : (object)null));
-                if (pars.Count > 0 || inside)
+                if (pars.Count > 0 || inside || keepShared && keep.Count > 0)
                 {
-                    Convert(app, nd, true);
+                    Convert(app, nd, true, keepShared);
                     Do(fd, "nested types", () => { foreach (var s in FamilyService.Symbols(nf)) if (ParamNames.HasCyrillic(s.Name) && ParamNames.English(s.Name) is string en) s.Name = en; });
                     nd.LoadFamily(fd, new Overwrite());
                     Do(fd, "links of " + name, () =>
                     {
                         foreach (var k in keep)
                         {
-                            var q = fd.GetElement(k.id)?.LookupParameter(k.en);
-                            if (q == null) { Line($"{name}: no '{k.en}' after loading"); continue; }
+                            var e = fd.GetElement(k.Id); var q = k.Guid is Guid g ? e?.get_Parameter(g) : e?.LookupParameter(k.Name); string to = k.Assoc == null ? null : ParamNames.English(k.Assoc) ?? k.Assoc;
+                            if (q == null) { Line($"{name}: no '{k.Name}' after loading"); continue; }
                             try
                             {
-                                if (k.assoc != null) { if (Assoc(fm, q) != k.assoc) fm.AssociateElementParameterToFamilyParameter(q, fm.get_Parameter(k.assoc)); }
-                                else if (!q.IsReadOnly && k.val is double d) q.Set(d);
-                                else if (!q.IsReadOnly && k.val is int i) q.Set(i);
-                                else if (!q.IsReadOnly && k.val is string s) q.Set(s);
+                                if (to != null) { if (fm.get_Parameter(to) == null) to = k.Assoc; if (Assoc(fm, q) != to) { fm.AssociateElementParameterToFamilyParameter(q, fm.get_Parameter(to)); Line($"{name}: '{k.Name}' linked to '{to}' again"); } }
+                                else if (!q.IsReadOnly && k.Val is double d) q.Set(d);
+                                else if (!q.IsReadOnly && k.Val is int i) q.Set(i);
+                                else if (!q.IsReadOnly && k.Val is string s) q.Set(s);
                             }
-                            catch (Exception ex) { Line($"{name}: '{k.en}' <- {k.assoc ?? "value"}: {ex.Message}"); }
+                            catch (Exception ex) { Line($"{name}: '{k.Name}' <- {k.Assoc ?? "value"}: {ex.Message} (can {fm.CanElementParameterBeAssociated(q)}, read-only {q.IsReadOnly}, shared {q.IsShared}, {e.GetType().Name})"); }
                         }
                     });
                 }
@@ -209,7 +281,9 @@ namespace Ook.Steel.Core.Families
                     {
                         if (BuiltIn(p) || p.StorageType == StorageType.ElementId) continue;
                         object v = p.StorageType == StorageType.Double ? (object)(ft.AsDouble(p) is double d ? Math.Round(d, 7) : 0) : p.StorageType == StorageType.Integer ? ft.AsInteger(p) ?? 0 : (object)(ft.AsString(p) ?? "");
-                        res[tn + (ParamNames.English(p.Definition.Name) ?? p.Definition.Name)] = $"{v}, {p.AssociatedParameters.Size} link(s), {(p.IsInstance ? "instance" : "type")}{(p.IsDeterminedByFormula ? ", formula" : "")}{(p.IsShared ? ", " + p.GUID : "")}";
+                        string pn = p.Definition.Name; if (pn == ParamNames.BoltMass || pn == "МассаБолта") v = "start value";   // set by the plugin for every bolt
+                        bool bolt = pn == "Рзм.Длина" || pn == "Мрк.МаркаКонструкции" || pn == "Мтрл.КлассПрочности" ? fm.get_Parameter("ТолщинаКрепления") != null : pn == ParamNames.ShankLength || pn == "Inner Mark" || pn == ParamNames.BoltGrade;
+                        res[tn + (bolt ? Inner(pn, pn) : ParamNames.English(pn) ?? pn)] = $"{v}, {p.AssociatedParameters.Size} link(s), {(p.IsInstance ? "instance" : "type")}{(p.IsDeterminedByFormula ? ", formula" : "")}{(p.IsShared && !bolt ? ", " + p.GUID : "")}";
                     }
                     var solids = new FilteredElementCollector(fd).WherePasses(new LogicalOrFilter(new ElementClassFilter(typeof(GenericForm)), new ElementClassFilter(typeof(FamilyInstance)))).SelectMany(e => GeoUtil.Solids(e)).Where(s => s.Volume > 1e-9).ToList();
                     var pts = solids.SelectMany(s => s.Edges.Cast<Edge>().SelectMany(e => e.Tessellate())).ToList();
@@ -246,6 +320,7 @@ namespace Ook.Steel.Core.Families
                     Line($"in a project: {f.Name}, types {string.Join(", ", FamilyService.Symbols(f).Select(s => s.Name))}");
                 }
                 foreach (var m in new FilteredElementCollector(doc).OfClass(typeof(Material)).Where(m => !had.Contains(m.Id))) Line("in a project: material " + m.Name);
+                foreach (var s in new FilteredElementCollector(doc).OfClass(typeof(SharedParameterElement))) Line("in a project: shared parameter " + s.Name + " " + ((SharedParameterElement)s).GuidValue);
                 foreach (var f in new FilteredElementCollector(doc).OfClass(typeof(Family)).Where(f => ParamNames.HasCyrillic(f.Name))) Line("in a project: family " + f.Name);
             }
             finally { doc.Close(false); }

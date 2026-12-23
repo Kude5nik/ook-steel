@@ -28,7 +28,8 @@ namespace Ook.Steel.Core
                     else if (e != null) foreach (var x in ConnectionStore.ConnectionsOfMember(doc, e.Id)) sel.Add(x);
                 }
                 ManagerWindow w = null;
-                w = new ManagerWindow(() => Load(doc), sel.Count, (a, row, only) => Act(uidoc, w, a, row, only ? sel : null));
+                var all = ConnectionStore.All(doc);
+                w = new ManagerWindow(() => Load(doc), sel.Count, all.Count, Status.Shown(doc, doc.ActiveView, all), (a, row, only) => Act(uidoc, w, a, row, only ? sel : null));
                 w.ShowDialog();
                 return Result.Succeeded;
             }
@@ -86,6 +87,8 @@ namespace Ook.Steel.Core
             var doc = uidoc.Document;
             switch (a)
             {
+                case "check": Status.Command(uidoc); return true;
+                case "uncheck": Status.Clear(doc); return true;
                 case "export": Export(doc, w); return false;
                 case "import": Import(doc, w); return false;
                 case "catalog":

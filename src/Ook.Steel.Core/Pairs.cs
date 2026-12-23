@@ -135,7 +135,8 @@ namespace Ook.Steel.Core
         public static string Key(ElementId a, ElementId b) => Ids.Value(a) + "|" + Ids.Value(b);
 
         /// <summary>Member sets that already carry an Ook connection (same members, any subtype).</summary>
-        public static HashSet<string> Connected(Document doc)
+        public static HashSet<string> Connected(Document doc) => Geometry.Measure.Of(doc, "connected", () => ConnectedNow(doc));
+        static HashSet<string> ConnectedNow(Document doc)
         {
             var set = new HashSet<string>();
             foreach (var r in ConnectionStore.All(doc))

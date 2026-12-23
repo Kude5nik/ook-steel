@@ -44,6 +44,7 @@ namespace Ook.Steel.Core
         /// Returns false when they could not be created; connections are still built, only marks and status are not written.</summary>
         public static bool Ensure(Document doc)
         {
+            EnsureNames(doc);
             var cats = Categories(doc);
             if (Bound(doc, MarkGuid, cats) && Bound(doc, StatusGuid, cats) && Bound(doc, RoleGuid, cats)) return true;
             if (doc.IsFamilyDocument || _failed.Contains(doc.PathName + "|" + doc.Title)) return false;
@@ -103,6 +104,107 @@ namespace Ook.Steel.Core
                 try { if (old != null) app.SharedParametersFilename = old; } catch (Exception ex) { Log.Write("Shared parameter file not restored: " + ex.Message); }
                 try { File.Delete(tmp); } catch { }
             }
+        }
+
+        public static readonly Guid MassGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a04"), SizeGuid = new Guid("0f3e6a52-7c1d-4b8e-9a51-3d2c6e8b4a05");
+        public static readonly Guid LengthGuid = new Guid("748a2515-4cc9-4b74-9a69-339a8d65a212"), ClassGuid = new Guid("4d81aeb6-b3dc-41f7-94b3-f4f3716c5ac6"), AssemblyGuid = new Guid("5d369dfb-17a2-4ae2-a1a1-bdfc33ba7405");
+        public const string MassName = "Ook Mass", SizeName = "Ook Size";
+
+        /// <summary>What schedules need beside the plugin's own marks (Pavel 2026-12-23: without good schedules nobody uses the plugin). The first five are
+        /// the shared parameters of Pavel's plate and angle families, given here to bolts and welds too; the last two are written for every part.</summary>
+        static readonly (Guid g, string name, bool type, bool number, BuiltInCategory[] cats, string desc)[] ForSchedules =
+        {
+            (FamilyService.StandardGuid, ParamNames.Standard, true, false, new[] { BuiltInCategory.OST_StructConnections }, "Standard of the bolt or weld, free text"),
+            (FamilyService.NameGuid, ParamNames.ProfileName, true, false, new[] { BuiltInCategory.OST_StructConnections }, "Name in schedules, free text"),
+            (ClassGuid, ParamNames.StrengthClass, true, false, new[] { BuiltInCategory.OST_StructConnections }, "Strength class of the bolt, free text"),
+            (AssemblyGuid, ParamNames.AssemblyMark, false, false, Cats, "Assembly mark, free for the user"),
+            (LengthGuid, ParamNames.PlateLength, false, true, new[] { BuiltInCategory.OST_StructConnections }, "Bolt length or weld length, written by Ook Steel"),
+            (MassGuid, MassName, false, true, new[] { BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_StructConnections }, "Mass of the plate, angle, bolt set or weld, written by Ook Steel"),
+            (SizeGuid, SizeName, false, false, new[] { BuiltInCategory.OST_StructuralFraming, BuiltInCategory.OST_StructConnections }, "Size of the part in one text, written by Ook Steel"),
+        };
+
+        /// <summary>Binds the schedule parameters. A project that already has one under another name keeps that name: Revit knows a shared parameter by its
+        /// GUID. A binding of the user only gets the missing categories.</summary>
+        static void EnsureNames(Document doc)
+        {
+            string key = "names|" + doc.PathName + "|" + doc.Title;
+            if (doc.IsFamilyDocument || _failed.Contains(key)) return;
+            List<Category> Of(BuiltInCategory[] cs) => Categories(doc).Where(c => cs.Any(x => Ids.Value(c.Id) == (long)x)).ToList();
+            ElementBinding Binding(Guid g) => SharedParameterElement.Lookup(doc, g) is SharedParameterElement s ? doc.ParameterBindings.get_Item(s.GetDefinition()) as ElementBinding : null;
+            var missing = ForSchedules.Where(w => { var b = Binding(w.g); return Of(w.cats).Any(c => b?.Categories.Contains(c) != true); }).ToList(); if (missing.Count == 0) return;
+            var app = doc.Application; string old = null, tmp = Path.Combine(Path.GetTempPath(), "OokSteel_names_" + Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                old = app.SharedParametersFilename; File.WriteAllText(tmp, ""); app.SharedParametersFilename = tmp;
+                var grp = (app.OpenSharedParameterFile() ?? throw new OokException("Shared parameter file could not be opened.")).Groups.Create("Ook");
+                foreach (var w in missing)
+                    using (var t = new Transaction(doc, "Ook: parameters"))
+                        try
+                        {
+                            t.Start();
+                            var own = SharedParameterElement.Lookup(doc, w.g)?.GetDefinition(); var b = Binding(w.g); bool ok;
+                            if (b != null) { foreach (var c in Of(w.cats)) b.Categories.Insert(c); ok = doc.ParameterBindings.ReInsert(own, b); }
+                            else
+                            {
+                                var cs = app.Create.NewCategorySet(); foreach (var c in Of(w.cats)) cs.Insert(c);
+                                var bind = w.type ? (ElementBinding)app.Create.NewTypeBinding(cs) : app.Create.NewInstanceBinding(cs);
+                                ok = own != null && doc.ParameterBindings.Insert(own, bind, GroupTypeId.IdentityData);
+                                if (!ok)
+                                {
+                                    var spec = !w.number ? SpecTypeId.String.Text : w.g == MassGuid ? SpecTypeId.Mass : SpecTypeId.Length;
+                                    ok = doc.ParameterBindings.Insert(grp.Definitions.Create(new ExternalDefinitionCreationOptions(w.name, spec) { GUID = w.g, UserModifiable = true, Description = w.desc }), bind, GroupTypeId.IdentityData);
+                                }
+                            }
+                            if (!ok) throw new OokException("not added");
+                            if (t.Commit() != TransactionStatus.Committed) throw new OokException("rolled back");
+                            Log.Write($"Schedule parameter {w.name}: bound as '{SharedParameterElement.Lookup(doc, w.g)?.Name}'");
+                        }
+                        catch (Exception ex) { _failed.Add(key); if (t.GetStatus() == TransactionStatus.Started) t.RollBack(); Log.Write($"Schedule parameter {w.name}: {ex.Message}"); }
+            }
+            catch (Exception ex) { _failed.Add(key); Log.Write("Schedule parameters: " + ex); }
+            finally
+            {
+                try { if (old != null) app.SharedParametersFilename = old; } catch (Exception ex) { Log.Write("Shared parameter file not restored: " + ex.Message); }
+                try { File.Delete(tmp); } catch { }
+            }
+        }
+
+        const double Steel = 7850; // kg/m³
+
+        /// <summary>Length, mass and size of every part for schedules, measured from the model: after a build and with every check of the connections, so
+        /// a part changed by hand gets its new values there. Inside a transaction.</summary>
+        public static void Fill(Document doc, ConnectionRecord rec)
+        {
+            foreach (var fi in rec.Parts.Where(id => !rec.Members.Contains(id)).Select(doc.GetElement).OfType<FamilyInstance>())
+                try
+                {
+                    double Mm(string n) => U.Mm((ParamNames.Get(fi, n) ?? ParamNames.Get(fi.Symbol, n))?.AsDouble() ?? 0);
+                    double Kg(string n) => (ParamNames.Get(fi, n) ?? ParamNames.Get(fi.Symbol, n))?.AsDouble() ?? 0;
+                    bool On(string n) => (ParamNames.Get(fi, n) ?? ParamNames.Get(fi.Symbol, n))?.AsInteger() == 1;
+                    double mass = GeoUtil.Solids(fi).Sum(s => s.Volume) * 0.0283168466 * Steel, len = 0; string size;
+                    if (Probe.IsBolt(fi))
+                    {
+                        len = Mm(ParamNames.BoltLength); if (len <= 0) continue;     // bolts of the first builds have their own values
+                        int washers = (On(ParamNames.WasherHead) ? 1 : 0) + (On(ParamNames.WasherNut) ? 1 : 0), nuts = BlindBolt.Is(fi.Symbol) ? 0 : On(ParamNames.LockNut) ? 2 : 1;
+                        mass = Kg(ParamNames.BoltMass) + nuts * Kg(ParamNames.NutMass) + washers * Kg(ParamNames.WasherMass);
+                        size = $"M{U.F(Mm("d"))}x{U.F(len)}";
+                        if (!BlindBolt.Is(fi.Symbol)) FamilyService.Name(fi.Symbol, "EN ISO 4014", Lang.T("Bolt") + " M" + U.F(Mm("d")), fi);
+                    }
+                    else if (Probe.IsWeld(fi))
+                    {
+                        len = Mm("Length"); bool butt = WeldButtFamily.IsButt(fi.Symbol.FamilyName);
+                        Place.WeldName(fi, butt, Probe.IsSiteWeld(fi));     // welds of older builds get their names here
+                        size = (butt ? "t" + U.F(Mm("Thickness")) : "z" + (fi.LookupParameter("Leg")?.AsInteger() ?? 0)) + ", L=" + U.F(Math.Round(len));
+                    }
+                    else if (Probe.IsPlate(fi)) size = $"{U.F(U.Mm(fi.Symbol.get_Parameter(FamilyService.ThicknessGuid)?.AsDouble() ?? 0))}x{U.F(Math.Round(Mm(ParamNames.PlateWidth), 1))}x{U.F(Math.Round(Mm(ParamNames.PlateLength), 1))}";
+                    else if (fi.Location is LocationCurve lc) size = (ParamNames.Get(fi.Symbol, ParamNames.ProfileName)?.AsString() ?? fi.Symbol.Name) + ", L=" + U.F(Math.Round(U.Mm(lc.Curve.Length)));
+                    else continue;
+                    if (len > 0 && fi.get_Parameter(LengthGuid) is Parameter pl && !pl.IsReadOnly && Math.Abs(pl.AsDouble() - U.Ft(len)) > 1e-6) pl.Set(U.Ft(len));
+                    if (fi.get_Parameter(MassGuid) is Parameter pm && !pm.IsReadOnly && Math.Abs(pm.AsDouble() - mass) > 1e-4) pm.Set(mass);
+                    Set(fi, SizeGuid, size);
+                    if (Probe.IsBolt(fi) && fi.Symbol.get_Parameter(ClassGuid) is Parameter pc && !pc.IsReadOnly && string.IsNullOrEmpty(pc.AsString())) pc.Set(fi.Symbol.LookupParameter(ParamNames.BoltGrade)?.AsString() ?? "");
+                }
+                catch (Exception ex) { Log.Write($"Schedule values of {Ids.Value(fi.Id)}: {ex.Message}"); }
         }
 
         /// <summary>Writes a text value; false when the element has no such parameter or it is read-only.</summary>
@@ -398,9 +500,12 @@ namespace Ook.Steel.Core
     {
         public const string Key = "status", NotesKey = "status.notes", BuildKey = "build.notes", PartsKey = "parts", MarksKey = "marks";
         static readonly Color Green = new Color(96, 170, 96), Yellow = new Color(232, 186, 40), Red = new Color(214, 64, 52);
-        /// <summary>Views where the status colours are shown (this Revit session): rebuilt connections are recoloured there.</summary>
-        static readonly HashSet<string> _views = new HashSet<string>();
-        static string ViewKey(Document doc, View v) => doc.PathName + "|" + doc.Title + "|" + Ids.Value(v.Id);
+        static bool Is(Color a, Color b) => a != null && a.IsValid && a.Red == b.Red && a.Green == b.Green && a.Blue == b.Blue;
+        static bool Painted(View v, ElementId id) { var c = v.GetElementOverrides(id).ProjectionLineColor; return Is(c, Green) || Is(c, Yellow) || Is(c, Red); }
+
+        /// <summary>The view shows status colours: read from the view itself, so it is known also after a restart of Revit.</summary>
+        public static bool Shown(Document doc, View v, IEnumerable<ConnectionRecord> recs) =>
+            CanColor(v) && recs.Any(r => r.Parts.Where(id => doc.GetElement(id) is Element e && !e.ViewSpecific).Take(3).Any(id => Painted(v, id)));
 
         /// <summary>Build notes (Flow.Warnings) as checks: parts that were not made are errors, a lengthened beam is
         /// information, the rest are warnings.</summary>
@@ -450,6 +555,7 @@ namespace Ook.Steel.Core
                     rec.State[MarksKey] = string.Join("; ", counts.Select(kv => kv.Key + ":" + kv.Value));
                 }
                 catch (Exception ex) { Log.Write("Marks: " + ex); }
+                ShopParams.Fill(doc, rec);
                 foreach (var c in extra)
                     if (!Flow.Warnings.Contains(c.Text)) Flow.Warnings.Add(c.Text);
                 checks.AddRange(extra);
@@ -479,6 +585,7 @@ namespace Ook.Steel.Core
             try { res.AddRange(Neighbours.Check(doc, r)); } catch (Exception ex) { Log.Write("Neighbours: " + ex); }
             try { res.AddRange(Erection.Check(doc, r)); } catch (Exception ex) { Log.Write("Erection checks: " + ex); }
             try { res.AddRange(Marks.Assign(doc, r)); } catch (Exception ex) { Log.Write("Marks: " + ex); }
+            ShopParams.Fill(doc, r);
             return res;
         }
 
@@ -521,32 +628,25 @@ namespace Ook.Steel.Core
         public static void Recolor(Document doc, ConnectionRecord rec)
         {
             var v = doc.ActiveView;
-            if (!CanColor(v) || !_views.Contains(ViewKey(doc, v))) return;
+            if (!Shown(doc, v, ConnectionStore.All(doc).Where(r => r.Id != rec.Id))) return;
             using (var t = new Transaction(doc, "Ook: status colours")) { t.Start(); Paint(doc, v, rec, false); t.Commit(); }
         }
 
-        /// <summary>"Connection Status" button: checks every connection again, writes status and marks, colours the active view
-        /// and lists the connections with errors and warnings. Pressed again in a coloured view: check again or clear colours.</summary>
-        public static Result Command(UIApplication ui)
+        /// <summary>Removes the status colours from the active view.</summary>
+        public static void Clear(Document doc)
         {
-            var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; var view = doc.ActiveView;
+            var view = doc.ActiveView; if (!CanColor(view)) return;
+            using (var t = new Transaction(doc, "Ook: clear status colours")) { t.Start(); foreach (var r in ConnectionStore.All(doc)) Paint(doc, view, r, true); t.Commit(); }
+        }
+
+        /// <summary>"Check all connections" in Connection Templates: checks every connection again, writes status and marks, colours the active
+        /// view and lists the connections with errors and warnings.</summary>
+        public static Result Command(UIDocument uidoc)
+        {
+            var doc = uidoc.Document; var view = doc.ActiveView;
             var recs = ConnectionStore.All(doc);
             if (recs.Count == 0) { Msg.Info(Lang.T("There are no Ook connections in the model yet. Create one with Beam to Column first.")); return Result.Cancelled; }
             bool can = CanColor(view);
-            if (can && _views.Contains(ViewKey(doc, view)))
-            {
-                var td = new TaskDialog("Ook") { MainInstruction = Lang.T("Status colours are shown in this view."), CommonButtons = TaskDialogCommonButtons.Cancel };
-                td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Check again and refresh the colours"));
-                td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Clear the status colours"));
-                var a = td.Show();
-                if (a == TaskDialogResult.CommandLink2)
-                {
-                    using (var t = new Transaction(doc, "Ook: clear status colours")) { t.Start(); foreach (var r in recs) Paint(doc, view, r, true); t.Commit(); }
-                    _views.Remove(ViewKey(doc, view));
-                    return Result.Succeeded;
-                }
-                if (a != TaskDialogResult.CommandLink1) return Result.Cancelled;
-            }
             Flow.Warnings.Clear();
             ShopParams.Ensure(doc);
             var rows = new List<(ConnectionRecord r, Severity s, string first)>();
@@ -564,7 +664,6 @@ namespace Ook.Steel.Core
                 }
                 t.Commit();
             }
-            if (can) _views.Add(ViewKey(doc, view));
             int nE = rows.Count(x => x.s == Severity.Error), nW = rows.Count(x => x.s == Severity.Warning), nOk = rows.Count - nE - nW;
             string Where(ConnectionRecord r) => (Registry.Code(r.Kind) ?? r.Kind) + " " + string.Join(" / ", r.Members.Select(m => Ids.Value(m).ToString()));
             var lines = rows.Where(x => x.s != Severity.Ok).OrderByDescending(x => x.s)
@@ -583,7 +682,7 @@ namespace Ook.Steel.Core
                 MainInstruction = Lang.T("Connection status"),
                 MainContent = msg,
                 ExpandedContent = lines.Count == 0 ? Lang.T("No warnings.") : string.Join("\n", lines.Take(40)) + (lines.Count > 40 ? "\n…" : ""),
-                FooterText = Lang.T("Parameters") + ": " + ShopParams.StatusName + ", " + ShopParams.MarkName
+                FooterText = (can ? Lang.T("To remove the colours, open Connection Templates again.") + " " : "") + Lang.T("Parameters") + ": " + ShopParams.StatusName + ", " + ShopParams.MarkName
             };
             rep.Show();
             return Result.Succeeded;

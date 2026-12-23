@@ -95,14 +95,23 @@ namespace Ook.Steel.Colors
             return map;
         }
 
-        /// <summary>Must be called inside a transaction.</summary>
-        public static void Save(Document doc, Dictionary<string, ColorEntry> map, ColorMode mode)
+        /// <summary>Keys whose colour the user removed by hand: they are not given back when a connection is built.</summary>
+        public static HashSet<string> Removed(Document doc)
         {
+            var ds = FindStorage(doc); if (ds == null) return new HashSet<string>();
+            return new HashSet<string>((ds.GetEntity(GetSchema()).Get<string>(FData) ?? "").Split('\n').Where(l => l.EndsWith(RemovedMark, StringComparison.Ordinal)).Select(l => l.Substring(0, l.Length - RemovedMark.Length)));
+        }
+        const string RemovedMark = "\t-2\t0";
+
+        /// <summary>Must be called inside a transaction.</summary>
+        public static void Save(Document doc, Dictionary<string, ColorEntry> map, ColorMode mode, IEnumerable<string> removed = null)
+        {
+            var off = (removed ?? Removed(doc)).Where(k => !map.ContainsKey(k)).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToList();
             var s = GetSchema();
             var ds = FindStorage(doc) ?? DataStorage.Create(doc);
             var e = new Entity(s);
             e.Set(FData, ModeKey + "\t-1\t" + (int)mode + "\n" + string.Join("\n", map.Values.OrderBy(v => v.Key, StringComparer.Ordinal)
-                .Select(v => v.Key + "\t" + Ids.Value(v.FilterId).ToString(CultureInfo.InvariantCulture) + "\t" + v.Color.Packed.ToString(CultureInfo.InvariantCulture))));
+                .Select(v => v.Key + "\t" + Ids.Value(v.FilterId).ToString(CultureInfo.InvariantCulture) + "\t" + v.Color.Packed.ToString(CultureInfo.InvariantCulture)).Concat(off.Select(k => k + RemovedMark))));
             ds.SetEntity(e);
         }
 
@@ -394,42 +403,31 @@ namespace Ook.Steel.Colors
 
         static ICollection<ElementId> SafeFilters(View v) { try { return v.GetFilters(); } catch { return new List<ElementId>(); } }
 
-        /// <summary>
-        /// Called after a connection is built (inside its transaction group): gives new types a colour,
-        /// adds the filters to the active view, switches it to Hidden Line, and spreads new filters to every view already coloured.
-        /// </summary>
+        /// <summary>After a connection is built (inside its transaction group): when the model is coloured, types and roles that have no filter yet
+        /// get one in every view that shows colours, so that a new connection never stays half coloured (Pavel 2026-12-23). A model without
+        /// colours, and colours removed by hand, stay as they are.</summary>
         public static void AfterBuild(Document doc, ConnectionRecord rec)
         {
+            var map = Load(doc); if (map.Count == 0 || !(ModeOf(doc) is ColorMode mode)) return;
+            var off = Removed(doc); var targets = new Dictionary<string, ColorTarget>();
+            foreach (var id in rec.Members.Concat(rec.Parts))
+            {
+                var el = doc.GetElement(id); if (el == null) continue;
+                var tg = TargetOf(el, doc.GetElement(el.GetTypeId()) as FamilySymbol, mode);
+                if (tg != null && !map.ContainsKey(tg.Key) && !off.Contains(tg.Key)) targets[tg.Key] = tg;
+            }
+            bool wide = mode == ColorMode.Role && map.TryGetValue("R|", out var none) && doc.GetElement(none.FilterId) is ParameterFilterElement f && !(f.GetElementFilter() is LogicalAndFilter);
+            if (targets.Count == 0 && !wide) return;
+            var holders = ColoredHolders(doc, map); if (holders.Count == 0) return;
             using (var t = new Transaction(doc, "Ook: section colors"))
             {
                 t.Start();
-                var map = Load(doc); var mode = ModeOf(doc) ?? ColorMode.Role;
-                var targets = new Dictionary<string, ColorTarget>();
-                foreach (var id in rec.Members.Concat(rec.Parts))
-                {
-                    var el = doc.GetElement(id);
-                    if (el == null) continue;
-                    var tg = TargetOf(el, doc.GetElement(el.GetTypeId()) as FamilySymbol, mode);
-                    if (tg != null) targets[tg.Key] = tg;
-                }
-                var added = new List<ColorEntry>();
-                foreach (var tg in targets.Values)
-                {
-                    if (map.ContainsKey(tg.Key)) continue;                   // existing colour is kept as it is
-                    var e = CreateFilter(doc, tg, NextColor(tg, map, mode));
-                    map[tg.Key] = e; added.Add(e);
-                }
-                if (added.Count > 0) Save(doc, map, mode);
-
-                var view = doc.ActiveView;
-                if (CanColor(view))
-                {
-                    var holder = FilterHolder(doc, view);
-                    ApplyTo(doc, holder, map.Values, false);
-                    ShowColorsIn(view);
-                }
-                if (added.Count > 0)
-                    foreach (var h in ColoredHolders(doc, map)) ApplyTo(doc, h, added, false);
+                var had = new HashSet<string>(map.Keys);
+                if (wide) CompleteRoles(doc, map, off);
+                foreach (var tg in targets.Values) if (!map.ContainsKey(tg.Key)) map[tg.Key] = CreateFilter(doc, tg, NextColor(tg, map, mode));
+                var added = map.Values.Where(e => !had.Contains(e.Key)).ToList();
+                foreach (var h in holders) ApplyTo(doc, h, added, false);
+                Save(doc, map, mode);
                 t.Commit();
                 Log.Write($"Colors: {added.Count} new colour(s): " + string.Join(", ", added.Select(a => a.Key + "=" + a.Color)));
             }

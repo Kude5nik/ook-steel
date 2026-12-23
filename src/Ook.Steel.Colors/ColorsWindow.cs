@@ -28,7 +28,9 @@ namespace Ook.Steel.Colors
         public List<ColorRow> Rows;
         /// <summary>By part role or by section and thickness.</summary>
         public ColorMode Mode => _section.IsChecked == true ? ColorMode.Section : ColorMode.Role;
-        public bool ColorNew => _new.IsChecked == true;
+        public bool ColorNew => Everything || _new.IsChecked == true;
+        /// <summary>"Colour everything" was pressed: every placed type gets a colour, also those whose colour was removed before.</summary>
+        public bool Everything { get; private set; }
         public bool ToActive => _active.IsChecked == true;
         public bool To3D => _v3d.IsChecked == true;
         public bool ToPlans => _plans.IsChecked == true;
@@ -95,11 +97,14 @@ namespace Ook.Steel.Colors
                 TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DimGray, FontSize = 11, Margin = new Thickness(0, 4, 0, 0),
                 Text = Lang.T("If a view template controls filters, the colours are added to the template. Colours show at Medium and Fine detail level.")
             });
-            var okRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+            var okRow = new DockPanel { Margin = new Thickness(0, 10, 0, 0), LastChildFill = false };
+            var all = new Button { Content = Lang.T("Colour everything"), Padding = new Thickness(18, 5, 18, 5), FontWeight = FontWeights.SemiBold, ToolTip = Lang.T("Gives every section, plate, bolt and weld of the model that has no colour the standard one and closes the window") };
+            all.Click += (s, e) => { Everything = true; foreach (var r in Rows.Where(r => r.Action == RowAction.Remove)) r.Action = RowAction.None; DialogResult = true; };
+            DockPanel.SetDock(all, Dock.Left); okRow.Children.Add(all);
             var ok = new Button { Content = Lang.T("Apply"), Width = 100, Padding = new Thickness(4), IsDefault = true };
             ok.Click += (s, e) => DialogResult = true;
             var cancel = new Button { Content = Lang.T("Cancel"), Width = 100, Padding = new Thickness(4), Margin = new Thickness(8, 0, 0, 0), IsCancel = true };
-            okRow.Children.Add(ok); okRow.Children.Add(cancel);
+            DockPanel.SetDock(cancel, Dock.Right); DockPanel.SetDock(ok, Dock.Right); okRow.Children.Add(cancel); okRow.Children.Add(ok);
             bottom.Children.Add(okRow);
             DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
 

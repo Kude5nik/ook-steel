@@ -52,8 +52,9 @@ namespace Ook.Steel.Core.Families
                     else if (!_failed)
                     {
                         var tpl = Template(doc.Application);
-                        if (tpl == null) { _failed = true; Log.Write("Weld symbols: no line based detail template, groups are used"); return; }
-                        Build(doc.Application, tpl, CachePath(name), scale, site); path = CachePath(name);
+                        try { if (tpl == null) throw new OokException("no line based detail template"); Build(doc.Application, tpl, CachePath(name), scale, site); }
+                        catch (Exception ex) { Log.Write("Weld symbols: " + ex.Message + " The base in the plugin is used."); Build(doc.Application, null, CachePath(name), scale, site); }
+                        path = CachePath(name);
                     }
                     if (path == null) return;
                     using (var t = new Transaction(doc, "Load weld symbols")) { t.Start(); doc.LoadFamily(path, out _); t.Commit(); }
@@ -92,9 +93,33 @@ namespace Ook.Steel.Core.Families
             return _template;
         }
 
+        /// <summary>Developer command "WeldLineTest 10": builds both families for a scale from the template of the computer and from the base in the plugin.</summary>
+        public static void Test(Autodesk.Revit.UI.UIApplication ui, int scale)
+        {
+            foreach (var tpl in new[] { Template(ui.Application), null })
+                foreach (bool site in new[] { false, true })
+                    try { Build(ui.Application, tpl, Path.Combine(Path.GetTempPath(), "OokSteel", "test " + Name(scale, site) + ".rfa"), scale, site); Log.Write($"WELDLINE {(tpl == null ? "base" : "template")} {Name(scale, site)} OK"); }
+                    catch (Exception ex) { Log.Write($"WELDLINE {(tpl == null ? "base" : "template")} {Name(scale, site)} FAILED: {ex}"); }
+        }
+
+        /// <summary>A line based detail family without its drawing: the break line family of the plugin, for computers without family templates.</summary>
+        static Document Base(Application app)
+        {
+            var fd = app.OpenDocumentFile(FamilyService.ExtractResource("BreakLine.rfa", "OOK_LineBase_" + System.Diagnostics.Process.GetCurrentProcess().Id + ".rfa"));
+            using (var t = new Transaction(fd, "Empty base"))
+            {
+                SelfTest.Quiet(t); t.Start();
+                var drawn = new FilteredElementCollector(fd).WhereElementIsNotElementType().Where(e => e is CurveElement || e is FilledRegion || e is FamilyInstance).Select(e => e.Id).ToList();
+                foreach (var id in drawn) try { if (fd.GetElement(id) != null) fd.Delete(id); } catch { }
+                if (t.Commit() != TransactionStatus.Committed) { fd.Close(false); throw new OokException("The base of the weld symbols could not be emptied."); }
+            }
+            return fd;
+        }
+
+        /// <param name="tpl">Revit template; null: the base inside the plugin</param>
         static void Build(Application app, string tpl, string path, int scale, bool site)
         {
-            var fd = app.NewFamilyDocument(tpl);
+            var fd = tpl == null ? Base(app) : app.NewFamilyDocument(tpl);
             try
             {
                 using (var t = new Transaction(fd, "Weld symbol"))
@@ -103,7 +128,8 @@ namespace Ook.Steel.Core.Families
                     var fm = fd.FamilyManager; if (fm.CurrentType == null) fm.NewType(site ? "Site" : "Shop");
                     var v = new FilteredElementCollector(fd).OfClass(typeof(View)).Cast<View>().First(x => !x.IsTemplate && (x.ViewType == ViewType.FloorPlan || x.ViewType == ViewType.CeilingPlan || x.ViewType == ViewType.EngineeringPlan || x.ViewType == ViewType.DrawingSheet || x.ViewType == ViewType.Detail));
                     // the length of the line: the only instance length of the template
-                    var len = fm.Parameters.Cast<FamilyParameter>().Where(p => p.IsInstance && p.StorageType == StorageType.Double && p.Definition.GetDataType() == SpecTypeId.Length).ToList();
+                    var len = fm.Parameters.Cast<FamilyParameter>().Where(p => p.IsInstance && p.StorageType == StorageType.Double && p.Definition.GetDataType() == SpecTypeId.Length
+                        && (tpl != null || p.Definition is InternalDefinition d && d.BuiltInParameter != BuiltInParameter.INVALID)).ToList();   // the base has lengths of the break line too
                     if (len.Count != 1) throw new OokException($"The template has {len.Count} instance lengths instead of 1.");
                     double step = U.Ft(Step * scale), tick = U.Ft(Tick * scale), c = U.Ft(Cross * scale);
                     fm.Set(len[0], 10 * step);
@@ -117,8 +143,16 @@ namespace Ook.Steel.Core.Families
                     fm.Set(count, 10);
                     var arr = LinearArray.Create(fd, v, ids, 10, new XYZ(step, 0, 0), ArrayAnchorMember.Second);
                     arr.Label = count;
-                    string n = $"rounddown([{len[0].Definition.Name}] / {(Step * scale).ToString(System.Globalization.CultureInfo.InvariantCulture)} mm + 0.01)";
-                    fm.SetFormula(count, $"if({n} < 2, 2, {n})");
+                    // no units, decimals or unusual functions in the formula: their spelling depends on the language of Revit (Pavel's Russian 2022)
+                    var one = fm.AddParameter("Mark Step", GroupTypeId.Geometry, SpecTypeId.Length, false); fm.Set(one, 0.999 * step);
+                    string name = len[0].Definition.Name; Exception last = null; bool set = false;
+                    foreach (var q in new[] { "[" + name + "]", name })
+                        foreach (var f in new[] { $"if(rounddown({q} / Mark Step) < 2, 2, rounddown({q} / Mark Step))", $"if({q} < 2 * Mark Step, 2, ({q} - Mark Step / 2) / Mark Step)", $"({q} - Mark Step / 2) / Mark Step" })
+                        {
+                            if (set) break;
+                            try { fm.SetFormula(count, f); set = true; Log.Write("Weld symbol formula: " + f); } catch (Exception ex) { last = ex; Log.Write("Weld symbol formula " + f + ": " + ex.Message); }
+                        }
+                    if (!set) throw last;
                     // proof before it is used anywhere: another length gives another number of marks
                     fm.Set(len[0], 4.2 * step); fd.Regenerate();
                     if (fm.CurrentType.AsInteger(count) != 4) throw new OokException("The marks do not follow the length.");

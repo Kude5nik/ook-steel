@@ -15,8 +15,8 @@ namespace Ook.Steel.Colors
             Loader.Commands["SectionColors"] = Run;
             SelfTest.Paint = ColorService.PaintByRole;
             Loader.Commands["ColorsTest"] = ui => ColorsTest.Run(ui); Loader.Commands["ColorsTestFile"] = ui => ColorsTest.Run(ui, false);
-            // Pavel 2026-12-22: colours are given and removed only with the Section Colors button, never by building a connection
-            Flow.AfterBuild -= OnBuilt;   // Register may run again after a reload (also drops the hook of an older loaded copy of this class)
+            // colours are switched on and off only with the Section Colors button (Pavel 2026-12-22); in a coloured model a new connection is completed (2026-12-23)
+            Flow.AfterBuild -= OnBuilt; Flow.AfterBuild += OnBuilt;   // Register may run again after a reload
         }
 
         static void OnBuilt(Document doc, Ook.Steel.Core.Storage.ConnectionRecord rec) => ColorService.AfterBuild(doc, rec);
@@ -69,9 +69,10 @@ namespace Ook.Steel.Colors
                 var toDelete = new List<ElementId>(); var mode = w.Mode;
                 // views that show colours now keep showing them
                 var coloured = ColorService.ColoredHolders(doc, map);
+                var off = w.Everything || otherMode ? new HashSet<string>() : ColorService.Removed(doc);
                 if (otherMode) { toDelete.AddRange(map.Values.Select(v => v.FilterId)); removed += map.Count; map.Clear(); }
                 foreach (var r in w.Rows.Where(r => r.Action == RowAction.Remove && map.ContainsKey(r.Target.Key)))
-                { toDelete.Add(map[r.Target.Key].FilterId); map.Remove(r.Target.Key); removed++; }
+                { toDelete.Add(map[r.Target.Key].FilterId); map.Remove(r.Target.Key); removed++; off.Add(r.Target.Key); }
                 if (w.RemoveUnused && !otherMode) foreach (var o in orphans) { toDelete.Add(o.FilterId); map.Remove(o.Key); removed++; }
 
                 // explicit colours first, then palette colours, so the palette skips colours just chosen
@@ -94,11 +95,15 @@ namespace Ook.Steel.Colors
                     foreach (var r in w.Rows.Where(r => r.Target.Count > 0 && r.Action == RowAction.None && !map.ContainsKey(r.Target.Key)))
                     { map[r.Target.Key] = ColorService.CreateFilter(doc, r.Target, ColorService.NextColor(r.Target, map, mode)); created++; }
 
-                if (mode == ColorMode.Role)
-                    created += ColorService.CompleteRoles(doc, map, new HashSet<string>(w.Rows.Where(r => r.Action == RowAction.Remove).Select(r => r.Target.Key)));
+                if (removed > 0 && !w.Rows.Any(r => r.Target.Count > 0 && map.ContainsKey(r.Target.Key)))
+                {
+                    // the last colour that can be seen was removed: the filters of roles without parts go too, the model has no colours any more
+                    toDelete.AddRange(map.Values.Select(v => v.FilterId)); removed += map.Count; map.Clear(); off.Clear();
+                }
+                else if (mode == ColorMode.Role && map.Count > 0) created += ColorService.CompleteRoles(doc, map, off);
 
                 if (toDelete.Count > 0) doc.Delete(toDelete);
-                ColorService.Save(doc, map, mode);
+                ColorService.Save(doc, map, mode, off);
 
                 // views chosen in the window plus every view that already shows colours
                 var holders = new Dictionary<long, View>();
