@@ -347,7 +347,16 @@ namespace Ook.Steel.Core
             var doc = ui.ActiveUIDocument.Document; var v = doc.ActiveView; bool in3d = v is View3D && !v.IsTemplate;
             if (!in3d && !Supports(v)) { Msg.Info(Lang.T("Welds are switched on and off in 3D views, plans, sections, elevations and detail views. Open one of them and press the button again.")); return Result.Cancelled; }
             if (AllWelds(doc, e => true).Count == 0) { Msg.Info(Lang.T("There are no welds of Ook connections in the model.")); return Result.Cancelled; }
-            string note;
+            string note = Toggle(doc, v);
+            Log.Write("Welds button: " + note);
+            if (!Flow.Quiet) Msg.Toast(Lang.T(note));
+            return Result.Succeeded;
+        }
+
+        /// <summary>The switch itself for one view; returns what the view shows now.</summary>
+        internal static string Toggle(Document doc, View v)
+        {
+            string note; bool in3d = v is View3D;
             if (!in3d) WeldLineFamily.Ensure(doc, v.Scale);
             using (var t = new Transaction(doc, "Ook: welds"))
             {
@@ -363,9 +372,7 @@ namespace Ook.Steel.Core
                 }
                 if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the weld symbols, the view was not changed.");
             }
-            Log.Write("Welds button: " + note);
-            if (!Flow.Quiet) Msg.Toast(Lang.T(note));
-            return Result.Succeeded;
+            return note;
         }
 
         static void Off(Document doc, View v)

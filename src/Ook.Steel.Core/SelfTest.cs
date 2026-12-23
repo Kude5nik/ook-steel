@@ -505,6 +505,37 @@ namespace Ook.Steel.Core
             return Result.Succeeded;
         }
 
+        /// <summary>Developer command "SwitchTest": the switch "Welds" pressed several times in a 3D view and in a section, a node built while the
+        /// welds are off, and the status colours on and off in the open view. Rolled back.</summary>
+        internal static Result SwitchTest(UIApplication ui)
+        {
+            var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; bool quiet = Flow.Quiet; Flow.Quiet = true;
+            using (new Unattended(ui))
+            using (var tg = new TransactionGroup(doc, "Ook switch test"))
+                try
+                {
+                    tg.Start(); Samples(ui, 2); var recs = ConnectionStore.All(doc);
+                    var rec = recs.First(r => r.Parts.Any(id => Probe.IsWeld(doc.GetElement(id))));
+                    var o = new NodeViewOptions { Name = "OOK SWITCH", Scale = 10, Sides = new List<string> { "Front", "Right" }, View3D = true, Rotate = true };
+                    NodeViews.Outcome res;
+                    using (var t = new Transaction(doc, "views")) { Quiet(t); t.Start(); res = NodeViews.Build(doc, NodeViews.SourceOf(doc, rec.Parts.Select(doc.GetElement).Where(e => e != null), null), o); t.Commit(); }
+                    foreach (var v in res.Created.Select(doc.GetElement).OfType<View>())
+                    {
+                        string State() => new FilteredElementCollector(doc, v.Id).OfClass(typeof(FamilyInstance)).Count(Probe.IsWeld) + " weld(s) visible, " + new FilteredElementCollector(doc, v.Id).OfClass(typeof(Group)).GetElementCount() + " symbol group(s)";
+                        Log.Write($"SWITCH {v.ViewType} '{v.Name}': at first {State()}");
+                        for (int i = 0; i < 4; i++) { var note = WeldSymbols.Toggle(doc, v); doc.Regenerate(); Log.Write($"SWITCH   press {i + 1}: {note}: {State()}"); }
+                        if (v is View3D) { WeldSymbols.Toggle(doc, v); int n = ConnectionStore.All(doc).Count; Samples(ui, 3); Log.Write($"SWITCH   {ConnectionStore.All(doc).Count - n} node(s) built with the welds off: {State()}"); }
+                    }
+                    var a = doc.ActiveView; recs = ConnectionStore.All(doc);
+                    Log.Write($"SWITCH colours in '{a.Name}' ({a.ViewType}): can {Status.CanColor(a)}, shown {Status.Shown(doc, a, recs)}");
+                    Status.Command(uidoc); Log.Write("SWITCH   check on: shown " + Status.Shown(doc, a, recs));
+                    Status.Clear(doc); Log.Write("SWITCH   check off: shown " + Status.Shown(doc, a, recs));
+                }
+                catch (Exception ex) { Log.Write("SWITCH FAIL: " + ex); }
+                finally { Flow.Quiet = quiet; Flow.Warnings.Clear(); tg.RollBack(); }
+            return Result.Succeeded;
+        }
+
         static List<(Element col, Element beam)> FindPairs(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document;
