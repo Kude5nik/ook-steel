@@ -211,7 +211,7 @@ namespace Ook.Steel.BeamColumn
         static string AtSide(Document doc, CapCtx t)
         {
             var bb = t.C.Column.get_BoundingBox(null); if (bb == null || t.S.Count == 0) return null;
-            var mine = new[] { t.C.Beam.Id, t.Beam2?.Id }; double under = t.S.Min(s => s.Z0), pad = U.Ft(Pairs.ReachMm + 50), top = Math.Max(bb.Max.Z, t.C.Pc.Z) + U.Ft(1000);
+            var mine = new[] { t.C.Beam.Id, t.Beam2?.Id }; double under = t.S.Min(s => s.Z0), pad = U.Ft(Pairs.ReachMm + 50), top = bb.Max.Z + U.Ft(1000);
             var box = new Outline(new XYZ(bb.Min.X - pad, bb.Min.Y - pad, bb.Min.Z), new XYZ(bb.Max.X + pad, bb.Max.Y + pad, top));
             foreach (var b in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().WherePasses(new BoundingBoxIntersectsFilter(box)).Where(e => !mine.Contains(e.Id) && e.Id != t.C.Column.Id))
             {
