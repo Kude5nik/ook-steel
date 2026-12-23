@@ -79,6 +79,8 @@ namespace Ook.Steel.Core.UI
             var lang = Lang.Code;
             try { foreach (var code in new[] { "en", "ru", "de", "fr", "pl" }) { Lang.Set(code); Shot(new ManagerWindow(() => Manager.Load(doc), () => 2, 5, true, (a, r, o) => false, () => new List<ScheduleOffer>(), () => new List<ScheduleOffer>()), folder, "templates-" + code); } }
             finally { Lang.Set(lang); }
+            try { foreach (var code in new[] { "ru", "de" }) { Lang.Set(code); Shot(new DimensionTypeWindow(NodeAnnotations.Types(doc).Select(t => new ScheduleOffer { Key = t.UniqueId, Label = t.Name, Enabled = true }).ToList()), folder, "dimtype-" + code); } }
+            finally { Lang.Set(lang); }
             Shot(new CatalogWindow(null, new Dictionary<string, int> { [Registry.Types.Keys.First()] = 3 }), folder, "catalog");
             Log.Write($"UI shots: done, {Math.Min(n, 4)} pair(s), selection left {uidoc.Selection.GetElementIds().Count}, {folder}");
             return Result.Succeeded;

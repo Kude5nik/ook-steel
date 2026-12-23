@@ -92,33 +92,35 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>Width of the columns on a sheet, mm, from Pavel's schedules (ScheduleProbe, 2026-12-23): bolts 15/60/65/10/15/20, profiles
-        /// 15/60/34/31/10/15/20, both 185 mm as the title block.</summary>
-        const double WMark = 15, WStandard = 60, WName = 34, WJoined = 65, WSize = 20, WLength = 31, WClass = 15, WCount = 10, WMass = 15, WTotal = 20, WNote = 20;
+        /// 15/60/34/31/10/15/20. Every schedule is 185 mm wide like the title block; the total mass is the last column, as in his.</summary>
+        const double WMark = 15, WStandard = 60, WName = 34, WLength = 31, WCount = 10, WMass = 15, WTotal = 20, WClass = 15, WBolt = 50, WAngle = 55, WAngleTotal = 35, WWeld = 45, WSize = 20, WWeldTotal = 25;
 
-        /// <summary>New schedule in the form mark, standard, name, length, count, mass each, total mass, note. Welds, and angles by metres, have the total
+        /// <summary>New schedule in the form mark, standard, name, length, count, mass each, total mass. Welds, and angles by metres, have the total
         /// length instead of the count. The parts are found by "Ook Size", which only parts of the plugin have, so other plates, beams and bolts of the
         /// project stay out.</summary>
-        static ViewSchedule Create(Document doc, string kind, bool metres)
+        static ViewSchedule Create(Document doc, Document b, string kind, bool metres)
         {
-            var v = ViewSchedule.CreateSchedule(doc, new ElementId(Cat(kind))); var d = v.Definition;
+            var v = ScheduleBase.New(doc, b, Cat(kind)); var d = v.Definition;
             var names = new HashSet<string>(new FilteredElementCollector(doc).OfClass(typeof(ViewSchedule)).Select(x => x.Name), StringComparer.CurrentCultureIgnoreCase);
             string title = "Ook " + kind; for (int n = 2; names.Contains(title); n++) title = "Ook " + kind + " " + n;
-            v.Name = title;
+            v.Name = title; ScheduleBase.Title(v);
             var all = d.GetSchedulableFields().ToList();
             SchedulableField Find(Guid g) { var s = SharedParameterElement.Lookup(doc, g); return s == null ? null : all.FirstOrDefault(x => x.ParameterId == s.Id); }
             SchedulableField Own(BuiltInParameter p) => all.FirstOrDefault(x => Ids.Value(x.ParameterId) == (long)p);
             ScheduleField Add(SchedulableField f, string head, double mm)
             {
                 if (f == null) { Log.Write($"Schedule {title}: no field for {head}"); return null; }
-                var r = d.AddField(f); if (mm > 0) { r.ColumnHeading = head; r.SheetColumnWidth = U.Ft(mm); } else r.IsHidden = true;
+                var r = d.AddField(f); if (mm > 0) { r.ColumnHeading = head; r.SheetColumnWidth = U.Ft(mm); r.HorizontalAlignment = head == "Name" ? ScheduleHorizontalAlignment.Left : ScheduleHorizontalAlignment.Center; } else r.IsHidden = true;
                 return r;
             }
             void Total(ScheduleField f) { if (f != null && f.CanTotal()) f.DisplayType = ScheduleFieldDisplayType.Totals; }
-            void Metres(ScheduleField f)
+            // the unit stands in the heading: Revit would write it in its own language
+            ScheduleField In(ScheduleField f, ForgeTypeId unit, double step)
             {
-                if (f == null) return;
-                Total(f); try { f.SetFormatOptions(new FormatOptions(UnitTypeId.Meters) { UseDefault = false, Accuracy = 0.01 }); } catch (Exception ex) { Log.Write($"Schedule {title}: metres: {ex.Message}"); }
+                if (f != null) try { f.SetFormatOptions(new FormatOptions(unit) { UseDefault = false, Accuracy = step }); } catch (Exception ex) { Log.Write($"Schedule {title}: unit of {f.ColumnHeading}: {ex.Message}"); }
+                return f;
             }
+            void Metres(ScheduleField f) { Total(f); In(f, UnitTypeId.Meters, 0.01); }
             // "PL20" x width, "Bolt M20" x length in one column, as in Pavel's schedules
             void Joined(SchedulableField second)
             {
@@ -127,9 +129,9 @@ namespace Ook.Steel.Core
                 {
                     if (name == null || second == null) throw new OokException("no field");
                     var data = new[] { name, second }.Select(f => { var c = TableCellCombinedParameterData.Create(); c.ParamId = f.ParameterId; c.CategoryId = d.CategoryId; c.Separator = f == name ? "x" : ""; return c; }).ToList();
-                    var r = d.InsertCombinedParameterField(data, "Name", d.GetFieldCount()); r.ColumnHeading = "Name"; r.SheetColumnWidth = U.Ft(kind == Bolts ? WJoined : WName);
+                    var r = d.InsertCombinedParameterField(data, "Name", d.GetFieldCount()); r.ColumnHeading = "Name"; r.SheetColumnWidth = U.Ft(kind == Bolts ? WBolt : WName);
                 }
-                catch (Exception ex) { Log.Write($"Schedule {title}: joined name: {ex.Message}"); Add(name, "Name", kind == Bolts ? WJoined : WName); }
+                catch (Exception ex) { Log.Write($"Schedule {title}: joined name: {ex.Message}"); Add(name, "Name", kind == Bolts ? WBolt : WName); }
             }
 
             var sort = new List<ScheduleField>(); bool total = kind == Welds || kind == Angles && metres;
@@ -137,22 +139,21 @@ namespace Ook.Steel.Core
             var std = Add(Find(kind == Welds ? ShopParams.WeldStandardGuid : FamilyService.StandardGuid), "Standard", WStandard);
             if (kind == Plates)
             {
-                Joined(Find(ShopParams.WidthGuid)); var len = Add(Find(ShopParams.LengthGuid), "Length, mm", WLength);
+                Joined(Find(ShopParams.WidthGuid)); var len = In(Add(Find(ShopParams.LengthGuid), "Length, mm", WLength), UnitTypeId.Millimeters, 1);
                 sort.AddRange(new[] { Add(Find(FamilyService.ThicknessGuid), "Thickness", 0), Add(Find(ShopParams.WidthGuid), "Width", 0), len });
             }
             else if (kind == Bolts) { Joined(Find(ShopParams.LengthGuid)); sort.Add(Add(Find(ShopParams.ClassGuid), "Class", WClass)); }
             else if (kind == Angles)
             {
-                Add(Find(FamilyService.NameGuid), "Name", WName); var len = Add(Find(ShopParams.TrueLengthGuid), metres ? "Total length, m" : "Length, mm", WLength);
-                if (metres) Metres(len); else sort.Add(len);
+                Add(Find(FamilyService.NameGuid), "Name", metres ? WAngle : WName); var len = Add(Find(ShopParams.TrueLengthGuid), metres ? "Total length, m" : "Length, mm", metres ? WAngleTotal : WLength);
+                if (metres) Metres(len); else sort.Add(In(len, UnitTypeId.Millimeters, 1));
             }
-            else sort.Add(Add(Find(ShopParams.WeldNameGuid), "Name", WName));
+            else sort.Add(Add(Find(ShopParams.WeldNameGuid), "Name", WWeld));
             var size = Add(Find(ShopParams.SizeGuid), "Size", kind == Welds ? WSize : 0) ?? throw new OokException("The parameter Ook Size could not be added to this project.");
             if (kind != Plates) sort.Insert(kind == Welds ? 1 : 0, size);
-            if (kind == Welds) Metres(Add(Find(ShopParams.LengthGuid), "Total length, m", WLength));
-            if (!total) { Total(Add(all.FirstOrDefault(f => f.FieldType == ScheduleFieldType.Count), "Count", WCount)); Add(Find(ShopParams.MassGuid), "Mass each", WMass); }
-            Total(Add(Find(ShopParams.TotalGuid), "Total mass", WTotal));
-            Add(Own(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS), "Note", WNote);
+            if (kind == Welds) Metres(Add(Find(ShopParams.LengthGuid), "Total length, m", WWeldTotal));
+            if (!total) { Total(Add(all.FirstOrDefault(f => f.FieldType == ScheduleFieldType.Count), "Count", WCount)); In(Add(Find(ShopParams.MassGuid), "Mass each, kg", WMass), UnitTypeId.Kilograms, 0.01); }
+            Total(In(Add(Find(ShopParams.TotalGuid), "Total mass, kg", WTotal), UnitTypeId.Kilograms, 0.01));
 
             void Filter(ScheduleFilterType how, string text) => d.AddFilter(text == null ? new ScheduleFilter(size.FieldId, how) : new ScheduleFilter(size.FieldId, how, text));
             if (kind == Plates) { Filter(ScheduleFilterType.Contains, "x"); Filter(ScheduleFilterType.NotBeginsWith, "L"); }
@@ -162,7 +163,8 @@ namespace Ook.Steel.Core
 
             d.IsItemized = false;
             foreach (var f in new[] { std }.Concat(sort).Where(f => f != null).Take(4)) d.AddSortGroupField(new ScheduleSortGroupField(f.FieldId));     // Revit takes four
-            d.ShowGrandTotal = true; d.ShowGrandTotalTitle = true;
+            d.ShowGrandTotal = true; d.ShowGrandTotalTitle = true; d.GrandTotalTitle = "Total";
+            d.ShowTitle = d.ShowHeaders = true;
             return v;
         }
 
@@ -170,24 +172,29 @@ namespace Ook.Steel.Core
         static (List<ViewSchedule> made, int noData) Run(Document doc, string key, bool quiet = false)
         {
             var recs = ConnectionStore.All(doc); var made = new List<ViewSchedule>(); int noData;
-            var parts = Parts(doc, recs);
-            using (var tg = new TransactionGroup(doc, "Ook: schedules"))
+            var parts = Parts(doc, recs); Document b = null;
+            if (key != All || Offers(doc).Last().Enabled) b = ScheduleBase.Open(doc);
+            try
             {
-                tg.Start(); ShopParams.Ensure(doc);
-                using (var t = new Transaction(doc, "Ook: schedules"))
+                using (var tg = new TransactionGroup(doc, "Ook: schedules"))
                 {
-                    if (quiet) SelfTest.Quiet(t);
-                    t.Start();
-                    foreach (var r in recs) ShopParams.Fill(doc, r);
-                    doc.Regenerate();
-                    var shown = key == All ? Shown(doc, parts) : null;
-                    var kinds = key == All ? Kinds.Where(k => parts[k].Count > 0 && shown[k].Count == 0).ToList() : new List<string> { key == Each ? Angles : key };
-                    foreach (var k in kinds) made.Add(Create(doc, k, key != Each));
-                    noData = kinds.SelectMany(k => parts[k]).Count(fi => string.IsNullOrEmpty(fi.get_Parameter(ShopParams.SizeGuid)?.AsString()));
-                    if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the schedules.");
+                    tg.Start(); ShopParams.Ensure(doc);
+                    using (var t = new Transaction(doc, "Ook: schedules"))
+                    {
+                        if (quiet) SelfTest.Quiet(t);
+                        t.Start();
+                        foreach (var r in recs) ShopParams.Fill(doc, r);
+                        doc.Regenerate();
+                        var shown = key == All ? Shown(doc, parts) : null;
+                        var kinds = key == All ? Kinds.Where(k => parts[k].Count > 0 && shown[k].Count == 0).ToList() : new List<string> { key == Each ? Angles : key };
+                        foreach (var k in kinds) made.Add(Create(doc, b, k, key != Each));
+                        noData = kinds.SelectMany(k => parts[k]).Count(fi => string.IsNullOrEmpty(fi.get_Parameter(ShopParams.SizeGuid)?.AsString()));
+                        if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the schedules.");
+                    }
+                    tg.Assimilate();
                 }
-                tg.Assimilate();
             }
+            finally { ScheduleBase.Close(b); }
             return (made, noData);
         }
 
@@ -203,8 +210,31 @@ namespace Ook.Steel.Core
             UI.Msg.Info(msg, null, owner);
         }
 
+        /// <summary>The schedules on one sheet as a picture next to the log.</summary>
+        static void Picture(Document doc, List<ViewSchedule> all)
+        {
+            try
+            {
+                ViewSheet sheet;
+                using (var t = new Transaction(doc, "sheet"))
+                {
+                    SelfTest.Quiet(t); t.Start(); sheet = ViewSheet.Create(doc, ElementId.InvalidElementId); double y = 0;
+                    foreach (var v in all) { var on = ScheduleSheetInstance.Create(doc, sheet.Id, v.Id, new XYZ(0, y, 0)); doc.Regenerate(); var b = on.get_BoundingBox(sheet); Log.Write($"SCHEDTEST {v.Name}: {U.F(Math.Round(U.Mm(b.Max.X - b.Min.X)))} mm wide"); y -= b.Max.Y - b.Min.Y + U.Ft(8); }
+                    t.Commit();
+                }
+                var path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.PathName), "schedules"); System.IO.Directory.CreateDirectory(path);
+                foreach (var f in System.IO.Directory.GetFiles(path, "*.png")) System.IO.File.Delete(f);
+                var opt = new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = System.IO.Path.Combine(path, "s"), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 1600 };
+                opt.SetViewsAndSheets(new List<ElementId> { sheet.Id }); doc.ExportImage(opt);
+                foreach (var f in System.IO.Directory.GetFiles(path, "*.png")) System.IO.File.Move(f, System.IO.Path.Combine(path, "sheet.png"));
+            }
+            catch (Exception ex) { Log.Write("SCHEDTEST picture: " + ex); }
+        }
+
         static void Cells(ViewSchedule v, int max)
         {
+            var h = v.GetTableData().GetSectionData(SectionType.Header);
+            for (int r = h.FirstRowNumber; r <= h.LastRowNumber; r++) Log.Write($"SCHEDTEST {v.Name} head | " + string.Join(" | ", Enumerable.Range(h.FirstColumnNumber, h.NumberOfColumns).Select(c => v.GetCellText(SectionType.Header, r, c))));
             var s = v.GetTableData().GetSectionData(SectionType.Body);
             for (int r = s.FirstRowNumber; r <= Math.Min(s.LastRowNumber, max); r++)
                 Log.Write($"SCHEDTEST {v.Name} | " + string.Join(" | ", Enumerable.Range(s.FirstColumnNumber, s.NumberOfColumns).Select(c => v.GetCellText(SectionType.Body, r, c))));
@@ -248,6 +278,7 @@ namespace Ook.Steel.Core
                     var all = new List<ViewSchedule>();
                     foreach (var key in new[] { Bolts, Plates, Angles, Each, Welds }) try { all.AddRange(Run(doc, key, true).made); } catch (Exception ex) { Log.Write($"SCHEDTEST {key} FAILED: {ex}"); }
                     foreach (var v in all) Cells(v, 25);
+                    Picture(doc, all);
                     using (var t = new Transaction(doc, "rename")) { SelfTest.Quiet(t); t.Start(); foreach (var v in all) v.Name = "renamed " + v.Name; t.Commit(); }
                     foreach (var o in Offers(doc)) Log.Write($"SCHEDTEST menu after renaming: {o.Key} | {o.Label} | {o.Enabled}");
                 }

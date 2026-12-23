@@ -8,6 +8,7 @@
     <EmbeddedResource Include="Resources\Bolts.rfa" LogicalName="Ook.Steel.Core.Bolts.rfa" />
     <EmbeddedResource Include="Resources\AngleEqual.rfa" LogicalName="Ook.Steel.Core.AngleEqual.rfa" />
     <EmbeddedResource Include="Resources\AngleUnequal.rfa" LogicalName="Ook.Steel.Core.AngleUnequal.rfa" />
+    <EmbeddedResource Include="Resources\Schedules.rvt" LogicalName="Ook.Steel.Core.Schedules.rvt" />
     <EmbeddedResource Include="Lang\*.txt" LogicalName="Ook.Steel.Core.Lang.%(Filename).txt" />
   </ItemGroup>
 </Project>

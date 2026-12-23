@@ -5,7 +5,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Current state (2026-12-23 18:20 Kyiv; update this section first)
 - Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
-- v118 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:15 Kyiv), `/mnt/project-files/code/deploy/v118/`: v117 + dimensions per view (see "v118"). Run in 2022 only.
+- v119 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 Kyiv evening), `/mnt/project-files/code/deploy/v119/`: v118 + schedules and the ribbon button Dimensions (see "v119"). Run in 2022 only.
+- v118, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:15 Kyiv), `/mnt/project-files/code/deploy/v118/`: v117 + dimensions per view (see "v118"). Run in 2022 only.
 - v117, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:00 Kyiv), `/mnt/project-files/code/deploy/v117/`: v116 + clean updates (see "v117"). Run in 2022 only.
 - v116 = v115 + window fix, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 18:47 Kyiv), `/mnt/project-files/code/deploy/v116/`: v115 + dimensions window (see "v116"). Run in 2022 only.
 - v115 = v114 + several beams at one column. Installed on HOME-PC for Revit 2022–2027 with the button folders (2026-12-23 18:29 Kyiv); files in `/mnt/project-files/code/deploy/v115/`. Run only in 2022: short node test 85 passed, 0 failed; schedules, node views, delete button, damaged weld family, `SwitchTest` (switch Welds, status colours), `EachTest` (4 columns with 4 beams, pinned and R1 + P2w: built together, no overlaps).
@@ -456,3 +457,9 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - Every view is dimensioned on its own. Before, a plate seen from its edge was left out when another view showed it from the front, so views B and C had one dimension each. Plates seen from the edge now get bolts, size and thickness. Parts whose bolts are all hidden behind a beam or column are left out.
 - Tests: `NodeViewsShot n` (pictures), `DimsTest` (the button on the open views: added, other type, removed, rolled back; no doubles).
 - Known: nodes built by v113 or older get no bolt dimensions (message: Edit Connection, OK).
+
+## v119: schedules without the empty row, button Dimensions (Pavel 2026-12-23 19:22 and 19:24 Kyiv)
+- Schedules: 185 mm wide like his title block, no "Note" column, units in the headings, everything the plugin writes in English (weld names too; the old automatic translations of weld names are replaced). Bolt type names stay as they are ("Болт M20"): his own schedule shows them.
+- Empty row between headings and data = the tick "Blank row before data" (schedule Properties → Appearance). It is NOT in the Revit API and is on in every new schedule. `ScheduleBase.cs`: the plugin carries `Resources/Schedules.rvt` (Revit 2022, 428 KB) with one schedule per category that has the tick off, copies it and adds the fields. Without the file the schedule is made the ordinary way, with the empty row. The file is made by the command `ScheduleBaseMake` in a model that has such schedules (it takes the tick from them, nothing else), then copied to Resources.
+- The title of an added schedule is typed text: after renaming the schedule the title on the sheet is changed by hand.
+- Ribbon button "Dimensions" (Steel Tools, after Node Views): the first run asks for the dimension type, afterwards the open view is dimensioned at once with the last one. The choice is kept per Windows user by type NAME (`last-dimension-types.txt`, newest first); a project without any of these types is asked again. The menu "Add dimensions" in Connection Templates stays: it changes the type (also for the button) and removes the dimensions.

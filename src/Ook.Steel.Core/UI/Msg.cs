@@ -28,8 +28,12 @@ namespace Ook.Steel.Core.UI
             return g;
         }
 
+        /// <summary>Developer commands: messages go to the log only, nobody is there to press OK.</summary>
+        public static bool Silent;
+
         static void Show(string text, string title, bool error, Window owner)
         {
+            if (Silent) { Log.Write("Message: " + (text ?? "").Replace("\n", " ")); return; }
             try
             {
                 var w = new Window { Title = title ?? "Ook", FontFamily = Look.Font, Width = 480, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,

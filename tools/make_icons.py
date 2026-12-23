@@ -78,6 +78,14 @@ im,d=new(); node(d)
 O(d,52,44,26,(255,255,255,90),6); 
 L(d,[(70,63),(90,84)],INK,11)
 save(im,'views-c')
+# 5D Dimensions: plate with bolts and a dimension line with ticks
+im,d=new()
+R(d,[14,46,82,92],PLT,3.5)
+for x in (31,65): O(d,x,69,7.5,(255,255,255),4)
+for x in (14,82): L(d,[(x,42),(x,8)],INK,4)
+L(d,[(4,22),(92,22)],INK,5)
+for x in (14,82): L(d,[(x-8,30),(x+8,14)],INK,7)
+save(im,'dimensions')
 # 6 Templates A: stacked cards, node on front
 im,d=new()
 R(d,[26,2,94,62],(235,238,245),3); R(d,[14,14,82,76],(235,238,245),3); R(d,[2,26,70,90],PAPER,3)

@@ -42,7 +42,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>The ribbon buttons: they work in a project only.</summary>
-        static readonly HashSet<string> InProject = new HashSet<string> { "BeamColumn", "Edit", "Manager", "NodeViews", "SectionColors", "UpdateWelds" };
+        static readonly HashSet<string> InProject = new HashSet<string> { "BeamColumn", "Dimensions", "Edit", "Manager", "NodeViews", "SectionColors", "UpdateWelds" };
 
         /// <summary>Commands with an argument after a space (developer tools, command file only).</summary>
         public static readonly Dictionary<string, Action<UIApplication, string>> ArgCommands = new Dictionary<string, Action<UIApplication, string>>();
@@ -62,10 +62,11 @@ namespace Ook.Steel.Core
             Commands["SelfTestSlopes"] = ui => { SelfTest.IgnoreSelection = true; SelfTest.Only = "-"; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; SelfTest.Only = null; } }; // the extra variants only (sloped beams, cap tick)
             Commands["SelfTestSelected"] = ui => SelfTest.Run(ui, false);
             Commands["FamilyProbe"] = FamilyProbe.Run; Commands["BoltFamilyMake"] = FamilyProbe.Make; Commands["BoltFamilyDetail"] = Families.DetailLevels.Make; Commands["FamilyEnglish"] = Families.FamilyEnglish.Run;   // developer tools (command file only)
-            Commands["UiShots"] = UI.UiShots.Run;  Commands["ScheduleProbe"] = ScheduleProbe.Run; Commands["SchedulesTest"] = Schedules.Test; Commands["RemoveTest"] = SelfTest.RemoveTest; Commands["SwitchTest"] = SelfTest.SwitchTest; Commands["EachTest"] = SelfTest.EachTest; Commands["SizeTest"] = SelfTest.SizeTest; Commands["DimsTest"] = NodeViewsShot.Dims; Commands["Copies"] = ui => { Installation.WarnCopies(folder); return Result.Succeeded; };
+            Commands["UiShots"] = UI.UiShots.Run;  Commands["ScheduleProbe"] = ScheduleProbe.Run; Commands["SchedulesTest"] = Schedules.Test; Commands["RemoveTest"] = SelfTest.RemoveTest; Commands["SwitchTest"] = SelfTest.SwitchTest; Commands["EachTest"] = SelfTest.EachTest; Commands["SizeTest"] = SelfTest.SizeTest; Commands["DimsTest"] = NodeViewsShot.Dims; Commands["ScheduleBaseMake"] = ScheduleBase.Make; Commands["Copies"] = ui => { Installation.WarnCopies(folder); return Result.Succeeded; };
             ArgCommands["FamilyEnglish"] = (ui, a) => Families.FamilyEnglish.Run(ui, a.Split(',')); ArgCommands["NodeViewsShot"] = NodeViewsShot.Run; ArgCommands["WeldLineTest"] = (ui, a) => Families.WeldLineFamily.Test(ui, int.Parse(a));
             Commands["UpdateWelds"] = WeldSymbols.Command;
             Commands["NodeViews"] = NodeViews.Command;
+            Commands["Dimensions"] = NodeViews.DimensionsCommand;
             Commands["Manager"] = Manager.Run;
             Commands["Status"] = ui => Status.Command(ui.ActiveUIDocument);
             var asm = typeof(Loader).Assembly;

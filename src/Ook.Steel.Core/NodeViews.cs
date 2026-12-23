@@ -490,7 +490,7 @@ namespace Ook.Steel.Core
         public static List<ScheduleOffer> DimensionOffers(Document doc)
         {
             var m = Open(doc); var types = NodeAnnotations.Types(doc); if (types.Count == 0) throw new OokException("The project has no linear dimension type.");
-            var first = (m.Dims ? doc.GetElement(m.DimType) as DimensionType : null)?.Id ?? NodeAnnotations.DefaultType(doc);
+            var first = (m.Dims ? doc.GetElement(m.DimType) as DimensionType : null)?.Id ?? LastDimType.Of(types)?.Id ?? NodeAnnotations.DefaultType(doc);
             return types.OrderBy(t => t.Id == first ? 0 : 1).Select(t => new ScheduleOffer { Key = t.UniqueId, Label = (m.Dims && t.Id == first ? "✓ " : "") + t.Name, Enabled = true })
                 .Concat(new[] { new ScheduleOffer { Key = "", Label = Lang.T("Remove the dimensions of the plugin"), Enabled = m.Dims } }).ToList();
         }
@@ -505,8 +505,31 @@ namespace Ook.Steel.Core
                 old = Annotate(doc, new List<Made> { m }, null);
                 if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the dimensions.");
             }
+            if (m.Dims) LastDimType.Set(((DimensionType)doc.GetElement(typeKey)).Name);
             if (old) Msg.Info(Lang.T(OldBolts), null, owner);
             else if (m.Dims && NodeAnnotations.Made == 0) Msg.Info(Lang.T("There is nothing to dimension in this view: no bolted plates or angles are seen square to it."), null, owner);
+        }
+
+        /// <summary>Ribbon button "Dimensions" (Pavel 2026-12-23): the type is asked at the first run and when the project has none of the types used
+        /// before; afterwards the open view is dimensioned at once with the last one.</summary>
+        public static Result DimensionsCommand(UIApplication uiapp)
+        {
+            var doc = uiapp.ActiveUIDocument.Document;
+            try
+            {
+                Open(doc); var types = NodeAnnotations.Types(doc); if (types.Count == 0) throw new OokException("The project has no linear dimension type.");
+                var key = LastDimType.Of(types)?.UniqueId;
+                if (key == null)
+                {
+                    var w = new DimensionTypeWindow(DimensionOffers(doc).Where(o => o.Key != "").ToList());
+                    if (w.ShowDialog() != true) return Result.Cancelled;
+                    key = w.Key;
+                }
+                SetDimensions(doc, key, null);
+                return Result.Succeeded;
+            }
+            catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); return Result.Failed; }
         }
 
         /// <summary>Names of all views of the model, with the views that have each.</summary>
@@ -668,7 +691,7 @@ namespace Ook.Steel.Core
                     if (res.Updated.Count > 0) msg += (msg == "" ? "" : "\n\n") + Lang.T("Views updated") + ":\n" + List(res.Updated);
                     if (res.Remade.Count > 0) msg += "\n\n" + Lang.T("Made anew because the node or its direction changed (dimensions in them are lost)") + ": " + string.Join(", ", res.Remade);
                     if (res.NoBoltAxes) msg += "\n\n" + Lang.T(OldBolts);
-                    else if (res.Created.Any(i => doc.GetElement(i) is ViewSection)) msg += "\n\n" + Lang.T("Dimensions: open a view, then Connection Templates → Add dimensions.");
+                    else if (res.Created.Any(i => doc.GetElement(i) is ViewSection)) msg += "\n\n" + Lang.T("Dimensions: open a view, then press Dimensions on the ribbon.");
                     Log.Write("Node views 1:" + w.Options.Scale + ": " + msg.Replace("\n", " "));
                     Msg.Info(msg);
                     return Result.Succeeded;

@@ -438,6 +438,16 @@ namespace Ook.Steel.Core.Geometry
 
         /// <summary>Weld symbols on drawings.</summary>
         internal const string WeldStandard = "EN ISO 2553";
+        /// <summary>Names that builds up to v118 wrote in the language of the user. Schedules are in English (Pavel 2026-12-23), so these are replaced; other
+        /// texts are the user's own and stay.</summary>
+        static readonly Dictionary<string, string> OldWeldNames = new Dictionary<string, string>
+        {
+            ["Угловой шов, заводской"] = "Fillet weld, shop", ["Угловой шов, монтажный"] = "Fillet weld, site", ["Стыковой шов, заводской"] = "Butt weld, shop", ["Стыковой шов, монтажный"] = "Butt weld, site",
+            ["Kehlnaht, Werkstatt"] = "Fillet weld, shop", ["Kehlnaht, Baustelle"] = "Fillet weld, site", ["Stumpfnaht, Werkstatt"] = "Butt weld, shop", ["Stumpfnaht, Baustelle"] = "Butt weld, site",
+            ["Soudure d'angle, atelier"] = "Fillet weld, shop", ["Soudure d'angle, chantier"] = "Fillet weld, site", ["Soudure bout à bout, atelier"] = "Butt weld, shop", ["Soudure bout à bout, chantier"] = "Butt weld, site",
+            ["Spoina pachwinowa, warsztatowa"] = "Fillet weld, shop", ["Spoina pachwinowa, montażowa"] = "Fillet weld, site", ["Spoina czołowa, warsztatowa"] = "Butt weld, shop", ["Spoina czołowa, montażowa"] = "Butt weld, site",
+        };
+
         /// <summary>Fills the standard and the name of a weld type where they are empty. A new type takes over the standard that the user typed for the others.</summary>
         internal static void WeldName(FamilyInstance fi, bool butt, bool site)
         {
@@ -445,7 +455,8 @@ namespace Ook.Steel.Core.Geometry
             if (Empty(ShopParams.WeldStandardGuid, out var std))
                 std.Set(new FilteredElementCollector(fi.Document).OfClass(typeof(FamilySymbol)).OfCategory(BuiltInCategory.OST_StructConnections).Cast<FamilySymbol>()
                     .Where(s => s.FamilyName == FamilyService.WeldName || WeldButtFamily.IsButt(s.FamilyName)).Select(s => s.get_Parameter(ShopParams.WeldStandardGuid)?.AsString()).FirstOrDefault(s => !string.IsNullOrEmpty(s)) ?? WeldStandard);
-            if (Empty(ShopParams.WeldNameGuid, out var name)) name.Set(Lang.T(butt ? (site ? "Butt weld, site" : "Butt weld, shop") : site ? "Fillet weld, site" : "Fillet weld, shop"));
+            if (Empty(ShopParams.WeldNameGuid, out var name)) name.Set(butt ? (site ? "Butt weld, site" : "Butt weld, shop") : site ? "Fillet weld, site" : "Fillet weld, shop");
+            else if (name != null && !name.IsReadOnly && OldWeldNames.TryGetValue(name.AsString(), out var english)) name.Set(english);
         }
 
         /// <summary>Fillet weld on a host face (outward normal n), running from start along dir for lengthMm,
