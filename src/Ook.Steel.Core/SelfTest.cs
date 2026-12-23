@@ -536,6 +536,45 @@ namespace Ook.Steel.Core
             return Result.Succeeded;
         }
 
+        /// <summary>Developer command "EachTest": columns of the model with 2 to 4 beams, every beam with its first recommended subtype (then the
+        /// same subtype as the first beam where it fits), built together as CreateEach does it. Each column is rolled back.</summary>
+        internal static Result EachTest(UIApplication ui)
+        {
+            var doc = ui.ActiveUIDocument.Document; bool quiet = Flow.Quiet; Flow.Quiet = true; IgnoreSelection = true;
+            using (new Unattended(ui))
+                try
+                {
+                    var types = Registry.Types.Values.Where(t => t.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal) && !(t is IAllMembers)).ToList();
+                    foreach (var g in FindPairs(ui).GroupBy(p => p.col.Id).Where(g => g.Count() > 1 && g.Count() < 5).Take(4))
+                        foreach (bool same in new[] { false, true })
+                        {
+                            var todo = new List<(IList<Element> m, Flow.Pick pick)>(); Flow.Pick prev = null;
+                            using (var tg = new TransactionGroup(doc, "Ook each test"))
+                            {
+                                tg.Start();
+                                foreach (var (col, beam) in g)
+                                {
+                                    var m = new List<Element> { col, beam }; var ctx = new Dictionary<IConnectionType, object>();
+                                    foreach (var t in types) try { ctx[t] = t.Analyze(doc, m); } catch (OokException) { }
+                                    if (ctx.Count == 0) continue;
+                                    var best = Registry.Recommend?.Invoke(ctx.Keys.ToList(), t => ctx[t]);
+                                    var type = same && prev != null && ctx.ContainsKey(prev.Type) ? prev.Type : ctx.Keys.FirstOrDefault(t => best != null && best.ContainsKey(t.Kind)) ?? ctx.Keys.First();
+                                    var p = prev?.Type == type ? AutoSize.Resolve(prev.Rule, type, doc, ctx[type]) : AutoSize.Defaults(type, doc, ctx[type]); p.Remove(Storage.Templates.Key);
+                                    var err = Check.Blocking(type.Evaluate(ctx[type], p), p); if (err != null) Log.Write("EACH   checks: " + err.Text);
+                                    var rule = new Storage.ConnTemplate { Kind = type.Kind, Name = "", Values = new ParamSet(p), Auto = new HashSet<string>(type.Fields(doc, ctx[type]).Where(f => f.Kind == FieldKind.Number).Select(f => f.Key)) };
+                                    prev = new Flow.Pick { Type = type, P = p, Beams = new List<string>(), Set = true, Rule = rule }; todo.Add((m, prev));
+                                }
+                                int was = ConnectionStore.All(doc).Count; var (bad, advice, failed) = Flow.BuildEach(doc, todo);
+                                Log.Write($"EACH {(failed == 0 && ConnectionStore.All(doc).Count - was == todo.Count ? "PASS" : "FAIL")} column {Ids.Value(g.Key)}: {string.Join(", ", todo.Select(t => Registry.Code(t.pick.Type.Kind)))}; overlaps: {(bad.Count == 0 ? "none" : string.Join(" | ", bad.SelectMany(b => b.Value)))}; advice: {string.Join(" | ", advice)}");
+                                tg.RollBack();
+                            }
+                        }
+                }
+                catch (Exception ex) { Log.Write("EACH FAIL: " + ex); }
+                finally { Flow.Quiet = quiet; IgnoreSelection = false; Flow.Warnings.Clear(); Flow.BatchNotes.Clear(); }
+            return Result.Succeeded;
+        }
+
         static List<(Element col, Element beam)> FindPairs(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document;

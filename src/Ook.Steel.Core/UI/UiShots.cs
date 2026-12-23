@@ -40,6 +40,13 @@ namespace Ook.Steel.Core.UI
                     LastSubtype.Preview = type.Kind;
                     Shot(new SubtypeWindow("Beam to Column", types, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null), folder, n + "-subtypes");
 
+                    if (n == 1) // the second beam of several at one column
+                    {
+                        Shot(new SubtypeWindow("Beam to Column", types, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null, null, type.Kind), folder, "each-subtypes");
+                        var h = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => AutoSize.Defaults(type, doc, ctx), Step = Lang.T("Beam") + " 2 / 3", OkText = Lang.T("Next beam"), NextName = () => "T" };
+                        Shot(new ParamWindow(type, type.Fields(doc, ctx), h.Defaults(), v => type.Evaluate(ctx, v), false, h, ctx: ctx, back: true), folder, "each-params");
+                    }
+
                     using (var mark = new Highlight(uidoc))
                     {
                         mark.Show(type, ctx, m);

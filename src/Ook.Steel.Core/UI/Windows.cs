@@ -87,9 +87,10 @@ namespace Ook.Steel.Core.UI
         /// <param name="reasons">Subtypes that do not fit the selected members, with the reason; shown greyed out.</param>
         /// <param name="ctxOf">Geometry context of a subtype that fits: its picture shows the picked beam section (channel).</param>
         /// <param name="usedKind">Replacing a connection: the subtype it has now, shown with a label and not offered.</param>
+        /// <param name="sameKind">Several beams at one column: the subtype of the previous beam, shown first.</param>
         /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
         public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null,
-            Func<IConnectionType, object> ctxOf = null, string usedKind = null)
+            Func<IConnectionType, object> ctxOf = null, string usedKind = null, string sameKind = null)
         {
             Look.OwnByRevit(this);
             Title = Lang.T(title); FontFamily = Look.Font;
@@ -109,7 +110,7 @@ namespace Ook.Steel.Core.UI
             var cards = new List<(IConnectionType t, Button card, int group)>();
             foreach (var t in types.OrderBy(x => Registry.Rare.Contains(x.Kind) ? 1 : 0))   // the usual European types first (Pavel 2026-12-23)
             {
-                bool used = usedKind != null && t.Kind == usedKind, isLast = !used && LastSubtype.Is(t.Kind);
+                bool used = usedKind != null && t.Kind == usedKind, isLast = !used && (sameKind != null ? t.Kind == sameKind : LastSubtype.Is(t.Kind));
                 string why = null; reasons?.TryGetValue(t, out why);
                 var sp = new StackPanel();
                 sp.Children.Add(Registry.Picture(t, why == null ? ctxOf?.Invoke(t) : null, counts != null).ToElement(240));
@@ -132,7 +133,7 @@ namespace Ook.Steel.Core.UI
                 else if (Registry.Rare.Contains(t.Kind))
                     sp.Children.Add(new TextBlock { Text = Lang.T("Less usual in Europe"), Foreground = Brushes.Gray, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (isLast)
-                    sp.Children.Add(new TextBlock { Text = Lang.T("Last used"), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
+                    sp.Children.Add(new TextBlock { Text = Lang.T(sameKind != null ? "Same as for the previous beam" : "Last used"), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (why == null && counts != null && counts.TryGetValue(t, out var cnt))
                     sp.Children.Add(new TextBlock { Text = cnt, Foreground = new SolidColorBrush(Color.FromRgb(0x2a, 0x7a, 0x3a)), FontWeight = FontWeights.SemiBold, Width = 240, FontSize = 12, Margin = new Thickness(0, 4, 0, 0) });
                 if (why != null && !used)
@@ -145,7 +146,7 @@ namespace Ook.Steel.Core.UI
                 if (isLast) { b.BorderBrush = LastBrush; b.BorderThickness = new Thickness(2); b.Padding = new Thickness(7); last = b; }
                 if (pick != null) { b.BorderBrush = BestBrush; b.BorderThickness = new Thickness(3); b.Padding = new Thickness(6); }
                 b.Click += (s, e) => { Selected = (IConnectionType)((Button)s).Tag; LastSubtype.Set(Selected.Kind); DialogResult = true; };
-                int gi = pick != null ? 0 : why == null || used ? 1 : 2; cards.Add((t, b, gi));
+                int gi = pick != null || sameKind != null && isLast && why == null ? 0 : why == null || used ? 1 : 2; cards.Add((t, b, gi));
                 var into = groups[gi].wrap.Children;
                 if (isLast && why == null) into.Insert(0, b); else into.Add(b);
             }
@@ -226,6 +227,9 @@ namespace Ook.Steel.Core.UI
         public Func<ParamSet> Defaults;               // values computed from the members of this connection
         public Action<ConnTemplate> Save;             // writes a template to the project (own transaction)
         public Func<string> NextName;                 // e.g. "R6-3"
+        // several beams at one column, set one after another (Flow.CreateEach)
+        public ConnTemplate Start;                    // values and Auto ticks of the previous beam with the same type; no name = no template
+        public string Step, OkText;                   // "Beam 2 of 3" before the title; text of the main button
     }
 
     /// <summary>Step 2: dimensions with defaults and live detailing checks; template list on top, "Auto" tick per value.</summary>
@@ -284,6 +288,7 @@ namespace Ook.Steel.Core.UI
             bool tplEdit = templateNote != null; // editing a template itself (Connection Manager)
             Title = tplEdit ? Lang.T("Template") + " " + Values.S(Templates.Key) + " · " + Lang.T(type.Title) :
                 Lang.T(replacing ? "Replace with:" : edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
+            if (host?.Step != null) Title = host.Step + " · " + Title;
             FontFamily = Look.Font; WindowStartupLocation = WindowStartupLocation.CenterScreen;
             var wa = SystemParameters.WorkArea; Width = Math.Min(1020, wa.Width - 16); Height = Math.Min(690, wa.Height - 16); MinWidth = 640; MinHeight = 420;
 
@@ -305,7 +310,7 @@ namespace Ook.Steel.Core.UI
                 rep.Click += (s, e) => { Result = ParamResult.Replace; DialogResult = true; };
                 buttons.Children.Add(rep);
             }
-            _ok = new Button { Content = tplEdit ? Lang.T("Save and rebuild") : Lang.T(replacing ? "Replace connection" : edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : ""), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            _ok = new Button { Content = host?.OkText ?? (tplEdit ? Lang.T("Save and rebuild") : Lang.T(replacing ? "Replace connection" : edit ? "Rebuild" : "Create") + (places > 0 ? " (" + places + ")" : "")), Padding = new Thickness(18, 4, 18, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
             _ok.Click += (s, e) => { if (_typing.IsEnabled) { _typing.Stop(); Solve(); } if (Limit(null) || !_ok.IsEnabled) return; Read(); Values.Remove(Check.ForceKey); Result = ParamResult.Ok; DialogResult = true; };
             // only a norm is not met: the user decides (Pavel 2026-12-23); the connection keeps its red status
             _anyway = new Button { Content = Lang.T("Build anyway"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0), Visibility = Visibility.Collapsed,
@@ -550,6 +555,7 @@ namespace Ook.Steel.Core.UI
         {
             var t = _host?.List.FirstOrDefault(x => x.Name == tplName);
             if (t != null) return AutoOf(t);
+            if (_host?.Start != null) return AutoOf(_host.Start);
             var auto = new HashSet<string>(_fields.Where(f => f.Kind == FieldKind.Number || (_mass && f.Kind != FieldKind.Info)).Select(f => f.Key));
             if (_edit && _host != null)
             {

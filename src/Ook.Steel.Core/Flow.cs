@@ -170,6 +170,7 @@ namespace Ook.Steel.Core
                     var fresh = sets.Where(m => !connected.Contains(Pairs.Key(m[0].Id, m[1].Id))).ToList();
                     if (sets.Count == 0) throw new OokException("No column and beam that meet were found in the selection. Select a column and a beam that ends at it (a gap of up to 250 mm is fine). A vertical beam counts as a column.");
                     if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection. To change one, use Edit Connection.");
+                    if (fresh.Count > 1 && fresh.Count <= 4 && fresh.All(m => m[0].Id == fresh[0][0].Id)) return CreateEach(doc, title, list, fresh, mark);
                     if (fresh.Count > 1 || sets.Count > 1) return CreateMany(doc, title, list, fresh, sets.Count - fresh.Count, mark);
                     pre = fresh[0].ToList();
                 }
@@ -369,6 +370,151 @@ namespace Ook.Steel.Core
             Log.Write(msg);
             if (!Quiet) Msg.Info(msg);
             return done > 0 ? Result.Succeeded : Result.Cancelled;
+        }
+
+        /// <summary>One connection of CreateEach: what is built for a beam, with the ticks and values to start from when it is opened again.</summary>
+        internal sealed class Pick { public IConnectionType Type; public ParamSet P; public ConnTemplate Rule; public List<string> Beams; public bool Set; }
+
+        /// <summary>One column with 2 to 4 beams (Pavel 2026-12-23): type and sizes are set beam after beam, then everything is built together
+        /// as one undo step and checked for overlaps. When one connection can take all the beams (S1m, C1m, D1…), it is offered first.</summary>
+        static Result CreateEach(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, Highlight mark)
+        {
+            int n = sets.Count; var picks = new Pick[n]; bool asked = false;
+            CheckGroups(doc, sets.SelectMany(m => m));
+        analyse:
+            sets = sets.Select(m => (IList<Element>)m.Select(e => doc.GetElement(e.Id)).ToList()).ToList();
+            var keys = sets.Select(m => Pairs.Key(m[0].Id, m[1].Id)).ToList();
+            var ctxs = sets.Select(_ => new Dictionary<IConnectionType, object>()).ToList(); var reasons = sets.Select(_ => new Dictionary<IConnectionType, string>()).ToList();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            using (Measure.Scope(doc))
+                for (int k = 0; k < n; k++)
+                    foreach (var t in list)
+                        try { ctxs[k][t] = t.Analyze(doc, sets[k]); }
+                        catch (OokException ex) { reasons[k][t] = ex.Message; }
+                        catch (Exception ex) { Log.Write(ex.ToString()); reasons[k][t] = ex.Message; }
+            Log.Write($"Analysis: {n} beams at one column, {list.Count} types, {clock.ElapsedMilliseconds} ms");
+            if (ctxs.All(x => x.Count == 0))
+                throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons[0].Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
+
+            if (!asked)
+            {
+                asked = true;
+                var whole = list.Where(t => t is IAllMembers && ctxs[0].TryGetValue(t, out var cx) && !keys.Except(BeamsOf(t, cx, sets[0])).Any()).ToList();
+                if (whole.Count > 0)
+                {
+                    mark.Show(sets.SelectMany(m => m));
+                    var td = new TaskDialog("Ook") { MainInstruction = Lang.T("Beams selected at one column") + ": " + n, CommonButtons = TaskDialogCommonButtons.Cancel };
+                    td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("One connection for all beams"), string.Join(", ", whole.Select(t => Registry.Code(t.Kind) ?? Lang.T(t.Title))));
+                    td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Each beam its own connection"), Lang.T("Type and sizes are set beam after beam, then everything is built together."));
+                    var a = td.Show();
+                    if (a == TaskDialogResult.CommandLink1) return CreateMany(doc, title, whole, sets, 0, mark);
+                    if (a != TaskDialogResult.CommandLink2) return Result.Cancelled;
+                }
+            }
+
+            bool Taken(int k) => picks.Any(p => p != null && p.Set && p.Beams.Contains(keys[k]));
+            while (true)
+            {
+                int i = Enumerable.Range(0, n).FirstOrDefault(k => !Taken(k) && ctxs[k].Count > 0);
+                if (Taken(i) || ctxs[i].Count == 0) break;
+                string step = Lang.T("Beam") + " " + (i + 1) + " / " + n;
+                mark.Show(sets[i]);
+                var before = Enumerable.Range(0, i).Reverse().Select(k => picks[k]).FirstOrDefault(p => p != null && p.Set);
+                var win = new SubtypeWindow(title, list, reasons[i], null, t => ctxs[i].TryGetValue(t, out var cx) ? cx : null, null, (picks[i] ?? before)?.Type.Kind);
+                win.Title = step + " · " + win.Title;
+                if (win.ShowDialog() != true || win.Selected == null)
+                {
+                    int ready = picks.Count(p => p != null && p.Set);
+                    if (ready == 0) return Result.Cancelled;
+                    var td = new TaskDialog("Ook") { MainInstruction = Lang.T("Nothing is built yet"), MainContent = Lang.T("Connections already set") + ": " + ready, CommonButtons = TaskDialogCommonButtons.Cancel };
+                    td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Back to the previous beam"));
+                    td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Build only the connections already set") + ": " + ready);
+                    var a = td.Show();
+                    if (a == TaskDialogResult.CommandLink2) break;
+                    if (a != TaskDialogResult.CommandLink1) return Result.Cancelled;
+                    picks.Last(p => p != null && p.Set).Set = false; continue;
+                }
+                var type = win.Selected; var ctx = ctxs[i][type];
+                var beams = BeamsOf(type, ctx, sets[i]).ToList(); if (!beams.Contains(keys[i])) beams.Add(keys[i]);
+                var from = new[] { picks[i], before }.FirstOrDefault(p => p != null && p.Type.Kind == type.Kind)?.Rule;
+                var host = MakeHost(doc, type, ctx); var start = host.Defaults();
+                if (from != null)
+                {
+                    start = AutoSize.Resolve(from, type, doc, ctx);
+                    if (from.Name == "") { start.Remove(Templates.Key); host.Start = from; }
+                }
+                bool last = Enumerable.Range(0, n).All(k => Taken(k) || beams.Contains(keys[k]) || ctxs[k].Count == 0);
+                host.Step = step; host.OkText = last ? Lang.T("Build all") : Lang.T("Next beam");
+                mark.Show(type, ctx, sets[i]);
+                var pw = new ParamWindow(type, type.Fields(doc, ctx), start, v => type.Evaluate(ctx, v), false, host, ctx: ctx, back: true);
+                if (pw.ShowDialog() != true || pw.Result == ParamResult.Back || pw.Result != ParamResult.Ok) continue;   // to the cards of this beam
+                var tpl = host.List.FirstOrDefault(x => x.Name == pw.Values.S(Templates.Key));
+                if (tpl == null || pw.DiffersFromTemplate(tpl)) pw.Values.Remove(Templates.Key);
+                // a type for several beams takes over the beams that were set on their own
+                foreach (var p in picks.Where(p => p != null && p.Beams.Intersect(beams).Any())) p.Set = false;
+                picks[i] = new Pick { Type = type, P = pw.Values, Beams = beams, Set = true, Rule = new ConnTemplate { Kind = type.Kind, Name = pw.Values.S(Templates.Key) ?? "", Values = pw.TemplateValues(), Auto = pw.AutoKeys } };
+            }
+
+            mark.Clear();
+            var order = Enumerable.Range(0, n).Where(k => picks[k] != null && picks[k].Set).ToList(); string msg;
+            using (var tg = new TransactionGroup(doc, "Ook: " + title + " ×" + order.Count))
+            {
+                tg.Start();
+                var (bad, advice, failed) = BuildEach(doc, order.Select(k => (sets[k], picks[k])).ToList());
+                mark.Clear(); // the view shows what was built while the question is open
+                if (bad.Count > 0)
+                {
+                    int worst = order[bad.Keys.Max()];
+                    var td = new TaskDialog("Ook")
+                    {
+                        MainInstruction = Lang.T(failed > 0 ? "Not every connection could be built" : "The connections overlap"),
+                        MainContent = Lang.T(string.Join("\n", bad.OrderBy(b => b.Key).SelectMany(b => b.Value).Distinct())) + (advice.Count == 0 ? "" : "\n\n" + Lang.T("What to do") + ":\n" + string.Join("\n", advice.Select((a, j) => (j + 1) + ". " + Lang.T(a)))),
+                        CommonButtons = TaskDialogCommonButtons.Cancel
+                    };
+                    td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Change the connection of one beam") + ": " + Lang.T("Beam") + " " + (worst + 1) + ", " + (Registry.Code(picks[worst].Type.Kind) ?? ""), Lang.T("The other connections keep their type and sizes."));
+                    td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Go through all beams again"), Lang.T("Each window opens with the values you have set."));
+                    if (failed < order.Count) td.AddCommandLink(TaskDialogCommandLinkId.CommandLink3, Lang.T("Keep it and correct it by hand"), Lang.T("The last resort, when no other type fits. The status stays red while the parts overlap."));
+                    var a1 = td.Show();
+                    if (a1 != TaskDialogResult.CommandLink3) { tg.RollBack(); BatchNotes.Clear(); }
+                    if (a1 == TaskDialogResult.CommandLink1) { picks[worst].Set = false; goto analyse; }
+                    if (a1 == TaskDialogResult.CommandLink2) { foreach (var p in picks.Where(p => p != null)) p.Set = false; goto analyse; }
+                    if (a1 != TaskDialogResult.CommandLink3) return Result.Cancelled;
+                }
+                var notes = BatchNotes.Distinct().ToList();
+                WeldSymbols.Refresh(doc, doc.ActiveView);
+                tg.Assimilate(); BatchNotes.Clear();
+                var missed = Enumerable.Range(0, n).Where(k => !Taken(k)).Select(k => Pairs.Where(sets[k])).ToList();
+                msg = Lang.T("Connections built") + ": " + (order.Count - failed) + " (" + string.Join(", ", order.Select(k => Registry.Code(picks[k].Type.Kind) ?? Lang.T(picks[k].Type.Title))) + ")";
+                Log.Write(msg + "; " + string.Join("; ", notes));
+                if (notes.Count == 0 && missed.Count == 0) Msg.Toast(msg + ". " + Lang.T("Undo: Ctrl+Z"));
+                else Msg.Info(msg + (missed.Count > 0 ? "\n\n" + Lang.T("These beams stay as they were") + ":\n" + string.Join("\n", missed) : "")
+                    + (notes.Count > 0 ? "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", notes.Take(15))) : "") + "\n\n" + Lang.T("Undo: Ctrl+Z"));
+            }
+            return Result.Succeeded;
+        }
+
+        /// <summary>Builds the connections of CreateEach inside the open group. bad: position in the list → overlaps or the reason why it was not built.</summary>
+        internal static (Dictionary<int, List<string>> bad, List<string> advice, int failed) BuildEach(Document doc, List<(IList<Element> m, Pick pick)> todo)
+        {
+            var bad = new Dictionary<int, List<string>>(); var advice = new List<string>(); int failed = 0;
+            Batch = true; BatchNotes.Clear();
+            try
+            {
+                for (int j = 0; j < todo.Count; j++)
+                {
+                    var (m, pick) = todo[j];
+                    try
+                    {
+                        Run(doc, pick.Type, m, new ParamSet(pick.P), null, pick.Type.Title);
+                        if (Neighbours.LastOverlaps.Count == 0) continue;
+                        bad[j] = Neighbours.LastOverlaps.ToList(); advice.AddRange(Neighbours.LastAdvice.Where(a => !advice.Contains(a)));
+                    }
+                    catch (OokException ex) { failed++; bad[j] = new List<string> { Pairs.Where(m) + ": " + ex.Message }; }
+                    catch (Exception ex) { Log.Write(ex.ToString()); failed++; bad[j] = new List<string> { Pairs.Where(m) + ": " + ex.Message }; }
+                }
+            }
+            finally { Batch = false; }
+            return (bad, advice, failed);
         }
 
         /// <summary>Column + beam keys of the beams a connection takes: a subtype for several beams finds the others itself.</summary>

@@ -3,13 +3,13 @@
 Revit 2022–2027 plugins that build steel connections. Owner: Pavel (talk to him in Russian, his time zone is Europe/Kiev).
 This file replaces the long chat history. Update it whenever Pavel decides something.
 
-## Current state (2026-12-23, v114 coded; update this section first)
-- v114 and the code audit are done and build for Revit 2022–2027, branch `claude/project-thread-kfhpal` (start new work from it); NOT tested in Revit, NOT installed. `main` is far behind; merge only when Pavel asks.
-- NEXT: when Pavel writes that his PC is on with Revit 2022 and the test file "ТЕСТ ФАЙЛ ДЛЯ 22", run the list "Left, in this order" at the end of "v114", then the weld family check of "Code audit", install, report. Test numbers a1–a6 are used, go on with a7; the last command (a6, `FamilyEnglish Bolts`) never ran and its `ook-command.txt` may still lie on his PC.
+## Current state (2026-12-23 18:20 Kyiv; update this section first)
+- Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
+- v114 is tested in Revit 2022 (short node test 85 passed, 0 failed; schedules, node views, windows, delete button, damaged weld family) and installed for 2023–2027 with the button folders; files in `/mnt/project-files/code/deploy/v114/`. 2022 has the test DLL a14 (v114 plus the flow below).
+- Next: `SwitchTest` (switch Welds, status colours), `EachTest` (several beams one after another), `UiShots`, then build and install v115. pyRevit Reload is needed once for the ribbon.
 - No new nodes or categories for now, only what exists; the lock nut stays in the bolt family, switched off (Pavel 2026-12-23 15:35 Kyiv).
 - Proposed order after the test (Pavel has not confirmed every point): he tries v114 on a real project; short checks in 2024 and 2026; install on somebody else's PC; release in a separate public repository; one YouTube video. Release only on his word.
 - Helper scripts: `/mnt/project-files/code/tools/` (lang.py = missing translations, run from the repository root; spell.py = spell check, needs spylls and the npm dictionary-* packages in /tmp/sp; nt.sh = reads a test from the log).
-- On HOME-PC: v113 for Revit 2023–2027, an unfinished v114 test DLL for 2022. v113 files: `/mnt/project-files/code/deploy/v113/`.
 - 47 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
 - Later, only on Pavel's word: lock nut, next category, logos, YouTube links (About.Videos, F1), publishing (see "v104").
 
@@ -424,3 +424,14 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - Seen in Revit 2022: families Plate, angles, Cutter, WeldBase, BreakLine converted with 0 differences; weld symbols 4/4; break lines and overall dimensions right.
 - **Left, in this order, Revit 2022 with Pavel's test file:** 1) `FamilyEnglish Bolts`; copy `english/Bolts.rfa` to Resources, build; 2) `NodeViewsShot 3 rebuild`: bolt chains, break lines in the first view, overhang; 3) `SchedulesTest`: rebuilds the last nodes, shows our parts in all framing and connection schedules of the project ("foreign", check the four of Pavel, no welds with the bolts), then the cells of the four schedules, plates and angles apart, metres of the angles; 3a) `ScheduleProbe`: widths of his columns into `Schedules.cs`; 4) `UiShots`: Connection Templates in 5 languages, Node Views, Connection Templates; 5) P1, P4, P5, R1, S3m short; `ColorsTestFile`; Welds in 3D and section; check on / off; 6) install with the button folders (delete `Connection Status.pushbutton`, no other folder changes), pyRevit Reload.
 - **Code audit** (Pavel 15:35 Kyiv; analyzers, every loop, empty catch, transaction and opened family by hand, spell check of the 5 languages). No endless loop or recursion. Fixed: a damaged or half-made weld family in %AppData%/Ook was kept for ever and welds never worked again on that PC (now `FamilyService.LoadBuilt` builds it once more, and a family is saved only when Revit accepted it); ribbon buttons in the family editor give a clear message; deleting orphaned connections checks the commit and collects Revit warnings; the solid fill of status colours is looked up per project; `Wrap` of angles without a loop; text comparisons no longer depend on the Windows language; leftovers in %TEMP%/OokSteel removed; dead code and unused `using` lines deleted. NOT run in Revit: with v114, delete `%AppData%/Ook/SteelConnections/v3/2022/OOK_Weld.rfa` (or put an empty file there) and build one node with welds.
+
+## v115: several beams at one column (Pavel 2026-12-23 17:50–17:58 Kyiv)
+- One column with 2 to 4 selected beams: `Flow.CreateEach`. Type and sizes beam after beam ("Beam 2 / 3" in the title, main button "Next beam", last one "Build all"), everything is built together, one undo. His choice: "one after another, built at the end".
+- For the next beam the type of the previous one is the first card, with its fixed values; Auto values follow the new beam.
+- When one subtype can take all the selected beams (S1m–S3m, C1m–C3m, D1, D2, caps), a question comes first: one connection for all, or each beam its own. Pavel: on round and square tubes the common node must be offered, not only one by one.
+- Overlaps are shown after the build, before it is accepted: change one beam (the others keep type and sizes), go through all again (values kept), keep with red status, or cancel (nothing is built).
+- A subtype for several beams chosen on the way takes over beams that were already set on their own.
+- Values that differ from a template leave the template for this connection; the template itself is not changed here.
+- More than 4 beams, or beams at several columns: mass placement as before.
+- Bolt rows of end plates and haunches are whole millimetres (v114); parts hidden behind a member get no dimensions in that node view.
+- "Connection Status.pushbutton" may stay on disk: the layout in `Steel Tools.panel/bundle.yaml` does not list it, so pyRevit does not show it.
