@@ -530,7 +530,7 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 - Results in Revit 2027: K1–K5 34 of 34 at the places of test 27, combinations 143 of 145 (the cause of the two, P1w under a cap plate already in the model, is fixed and rerun), RecommendTest 251 nodes without errors, slopes and ridge without errors. Not run in 2022–2026. Not tested: editing and deleting the new parts by hand, `ComboTest sizes` with K nodes.
 - Next: no new category (Pavel 24 Dec 08:07), fixes of the existing nodes go on in a new thread. Order of later categories: project memory, roadmap.
 
-## v126 (2026-12-24, same thread): built for 2022–2027, NOT run in Revit, not installed, not published
+## v126 (2026-12-24, same thread): built for 2022–2027, run in Revit 2027, not installed, not published
 17 points of Pavel, approved together 24 Dec 20:41 Kyiv.
 - **Flow**: a beam at the joint of two stacked columns goes to the column of its storey (`Pairs`); a second node over an existing one asks first: edit, one more, cancel (`Flow.AskConnected`); mass placement, templates and "all the same" have a progress window with Stop; equal reasons "does not fit" are one line.
 - **Speed**: `ConnectionStore` keeps the connections of a model, `EditWatch` tells it what changed; bolts are turned and centred together (`Place.Settle`). OokSteel.log is cut at 5 MB. Compare with `MassTest`: P1 0.31 s, R1 1.05 s, rebuild R1 1.8 s, check all 0.5 s before.
@@ -544,6 +544,9 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 - **Node Views**: hidden lines are a tick, off by default. Commands read the open graphical view (`Views.Open`), not `Document.ActiveView`, which can be the Project Browser; the Dimensions button names the open view and says why it refuses.
 - **Languages**: Russian read in full, `tools/check_lang.py <ru|de|fr|pl> [old]` lists texts without a translation. Many "old" lines are put together at run time: don't delete them blindly.
 - **To run in Revit 2022**: CutterTest, TypesTest, MassTest and `MassTest storeys`, RecommendTest, ComboTest edit, UiShots; T6 and R5 with a sloped beam (deleted haunch parts, put back); tapered beam and column; R4w taper, R4 wider; both column tops for P1, R1, D1. By hand: does the cursor still catch the void.
+- **Run in Revit 2027, 24 Dec 21:15–23:10** (test DLLs t1–t6): CutterTest, TypesTest 111 of 111, MassTest and storeys, RecommendTest 282 nodes, ComboTest edit 726 pass and 13 fail, PairTest (tapered ⌶50 and ⌶40) 173 pass. Fixed: cap plate welds along tapered flanges, wedge weld of the haunch flange, web plate of R4w at a stiffener of shallower main beams, two nuts in the corner of P4 angles, the join at the top of a column drawn as a beam (Revit cut 503 mm off when the beam got shorter: `ColumnTop.Hold`). MassTest in 2027: P1 0.5 s, R1 1.5 s, rebuild 1.8 s, check all 0.65 s.
+- **Left**: retest of the last two fixes (`PairTest 2771989,2771998 nodes=P4,P5,R1,R5,R2,P1,P1w,R3,H1`), PairTest flip wide, ComboTest edit ids=2771989, UiShots. Revit 2027 stopped by itself at 22:35 during PairTest flip wide, in the middle of P1w; run it again to see whether the plugin is the cause.
+- **Developer commands**: `PairTest col,beam [flip] [wide] [nodes=…]`; `Gallery [I-column|square|round]` builds every node type beside the model, beam at the middle and at the top, code on the ground, 3D view "Ook node types".
 
 ## v125 (2026-12-24, same thread): run in Revit 2027, installed, published. Contains v124
 Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:47 Kyiv ("Делаем все").
