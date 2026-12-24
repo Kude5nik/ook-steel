@@ -800,7 +800,7 @@ namespace Ook.Steel.BeamColumn
             double H = 2 * e1 + (n - 1) * pitch;
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e1); p.Set("eb", Detailing.DefaultEdge(d, c.tw));
             p.Set("e2", Math.Max(e, Math.Min(100 - 10 - e, Math.Floor(Detailing.MaxEdge(d, tp) / 5) * 5)));   // plate at least 100 wide (gap 10 + eb + e2) while the edge distance stays within its upper limit
-            p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); if (c.Near != null) p.Set("gap", Math.Max(p.D("gap"), c.Near.MinGap)); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
+            p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); if (c.Near != null) p.Set("gap", Math.Max(p.D("gap"), Math.Max(c.Near.MinGap, c.Near.GoodGap))); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", PlateLeg(tp, c.ColWallT)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
             if (CanJoinRibs(c)) { p.Set("ribs", true); Fit(c, p); if (Ribs(c, Geom(c, p)) == null) p.Set("ribs", false); }
@@ -1098,6 +1098,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(free >= Gap(near, p) - 1e-6, free < 0 ? Severity.Error : Severity.Warning, $"Plate clears the column stiffeners beside it: free {U.F(free)} ≥ {U.F(Gap(near, p))}"));
             }
             if (c.Near != null && c.Near.MinGap > 0) L.Add(Check.Rule(gap >= c.Near.MinGap - 1e-6, Severity.Error, $"Beam end clears the connections beside it: {U.F(gap)} ≥ {U.F(c.Near.MinGap)}"));
+            if (c.Near != null && c.Near.GoodGap > c.Near.MinGap && gap >= c.Near.MinGap - 1e-6) L.Add(Check.Rule(gap >= c.Near.GoodGap - 1e-6, Severity.Warning, $"Room for bolting between the beam flanges: gap to column {U.F(gap)} ≥ {U.F(c.Near.GoodGap)} (practice, not a norm)"));
 
             if (Web)
             {

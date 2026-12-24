@@ -346,7 +346,7 @@ namespace Ook.Steel.BeamColumn
             {
                 // beams at a sharp angle end where their flanges part
                 double near = yaws.Where(q => q != a).Select(q => { double d = Math.Abs(q - a) % 360; return d > 180 ? 360 - d : d; }).DefaultIfEmpty(180).Min();
-                double x0 = Math.Max(f + 10, near < 89 ? (B / 2 + 4) / Math.Tan(near * Math.PI / 360) : 0), r = a * Math.PI / 180;
+                double x0 = Math.Max(f + 10, near < 89 ? (B / 2 + 25 / Math.Cos(near * Math.PI / 360)) / Math.Tan(near * Math.PI / 360) : 0), r = a * Math.PI / 180;
                 int n = -Math.Sin(r) - Math.Cos(r) > 0 ? 1 : -1;   // the plate is on the side of the web that looks to the viewer
                 double yo = n * (Tw / 2 + 10);
                 s.At(0, 0, 0, a).BeamI(x0, x0 + 400, Top, H, B, Tf, Tw).Plate(f - (round ? 2 : 0), x0 + 105, Math.Min(yo, n * Tw / 2), Math.Max(yo, n * Tw / 2), -115, 115, Iso.Cover).WeldZ(f, yo, 9, n * 9, -115, 115);
@@ -394,8 +394,12 @@ namespace Ook.Steel.BeamColumn
         /// <summary>S2, C2 (beams welded to through diaphragms), S3, C3 (stubs), T6 on a tube (cap: the upper diaphragm is the cap plate).</summary>
         static Sketch Through(bool round, bool stub, double[] yaws, double slope, bool cap = false)
         {
-            const double t = 20, a = 25, g = 8, zt = Top - Tf / 2, zb = -Top + Tf / 2;
-            double f = round ? R : Hc / 2, o = f + a, k = round ? 95 : 25; var s = new Iso();
+            const double t = 20, g = 8, zt = Top - Tf / 2, zb = -Top + Tf / 2;
+            double f = round ? R : Hc / 2, o = f + (round ? 50 : 25), k = round ? 95 : 25;
+            // many beams: a larger diaphragm, 100 mm between their flanges
+            double near = yaws.SelectMany(p => yaws.Where(q => q != p).Select(q => { double d = Math.Abs(q - p) % 360; return d > 180 ? 360 - d : d; })).DefaultIfEmpty(180).Min() * Math.PI / 360;
+            if (round) o = Math.Max(o, Math.Min(f + 150, (50 + B / 2 * Math.Cos(near)) / Math.Sin(near)));
+            var s = new Iso();
             Tube(s, round, stub ? -420 : -390, zb - t / 2); Tube(s, round, zb + t / 2, zt - t / 2); if (!cap) Tube(s, round, zt + t / 2, stub ? 420 : 390);
             s.At(); bool turned = round && yaws.Any(q => Math.Abs(q / 90 - Math.Round(q / 90)) > 0.02);
             foreach (var z in new[] { zb, zt })

@@ -368,18 +368,52 @@ namespace Ook.Steel.BeamColumn
                 for (double f = f0; f <= f0 + 300; f += 5) if (Clear(f)) { p.Set("feb", f); break; }
             }
             Evaluate(ctx, p);
-            if (!External && t.C1.Round && t.Lay?.Error != null)
+            if (!External && t.C1.Round && (t.Lay?.Error != null || FlangeRoom(t) < Room))
             {
-                // many beams: the edges of the diaphragm are long enough only farther from the tube
-                double pr0 = p.D("pr"); var wide = new ParamSet(p);
-                for (double pr = Math.Ceiling((pr0 + 1) / 5) * 5; pr <= pr0 + 150; pr += 5)
+                // many beams: farther from the tube the edges of the diaphragm are long enough and the flanges stand apart
+                double pr0 = p.D("pr"), best = 0; var wide = new ParamSet(p);
+                for (double pr = Math.Ceiling(pr0 / 5) * 5; pr <= MaxFit; pr += 5)
                 {
+                    if (best > 0 && pr > MaxRoom) break;
                     wide.Set("pr", pr); Inner.Evaluate(t.C1, wide); PlanRound(t, wide);
-                    if (t.Lay.Error == null) { p.Set("pr", pr); if (Stub && p.ContainsKey("Ls")) p.Set("Ls", p.D("Ls") + pr - pr0); break; }
+                    if (t.Lay.Error != null) continue;
+                    best = pr; if (FlangeRoom(t) >= Room) break;
                 }
+                if (best > pr0) { p.Set("pr", best); if (Stub && p.ContainsKey("Ls")) p.Set("Ls", p.D("Ls") + best - pr0); }
                 Evaluate(ctx, p);
             }
             return p;
+        }
+
+        /// <summary>Clear distance that the defaults keep between the flanges of neighbouring beams at a round tube, mm: room to weld them (Pavel
+        /// 2026-12-24; practice, not a norm). The projection grows for it up to MaxRoom, and up to MaxFit when the beams do not fit otherwise.</summary>
+        const double Room = 100, MaxRoom = 150, MaxFit = 175;
+
+        /// <summary>Round tube: shortest distance in plan between the flanges of two beams, both ending at their edge of the diaphragm.</summary>
+        static double FlangeRoom(TubeMultiCtx t)
+        {
+            var q = new List<(double x, double y)[]>();
+            for (int j = 0; j < t.C.Count; j++)
+            {
+                var c = t.C[j]; double u = t.Lay.D[j] - t.C1.ColRadius; var (lo, hi) = TubeDiaphragm.Flange(c);
+                (double, double) P(double a, double b) { var x = c.Pc - c.Oh * U.Ft(a) + c.Right * U.Ft(b); return (U.Mm(x.X), U.Mm(x.Y)); }
+                q.Add(new[] { P(u, lo), P(u + 400, lo), P(u + 400, hi), P(u, hi) });
+            }
+            double res = double.MaxValue;
+            for (int a = 0; a < q.Count; a++)
+                for (int b = 0; b < q.Count; b++)
+                {
+                    if (a == b) continue;
+                    if (Overlap(q[a], q[b])) return 0;
+                    foreach (var (x, y) in q[a])
+                        for (int i = 0; i < 4; i++)
+                        {
+                            var (x1, y1) = q[b][i]; var (x2, y2) = q[b][(i + 1) % 4]; double dx = x2 - x1, dy = y2 - y1;
+                            double k = Math.Max(0, Math.Min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy)));
+                            res = Math.Min(res, Math.Sqrt(Math.Pow(x - x1 - k * dx, 2) + Math.Pow(y - y1 - k * dy, 2)));
+                        }
+                }
+            return res;
         }
 
         static double Thick(double min) => BeamColumnAnalysis.Thicknesses.Where(x => x >= min - 1e-9).DefaultIfEmpty(BeamColumnAnalysis.Thicknesses.Last()).First();

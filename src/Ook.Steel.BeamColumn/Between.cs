@@ -41,6 +41,8 @@ namespace Ook.Steel.BeamColumn
         public bool Capped;
         /// <summary>P1, H1: the beam ends at least this far from the column face, clear of diaphragms and beams beside it; 0: free.</summary>
         public double MinGap;
+        /// <summary>P1 at a round tube: the gap that leaves room for a spanner between the flanges of neighbouring beams.</summary>
+        public double GoodGap;
         /// <summary>A rigid connection stands beside the beam: its plates rise above the beam top, no cap plate by default. The code of that connection.</summary>
         public string NoCap;
 
@@ -175,6 +177,27 @@ namespace Ook.Steel.BeamColumn
             return Math.Max(0, (hb + ha * cos) / sin - U.Mm((a.Pc - a.ColAxisPt).DotProduct(-a.Oh)));
         }
 
+        /// <summary>P1 round a tube: clear distance between the flanges of neighbouring beams, mm (Pavel 2026-12-24; practice, not a norm).</summary>
+        const double FinRoom = 50;
+
+        /// <summary>P1 at a round tube: the gap at which the flanges stand FinRoom apart when both beams end alike. A beam already built closer to the
+        /// column does not count: this one cannot make the room alone.</summary>
+        static double GoodGap(BeamColumnCtx c, IList<(IConnectionType type, object ctx, ParamSet p)> others)
+        {
+            double z = Z(c, c.Pc), res = 0;
+            foreach (var (t, cx, p) in others.Where(o => IsFin(o.type.Kind)))
+                foreach (var o in Each(cx).Where(o => !o.Over))
+                {
+                    double zo = Z(o, o.Pc); if (zo + o.yBot > z + c.yTop || zo + o.yTop < z + c.yBot) continue;
+                    double cos = c.Oh.DotProduct(o.Oh), sin = Math.Sqrt(Math.Max(0, 1 - cos * cos)); if (cos < -0.5 || sin < 0.17) continue;
+                    double air = FinRoom / 2 / Math.Sqrt((1 + cos) / 2), hc = U.Mm(c.Bm.B) / 2 + air, ho = U.Mm(o.Bm.B) / 2 + air;
+                    double Need(BeamColumnCtx a, double ha, double hb) => U.Ceil5(Math.Max(0, (hb + ha * cos) / sin - U.Mm((a.Pc - a.ColAxisPt).DotProduct(-a.Oh))));
+                    if (p.B(Flow.InModel) && p.D("gap") < Need(o, ho, hc) - 1e-6) continue;
+                    res = Math.Max(res, Need(c, hc, ho));
+                }
+            return res > 10 ? res : 0;
+        }
+
         /// <summary>Heights that beams running up to the column web take, with a seat below them.</summary>
         static IEnumerable<(double lo, double hi, int side, string code)> BeamsOf(IConnectionType t, object ctx, ParamSet p)
         {
@@ -255,7 +278,7 @@ namespace Ook.Steel.BeamColumn
             if (!one.Box && !one.Round)
                 foreach (var (t, cx, p) in others.Where(o => o.type.Kind == "BeamColumn.FinPlateWeb" && o.p.B("ribs")))
                     if (cx is BeamColumnCtx fw && FinPlate.RibsAtWeb(t, fw, p, near.Plates.Where(r => !r.OfBeam && (r.Side == 0 || r.Side == Side(fw)))) is ValueTuple<double, double> rw) near.Beams.Add((rw.Item1, rw.Item2, Side(fw), Registry.Code(t.Kind)));
-            if (IsFin(type.Kind)) near.MinGap = GapFor(one, others);
+            if (IsFin(type.Kind)) { near.MinGap = GapFor(one, others); near.GoodGap = one.Round ? GoodGap(one, others) : 0; }
             double top = Z(one, one.Pc) + one.yTop;
             bool High(IConnectionType t, object cx, ParamSet p, double level) => Each(cx).Any(c => { double hi = Takes(t, c, p).hi; return hi > level && hi < level + 600; });
             near.NoCap = others.Where(o => Registry.IsRigid(o.type) && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600) || High(o.type, o.ctx, o.p, top + 10.5)).Select(o => Registry.Code(o.type.Kind)).FirstOrDefault();

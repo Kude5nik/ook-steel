@@ -477,6 +477,10 @@ namespace Ook.Steel.BeamColumn
 
         // ---------- checks shared by S1–S3 ----------
         /// <summary>One-sided rigid tube subtypes: other beams at this level of the tube (their diaphragms would clash).</summary>
+        /// <summary>Default projection of through diaphragms beyond the tube, mm. Round tube 50 (Pavel 2026-12-24: the joints stood too close to the
+        /// column); the usual 25 to 30 leaves little room between the tube weld and the butt weld of the flange.</summary>
+        public static double DefaultProjection(BeamColumnCtx c) => c.Round ? 50 : 25;
+
         static void OtherBeams(List<Check> L, BeamColumnCtx c)
         {
             if (c.Node != null || c.SameLevel.Count == 0) return;

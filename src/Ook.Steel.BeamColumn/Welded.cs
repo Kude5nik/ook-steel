@@ -69,7 +69,8 @@ namespace Ook.Steel.BeamColumn
             {
                 // the fin plate carries the shear: H1 defaults, beam end a + root gap from the tube face
                 double tfm = Math.Max(c.tfTop, c.tfBot), td = Thick(tfm + TubeDiaphragm.ExtraT);
-                p.Set("pr", 25); p.Set("root", TubeDiaphragm.Root); p.Set("gap", 25 + TubeDiaphragm.Root); p["td"] = U.F(td);
+                double pr = TubeDiaphragm.DefaultProjection(c);
+                p.Set("pr", pr); p.Set("root", TubeDiaphragm.Root); p.Set("gap", pr + TubeDiaphragm.Root); p["td"] = U.F(td);
                 p.Set("erection", true);
                 p.Set("kfd", Detailing.DefaultLeg(td, c.ColFaceTf));
                 p["weldTypeB"] = "Site";

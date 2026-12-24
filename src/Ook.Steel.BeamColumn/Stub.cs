@@ -277,7 +277,9 @@ namespace Ook.Steel.BeamColumn
             var c = (BeamColumnCtx)ctx;
             var p = base.Defaults(doc, ctx);
             double td = Thick(p.D("tfs") + TubeDiaphragm.ExtraT);
-            p.Set("pr", 25); p.Set("root", TubeDiaphragm.Root); p["td"] = U.F(td); p.Set("kfd", Detailing.DefaultLeg(td, c.ColFaceTf));
+            double pr = TubeDiaphragm.DefaultProjection(c);
+            p.Set("Ls", p.D("Ls") + pr - 25);   // the splice moves out with the diaphragm edge
+            p.Set("pr", pr); p.Set("root", TubeDiaphragm.Root); p["td"] = U.F(td); p.Set("kfd", Detailing.DefaultLeg(td, c.ColFaceTf));
             p.Set("stiff", false); p["webRf"] = ColumnWeb.None;
             Evaluate(ctx, p);
             return p;
