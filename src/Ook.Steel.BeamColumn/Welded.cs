@@ -77,6 +77,7 @@ namespace Ook.Steel.BeamColumn
                 p.Set("stiff", false); p["webRf"] = ColumnWeb.None;
                 TubeDiaphragm.FitFin(p, c.yTop, c.yBot + Math.Max(TubeDiaphragm.InnerDepth(td, c.tfBot) + p.D("kfd"), c.tfBot + c.r),
                     c.yTop - Math.Max(TubeDiaphragm.InnerDepth(td, c.tfTop) + p.D("kfd"), c.tfTop + c.r));
+                if (!CapTop) TubeTop.Default(doc, c, p);
                 Evaluate(ctx, p);
                 return p;
             }
@@ -109,6 +110,7 @@ namespace Ook.Steel.BeamColumn
                     new FieldDef("Diaphragms", "info_dia", "Diaphragm t × length × width", FieldKind.Info),
                     new FieldDef("Beam", "root", "Gap beam end to diaphragm (weld root)") { Sym = "g" } };
                 foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key))) { f.Group = "Web fin plate"; T.Add(f); }
+                if (!CapTop) TubeTop.Field(doc, (BeamColumnCtx)ctx, T, "Diaphragms");
                 T.Add(new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool));
                 T.Add(new FieldDef("Welds", "kfd", "Weld leg, diaphragms to tube") { Sym = "kfd" });
                 T.Add(new FieldDef("Welds", "weldType", "Weld type, fin plate", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } });
@@ -173,6 +175,7 @@ namespace Ook.Steel.BeamColumn
             TubeDiaphragm.RootChecks(L, root, welds);
             p[WeldButtFamily.SizesKey] = WeldButtFamily.Size(root, c.tfTop) + ";" + WeldButtFamily.Size(root, c.tfBot);
             TubeDiaphragm.ThroughChecks(L, c, td, pr, Math.Max(c.tfTop, c.tfBot), welds, kfd);
+            if (!CapTop && c.Node == null) TubeTop.Evaluate(L, c, p, c.yTop - TubeDiaphragm.InnerDepth(td, c.tfTop));
             // the fin plate stays between the diaphragms (and clear of their welds)
             double m = welds ? kfd : 0, top = p.D("top"), H = p.D("H");
             // the diaphragms are centred on the flanges: their inner faces stand in from the flange inner faces
@@ -236,6 +239,8 @@ namespace Ook.Steel.BeamColumn
                 double z = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up)) + c.yTop - TubeDiaphragm.InnerDepth(p.D("td"), c.tfTop);
                 ColumnTop.Fit(doc, c, z, z, new (XYZ, XYZ, XYZ, bool)[0], rec);
             }
+            else if (c.Node == null) TubeTop.Fit(doc, c, p, c.yTop - TubeDiaphragm.InnerDepth(p.D("td"), c.tfTop), rec);
+            bool onEnd = CapTop || p.B(TubeTop.Key);
             var main = _fin.Build(doc, c, p, rec);   // trims the beam to a + root gap from the tube face
             bool welds = p.B("welds"), siteB = p.S("weldTypeB") == "Site";
             double pr = p.D("pr"), td = p.D("td"), root = p.D("root", TubeDiaphragm.Root); int kfd = p.I("kfd");
@@ -244,7 +249,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var (yIn, yOut, tf, n) in new[] { (c.yTop - TubeDiaphragm.InnerDepth(td, c.tfTop), c.yTop, c.tfTop, c.V), (c.yBot + TubeDiaphragm.InnerDepth(td, c.tfBot), c.yBot, c.tfBot, -c.V) })
             {
                 // several beams (S2m/C2m): the diaphragms are shared, made by TubeMulti
-                var dia = c.Node != null ? (n.DotProduct(c.V) > 0 ? c.Node.Top : c.Node.Bot) : TubeDiaphragm.Through(doc, c, yIn, n, td, pr, welds, kfd, null, rec, notes, CapTop && n.DotProduct(c.V) > 0);
+                var dia = c.Node != null ? (n.DotProduct(c.V) > 0 ? c.Node.Top : c.Node.Bot) : TubeDiaphragm.Through(doc, c, yIn, n, td, pr, welds, kfd, null, rec, notes, onEnd && n.DotProduct(c.V) > 0);
                 // haunched beam (TubeMulti, beams of different depth): the haunch flange is welded to the bottom diaphragm instead
                 if (welds && !(c.Haunch > 0 && n.DotProduct(c.V) < 0)) TubeDiaphragm.FlangeToDiaphragm(doc, c, dia, yOut, n, pr, fl, fh, root, tf, siteB, rec, notes);
             }
@@ -265,7 +270,7 @@ namespace Ook.Steel.BeamColumn
         {
             if (TubeCol) BeamColumnAnalysis.UncutColumn(doc, rec);
             BeamColumnAnalysis.RestoreBeam(doc, rec);
-            if (CapTop) ColumnTop.Restore(doc, rec);
+            if (CapTop) ColumnTop.Restore(doc, rec); else if (TubeCol) TubeTop.Restore(doc, rec);
         }
     }
 

@@ -177,6 +177,8 @@ namespace Ook.Steel.BeamColumn
             for (int i = 0; i < 4; i++) { double a = Math.Atan2(Math.Max(1, hw), Lh); tfv = tf / Math.Cos(a); hw = dy - tfv; }
             return (Lh, Math.Round(tfv, 1), hw);
         }
+        /// <summary>Inner (lower) face of the top diaphragm, mm from the beam line.</summary>
+        double TopInner(TubeMultiCtx t, ParamSet p) => External ? t.C1.yTop : t.C1.yTop - TubeDiaphragm.InnerDepth(p.D("td"), Stub ? p.D("tfs") : t.C.Max(c => c.tfTop));
         static double RootGap(ParamSet p) => p.D("root", TubeDiaphragm.Root);
         /// <summary>Thickest flange welded to the bottom diaphragm of a level (the diaphragm is centred on it).</summary>
         double LevelTf(TubeMultiCtx t, ParamSet p, List<int> beams) => Stub ? p.D("tfs") : beams.Max(j => HaunchOf(t, p, j) > 0 ? HaunchTf(p) : t.C[j].tfBot);
@@ -470,6 +472,7 @@ namespace Ook.Steel.BeamColumn
             // a deeper beam has a second fin plate below the middle diaphragm: together they hold the web over its depth
             if (LowerFins(t, p).Count > 0) L.RemoveAll(c => c.Text.Contains("nominal torsional restraint"));
             MultiChecks(t, p, L);
+            TubeTop.Evaluate(L, t.C1, p, TopInner(t, p));
             if (!External)
             {
                 var sizes = new List<string>();
@@ -631,6 +634,7 @@ namespace Ook.Steel.BeamColumn
             Evaluate(ctx, p);
             var notes = new List<string>();
             foreach (var c in t.C) c.Node = new TubeNode();
+            TubeTop.Fit(doc, t.C1, p, TopInner(t, p), rec);
             if (External) BuildCentralRings(doc, t, p, rec, notes);
             else BuildThrough(doc, t, p, rec, notes);
             Element main = null;
@@ -684,20 +688,19 @@ namespace Ook.Steel.BeamColumn
             var c1 = t.C1;
             double pr = p.D("pr"), td = p.D("td"), tfs = p.D("tfs");
             bool welds = p.B("welds"); int kfd = p.I("kfd");
-            double tfTop = Stub ? tfs : t.C.Max(c => c.tfTop);
             // top: one diaphragm for all; bottom: one per level (beams of different depth), haunched beams on the lowest
-            var levels = new List<(double yIn, XYZ n, List<int> beams)> { (c1.yTop - TubeDiaphragm.InnerDepth(td, tfTop), c1.V, Enumerable.Range(0, t.C.Count).ToList()) };
+            var levels = new List<(double yIn, XYZ n, List<int> beams)> { (TopInner(t, p), c1.V, Enumerable.Range(0, t.C.Count).ToList()) };
             foreach (var l in Levels(t, p)) levels.Add((LevelInner(t, p, l), -c1.V, l.beams));
             foreach (var (yIn, n, onLevel) in levels)
             {
-                FamilyInstance pl;
+                FamilyInstance pl; bool onEnd = n.DotProduct(c1.V) > 0 && p.B(TubeTop.Key);
                 try
                 {
                     if (c1.Round)
                     {
                         if (t.Lay?.Error != null) throw new OokException(t.Lay.Error);
                         var cR = t.C[t.Lay.Ref];
-                        pl = t.Lay.Build(doc, cR, yIn + U.Mm((c1.Pc - cR.Pc).DotProduct(c1.Up)), n, td, false, notes);
+                        pl = t.Lay.Build(doc, cR, yIn + U.Mm((c1.Pc - cR.Pc).DotProduct(c1.Up)), n, td, false, notes, onEnd);
                     }
                     else
                     {
@@ -705,7 +708,7 @@ namespace Ook.Steel.BeamColumn
                         pl = TubeDiaphragm.Plate(doc, c1, -c1.ColDepthN - pr, pr, lo - pr, hi + pr, yIn, n, td, true);
                         doc.Regenerate();
                         TubeDiaphragm.CutThroughCorners(doc, c1, pl, pr, yIn, n, td, welds ? kfd : 0, onLevel.Select(j => t.C[j]), notes);
-                        TubeDiaphragm.CutOrHole(doc, c1, pl, td);
+                        if (onEnd) pl.As(PartRole.Cap); else TubeDiaphragm.CutOrHole(doc, c1, pl, td);
                     }
                 }
                 catch (Exception ex) { Log.Write("Through diaphragm: " + ex); notes.Add("diaphragm: " + ex.Message); continue; }
@@ -726,13 +729,13 @@ namespace Ook.Steel.BeamColumn
                 }
                 if (c1.Round)
                 {
-                    TubeDiaphragm.RoundWeldsAngles(doc, c1, yIn + up * td, n, pl, kfd, new List<(double, double)>(), rec);
+                    if (!onEnd) TubeDiaphragm.RoundWeldsAngles(doc, c1, yIn + up * td, n, pl, kfd, new List<(double, double)>(), rec);
                     var gaps = webs.Select(w => { double f = TubeDiaphragm.AngleOf(c1, w.c); double a = TubeDiaphragm.AngleAt(w.c, w.a), b = TubeDiaphragm.AngleAt(w.c, w.b); return (f + Math.Min(a, b), f + Math.Max(a, b)); }).ToList();
                     TubeDiaphragm.RoundWeldsAngles(doc, c1, yIn, -n, pl, kfd, gaps, rec);
                 }
                 else
                 {
-                    TubeDiaphragm.RingWeldsWalls(doc, c1, yIn + up * td, n, w => pl, kfd, true, null, rec, notes);
+                    if (!onEnd) TubeDiaphragm.RingWeldsWalls(doc, c1, yIn + up * td, n, w => pl, kfd, true, null, rec, notes);
                     TubeDiaphragm.RingWeldsWalls(doc, c1, yIn, -n, w => pl, kfd, true, w => WallGaps(c1, webs.Where(g => g.wall == w)), rec, notes);
                 }
             }
@@ -760,16 +763,16 @@ namespace Ook.Steel.BeamColumn
             bool welds = p.B("welds"); int kfp = p.I("kfp");
             foreach (var (y, n) in new[] { (c1.yTop, c1.V), (c1.yBot, -c1.V) })
             {
-                FamilyInstance ring;
+                FamilyInstance ring; bool onEnd = n.DotProduct(c1.V) > 0 && p.B(TubeTop.Key);
                 try
                 {
                     if (t.Lay?.Error != null) throw new OokException(t.Lay.Error);
                     if (!c1.Round)
-                        ring = TubeDiaphragm.RingSquareCentral(doc, c1, y, n, ft, hr, t.C.Select(c => { double wc = BeamColumnAnalysis.WebCenterRight(c); var (a, b) = TubeDiaphragm.ArmBase(c, hr, Lp, wc - fB / 2, wc + fB / 2); return (c, a, b); }), notes);
+                        ring = TubeDiaphragm.RingSquareCentral(doc, c1, y, n, ft, hr, t.C.Select(c => { double wc = BeamColumnAnalysis.WebCenterRight(c); var (a, b) = TubeDiaphragm.ArmBase(c, hr, Lp, wc - fB / 2, wc + fB / 2); return (c, a, b); }), notes, onEnd);
                     else
                     {
                         var cR = t.C[t.Lay.Ref];
-                        ring = t.Lay.Build(doc, cR, y + U.Mm((c1.Pc - cR.Pc).DotProduct(c1.Up)), n, ft, true, notes);
+                        ring = t.Lay.Build(doc, cR, y + U.Mm((c1.Pc - cR.Pc).DotProduct(c1.Up)), n, ft, true, notes, onEnd);
                     }
                 }
                 catch (Exception ex) { Log.Write("Diaphragm ring: " + ex); notes.Add("diaphragm ring: " + ex.Message); continue; }
@@ -778,12 +781,12 @@ namespace Ook.Steel.BeamColumn
                 if (!welds) continue;
                 if (!c1.Round)
                 {
-                    TubeDiaphragm.RingWeldsWalls(doc, c1, y + Up(n, c1) * ft, n, w => ring, kfp, true, null, rec, notes);
+                    if (!onEnd) TubeDiaphragm.RingWeldsWalls(doc, c1, y + Up(n, c1) * ft, n, w => ring, kfp, true, null, rec, notes);
                     // beam side: in front of a beam only if the weld fits in the gap to the beam end
                     TubeDiaphragm.RingWeldsWalls(doc, c1, y, -n, w => t.Wall.Contains(w) && kfp >= gap ? null : ring, kfp, true, null, rec, notes);
                     continue;
                 }
-                TubeDiaphragm.RoundWeldsAngles(doc, c1, y + Up(n, c1) * ft, n, ring, kfp, new List<(double, double)>(), rec);
+                if (!onEnd) TubeDiaphragm.RoundWeldsAngles(doc, c1, y + Up(n, c1) * ft, n, ring, kfp, new List<(double, double)>(), rec);
                 // beam side face: left out in front of each beam where the weld would reach the beam end (as C1)
                 var gaps = new List<(double, double)>();
                 double dl = kfp - gap, R0 = c1.ColRadius;

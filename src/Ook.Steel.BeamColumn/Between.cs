@@ -249,7 +249,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Registry.Beside: hands the neighbours to the geometry of a type and says whether it can stand beside them.</summary>
         public static (string hard, string soft) Tell(Document doc, IConnectionType type, object ctx, IList<(IConnectionType type, object ctx, ParamSet p)> others)
         {
-            var near = new Near { Capped = others.Any(o => o.p.B("cap") || o.p.B("capS") || Registry.OnTop.Contains(o.type.Kind) || o.type is CapEaves) };
+            var near = new Near { Capped = others.Any(o => o.p.B("cap") || o.p.B("capS") || o.p.B(TubeTop.Key) || Registry.OnTop.Contains(o.type.Kind) || o.type is CapEaves) };
             if (near.Capped && Registry.OnTop.Contains(type.Kind)) return ("Another connection already has a cap plate on this column.", null);
             if (ctx is CapCtx cap && AtSide(doc, cap) is string side) return (side, null);
             if (ctx is CapCtx lies)

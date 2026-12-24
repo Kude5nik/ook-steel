@@ -22,7 +22,7 @@ namespace Ook.Steel.BeamColumn
         public string Error;
         public static readonly (int su, int sw)[] Corners = { (1, -1), (1, 1), (-1, -1), (-1, 1) };
 
-        const double SideTolDeg = 1, Margin = 5;
+        const double SideTolDeg = 1; internal const double Margin = 5;
 
         /// <summary>Unit direction (u, w) of a vector in the frame of cR.</summary>
         static (double u, double w) Dir(BeamColumnCtx cR, XYZ v) { var h = v - cR.Up * v.DotProduct(cR.Up); return (h.DotProduct(cR.N), h.DotProduct(cR.Right)); }
@@ -88,7 +88,8 @@ namespace Ook.Steel.BeamColumn
                         if (j < 0)
                         {
                             double lw = Math.Min(o, limW), lu = Math.Min(o, limU);
-                            if (lw >= 3 && lu >= 3) lay.Legs[ci] = (lw, lu);
+                            lw = lu = Math.Min(lw, lu);   // at 45°, as the other corners
+                            if (lw >= 3) lay.Legs[ci] = (lw, lu);
                             continue;
                         }
                         // chamfer square to beam j at D0: the line p·d = D0, d = beam direction
@@ -114,8 +115,8 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Builds the plate of the plan at height y (in the frame of the Ref beam, thickness t toward n). hole: cut the hole
-        /// for the tube (external ring), else the column is cut by the plate (through diaphragm).</summary>
-        public FamilyInstance Build(Document doc, BeamColumnCtx cR, double y, XYZ n, double t, bool hole, List<string> notes)
+        /// for the tube (external ring), else the column is cut by the plate (through diaphragm); cap: neither, the column ends under it.</summary>
+        public FamilyInstance Build(Document doc, BeamColumnCtx cR, double y, XYZ n, double t, bool hole, List<string> notes, bool cap = false)
         {
             double R = cR.ColRadius, m = TubeDiaphragm.RoundCentre(cR);
             var pl = TubeDiaphragm.Plate(doc, cR, -R - H, -R + H, m - H, m + H, y, n, t, true);
@@ -128,7 +129,7 @@ namespace Ook.Steel.BeamColumn
                 try { Place.Chamfer(doc, pl, TubeDiaphragm.At(cR, -R + su * H, m + sw * H, y + up * t / 2), cR.Right, legW, legU); }
                 catch (Exception ex) { Log.Write("Diaphragm chamfer: " + ex.Message); notes.Add("diaphragm chamfer: " + ex.Message); }
             }
-            if (hole) TubeDiaphragm.HoleForTube(doc, cR, pl, t);
+            if (hole || cap) TubeDiaphragm.HoleOrCap(doc, cR, pl, t, cap);
             else TubeDiaphragm.CutOrHole(doc, cR, pl, t);
             return pl;
         }

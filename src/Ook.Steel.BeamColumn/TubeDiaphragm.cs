@@ -19,7 +19,7 @@ namespace Ook.Steel.BeamColumn
     /// Round tube column (C1–C3): x = 0 is the tangent plane at the point the beam frames into, the tube centre is at
     /// x = −R, r = RoundCentre. External diaphragm = one ring plate (front part tapering to the flange plate over the beam,
     /// back corners chamfered to an octagon), the hole for the tube cut by the column (Revit coping, else a solid cut).
-    /// Through diaphragm = square front (the beam flange butts its edge), back corners chamfered to an octagon.
+    /// Through diaphragm = octagon round the tube, its edge at the beam not narrower than the flange that butts it.
     /// Tube welds go all round the tube in straight segments tangent to it (BeamColumnAnalysis.TubeWeldArc).</summary>
     internal static class TubeDiaphragm
     {
@@ -177,6 +177,22 @@ namespace Ook.Steel.BeamColumn
             }
         }
 
+        /// <summary>Round tube, through diaphragm of one beam (Pavel 2026-12-25: with square front corners C2 and C3 looked strange): all four corners of the
+        /// square round the tube are cut alike at 45°, to a regular octagon when the edge at the beam stays wide enough for its flange.</summary>
+        static void Octagon(Document doc, BeamColumnCtx c, FamilyInstance pl, double half, double y, XYZ n, double t, List<string> notes)
+        {
+            double m = RoundCentre(c), up = n.DotProduct(c.V) > 0 ? 1 : -1, leg = OctagonLeg(c, half); if (leg < 3) return;
+            foreach (int sx in new[] { -1, 1 })
+                foreach (int sr in new[] { -1, 1 })
+                    try { Place.Chamfer(doc, pl, At(c, -c.ColRadius + sx * half, m + sr * half, y + up * t / 2), Out(c) * -sx, leg, leg); }
+                    catch (Exception ex) { Log.Write("Diaphragm chamfer: " + ex.Message); notes.Add("diaphragm chamfer: " + ex.Message); }
+        }
+        static double OctagonLeg(BeamColumnCtx c, double half)
+        {
+            double m = RoundCentre(c); var (fl, fh) = Flange(c);
+            return Math.Min(half * (2 - Math.Sqrt(2)), half - Math.Max(m - fl, fh - m) - RoundLayout.Margin);
+        }
+
         /// <summary>Round tube: cuts the hole for the tube in a plate round it (external ring): the plate is coped by the column,
         /// else cut by it (solid cut). Checked by the plate volume. False (and a warning) if no hole was made.</summary>
         public static bool HoleForTube(Document doc, BeamColumnCtx c, FamilyInstance pl, double t)
@@ -213,7 +229,7 @@ namespace Ook.Steel.BeamColumn
         /// of the ring (x = −D − hr) to the end of the flange plate (x = Lp), across lo..hi (the ring round the tube and the flange
         /// plate). Back corners chamfered to an octagon; front corners taper to the flange plate (fLo..fHi) along lines tangent to
         /// the ring (ring width ≥ hr all round). The hole for the tube is cut by the column.</summary>
-        public static FamilyInstance RingRound(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double hr, double Lp, double fLo, double fHi, List<string> notes)
+        public static FamilyInstance RingRound(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double hr, double Lp, double fLo, double fHi, List<string> notes, bool cap = false)
         {
             double R = c.ColRadius, m = RoundCentre(c), rho = R + hr, xb = -2 * R - hr;
             var (lo, hi) = RingRoundWidth(c, hr, fLo, fHi);
@@ -231,9 +247,12 @@ namespace Ook.Steel.BeamColumn
                 try { Place.Chamfer(doc, pl, At(c, Lp, r, y + up * t / 2), -Out(c), legX, w - wP); }
                 catch (Exception ex) { Log.Write("Diaphragm taper: " + ex.Message); notes.Add("diaphragm taper: " + ex.Message); }
             }
-            HoleForTube(doc, c, pl, t);
+            HoleOrCap(doc, c, pl, t, cap);
             return pl;
         }
+
+        /// <summary>The ring goes round the tube, or (cap) closes its end as a full plate.</summary>
+        public static void HoleOrCap(Document doc, BeamColumnCtx c, FamilyInstance pl, double t, bool cap) { if (cap) pl.As(PartRole.Cap); else HoleForTube(doc, c, pl, t); }
 
         /// <summary>External ring plate across the beam: the ring (the tube + hr on both sides) and the flange plate fLo..fHi.</summary>
         public static (double lo, double hi) RingRoundWidth(BeamColumnCtx c, double hr, double fLo, double fHi)
@@ -287,7 +306,7 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Square tube, external diaphragm of one beam (S1): one plate from the back of the ring to the end of the flange plate,
         /// see SquareTaper; the hole for the tube is cut by the column.</summary>
-        public static FamilyInstance RingSquare(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double hr, double Lp, double fLo, double fHi, List<string> notes)
+        public static FamilyInstance RingSquare(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double hr, double Lp, double fLo, double fHi, List<string> notes, bool cap = false)
         {
             var (lo, hi) = Across(c); double xb = -c.ColDepthN - hr, up = n.DotProduct(c.V) > 0 ? 1 : -1;
             var (rLo, rHi) = RingRoundWidth(c, hr, fLo, fHi);
@@ -301,7 +320,7 @@ namespace Ook.Steel.BeamColumn
                 try { Place.Chamfer(doc, pl, At(c, Lp, r, y + up * t / 2), -Out(c), Math.Min(leg / k, Lp + c.ColDepthN - 10), leg); }
                 catch (Exception ex) { Log.Write("Diaphragm taper: " + ex.Message); notes.Add("diaphragm taper: " + ex.Message); }
             }
-            HoleForTube(doc, c, pl, t);
+            HoleOrCap(doc, c, pl, t, cap);
             return pl;
         }
 
@@ -326,13 +345,13 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>Square tube, central ring of the external diaphragm for beams on several sides (S1m): one plate, corners cut at 45°
         /// as far as the arms (arms: their width at the ring edge) allow; the hole for the tube is cut by the column.</summary>
-        public static FamilyInstance RingSquareCentral(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double hr, IEnumerable<(BeamColumnCtx c, double lo, double hi)> arms, List<string> notes)
+        public static FamilyInstance RingSquareCentral(Document doc, BeamColumnCtx c, double y, XYZ n, double t, double hr, IEnumerable<(BeamColumnCtx c, double lo, double hi)> arms, List<string> notes, bool cap = false)
         {
             var (lo, hi) = Across(c); double xb = -c.ColDepthN - hr;
             var pl = Plate(doc, c, xb, hr, lo - hr, hi + hr, y, n, t, true);
             doc.Regenerate();
             CutCorners(doc, c, pl, xb, hr, lo - hr, hi + hr, y, n, t, CornerLegs(c, hr, hr, arms), notes);
-            HoleForTube(doc, c, pl, t);
+            HoleOrCap(doc, c, pl, t, cap);
             return pl;
         }
 
@@ -352,7 +371,7 @@ namespace Ook.Steel.BeamColumn
         {
             var (lo, hi) = Across(c);
             return c.Round
-                ? $"2 × ({U.F(td)} × {U.F(c.ColDepthN + 2 * pr)} × {U.F(hi - lo + 2 * pr)}), back corners chamfered (octagon), tube Ø{U.F(2 * c.ColRadius)}"
+                ? $"2 × ({U.F(td)} × {U.F(c.ColDepthN + 2 * pr)} × {U.F(hi - lo + 2 * pr)}), octagon, tube Ø{U.F(2 * c.ColRadius)}"
                 : $"2 × ({U.F(td)} × {U.F(c.ColDepthN + 2 * pr)} × {U.F(hi - lo + 2 * pr)}), corners cut at 45°";
         }
 
@@ -376,7 +395,7 @@ namespace Ook.Steel.BeamColumn
             catch (Exception ex) { Log.Write("Through diaphragm: " + ex); notes.Add("diaphragm: " + ex.Message); return null; }
             rec.Parts.Add(pl.Id);
             doc.Regenerate();
-            if (c.Round) OctagonBack(doc, c, pl, -c.ColDepthN - pr, lo - pr, hi + pr, c.ColRadius + pr, yInner, n, td, notes);
+            if (c.Round) Octagon(doc, c, pl, c.ColRadius + pr, yInner, n, td, notes);
             else CutThroughCorners(doc, c, pl, pr, yInner, n, td, kf, new[] { c }, notes);
             if (cap) pl.As(PartRole.Cap); else CutOrHole(doc, c, pl, td);   // cap: the column ends under this plate (T6)
             if (welds)

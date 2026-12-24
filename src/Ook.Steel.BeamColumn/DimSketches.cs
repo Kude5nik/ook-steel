@@ -172,6 +172,7 @@ namespace Ook.Steel.BeamColumn
                 .Weld(50, bt - 3, 5, -5).Weld(50, bb + 3, 5, 5).Solid(63, bt, 4, 8, Sketch.Ink).Solid(63, bb - 8, 4, 8, Sketch.Ink)   // flange butt welds, flat
                 .Weld(170, bt, -6, -6).Weld(170, bb, -6, 6).Weld(190, bt, 6, -6).Weld(190, bb, 6, 6);
             foreach (var y in rows) t.BoltH(170, 190, y, 3.5);
+            OnEnd(t, 0, 50, bt - 3);
             t.DimH(50, 170, 212, "Ls", "Ls", bb).DimH(50, 63, 28, "pr", "a", bt - 3).DimH(63, 67, 196, "root", "g", bb).DimV(80, bt - 3, bt + 11, "td", "td", 63)
              .DimH(170, 180, 10, "tp", "tp", pt).DimH(180, 190, 10, "tp", "tp", pt)
              .Tag(120, bt + 4, 125, 28, "tfs", "tfs").Tag(110, 100, 120, 120, "tws", "tws").Tag(52, bb + 6, 30, 200, "kfd", "kfd")
@@ -179,14 +180,18 @@ namespace Ook.Steel.BeamColumn
             return new List<(string, Sketch)> { ("On the plate", front), ("Side", t), ("Diaphragm", TubeDiaphragmPlan(160, round)) };
         }
 
+        /// <summary>S and C types, tick "Upper diaphragm on the end of the tube": nothing of the tube (l to r) above the plate, whose top is at y.</summary>
+        static void OnEnd(Sketch s, double l, double r, double y) =>
+            s.When("capD", false, q => q.MemPoly(new[] { l - 7, -2, r + 7, -2, r + 7, y - 0.8, l - 7, y - 0.8 }, Sketch.Background, Sketch.Background));
+
         /// <summary>Plan on a through diaphragm of a square tube (S2, S3): projection a all round, corners cut, beam flange to the right.
-        /// round (C2, C3): square front, back corners chamfered to an octagon round the tube.</summary>
+        /// round (C2, C3): an octagon round the tube.</summary>
         static Sketch TubeDiaphragmPlan(double beamX, bool round = false)
         {
             var col = round ? MemberKind.ColumnRoundTube : MemberKind.ColumnSquareTube; var bm = MemberKind.BeamI;
             if (round)
                 return Sketch.Plain().Mem(beamX, 80, 330 - beamX, 60, bm)
-                    .Poly(new double[] { 61, 40, 160, 40, 160, 180, 61, 180, 20, 139, 20, 81 }, Sketch.Plate)
+                    .Poly(new double[] { 61, 40, 119, 40, 160, 81, 160, 139, 119, 180, 61, 180, 20, 139, 20, 81 }, Sketch.Plate)
                     .MemTube(90, 110, 50, 8, col)
                     .DimH(140, 160, 28, "pr", "a", 40).DimV(190, 160, 180, "pr", "a", 160).Note(76, 113, "d0 × t0");
             return Sketch.Plain().Mem(beamX, 80, 330 - beamX, 60, bm)
@@ -281,6 +286,7 @@ namespace Ook.Steel.BeamColumn
                     .Rect(8, 47, 87, 14, Sketch.Plate, true).Rect(8, 159, 87, 14, Sketch.Plate, true)   // through diaphragms, centred on the flanges
                     .Weld(20, 47, -5, -5).Weld(80, 47, 5, -5).Weld(20, 173, -5, 5).Weld(80, 173, 5, 5)
                     .Solid(95, 50, 4, 8, Sketch.Ink).Solid(95, 162, 4, 8, Sketch.Ink).Rect(80, 82, 70, 56, Sketch.Plate, false, 1);
+                OnEnd(s, 20, 80, 47);
                 s.DimH(80, 95, 28, "pr", "a", 47).DimH(95, 99, 196, "root", "g", 170).DimV(120, 47, 61, "td", "td", 95)
                  .Tag(83, 175, 60, 205, "kfd", "kfd");
                 var tl = new List<(string, Sketch)> { ("Side", s), ("Diaphragm", TubeDiaphragmPlan(160, round)) };
@@ -363,6 +369,7 @@ namespace Ook.Steel.BeamColumn
                 .Rect(3, 40, 237, 10, Sketch.Plate, true).Rect(3, 170, 237, 10, Sketch.Plate, true)
                 .Weld(15, 40, -5, -5).Weld(65, 40, 5, -5).Weld(15, 180, -5, 5).Weld(65, 180, 5, 5);
             foreach (var x in new[] { 135.0, 175, 215 }) t.BoltV(x, 40, 58, 3).BoltV(x, 180, 162, 3);
+            OnEnd(t, 15, 65, 40);
             t.DimV(255, 40, 50, "ft", "tf", 240).Tag(68, 36, 120, 18, "kfp", "kfp");
             var list = new List<(string, Sketch)> { ("Top", p), ("Side", t) };
             foreach (var (n, sk) in FinPlate(false, 1)) list.Add(("Web fin plate: " + n, sk));
@@ -387,6 +394,7 @@ namespace Ook.Steel.BeamColumn
                 .Rect(3, 40, 237, 10, Sketch.Plate, true).Rect(3, 170, 237, 10, Sketch.Plate, true)
                 .Weld(15, 40, -5, -5).Weld(65, 40, 5, -5).Weld(15, 180, -5, 5).Weld(65, 180, 5, 5);
             foreach (var x in new[] { 135.0, 175, 215 }) t.BoltV(x, 40, 58, 3).BoltV(x, 180, 162, 3);
+            OnEnd(t, 15, 65, 40);
             t.DimV(255, 40, 50, "ft", "tf", 240).Tag(68, 36, 120, 18, "kfp", "kfp");
             var list = new List<(string, Sketch)> { ("Top", p), ("Side", t) };
             foreach (var (n, sk) in FinPlate(false, 0, true)) list.Add(("Web fin plate: " + n, sk));

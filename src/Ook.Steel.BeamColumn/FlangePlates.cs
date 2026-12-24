@@ -133,7 +133,7 @@ namespace Ook.Steel.BeamColumn
             }
             p.Set("stiff", !TubeCol && c.Near?.NoStiff != true); p["tst"] = U.F(Thick(tf));
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
-            if (TubeCol) p.Set("hr", TubeDiaphragm.DefaultRing(c));
+            if (TubeCol) { p.Set("hr", TubeDiaphragm.DefaultRing(c)); TubeTop.Default(doc, c, p); }
             Evaluate(ctx, p);
             if (TubeCol)   // a narrow beam on a wide tube: more bolt rows make the plate longer and its taper flatter
                 for (double wc = BeamColumnAnalysis.WebCenterRight(c), h = p.D("fB") / 2; p.I("frows") < 4 && TubeDiaphragm.TaperAngle(c, p.D("hr"), p.D("fL"), wc - h, wc + h, false) > 45;)
@@ -180,6 +180,7 @@ namespace Ook.Steel.BeamColumn
             {
                 L.Insert(1, new FieldDef("Flange plates", "hr", "Diaphragm ring width round the tube") { Sym = "hr" });
                 L[2].Label = "Plate thickness (diaphragms)";
+                TubeTop.Field(doc, c, L, "Flange plates");
             }
             var keep = new HashSet<string> { "bolt", "rows", "p1", "e1", "eb", "e2", "info_boltL", "tp", "top", "side", "gap", "info_H", "info_W", "kf" };
             foreach (var f in _fin.Fields(doc, ctx).Where(f => keep.Contains(f.Key)).OrderBy(f => f.Key == "gap" ? 0 : 1)) { if (f.Key != "gap") f.Group = "Web fin plate"; L.Add(f); }
@@ -283,6 +284,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(ang <= 45 + 1e-6, Severity.Warning, $"Taper of the diaphragm to the flange plate {U.F(Math.Round(ang))}° ≤ 45° (better ≤ 30°, CIDECT Design Guide 9): a longer flange plate makes it flatter"));
                 TubeDiaphragm.ExternalChecks(L, c, p.D("hr"), ft, Math.Max(c.tfTop, c.tfBot), p.B("welds"), kfp);
                 if (p.B("welds") && kfp >= gap) L.Add(new Check(Severity.Info, $"Weld under the flange plates not modelled (leg {U.F(kfp)} ≥ gap {U.F(gap)})"));
+                if (c.Node == null) TubeTop.Evaluate(L, c, p, c.yTop);
                 BuiltUp.Note(L, (BeamColumnCtx)ctx);
                 return L;
             }
@@ -307,6 +309,7 @@ namespace Ook.Steel.BeamColumn
         {
             var c = (BeamColumnCtx)ctx;
             Evaluate(ctx, p);
+            if (TubeCol && c.Node == null) TubeTop.Fit(doc, c, p, c.yTop, rec);
             var main = _fin.Build(doc, ctx, p, rec);   // trims the beam to 'gap'
             int d = int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var dd) ? dd : 20;
             int n = p.I("frows"); double g = p.D("fg"), fp = p.D("fp"), feb = p.D("feb"), ft = p.D("ft"), fB = p.D("fB"), gap = p.D("gap"), Lp = p.D("fL");
@@ -351,8 +354,8 @@ namespace Ook.Steel.BeamColumn
                     var (rlo, rhi) = TubeDiaphragm.RingRoundWidth(c, hr, webC - fB / 2, webC + fB / 2);
                     v0 = rlo; vb = webC - rlo;
                     var fr = new LocalFrame { O = c.Pc + Up * U.Ft(y) + V * U.Ft(v0), U = Out, V = V, N = nrm };
-                    FamilyInstance ring;
-                    try { ring = RoundCol ? TubeDiaphragm.RingRound(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes) : TubeDiaphragm.RingSquare(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes); }
+                    FamilyInstance ring; bool onEnd = topLevel && p.B(TubeTop.Key);
+                    try { ring = RoundCol ? TubeDiaphragm.RingRound(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes, onEnd) : TubeDiaphragm.RingSquare(doc, c, y, nrm, ft, hr, Lp, webC - fB / 2, webC + fB / 2, notes, onEnd); }
                     catch (Exception ex) { Log.Write("Diaphragm ring: " + ex); notes.Add("diaphragm ring: " + ex.Message); continue; }
                     rec.Parts.Add(ring.Id);
                     for (int i = 0; i < n; i++)
@@ -360,14 +363,14 @@ namespace Ook.Steel.BeamColumn
                             rec.Parts.Add(Place.Bolt(doc, ring, fr.P(gap + feb + i * fp, vb + s * g / 2, ft), nrm, Out, d, p.D("fgrip"), p.D("fboltL")).Id);
                     if (welds && !RoundCol)
                     {
-                        TubeDiaphragm.RingWelds(doc, c, y + ft * nrm.DotProduct(Up), nrm, w => ring, kfp, true, null, rec, notes);
+                        if (!onEnd) TubeDiaphragm.RingWelds(doc, c, y + ft * nrm.DotProduct(Up), nrm, w => ring, kfp, true, null, rec, notes);
                         // beam side face: the front weld only if it fits in the gap to the beam end
                         TubeDiaphragm.RingWelds(doc, c, y, -nrm, w => w == 0 && kfp >= gap ? null : ring, kfp, true, null, rec, notes);
                     }
                     else if (welds)
                     {
                         double yOut = y + ft * nrm.DotProduct(Up);
-                        TubeDiaphragm.RoundWelds(doc, c, yOut, nrm, ring, kfp, null, rec);
+                        if (!onEnd) TubeDiaphragm.RoundWelds(doc, c, yOut, nrm, ring, kfp, null, rec);
                         // beam side face: leave out the front part where the weld would reach the beam end (tube closer than kf − g)
                         var gaps = new List<(double, double)>();
                         double dl = kfp - gap, R0 = c.ColRadius;
@@ -437,7 +440,7 @@ namespace Ook.Steel.BeamColumn
             return main;
         }
 
-        public void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
+        public void Restore(Document doc, ConnectionRecord rec) { BeamColumnAnalysis.RestoreBeam(doc, rec); if (TubeCol) TubeTop.Restore(doc, rec); }
     }
 
     /// <summary>R4 to the column web.</summary>

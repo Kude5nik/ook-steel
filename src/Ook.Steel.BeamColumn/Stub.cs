@@ -281,6 +281,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("Ls", p.D("Ls") + pr - 25);   // the splice moves out with the diaphragm edge
             p.Set("pr", pr); p.Set("root", TubeDiaphragm.Root); p["td"] = U.F(td); p.Set("kfd", Detailing.DefaultLeg(td, c.ColFaceTf));
             p.Set("stiff", false); p["webRf"] = ColumnWeb.None;
+            TubeTop.Default(doc, c, p);
             Evaluate(ctx, p);
             return p;
         }
@@ -298,6 +299,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Diaphragms", "root", "Gap stub flange to diaphragm (weld root)") { Sym = "g" },
                 new FieldDef("Diaphragms", "info_dia", "Diaphragm t × length × width", FieldKind.Info),
             });
+            TubeTop.Field(doc, (BeamColumnCtx)ctx, L, "Diaphragms");
             int w = L.FindIndex(f => f.Key == "kfw") + 1;
             L.Insert(w, new FieldDef("Welds", "kfd", "Weld leg, diaphragms to tube") { Sym = "kfd" });
             var ls = L.FirstOrDefault(f => f.Key == "Ls"); if (ls != null) ls.Label = "Stub length from the tube face";
@@ -313,6 +315,7 @@ namespace Ook.Steel.BeamColumn
             bool welds = p.B("welds");
             p["info_dia"] = TubeDiaphragm.ThroughInfo(c, td, pr);
             TubeDiaphragm.ThroughChecks(L, c, td, pr, tfs, welds, kfd);
+            if (c.Node == null) { var v = c.Plumb(FlangeStart(p)); TubeTop.Evaluate(L, v, p, v.yTop - TubeDiaphragm.InnerDepth(td, tfs * v.PlumbK)); }
             TubeDiaphragm.RootChecks(L, root, welds);
             p[Ook.Steel.Core.Families.WeldButtFamily.SizesKey] = Ook.Steel.Core.Families.WeldButtFamily.Size(root, tfs / Sloped.Cos(c));
             L.Add(Check.Rule(Ls - Shorter(c) - (pr + root) / Sloped.Cos(c) >= 100 - 1e-6, Severity.Error, $"Stub flange beyond the diaphragm: Ls − a − g = {U.F(Ls - Shorter(c) - (pr + root) / Sloped.Cos(c))} ≥ 100"));
@@ -338,7 +341,8 @@ namespace Ook.Steel.BeamColumn
             double webC = BeamColumnAnalysis.WebCenterRight(c), rr = Math.Max(Math.Max(p.D("kff"), p.D("kfw")), kfd) + 1;
             var gaps = new List<(double, double)> { (webC - tws / 2 - rr, webC + tws / 2 + rr) };
             c = c.Plumb(FlangeStart(p)); tfs *= c.PlumbK;   // sloped stub: levels where its flanges meet the diaphragm edges
-            var top = TubeDiaphragm.Through(doc, c, c.yTop - TubeDiaphragm.InnerDepth(td, tfs), c.V, td, pr, welds, kfd, gaps, rec, notes);
+            double yTop = c.yTop - TubeDiaphragm.InnerDepth(td, tfs); TubeTop.Fit(doc, c, p, yTop, rec);
+            var top = TubeDiaphragm.Through(doc, c, yTop, c.V, td, pr, welds, kfd, gaps, rec, notes, p.B(TubeTop.Key));
             var bot = TubeDiaphragm.Through(doc, c, c.yBot + TubeDiaphragm.InnerDepth(td, tfs), -c.V, td, pr, welds, kfd, gaps, rec, notes);
             return (top, bot);
         }
@@ -347,6 +351,7 @@ namespace Ook.Steel.BeamColumn
         {
             BeamColumnAnalysis.UncutColumn(doc, rec);
             base.Restore(doc, rec);
+            TubeTop.Restore(doc, rec);
         }
     }
 

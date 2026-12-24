@@ -155,6 +155,9 @@ namespace Ook.Steel.BeamColumn
             foreach (var k in from.State.Keys.Where(k => k.StartsWith("col.", StringComparison.Ordinal)).ToList()) { to.State[k] = from.State[k]; from.State.Remove(k); }
         }
 
+        /// <summary>This connection has only lengthened the column for its parts: Release gives the length back.</summary>
+        public static bool Lengthened(ConnectionRecord rec) => rec.State.ContainsKey(Reach);
+
         public static void Lengthen(Document doc, BeamColumnCtx c, ConnectionRecord rec, double more)
         {
             // a neighbour has lengthened it already, not enough for this one: the original state moves here
