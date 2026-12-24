@@ -204,7 +204,7 @@ namespace Ook.Steel.BeamColumn
                                     {
                                         why = ex.Message;
                                         // caps: a copy of the column with the beam on its top
-                                        if (kind.StartsWith("Cap", StringComparison.Ordinal) && !c.Web && !c.Channel && type is ISelfTestSetup st)
+                                        if (kind.StartsWith("Cap", StringComparison.Ordinal) && (!c.Web && !c.Channel || type is CapNode cn && cn.ChannelBeams) && type is ISelfTestSetup st)
                                         {
                                             IList<Element> mm; SelfTest.RunNo++;
                                             using (var t = new Transaction(doc, "cap members")) { SelfTest.Quiet(t); t.Start(); mm = st.TestMembers(doc, m); if (mm == null || t.Commit() != TransactionStatus.Committed) { mm = null; if (t.HasStarted() && !t.HasEnded()) t.RollBack(); } }

@@ -19,13 +19,15 @@ namespace Ook.Steel.BeamColumn
         /// <param name="side">The beam frames into the column side with its top at the column top; else it lies on the column.</param>
         /// <param name="drop">Side joints: beam top this much (mm) below the column top.</param>
         /// <param name="web">Side joints: to the web of an I-column.</param>
-        public static IList<Element> Make(Document doc, IList<Element> m, string key, double[] slopes, bool tubeOk, bool through, bool two, bool side, double drop = 0, bool web = false)
+        public static IList<Element> Make(Document doc, IList<Element> m, string key, double[] slopes, bool tubeOk, bool through, bool two, bool side, double drop = 0, bool web = false, bool channel = false)
         {
             if (_run != SelfTest.RunNo) { _run = SelfTest.RunNo; _done.Clear(); _n = 0; }
             if (!(m[1] is FamilyInstance beam)) return null;
             BeamColumnCtx c;
-            try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { m[0], m[1] }); } catch (OokException) { return null; }
-            if (c.Channel || (!tubeOk && (c.Box || c.Round)) || ColumnTop.Fixed(m[0]) != null) return null;
+            try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { m[0], m[1] }, channel); } catch (OokException) { return null; }
+            if ((c.Channel && !channel) || (!tubeOk && (c.Box || c.Round)) || ColumnTop.Fixed(m[0]) != null) return null;
+            if (!side && web) web = !c.Box && !c.Round && !c.ToFlange;   // on the column: a beam picked at the web is tried across it
+            if (c.Channel) key += " channel"; if (!side && web) key += " across";
             key += c.Round ? " round" : c.Box ? " box" : " I";
             _done.TryGetValue(key, out int k);
             if (k >= slopes.Length) return null;
@@ -57,7 +59,7 @@ namespace Ook.Steel.BeamColumn
                 var b = doc.Create.NewFamilyInstance(Line.CreateBound(through ? top - dir * U.Ft(2500) : top, top + dir * U.Ft(2500)), beam.Symbol, level, StructuralType.Beam);
                 doc.Regenerate();
                 // underside (or top) of the beam over the column axis to 10 mm above the column top (side joints: level with it)
-                var bc = BeamColumnAnalysis.ReadMembers(col, b, false, out var line);
+                var bc = BeamColumnAnalysis.ReadMembers(col, b, channel, out var line);
                 bc.O = -(line.GetEndPoint(1) - line.GetEndPoint(0)).Normalize(); bc.EndPt = line.GetEndPoint(0); bc.Oh = -x * e;
                 BeamColumnAnalysis.ReadBeam(doc, bc);
                 var s = cx.Plane(bc, side ? bc.yTop : bc.yBot);

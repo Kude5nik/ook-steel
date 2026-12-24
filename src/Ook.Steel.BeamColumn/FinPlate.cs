@@ -1089,6 +1089,10 @@ namespace Ook.Steel.BeamColumn
             if (Web)
             {
                 double gapN = gap * g.Ux.DotProduct(c.N); // gap measured square to the column web
+                // stiffeners or a cap plate of another connection at the height of the beam: it ends outside the column flanges
+                double z0 = Between.Z(c, c.Pc), rise = Math.Tan(c.SlopeDeg * Math.PI / 180) * c.ColOutstand;
+                if (gapN < c.ColOutstand + 5 && !InRigidJoint && Between.Plates(c).FirstOrDefault(q => !q.OfBeam && q.Hi > z0 + c.yBot - rise && q.Lo < z0 + c.yTop + rise) is ColumnPlate met)
+                    L.Add(new Check(Severity.Error, $"The beam would meet the {(met.Cap ? "cap plate" : "column stiffeners")} of {met.Code}: gap ≥ {U.F(U.Ceil5(c.ColOutstand + 5))}"));
                 if (gapN < c.ColOutstand)
                 {
                     if (c.SkewDeg > 0.5) L.Add(new Check(Severity.Error, $"A beam at an angle in plan must stay outside the column flanges: gap ≥ {U.F(U.Ceil5(c.ColOutstand / g.Ux.DotProduct(c.N) + 10))}"));

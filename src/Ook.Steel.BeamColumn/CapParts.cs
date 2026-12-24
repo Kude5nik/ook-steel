@@ -39,6 +39,8 @@ namespace Ook.Steel.BeamColumn
         public readonly List<CapSide> S = new List<CapSide>();
         public Element Beam2;
         public bool Tube => C.Box || C.Round;
+        /// <summary>The beam runs across the web of an I column (Pavel 2026-12-24): CD is then the flange width, CW the depth, and the web stands across under the beam axis.</summary>
+        public bool Cross => C.Over && !Tube && !C.ToFlange;
 
         /// <summary>Column axes for a cap plate. x: direction of the plate length (an I-column is always read along its web).</summary>
         public static CapCtx Of(BeamColumnCtx c)
@@ -48,7 +50,7 @@ namespace Ook.Steel.BeamColumn
             else
             {
                 var s = c.Col;
-                t.X = c.Box || c.ToFlange ? c.N : s.D;
+                t.X = c.Box || c.ToFlange || c.Over ? c.N : s.D;
                 bool d = GeoUtil.Parallel(t.X, s.D, 0.99);
                 t.CD = U.Mm(d ? s.H : s.B); t.CW = U.Mm(d ? s.B : s.H);
                 t.Cx = s.Origin + s.D * ((s.DMin + s.DMax) / 2) + s.W * (c.Box ? (s.WMin + s.WMax) / 2 : s.WebCenter);
@@ -90,9 +92,9 @@ namespace Ook.Steel.BeamColumn
         public static List<string> ThicknessOptions => BeamColumnAnalysis.Thicknesses.Select(U.F).ToList();
 
         /// <summary>Beam over the column top: which end lies there (End = −1: the beam goes on past the column on both sides).</summary>
-        public static BeamColumnCtx ReadOver(Document doc, Element col, Element beam)
+        public static BeamColumnCtx ReadOver(Document doc, Element col, Element beam, bool channel = false, bool cross = false)
         {
-            var c = BeamColumnAnalysis.ReadMembers(col, beam, false, out var line); c.Over = true;
+            var c = BeamColumnAnalysis.ReadMembers(col, beam, channel, out var line); c.Over = true;
             var e0 = line.GetEndPoint(0); var e1 = line.GetEndPoint(1);
             var dir = (e1 - e0).Normalize();
             var h = dir - c.Up * dir.DotProduct(c.Up);
@@ -104,7 +106,7 @@ namespace Ook.Steel.BeamColumn
             c.O = c.End == 0 ? -dir : dir;
             BeamColumnAnalysis.ReadFace(c, c.EndPt);
             BeamColumnAnalysis.ReadBeam(doc, c);
-            if (!c.ToFlange) throw new OokException("The beam lies across the column web: a cap plate joint needs the beam in the plane of the column web (turn the column 90°).");
+            if (!c.ToFlange && !cross) throw new OokException("The beam lies across the column web: this cap plate joint needs the beam in the plane of the column web (T1, T2 and T3 also take it across).");
             if (c.SkewDeg > 0.5) throw new OokException($"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face.");
             var t = CapCtx.Of(c);
             var s = t.Plane(c, c.yBot);
@@ -122,7 +124,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>The other beam that ends on the column from the opposite side, or null.</summary>
-        public static Element Opposite(Document doc, CapCtx t)
+        public static Element Opposite(Document doc, CapCtx t, bool channel = false, bool cross = false)
         {
             var bb = t.C.Column.get_BoundingBox(null); if (bb == null) return null;
             var pad = new XYZ(1, 1, 1) * U.Ft(Pairs.ReachMm + 50) + XYZ.BasisZ * U.Ft(500);
@@ -133,7 +135,7 @@ namespace Ook.Steel.BeamColumn
                 if (b.Id == t.C.Beam.Id || b.Id == t.C.Column.Id || !Pairs.IsBeam(b) || parts.Contains(Ids.Value(b.Id))) continue;
                 try
                 {
-                    var c = ReadOver(doc, t.C.Column, b);
+                    var c = ReadOver(doc, t.C.Column, b, channel, cross);
                     if (c.End < 0 || c.Oh.DotProduct(t.C.Oh) > -0.99) continue;
                     var s = t.Plane(c, c.yBot);
                     if (Math.Abs(s.WebR - s1.WebR) < 50 && Math.Abs(s.Z0 - s1.Z0) < 300) return b;
@@ -227,6 +229,18 @@ namespace Ook.Steel.BeamColumn
                 }
                 return;
             }
+            if (t.Cross)
+            {
+                // flanges parallel to the beam, the web across it under the beam axis
+                double rt = Math.Max(t.Rr, kf + 1), inner = hw - t.Tf;
+                foreach (int e in new[] { -1, 1 })
+                {
+                    if (!inside) Along(e * hw, e, -hd, hd);
+                    Along(e * inner, -e, -hd, -t.Tw / 2 - rt); Along(e * inner, -e, t.Tw / 2 + rt, hd);
+                    if (e * t.Tw / 2 >= lo - 1 && e * t.Tw / 2 <= hi + 1) Across(e * t.Tw / 2, e, -inner + rt, inner - rt, false);
+                }
+                return;
+            }
             double c = t.C.Box ? t.CornerR : 0;
             foreach (int e in new[] { -1, 1 })
             {
@@ -248,23 +262,27 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Stiffeners on both sides of the beam web, full height between the flanges, centred at u, square to the beam.</summary>
         public static void WebStiffeners(Document doc, CapSide s, double u, double ts, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes)
         {
-            var c = s.C; double hw = c.hb - c.tfTop - c.tfBot, q = Math.Max(c.r, kf + 1);
+            var c = s.C; // a channel has them on its open side only; its flanges get thinner toward the tips, the plate is made for the tips and coped to the member
+            double tb = c.tfBot, tt = c.tfTop, root = c.Channel ? c.RootR : c.r, taper = c.Channel ? c.Taper : 0;
+            if (c.Channel) { double tip = c.FromBack(U.Mm(c.Bm.B)); tb = c.TfAt(false, tip); tt = c.TfAt(true, tip); }
+            double hw = c.hb - tt - tb, q = Math.Max(root, kf + 1);
             foreach (int sg in new[] { -1, 1 })
             {
-                double face = s.WebR + sg * c.tw / 2, w = StiffenerWidth(s, sg);
-                var f = new LocalFrame { O = s.P(u - ts / 2, face, c.tfBot), U = s.R * sg, V = s.Vb, N = s.A };
+                double face = s.WebR + sg * c.tw / 2, w = StiffenerWidth(s, sg); if (w < 20) continue;
+                var f = new LocalFrame { O = s.P(u - ts / 2, face, tb), U = s.R * sg, V = s.Vb, N = s.A };
                 FamilyInstance st;
                 try { st = Place.Plate(doc, null, f, w, hw, ts, f.P(w / 2, hw / 2, 0)).As(PartRole.Rib); }
                 catch (Exception ex) { Log.Write("Beam stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                 rec.Parts.Add(st.Id);
-                bool coped = ExtendedEndPlate.FitToRoot(doc, st, (FamilyInstance)c.Beam, f.U, w, c.r, "beam");
+                bool coped = ExtendedEndPlate.FitToRoot(doc, st, (FamilyInstance)c.Beam, f.U, w, Math.Max(root, taper > 0.01 ? 1 : 0), "beam");
                 if (!welds) continue;
-                double x0 = coped || c.r <= 0.5 ? 0 : c.r;
+                double x0 = coped || root <= 0.5 ? 0 : root, rise = taper * (w - q);   // the inner faces of the flanges rise toward the web
+                XYZ along(int up) => (f.U * (w - q) - f.V * (up * rise)).Normalize(); XYZ off(int up) => (f.V * (up * (w - q)) + f.U * rise).Normalize();
                 foreach (var (z, n) in new[] { (0.0, -s.A), (ts, s.A) })
                 {
-                    Weld(doc, st, f.P(x0, q, z), f.V, n, f.U, hw - 2 * q, kf, site, rec, notes);
-                    Weld(doc, st, f.P(q, 0, z), f.U, n, f.V, w - q, kf, site, rec, notes);
-                    Weld(doc, st, f.P(q, hw, z), f.U, n, -f.V, w - q, kf, site, rec, notes);
+                    Weld(doc, st, f.P(x0, q + taper * w, z), f.V, n, f.U, hw - 2 * (q + taper * w), kf, site, rec, notes);
+                    Weld(doc, st, f.P(q, rise, z), along(1), n, off(1), w - q, kf, site, rec, notes);
+                    Weld(doc, st, f.P(q, hw - rise, z), along(-1), n, off(-1), w - q, kf, site, rec, notes);
                 }
             }
         }
