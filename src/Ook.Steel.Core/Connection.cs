@@ -177,6 +177,9 @@ namespace Ook.Steel.Core
         public static System.Func<IEnumerable<IConnectionType>, System.Func<IConnectionType, object>, Dictionary<string, string>> Recommend;
         /// <summary>Set by a category: which of several beams at one column is set first (smaller = earlier), from the geometry of the types that fit it.</summary>
         public static System.Func<IEnumerable<object>, int> Turn;
+        /// <summary>Set by a category: common nodes for all the beams selected at one column (sets: column and beam; the dictionaries: the types that suit
+        /// each of them with their geometry). Those that do not suit are returned too, with the reason.</summary>
+        public static System.Func<Document, IList<IList<Element>>, IList<Dictionary<IConnectionType, object>>, List<CommonPlan>> Common;
         /// <summary>Set by a category: subtypes that are less usual in Europe (a grey line on the card, listed after the usual ones).</summary>
         public static readonly HashSet<string> Rare = new HashSet<string>();
         /// <summary>Set by a category: what to do when a connection (first) overlaps a neighbouring one; pairs: "part / part" of the two.</summary>

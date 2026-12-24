@@ -16,8 +16,26 @@ namespace Ook.Steel.BeamColumn
         public double[] Yaws;
         /// <summary>Cap nodes with one beam: it ends on the column.</summary>
         public bool End;
-        public override string ToString() => $"{Col}|{Channel}|{End}|{string.Join(",", Slopes.Select(Sign))}|{(Yaws == null ? "" : string.Join(",", Yaws.Select(y => Math.Round(y))))}";
+        /// <summary>K1–K5: the selected beams.</summary>
+        public CommonView Common;
+        public override string ToString() => $"{Col}|{Channel}|{End}|{string.Join(",", Slopes.Select(Sign))}|{(Yaws == null ? "" : string.Join(",", Yaws.Select(y => Math.Round(y))))}|{Common}";
         public static int Sign(double s) => Math.Abs(s) < 0.5 ? 0 : s > 0 ? 1 : -1;
+    }
+
+    /// <summary>What the card of a common node (K1–K5) shows of the selected beams.</summary>
+    public sealed class CommonView
+    {
+        public int Mains = 2, Seconds = 1;
+        /// <summary>The column ends at the beam tops.</summary>
+        public bool Top;
+        public bool Channel;
+        /// <summary>The secondary beam lies lower than the main beams.</summary>
+        public bool Lower;
+        /// <summary>0 level, 1 both main beams fall from the column (ridge), 2 one slope through.</summary>
+        public int Roof;
+        /// <summary>K5 at a ridge: the main beams are bolted together with end plates.</summary>
+        public bool Joined;
+        public override string ToString() => $"{Mains}{Seconds}{Top}{Channel}{Lower}{Roof}{Joined}";
     }
 
     /// <summary>Isometric cards of all beam-column subtypes (style and colours approved by Pavel 2026-12-23): one viewpoint, colours by part role.
@@ -101,6 +119,7 @@ namespace Ook.Steel.BeamColumn
             const MemberKind sq = MemberKind.ColumnSquareTube, rd = MemberKind.ColumnRoundTube, ic = MemberKind.ColumnI;
             switch (kind)
             {
+                case "K1": case "K2": case "K3": case "K4": case "K5": return IsoCommon.Card(kind, v.Common);
                 case "FinPlate": return New(v).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();
                 case "FinPlateWeb": return New(v, true, ic).Column().Beam(160).Fin(268, 212, 115, 10, 0, Three).S.ToSketch();
                 case "FinPlateTube": return New(v, false, sq).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();

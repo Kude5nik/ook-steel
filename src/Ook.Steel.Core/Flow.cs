@@ -50,7 +50,7 @@ namespace Ook.Steel.Core
     }
 
     /// <summary>Shared create / edit workflow used by every connection plugin.</summary>
-    public static class Flow
+    public static partial class Flow
     {
         public static readonly List<string> Warnings = new List<string>();
         public static bool Quiet;
@@ -375,7 +375,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>One connection of CreateEach: what is built for a beam, with the ticks and values to start from when it is opened again.</summary>
-        internal sealed class Pick { public IConnectionType Type; public ParamSet P; public ConnTemplate Rule; public List<string> Beams; public bool Set; }
+        internal sealed class Pick { public IConnectionType Type; public ParamSet P; public ConnTemplate Rule; public List<string> Beams; public bool Set; /* values set by a common node that have no field in the window */ public ParamSet Fixed; }
 
         /// <summary>Marks the values of a connection that stands in the model: unlike one that is only set, it does not adapt to a new one beside it.</summary>
         public const string InModel = "~model";
@@ -438,6 +438,7 @@ namespace Ook.Steel.Core
                 foreach (var f in pick.Type.Fields(doc, ctx).Where(f => f.Kind == FieldKind.Bool && was.S(f.Key) != fresh.S(f.Key) && pick.P.S(f.Key) == was.S(f.Key))) pick.Rule.Values[f.Key] = fresh[f.Key];
                 var p = AutoSize.Resolve(pick.Rule, pick.Type, doc, ctx);
                 foreach (var key in new[] { Templates.Key, Check.ForceKey }) if (pick.P.ContainsKey(key)) p[key] = pick.P[key]; else p.Remove(key);
+                if (pick.Fixed != null) foreach (var kv in pick.Fixed) p[kv.Key] = kv.Value;
                 Log.Write($"Beside others, {Registry.Code(pick.Type.Kind)}: " + string.Join("; ", p.Where(kv => pick.P.S(kv.Key) != kv.Value).Select(kv => $"{kv.Key} {pick.P.S(kv.Key)}→{kv.Value}")) + " for " + string.Join("; ", now.Except(before)));
                 pick.P = p;
             }
@@ -447,7 +448,7 @@ namespace Ook.Steel.Core
         /// as one undo step and checked for overlaps. When one connection can take all the beams (S1m, C1m, D1…), it is offered first.</summary>
         static Result CreateEach(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, Highlight mark)
         {
-            int n = sets.Count; var picks = new Pick[n]; bool asked = false;
+            int n = sets.Count; var picks = new Pick[n]; bool asked = false; var look = new HashSet<int>();
             CheckGroups(doc, sets.SelectMany(m => m));
         analyse:
             sets = sets.Select(m => (IList<Element>)m.Select(e => doc.GetElement(e.Id)).ToList()).ToList();
@@ -470,23 +471,31 @@ namespace Ook.Steel.Core
             if (ctxs.All(x => x.Count == 0))
                 throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons[0].Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
 
+            var built = Built(doc, sets[0][0].Id);
             if (!asked)
             {
                 asked = true;
                 var whole = list.Where(t => t is IAllMembers && ctxs[0].TryGetValue(t, out var cx) && !keys.Except(BeamsOf(t, cx, sets[0])).Any()).ToList();
-                if (whole.Count > 0)
+                var plans = Registry.Common?.Invoke(doc, sets, ctxs) ?? new List<CommonPlan>();
+                while (whole.Count > 0 || plans.Count > 0)
                 {
                     mark.Show(sets.SelectMany(m => m));
                     var td = new TaskDialog("Ook") { MainInstruction = Lang.T("Beams selected at one column") + ": " + n, CommonButtons = TaskDialogCommonButtons.Cancel };
-                    td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("One connection for all beams"), string.Join(", ", whole.Select(t => Registry.Code(t.Kind) ?? Lang.T(t.Title))));
+                    td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("One connection for all beams"), string.Join(", ", whole.Concat(plans.Select(p => (IConnectionType)p.Node)).Select(t => Registry.Code(t.Kind) ?? Lang.T(t.Title))));
                     td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Each beam its own connection"), Lang.T("Type and sizes are set beam after beam, then everything is built together."));
                     var a = td.Show();
-                    if (a == TaskDialogResult.CommandLink1) return CreateMany(doc, title, whole, sets, 0, mark);
-                    if (a != TaskDialogResult.CommandLink2) return Result.Cancelled;
+                    if (a == TaskDialogResult.CommandLink2) break;
+                    if (a != TaskDialogResult.CommandLink1) return Result.Cancelled;
+                    if (plans.Count == 0) return CreateMany(doc, title, whole, sets, 0, mark);
+                    var (all, one, sizes) = PickCommon(doc, title, plans, whole, sets, ctxs, built);
+                    if (one != null) return CreateMany(doc, title, new List<IConnectionType> { one }, sets, 0, mark);
+                    if (all == null) continue;
+                    picks = all;
+                    if (sizes) foreach (int k in Enumerable.Range(0, n).Where(k => picks[k] != null)) { picks[k].Set = false; look.Add(k); }
+                    break;
                 }
             }
 
-            var built = Built(doc, sets[0][0].Id);
             bool Taken(int k) => picks.Any(p => p != null && p.Set && p.Beams.Contains(keys[k]));
             while (true)
             {
@@ -499,9 +508,10 @@ namespace Ook.Steel.Core
                 foreach (var kv in ctxs[i]) TellBeside(doc, kv.Key, kv.Value, Others(picks, ctxs, BeamsOf(kv.Key, kv.Value, sets[i]).Concat(new[] { keys[i] }), built), why, notes);
                 foreach (var kv in ctxs[i]) TellTakesOver(kv.Key, kv.Value, sets[i], picks, notes);
                 var before = Enumerable.Range(0, i).Reverse().Select(k => picks[k]).FirstOrDefault(p => p != null && p.Set && ctxs[i].ContainsKey(p.Type) && !why.ContainsKey(p.Type));   // the last beam whose type fits this one too
-                var win = new SubtypeWindow(title, list, why, null, t => ctxs[i].TryGetValue(t, out var cx) ? cx : null, null, (picks[i] ?? before)?.Type.Kind, notes);
-                win.Title = step + " · " + win.Title;
-                if (win.ShowDialog() != true || win.Selected == null)
+                bool given = look.Contains(i) && picks[i] != null;   // a common node has chosen the type: straight to its sizes
+                var win = given ? null : new SubtypeWindow(title, list, why, null, t => ctxs[i].TryGetValue(t, out var cx) ? cx : null, null, (picks[i] ?? before)?.Type.Kind, notes);
+                if (win != null) win.Title = step + " · " + win.Title;
+                if (!given && (win.ShowDialog() != true || win.Selected == null))
                 {
                     int ready = picks.Count(p => p != null && p.Set);
                     if (ready == 0) return Result.Cancelled;
@@ -513,7 +523,7 @@ namespace Ook.Steel.Core
                     if (a != TaskDialogResult.CommandLink1) return Result.Cancelled;
                     picks.Last(p => p != null && p.Set).Set = false; continue;
                 }
-                var type = win.Selected; var ctx = ctxs[i][type];
+                var type = given ? picks[i].Type : win.Selected; var ctx = ctxs[i][type];
                 var beams = BeamsOf(type, ctx, sets[i]).ToList(); if (!beams.Contains(keys[i])) beams.Add(keys[i]);
                 var from = new[] { picks[i], before }.FirstOrDefault(p => p != null && p.Type.Kind == type.Kind)?.Rule;
                 var host = MakeHost(doc, type, ctx); var start = host.Defaults();
@@ -526,12 +536,15 @@ namespace Ook.Steel.Core
                 host.Step = step; host.OkText = last ? Lang.T("Build all") : Lang.T("Next beam");
                 mark.Show(type, ctx, sets[i]);
                 var pw = new ParamWindow(type, type.Fields(doc, ctx), start, v => type.Evaluate(ctx, v), false, host, ctx: ctx, back: true);
-                if (pw.ShowDialog() != true || pw.Result == ParamResult.Back || pw.Result != ParamResult.Ok) continue;   // to the cards of this beam
+                if (pw.ShowDialog() != true || pw.Result == ParamResult.Back || pw.Result != ParamResult.Ok) { look.Remove(i); continue; }   // to the cards of this beam
                 var tpl = host.List.FirstOrDefault(x => x.Name == pw.Values.S(Templates.Key));
                 if (tpl == null || pw.DiffersFromTemplate(tpl)) pw.Values.Remove(Templates.Key);
+                var kept = given ? picks[i].Fixed : null; look.Remove(i);
+                if (kept != null) foreach (var kv in kept) pw.Values[kv.Key] = kv.Value;
+                if (!given) foreach (var o in picks.Where(o => o?.Fixed != null)) { foreach (var key in o.Fixed.Keys) { o.P.Remove(key); o.Rule.Values.Remove(key); } o.Fixed = null; }   // no longer that common node
                 // a type for several beams takes over the beams that were set on their own
                 foreach (var p in picks.Where(p => p != null && p.Beams.Intersect(beams).Any())) p.Set = false;
-                picks[i] = new Pick { Type = type, P = pw.Values, Beams = beams, Set = true, Rule = new ConnTemplate { Kind = type.Kind, Name = pw.Values.S(Templates.Key) ?? "", Values = pw.TemplateValues(), Auto = pw.AutoKeys } };
+                picks[i] = new Pick { Type = type, P = pw.Values, Beams = beams, Set = true, Fixed = kept, Rule = new ConnTemplate { Kind = type.Kind, Name = pw.Values.S(Templates.Key) ?? "", Values = pw.TemplateValues(), Auto = pw.AutoKeys } };
             }
 
             mark.Clear();

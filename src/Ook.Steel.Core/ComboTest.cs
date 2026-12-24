@@ -11,7 +11,7 @@ namespace Ook.Steel.Core
     /// <summary>
     /// Developer command "ComboTest [mode] [ids=1,2] [min=20] [sizes]" (Pavel 2026-12-23: go through every combination at the places of the model with 2 or more
     /// beams). Types are set beam after beam exactly as CreateEach does it, with the same greying and the same recommendations, and built together.
-    /// Modes: places (the list only); best: every combination of recommended types in both orders of the beams, also built one by one as single
+    /// Modes: places (the list only); common: only the common nodes K1–K5; best: every combination of recommended types in both orders of the beams, also built one by one as single
     /// connections; all: any type that is not greyed, until every pair of types beside each other has been built. sizes: the same with other
     /// sections of the columns and beams (from=8: starts with the 8th set). Same places (sections, angles, slopes, heights) are tried once. Every run is rolled back; the results go to "combo.log" beside the log.
     /// </summary>
@@ -152,7 +152,7 @@ namespace Ook.Steel.Core
                 if (!turned) for (int i = 0; i < sets.Count; i++) say($"  {head}beam {Ids.Value(sets[i][1].Id)}: {ctxs[i].Count} type(s) {string.Join(" ", ctxs[i].Keys.Select(Code))}");
                 // set together: walks the tree of choices; a branch with nothing new in it is left out
                 int idle = 0; var full = new HashSet<string>(); int leaves = 0;
-                while (!over() && idle < 3 && leaves < 400)
+                while (mode != "common" && !over() && idle < 3 && leaves < 400)
                 {
                     var picks = new Flow.Pick[sets.Count]; var names = new List<string>(); bool stuck = false; int fresh = 0; var set = new List<(int, string)>();
                     for (int i = 0; i < sets.Count; i++)
@@ -194,6 +194,26 @@ namespace Ook.Steel.Core
                 }
                 counts.Clear();
                 if (!best || over()) continue;
+                if (!turned && Registry.Common != null)
+                {
+                    // the common nodes, beams in the order of CreateEach
+                    var o = Enumerable.Range(0, sets.Count).OrderBy(i => Registry.Turn?.Invoke(ctxs[i].Values) ?? 0).ToList(); var ks = o.Select(i => sets[i]).ToList(); var cs = o.Select(i => ctxs[i]).ToList();
+                    foreach (var plan in Registry.Common(doc, ks, cs))
+                    {
+                        if (over()) break;
+                        var (picks, why) = Flow.Compose(doc, plan, ks, cs, none); string what = Code(plan.Node);
+                        if (picks == null) { say($"  {head}{what} grey: {why}"); continue; }
+                        what += " (" + string.Join(" + ", picks.Where(p => p != null).Select(p => Code(p.Type))) + ")";
+                        using (var tg = new TransactionGroup(doc, "Ook combo"))
+                        {
+                            tg.Start(); Flow.Warnings.Clear(); var was = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); Log.Write("Combo: " + head + what);
+                            var (wrong, _, _) = Flow.BuildEach(doc, Enumerable.Range(0, ks.Count).Where(i => picks[i] != null).Select(i => (ks[i], picks[i])).ToList());
+                            foreach (var w in Flow.BatchNotes.Distinct()) say("    note: " + w.Replace("\n", " "));
+                            var text = Judge(doc, was, wrong.Values.SelectMany(x => x).ToList(), true, out bool good); Tell(good, what, text); tg.RollBack();
+                        }
+                    }
+                    if (mode == "common") break;
+                }
                 // one by one, as single connections: the next beam sees what is built (trimmed beams, holes, shared stiffeners)
                 foreach (bool rigid in new[] { false, true })
                     using (var tg = new TransactionGroup(doc, "Ook combo"))

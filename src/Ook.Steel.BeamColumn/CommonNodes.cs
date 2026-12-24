@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Ook.Steel.Core;
+using Ook.Steel.Core.Storage;
+
+namespace Ook.Steel.BeamColumn
+{
+    /// <summary>K1–K5 (Pavel 2026-12-24): common nodes of an I column with main beams at its flanges and secondary beams at its web, for 2 to 4 beams.
+    /// The most frequent place of a frame: the beams differ in depth and level and share the space between the column flanges.</summary>
+    static class CommonNodes
+    {
+        static CommonNode Node(string code, string title, string text) => new CommonNode("BeamColumn." + code, title, text, () => IsoCards.Card(code));
+        internal static readonly CommonNode
+            K1 = Node("K1", "Fin plates for all beams", "Pinned. Main beams on fin plates at the column flanges, secondary beams on a long fin plate at the web, bolts outside the flanges."),
+            K2 = Node("K2", "End plates for all beams", "Pinned. End plates bolted to the column flanges and to its web; two secondary beams share the bolts through the web."),
+            K3 = Node("K3", "Rigid main beams, secondary beams on a stiffened fin plate", "Rigid for the main beams (extended end plates), pinned for the secondary ones: their fin plate runs from column stiffener to column stiffener and is welded to them and to the web."),
+            K4 = Node("K4", "Rigid in both directions", "Rigid for all beams. Main beams with extended end plates; the flange plates of the secondary beams are the column stiffeners of the main ones, their web plate runs between them."),
+            K5 = Node("K5", "Main beam on the column, secondary beams below", "Pinned. The main beam lies on the cap plate of the column, the secondary beams end at the column web under it on fin plates.");
+        internal static readonly CommonNode[] All = { K1, K2, K3, K4, K5 };
+
+        static IConnectionType T(string kind) => Registry.Types["BeamColumn." + kind];
+
+        public static List<CommonPlan> Of(Document doc, IList<IList<Element>> sets, IList<Dictionary<IConnectionType, object>> ctxs)
+        {
+            var none = new List<CommonPlan>(); int n = sets.Count; if (n < 2) return none;
+            // where each beam stands: at a flange, at the web, on the column
+            var side = new BeamColumnCtx[n]; var over = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                side[i] = ctxs[i].Values.OfType<BeamColumnCtx>().FirstOrDefault(c => !c.Over);
+                over[i] = ctxs[i].Keys.Any(t => Registry.OnTop.Contains(t.Kind));
+                if (side[i] == null && !over[i]) return none;
+            }
+            var any = side.FirstOrDefault(c => c != null) ?? ctxs.SelectMany(c => c.Values).OfType<CapCtx>().Select(c => c.C).FirstOrDefault();
+            if (any == null || any.Round || any.Box) return none;
+            var web = Enumerable.Range(0, n).Where(i => side[i] != null && !side[i].ToFlange).ToList();
+            var main = Enumerable.Range(0, n).Where(i => side[i] != null && side[i].ToFlange).ToList();
+            var on = Enumerable.Range(0, n).Where(i => over[i] && !web.Contains(i)).ToList();
+            if (web.Count == 0 || main.Count + on.Count == 0) return none;
+
+            string crowd = null;
+            foreach (var g in new[] { main, web })
+                if (g.Count > 2 || g.Count == 2 && side[g[0]].N.DotProduct(side[g[1]].N) > 0) crowd = "Two beams stand at the same side of the column: only one beam per side.";
+            string noMain = web.Count + main.Count < n ? "A beam lies on the column: take K5." : null;
+            var view = View(doc, side, main, web, on);
+            bool Has(int i, string kind) => ctxs[i].Keys.Any(t => t.Kind == "BeamColumn." + kind);
+            CommonPlan New(CommonNode k, string why = null) => new CommonPlan { Node = k, View = view, Why = crowd ?? why };
+            // adds the first type of the list that suits the beam
+            bool Put(CommonPlan p, int i, ParamSet set, params string[] kinds)
+            {
+                var k = kinds.FirstOrDefault(x => Has(i, x));
+                if (k != null) { p.Add(i, T(k), set); return true; }
+                if (p.Why == null) p.Why = $"{Registry.Code("BeamColumn." + kinds[0])} does not suit beam {Ids.Value(sets[i][1].Id)}: {Why(doc, T(kinds[0]), sets[i])}";
+                return false;
+            }
+            bool Pair(List<int> g, string kind) => g.Count == 2 && ctxs[g[0]].Keys.FirstOrDefault(t => t.Kind == "BeamColumn." + kind) is IConnectionType t2 && t2 is IAllMembers a && a.AllMembers(ctxs[g[0]][t2]).Any(e => e.Id == sets[g[1]][1].Id);
+
+            var k1 = New(K1, noMain); if (k1.Why == null) { foreach (int i in main) Put(k1, i, null, "FinPlate"); foreach (int i in web) Put(k1, i, null, "FinPlateWeb"); }
+
+            var k2 = New(K2, noMain);
+            if (k2.Why == null)
+            {
+                foreach (int i in main) Put(k2, i, null, "EndPlate");
+                if (web.Count == 1) Put(k2, web[0], null, "EndPlateWeb");
+                else if (Pair(web, "TwoSidedWebEndPlates")) k2.Add(web[0], T("TwoSidedWebEndPlates"));
+                else k2.Why = "The two beams at the column web cannot share their bolts: their tops or webs are not in line. Take K1 or K3.";
+            }
+
+            var k3 = New(K3, noMain);
+            if (k3.Why == null)
+            {
+                if (Pair(main, "TwoSidedExtended")) k3.Add(main[0], T("TwoSidedExtended")); else foreach (int i in main) Put(k3, i, null, "ExtendedEndPlate");
+                foreach (int i in web) Put(k3, i, null, "FinPlateWeb");
+            }
+
+            var k4 = New(K4, noMain);
+            if (k4.Why == null)
+            {
+                var skip = Shared(doc, side, main, web, ctxs);
+                if (Pair(main, "TwoSidedExtended")) k4.Add(main[0], T("TwoSidedExtended"), skip); else foreach (int i in main) Put(k4, i, skip, "ExtendedEndPlate");
+                foreach (int i in web) Put(k4, i, null, "FlangePlatesWeb");
+            }
+
+            var k5 = New(K5, on.Count == 0 ? "The main beams end at the side of the column: K5 needs a beam that lies on the column." : on.Count > 2 || on.Count + web.Count < n ? "Only one line of main beams can lie on the column." : null);
+            if (k5.Why == null)
+            {
+                if (on.Count == 1) Put(k5, on[0], null, "CapThrough", "CapEnd");
+                else if (Pair(on, "CapTwoEnds")) k5.Add(on[0], T("CapTwoEnds"));
+                else k5.Why = "The two main beams do not meet on the column: " + Why(doc, T("CapTwoEnds"), sets[on[0]]);
+                foreach (int i in web) Put(k5, i, null, "FinPlateWeb");
+            }
+            return new List<CommonPlan> { k1, k2, k3, k4, k5 };
+        }
+
+        static string Why(Document doc, IConnectionType t, IList<Element> m)
+        {
+            try { t.Analyze(doc, m); return "?"; } catch (OokException ex) { return ex.Message; }
+        }
+
+        /// <summary>K4: stiffeners of the main beams whose place the flange plates of the secondary beams take.</summary>
+        static ParamSet Shared(Document doc, BeamColumnCtx[] side, List<int> main, List<int> web, IList<Dictionary<IConnectionType, object>> ctxs)
+        {
+            var set = new ParamSet(); if (main.Count == 0) return set;
+            var r4 = T("FlangePlatesWeb"); var plates = new List<ColumnPlate>();
+            foreach (int i in web)
+                if (ctxs[i].TryGetValue(r4, out var cx) && r4 is FlangePlates f) { var c = (BeamColumnCtx)cx; plates.AddRange(f.ColumnPlates(c, AutoSize.Defaults(r4, doc, c))); }
+            var m = side[main[0]]; double z = Between.Z(m, m.Pc);
+            bool Near(double level) => plates.Any(r => r.Hi + 25 > level && r.Lo - 25 < level);
+            if (Near(z + m.yTop - m.tfTop / 2)) set.Set("skipTop", true);
+            if (Near(z + m.yBot + m.tfBot / 2)) set.Set("skipBot", true);
+            return set;
+        }
+
+        static CommonView View(Document doc, BeamColumnCtx[] side, List<int> main, List<int> web, List<int> on)
+        {
+            var v = new CommonView { Mains = main.Count + on.Count, Seconds = web.Count };
+            var w = side[web[0]]; v.Channel = w.Channel; double Top(BeamColumnCtx c) => Between.Z(c, c.Pc) + c.yTop;
+            var ms = main.Select(i => side[i]).ToList(); if (ms.Count == 0) return v;
+            v.Lower = Top(w) < ms.Max(Top) - 30;
+            var t = CapCtx.Of(ms[0]); v.Top = t.Top < U.Mm((ms[0].Pc - t.Cx).DotProduct(t.Up)) + ms[0].yTop + 100;
+            var rise = ms.Select(c => c.SlopeDeg < 0.5 ? 0 : -c.O.DotProduct(c.Up) > 0 ? 1 : -1).ToList();
+            v.Roof = rise.All(r => r == 0) ? 0 : rise.Count == 2 && rise[0] * rise[1] < 0 ? 2 : rise.Count == 1 ? 2 : rise.All(r => r < 0) ? 1 : 0;
+            return v;
+        }
+    }
+}

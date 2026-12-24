@@ -31,6 +31,7 @@ namespace Ook.Steel.BeamColumn
             MemberKind Col(BeamColumnCtx c) => c.Round ? MemberKind.ColumnRoundTube : c.Box ? MemberKind.ColumnSquareTube : MemberKind.ColumnI;
             double Rise(BeamColumnCtx c) => many ? 0 : -c.O.DotProduct(c.Up) > 0 ? c.SlopeDeg : -c.SlopeDeg;   // + = up from the column
             if (ctx is BeamColumnCtx b) { v.Col = Col(b); v.Channel = b.Channel; v.Slopes = new[] { Rise(b) }; }
+            else if (ctx is CommonView k) v.Common = k;
             else if (ctx is TwoSidedCtx d) v.Slopes = new[] { Rise(d.C1), Rise(d.C2) };
             else if (ctx is TubeMultiCtx m)
                 v.Yaws = m.C.Select(c => System.Math.Atan2(-c.Oh.Y, -c.Oh.X) * 180 / System.Math.PI).ToArray();
@@ -84,7 +85,8 @@ namespace Ook.Steel.BeamColumn
             Registry.Lengthen = (doc, ctx, rec, mm) => ColumnTop.Lengthen(doc, One(ctx), rec, mm);
             Registry.OnTop.UnionWith(new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid" }.Select(k => "BeamColumn." + k));
             Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Recommend = Recommend.Of;
-            Registry.Join = Beside.Join; Registry.Advice = Beside.Advice; Registry.Beside = Between.Tell; Registry.Turn = Between.Turn;
+            Registry.Join = Beside.Join; Registry.Advice = Beside.Advice; Registry.Beside = Between.Tell; Registry.Turn = Between.Turn; Registry.Common = CommonNodes.Of;
+            foreach (var k in CommonNodes.All) Registry.Codes[k.Kind] = k.Kind.Substring(k.Kind.IndexOf('.') + 1);
             // seats, site welding and flange plates are more usual in the US, rings and through diaphragms in Japan (docs/DECISIONS.md, v108)
             foreach (var k in new[] { "Seat", "SeatWeb", "SeatTube", "SeatAngles", "SeatAnglesWeb", "SeatAnglesTube", "FlangePlates", "FlangePlatesWelded", "Welded",
                 "TubeExternalDiaphragms", "TubeThroughDiaphragms", "RoundExternalRing", "RoundThroughDiaphragms",
