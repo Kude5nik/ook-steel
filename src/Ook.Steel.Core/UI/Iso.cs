@@ -63,7 +63,8 @@ namespace Ook.Steel.Core.UI
         static readonly P3 Glow = new P3(-0.1, -1, 0).Unit();
         void Add(List<P3> p, List<bool> edge, P3 n, Ink3 fill, Ink3 line, double sw, bool round = false)
         {
-            if (n.Dot(_view) < 1e-6) return;                       // faces away from the viewer
+            if (p.Count < 3 || !(n.Dot(_view) >= 1e-6)) return;    // faces away from the viewer, and those without an area (no normal)
+            if (p.Any(q => Math.Abs(n.Dot(q - p[0])) > 0.05)) Folded++;
             // light from above (weaker on dark and red parts: they must keep their colour), a little from the front: top light, front middle, right side dark
             double k = n.Z > 0.5 ? 0 : Math.Min(1, 0.35 + 0.65 * Math.Max(0, n.X) + 0.5 * Math.Max(0, -n.Z));
             // round tube: one soft change from the light on the left to both edges, so that it reads as round
@@ -88,6 +89,7 @@ namespace Ook.Steel.Core.UI
             var w = Dir(u.Cross(v));                                   // not square to the section in a plumb frame
             o = _o + Dir(o); u = Dir(u); v = Dir(v);
             var nw = u.Cross(v).Unit();
+            if (top != null && Math.Abs(top(-100) + top(100) - 2 * top(0)) > 1e-6) cells = cells.SelectMany(c => Fold(c, o.X, u.X, v.X)).ToList();
             string Key(double x1, double y1, double x2, double y2) => $"{x1:0.##},{y1:0.##},{x2:0.##},{y2:0.##}";
             var sides = new HashSet<string>();
             foreach (var c in beside == null ? cells : cells.Concat(beside)) for (int i = 0, n = c.Length / 2; i < n; i++) { int j = (i + 1) % n; sides.Add(Key(c[2 * i], c[2 * i + 1], c[2 * j], c[2 * j + 1])); }
@@ -122,6 +124,25 @@ namespace Ook.Steel.Core.UI
                 }
             }
             return this;
+        }
+
+        /// <summary>A ridge or a valley on the column axis: a piece of the section that lies on both sides of it is divided there, else its cut
+        /// top would not be flat.</summary>
+        static IEnumerable<double[]> Fold(double[] c, double o, double u, double v)
+        {
+            int n = c.Length / 2; double X(int i) => o + u * c[2 * i] + v * c[2 * i + 1];
+            if (Enumerable.Range(0, n).All(i => X(i) > -1e-6) || Enumerable.Range(0, n).All(i => X(i) < 1e-6)) { yield return c; yield break; }
+            foreach (int s in new[] { -1, 1 })
+            {
+                var p = new List<double>();
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n; double a = s * X(i), b = s * X(j);
+                    if (a >= 0) { p.Add(c[2 * i]); p.Add(c[2 * i + 1]); }
+                    if (a * b < 0) { double k = a / (a - b); p.Add(c[2 * i] + (c[2 * j] - c[2 * i]) * k); p.Add(c[2 * i + 1] + (c[2 * j + 1] - c[2 * i + 1]) * k); }
+                }
+                yield return p.ToArray();
+            }
         }
 
         static readonly P3 Ux = new P3(1, 0, 0), Uy = new P3(0, 1, 0), Uz = new P3(0, 0, 1);
@@ -270,9 +291,14 @@ namespace Ook.Steel.Core.UI
         // ---- hidden surfaces ----
         class Node { public Face F; public double D; public List<Face> On = new List<Face>(); public Node Front, Back; }
 
+        /// <summary>Faces that do not lie in one plane, counted for tools/SketchSvg (fuzz).</summary>
+        public static int Folded;
+
         static Node Build(List<Face> fs)
         {
             if (fs.Count == 0) return null;
+            // a card without a picture is better than Revit closing: an exception can be caught, a stack overflow cannot
+            System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
             // of a few candidates, the plane that cuts the fewest faces
             Face best = null; double bestScore = double.MaxValue;
             for (int k = 0, step = Math.Max(1, fs.Count / 12); k < fs.Count; k += step)
@@ -287,7 +313,8 @@ namespace Ook.Steel.Core.UI
             foreach (var f in fs)
             {
                 var (lo, hi) = Range(f, best.N, n.D);
-                if (lo >= -Eps && hi <= Eps) n.On.Add(f);
+                // the chosen face always stays here, also when its points do not lie quite in its plane: every step has fewer faces, so this ends
+                if (f == best || lo >= -Eps && hi <= Eps) n.On.Add(f);
                 else if (lo >= -Eps) front.Add(f);
                 else if (hi <= Eps) back.Add(f);
                 else { front.Add(Cut(f, best.N, n.D, 1)); back.Add(Cut(f, best.N, n.D, -1)); }

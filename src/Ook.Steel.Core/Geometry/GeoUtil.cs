@@ -25,7 +25,7 @@ namespace Ook.Steel.Core.Geometry
         static List<Solid> SolidsNow(Element e)
         {
             var res = new List<Solid>();
-            Collect(e.get_Geometry(Opt(false)), res, Transform.Identity, true);
+            Collect(Native.Keep(e.get_Geometry(Opt(false))), res, Transform.Identity, true);
             return res;
         }
 
@@ -34,8 +34,8 @@ namespace Ook.Steel.Core.Geometry
             if (ge == null) return;
             foreach (var o in ge)
             {
-                if (o is Solid s && s.Volume > 1e-9) res.Add(t.IsIdentity ? s : SolidUtils.CreateTransformed(s, t));
-                else if (o is GeometryInstance gi) Collect(gi.GetInstanceGeometry(), res, t, true);
+                if (o is Solid s && s.Volume > 1e-9) res.Add(t.IsIdentity ? s : Native.Keep(SolidUtils.CreateTransformed(s, t)));
+                else if (o is GeometryInstance gi) Collect(Native.Keep(gi.GetInstanceGeometry()), res, t, true);
             }
         }
 
@@ -45,7 +45,7 @@ namespace Ook.Steel.Core.Geometry
         static List<FaceInfo> PlanarFacesNow(Element e)
         {
             var res = new List<FaceInfo>();
-            var ge = e.get_Geometry(Opt(true));
+            var ge = Native.Keep(e.get_Geometry(Opt(true)));
             if (ge == null) return res;
             foreach (var o in ge)
             {
@@ -53,7 +53,7 @@ namespace Ook.Steel.Core.Geometry
                 else if (o is GeometryInstance gi)
                 {
                     var tr = gi.Transform;
-                    var sym = gi.GetSymbolGeometry().OfType<Solid>().Where(x => x.Volume > 1e-9).ToList();
+                    var sym = Native.Keep(gi.GetSymbolGeometry()).OfType<Solid>().Where(x => x.Volume > 1e-9).ToList();
                     foreach (var ss in sym) AddFaces(ss, ss, tr, res);
                 }
             }

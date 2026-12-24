@@ -207,7 +207,7 @@ namespace Ook.Steel.Core
             {
                 var a = P(lo[0], lo[1], lo[2]); var b = P(hi[0], lo[1], lo[2]); var c = P(hi[0], hi[1], lo[2]); var d = P(lo[0], hi[1], lo[2]);
                 var loop = CurveLoop.Create(new List<Curve> { Line.CreateBound(a, b), Line.CreateBound(b, c), Line.CreateBound(c, d), Line.CreateBound(d, a) });
-                return GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { loop }, XYZ.BasisZ, hi[2] - lo[2]);
+                return Native.Keep(GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { loop }, XYZ.BasisZ, hi[2] - lo[2]));
             }
         }
 
@@ -226,7 +226,7 @@ namespace Ook.Steel.Core
             {
                 try
                 {
-                    var x = BooleanOperationsUtils.ExecuteBooleanOperation(s, cut, BooleanOperationsType.Intersect);
+                    var x = Native.Keep(BooleanOperationsUtils.ExecuteBooleanOperation(s, cut, BooleanOperationsType.Intersect));
                     if (x != null && x.Volume > 1e-9) res.AddRange(Points(x));
                 }
                 catch (Autodesk.Revit.Exceptions.ApplicationException)

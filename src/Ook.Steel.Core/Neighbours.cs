@@ -156,7 +156,7 @@ namespace Ook.Steel.Core
                 foreach (var y in GeoUtil.Solids(b))
                     try
                     {
-                        var s = BooleanOperationsUtils.ExecuteBooleanOperation(x, y, BooleanOperationsType.Intersect);
+                        var s = Native.Keep(BooleanOperationsUtils.ExecuteBooleanOperation(x, y, BooleanOperationsType.Intersect));
                         if (s != null && s.Volume > MinVolume * Math.Pow(U.Ft(1), 3)) return true;
                     }
                     catch (Exception ex) { Log.Write($"Overlap {Ids.Value(a.Id)} / {Ids.Value(b.Id)}: {ex.Message}"); }

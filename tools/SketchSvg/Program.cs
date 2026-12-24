@@ -59,6 +59,7 @@ else if (args.Length > 1 && args[1] == "ridge") { foreach (var (v, sk) in Ook.St
 else if (args.Length > 1 && args[1] == "h6") Add(new[] { ("H6", "H6", Ook.Steel.BeamColumn.IsoCards.Card("EndPlateTube")) });
 else if (args.Length > 1 && args[1] == "iso") Add(IsoSheet.All);
 else if (args.Length > 1 && args[1] == "isov") Add(IsoSheet.Variants);
+else if (args.Length > 1 && args[1] == "fuzz") System.Environment.ExitCode = args.Length > 3 ? IsoSheet.Fuzz(int.Parse(args[2]), int.Parse(args[3])) : IsoSheet.Fuzz(0, 1);
 else if (args.Length > 1 && args[1] == "over") Add(OverSheet.All);
 else if (args.Length > 1 && args[1] == "icolumn") Add(IColumnProposals.All);
 else if (args.Length > 1 && args[1] == "isecs") Add(IColumnProposals.Sloped);

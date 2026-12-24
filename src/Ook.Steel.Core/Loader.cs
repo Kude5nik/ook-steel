@@ -21,7 +21,11 @@ namespace Ook.Steel.Core
         {
             EditWatch.Busy++;
             try { RunNow(ui, folder, command); }
-            finally { EditWatch.Busy--; try { EditWatch.After(ui); } catch (Exception ex) { Log.Write("Edit watch: " + ex.Message); } }
+            finally
+            {
+                EditWatch.Busy--; try { EditWatch.After(ui); } catch (Exception ex) { Log.Write("Edit watch: " + ex.Message); }
+                if (EditWatch.Busy == 0) Geometry.Native.Release();
+            }
         }
 
         static void RunNow(UIApplication ui, string folder, string command)

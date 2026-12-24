@@ -85,7 +85,7 @@ namespace Ook.Steel.Core
                     foreach (var s in GeoUtil.Solids(m))
                         try
                         {
-                            var x = BooleanOperationsUtils.ExecuteBooleanOperation(s, probe, BooleanOperationsType.Intersect); if (x == null || x.Volume < 1e-9) continue;
+                            var x = Native.Keep(BooleanOperationsUtils.ExecuteBooleanOperation(s, probe, BooleanOperationsType.Intersect)); if (x == null || x.Volume < 1e-9) continue;
                             foreach (Edge e in x.Edges) foreach (var p in e.Tessellate()) { double q = ox != 0 ? f.Py(p) : f.Px(p); lo = Math.Min(lo, q); hi = Math.Max(hi, q); }
                         }
                         catch (Autodesk.Revit.Exceptions.ApplicationException ex) { Log.Write($"Break line of {Ids.Value(m.Id)}: {ex.Message}"); }
@@ -114,7 +114,7 @@ namespace Ook.Steel.Core
         {
             XYZ P(double u, double t) => (ox != 0 ? f.At(ox * u, t) : f.At(t, oy * u)) - f.Look * deep;
             var c = new[] { P(u0, t0), P(u1, t0), P(u1, t1), P(u0, t1) };
-            return GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { CurveLoop.Create(Enumerable.Range(0, 4).Select(i => (Curve)Line.CreateBound(c[i], c[(i + 1) % 4])).ToList()) }, f.Look, 2 * deep);
+            return Native.Keep(GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { CurveLoop.Create(Enumerable.Range(0, 4).Select(i => (Curve)Line.CreateBound(c[i], c[(i + 1) % 4])).ToList()) }, f.Look, 2 * deep));
         }
 
         // ---------- dimensions ----------

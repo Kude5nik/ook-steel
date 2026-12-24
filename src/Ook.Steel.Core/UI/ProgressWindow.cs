@@ -38,6 +38,8 @@ namespace Ook.Steel.Core.UI
                         // closing the window by its cross also means Stop; it stays until the work has really ended
                         _win.Closing += (s, e) => { if (!_closing) { e.Cancel = true; if (canStop) Ask(); } };
                         _win.Show();
+                        // an error in this small window must never close Revit
+                        Dispatcher.CurrentDispatcher.UnhandledException += (s, e) => { e.Handled = true; Log.Write("Progress window: " + e.Exception.Message); };
                         _ui = Dispatcher.CurrentDispatcher;
                     }
                     catch (Exception ex) { Log.Write("Test progress window: " + ex.Message); }

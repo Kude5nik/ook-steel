@@ -792,6 +792,7 @@ namespace Ook.Steel.Core
                 if (!Quiet && !Batch) WeldSymbols.Refresh(doc, Views.Open(doc));
                 using (Prof.Step("assimilate")) tg.Assimilate();
             }
+            Native.Rest();
             ShowWarnings(type, old != null, result.Params.S(NodeTypes.TypeKey));
             return result;
         }

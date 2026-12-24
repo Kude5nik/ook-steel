@@ -257,7 +257,7 @@ namespace Ook.Steel.Core
             var loop = new CurveLoop();
             loop.Append(Arc.Create(p, r, 0, Math.PI, u, v));
             loop.Append(Arc.Create(p, r, Math.PI, 2 * Math.PI, u, v));
-            return GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { loop }, a, U.Ft(lenMm));
+            return Native.Keep(GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { loop }, a, U.Ft(lenMm)));
         }
 
         /// <summary>Cube with edge sizeMm centred at p.</summary>
@@ -270,7 +270,7 @@ namespace Ook.Steel.Core
                 Line.CreateBound(b, b + new XYZ(2 * h, 0, 0)), Line.CreateBound(b + new XYZ(2 * h, 0, 0), b + new XYZ(2 * h, 2 * h, 0)),
                 Line.CreateBound(b + new XYZ(2 * h, 2 * h, 0), b + new XYZ(0, 2 * h, 0)), Line.CreateBound(b + new XYZ(0, 2 * h, 0), b)
             });
-            return GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { loop }, XYZ.BasisZ, 2 * h);
+            return Native.Keep(GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { loop }, XYZ.BasisZ, 2 * h));
         }
 
         public static readonly BuiltInCategory[] SteelCats =

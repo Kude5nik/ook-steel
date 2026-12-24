@@ -46,7 +46,7 @@ namespace Ook.Steel.Core
             Log.Write("Edit watch started");
         }
 
-        static void Closing(object s, DocumentClosingEventArgs e) { if (Id(e.Document) == _model) Reset(null); }
+        static void Closing(object s, DocumentClosingEventArgs e) { try { if (Id(e.Document) == _model) Reset(null); Geometry.Native.Release(); } catch (Exception ex) { Log.Write("Edit watch: " + ex.Message); } }
         static void Activated(object s, Autodesk.Revit.UI.Events.ViewActivatedEventArgs e) { try { if (_model != null && e.Document != null && Id(e.Document) != _model) Reset(null); } catch { } }
         static string Id(Document doc) => doc.PathName + "|" + doc.Title;
 
@@ -85,6 +85,7 @@ namespace Ook.Steel.Core
                 if (news) Show(doc);
             }
             catch (Exception ex) { Log.Write("Edit watch: " + ex); }
+            finally { Geometry.Native.Rest(); }
         }
 
         static IEnumerable<ElementId> Touched(Document doc, DocumentChangedEventArgs e) => e.GetModifiedElementIds(ConnectionStore.Filter).Concat(e.GetAddedElementIds(ConnectionStore.Filter));
@@ -151,7 +152,7 @@ namespace Ook.Steel.Core
                 Close(); Busy++;
                 try { Flow.FinishByHand(ui, _found.ToList(), _choice); }
                 catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); }
-                finally { Busy--; }
+                finally { Busy--; Geometry.Native.Release(); }
                 // cancelled: the panel comes back, the changes are still open
                 try { _found.RemoveAll(c => !(ConnectionStore.Load(doc, c) is ConnectionRecord r) || !HandEdits.Pending(doc, r)); if (_found.Count > 0) Show(doc); }
                 catch (Exception ex) { Log.Write("Edit watch: " + ex.Message); }

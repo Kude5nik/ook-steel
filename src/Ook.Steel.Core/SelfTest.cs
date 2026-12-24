@@ -767,7 +767,7 @@ namespace Ook.Steel.Core
             {
                 double v = 0;
                 foreach (var x in S(a)) foreach (var y in S(b))
-                    try { var r = BooleanOperationsUtils.ExecuteBooleanOperation(x, y, BooleanOperationsType.Intersect); if (r != null) v += r.Volume; } catch { }
+                    try { var r = Native.Keep(BooleanOperationsUtils.ExecuteBooleanOperation(x, y, BooleanOperationsType.Intersect)); if (r != null) v += r.Volume; } catch { }
                 return v * Math.Pow(U.MmPerFt, 3); // mm³
             }
             string N(Element e) => $"{(e as FamilyInstance)?.Symbol.FamilyName ?? e.Name} {Ids.Value(e.Id)}";

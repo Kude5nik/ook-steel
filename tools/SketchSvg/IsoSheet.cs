@@ -6,6 +6,31 @@ using Ook.Steel.Core.UI;
 static class IsoSheet
 {
     static readonly Dictionary<string, string> Codes = new Dictionary<string, string> { ["FinPlate"] = "P1", ["FinPlateWeb"] = "P1w", ["EndPlate"] = "P2", ["EndPlateWeb"] = "P2w", ["Seat"] = "P3", ["SeatWeb"] = "P3w", ["AngleCleats"] = "P4", ["AngleCleatsWeb"] = "P4w", ["SeatAngles"] = "P5", ["SeatAnglesWeb"] = "P5w", ["BearingSeat"] = "P6", ["EndPlateFull"] = "P7", ["EndPlateFullWeb"] = "P7w", ["FinPlateTube"] = "H1", ["FinPlateThrough"] = "H2", ["SeatTube"] = "H3", ["AngleCleatsTube"] = "H4", ["SeatAnglesTube"] = "H5", ["EndPlateTube"] = "H6", ["ExtendedEndPlate"] = "R1", ["FlushEndPlate"] = "R2", ["Welded"] = "R3", ["FlangePlates"] = "R4", ["FlangePlatesWeb"] = "R4w", ["HaunchedEndPlate"] = "R5", ["StubSplice"] = "R6", ["FlangePlatesWelded"] = "R7", ["TwoSidedExtended"] = "D1", ["TwoSidedWebEndPlates"] = "D2", ["TubeExternalDiaphragms"] = "S1", ["TubeThroughDiaphragms"] = "S2", ["TubeStubSplice"] = "S3", ["RoundExternalRing"] = "C1", ["RoundThroughDiaphragms"] = "C2", ["RoundStubSplice"] = "C3", ["TubeExternalDiaphragmsMulti"] = "S1m", ["TubeThroughDiaphragmsMulti"] = "S2m", ["TubeStubSpliceMulti"] = "S3m", ["RoundExternalRingMulti"] = "C1m", ["RoundThroughDiaphragmsMulti"] = "C2m", ["RoundStubSpliceMulti"] = "C3m", ["CapThrough"] = "T1", ["CapEnd"] = "T2", ["CapTwoEnds"] = "T3", ["CapBearing"] = "T4", ["CapRigid"] = "T5", ["CapEaves"] = "T6", ["CapRidge"] = "T7" };
+    /// <summary>Every card with every kind of members: none may fail (a face outside its own plane once closed Revit, 2026-12-25).</summary>
+    public static int Fuzz(int part, int parts)
+    {
+        int n = 0, bad = 0; var tf = new[] { false, true };
+        void Try(string kind, IsoView v)
+        {
+            if (n++ % parts != part) return; string say = null;
+            try { if (IsoCards.Card(kind, v) == null) say = "no picture"; } catch (System.Exception ex) { say = ex.GetType().Name; }
+            if (Iso.Folded > 0) { say = (say ?? "drawn") + ", faces outside their plane: " + Iso.Folded; Iso.Folded = 0; }
+            if (say != null) { bad++; System.Console.WriteLine($"{(Codes.TryGetValue(kind, out var c) ? c : kind)} {v}: {say}"); }
+        }
+        foreach (var kind in Codes.Keys)
+            foreach (var col in new[] { MemberKind.ColumnI, MemberKind.ColumnSquareTube, MemberKind.ColumnRoundTube })
+                foreach (var ch in tf) foreach (var end in kind == "CapRigid" ? tf : new[] { false }) foreach (var cross in kind.StartsWith("Cap") ? tf : new[] { false }) foreach (var top in kind.StartsWith("Cap") ? new[] { false } : tf) foreach (var level in top ? tf : new[] { false })
+                    foreach (var sl in new[] { new[] { 0.0 }, new[] { 5.0 }, new[] { -5.0 }, new[] { 0.0, 5 }, new[] { -5.0, 0 }, new[] { 5.0, 5 }, new[] { -5.0, -5 }, new[] { 5.0, -5 }, new[] { -5.0, 5 } })
+                        Try(kind, new IsoView { Col = col, Channel = ch, End = end, Cross = cross, Top = top, Level = level, Slopes = sl });
+        foreach (var kind in Codes.Keys.Where(x => x.EndsWith("Multi")))
+            foreach (var y in new[] { new[] { 7.0 }, new[] { 0.0, 45 }, new[] { 13.0, 190 }, new[] { 0.0, 60, 120, 180, 240, 300 }, new[] { 10.0, 130, 250 }, new[] { 0.0, 90, 180 } })
+                foreach (var top in tf) foreach (var s in new[] { 0.0, 5, -5 }) Try(kind, new IsoView { Yaws = y, Top = top, Slopes = new[] { s } });
+        foreach (var kind in new[] { "K1", "K2", "K3", "K4", "K5", "K5s", "K6" })
+            foreach (int m in new[] { 1, 2 }) foreach (int sec in new[] { 1, 2 }) foreach (int roof in new[] { 0, 1, 2 }) foreach (int falls in new[] { -1, 0, 1 })
+                foreach (var top in tf) foreach (var ch in tf) foreach (var lower in tf) foreach (var j in tf) foreach (var e in tf)
+                    Try(kind, new IsoView { Common = new CommonView { Mains = m, Seconds = sec, Roof = roof, Falls = falls, Top = top, Channel = ch, Lower = lower, Joined = j, Ends = e, Tube = kind == "K6", Round = ch } });
+        System.Console.WriteLine($"cards: {n}, with problems: {bad}"); return bad == 0 ? 0 : 1;
+    }
     public static (string, string, Sketch)[] All => Codes.Select(k => (k.Value, k.Value, IsoCards.Card(k.Key))).ToArray();
     public static (string, string, Sketch)[] Variants
     {

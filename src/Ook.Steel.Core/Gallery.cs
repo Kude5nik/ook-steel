@@ -222,7 +222,7 @@ namespace Ook.Steel.Core
                     {
                         XYZ a = new XYZ(x + (q[0] - '0') * k, at.Y + (q[1] - '0') * k, at.Z), b = new XYZ(x + (q[2] - '0') * k, at.Y + (q[3] - '0') * k, at.Z);
                         var d = (b - a).Normalize(); var n = XYZ.BasisZ.CrossProduct(d) * wide; a -= d * wide; b += d * wide; var c = new[] { a - n, b - n, b + n, a + n };
-                        L.Add(GeometryCreationUtilities.CreateExtrusionGeometry(new[] { CurveLoop.Create(Enumerable.Range(0, 4).Select(i => (Curve)Line.CreateBound(c[i], c[(i + 1) % 4])).ToList()) }, XYZ.BasisZ, high));
+                        L.Add(Native.Keep(GeometryCreationUtilities.CreateExtrusionGeometry(new[] { CurveLoop.Create(Enumerable.Range(0, 4).Select(i => (Curve)Line.CreateBound(c[i], c[(i + 1) % 4])).ToList()) }, XYZ.BasisZ, high)));
                     }
                 x += step;
             }

@@ -85,8 +85,8 @@ namespace Ook.Steel.Core.Families
             if (col == null) { Log.Write("CUTTER: no column"); return Autodesk.Revit.UI.Result.Cancelled; }
             string Volumes() => string.Join(", ", new[] { ViewDetailLevel.Coarse, ViewDetailLevel.Medium, ViewDetailLevel.Fine }.Select(l =>
             {
-                double v = 0; void Add(GeometryElement ge) { foreach (var o in ge) if (o is Solid s) v += s.Volume; else if (o is GeometryInstance gi) Add(gi.GetInstanceGeometry()); }
-                Add(col.get_Geometry(new Options { DetailLevel = l })); return $"{l} {v * Math.Pow(304.8, 3) / 1000:0} cm³";
+                double v = 0; void Add(GeometryElement ge) { foreach (var o in ge) if (o is Solid s) v += s.Volume; else if (o is GeometryInstance gi) Add(Ook.Steel.Core.Geometry.Native.Keep(gi.GetInstanceGeometry())); }
+                Add(Ook.Steel.Core.Geometry.Native.Keep(col.get_Geometry(new Options { DetailLevel = l }))); return $"{l} {v * Math.Pow(304.8, 3) / 1000:0} cm³";
             }));
             bool free = MakeSized(doc); Log.Write("CUTTER with free sizes " + (free ? "made" : "NOT made"));
             var boxes = new Box[] { null }.Concat(Boxes).ToArray(); bool made = true;
@@ -150,7 +150,7 @@ namespace Ook.Steel.Core.Families
                     fm.AssociateElementParameterToFamilyParameter(form.get_Parameter(BuiltInParameter.EXTRUSION_END_PARAM), ph);
                     fd.Regenerate();
                     // by its place: the normal of a face of a void may point either way
-                    PlanarFace Side(XYZ n, double at) => form.get_Geometry(new Options { ComputeReferences = true }).OfType<Solid>().SelectMany(s => s.Faces.OfType<PlanarFace>())
+                    PlanarFace Side(XYZ n, double at) => Ook.Steel.Core.Geometry.Native.Keep(form.get_Geometry(new Options { ComputeReferences = true })).OfType<Solid>().SelectMany(s => s.Faces.OfType<PlanarFace>())
                         .FirstOrDefault(f => Math.Abs(f.FaceNormal.DotProduct(n)) > 0.999 && Math.Abs(f.Origin.DotProduct(n) - at) < U.Ft(1)) ?? throw new OokException("side face of the void not found");
                     foreach (var (n, at, rp) in new[] { (XYZ.BasisX, 0.0, x0), (XYZ.BasisX, l, x1), (XYZ.BasisY, 0.0, y0), (XYZ.BasisY, w, y1) }) fd.FamilyCreate.NewAlignment(view, rp.GetReference(), Side(n, at).Reference);
                     void Dim(ReferencePlane a, ReferencePlane b, Line at, FamilyParameter p) { var refs = new ReferenceArray(); refs.Append(a.GetReference()); refs.Append(b.GetReference()); fd.FamilyCreate.NewLinearDimension(view, at, refs).FamilyLabel = p; }
@@ -158,7 +158,7 @@ namespace Ook.Steel.Core.Families
                     foreach (var (a, b, c) in new[] { (900.0, 60.0, 35.0), (50.0, 700.0, 500.0), (400.0, 300.0, 200.0) })
                     {
                         fm.Set(pl, U.Ft(a)); fm.Set(pw, U.Ft(b)); fm.Set(ph, U.Ft(c)); fd.Regenerate();
-                        var q = form.get_Geometry(new Options()).OfType<Solid>().SelectMany(s => s.Edges.Cast<Edge>().SelectMany(x => x.Tessellate())).ToList(); if (q.Count == 0) throw new OokException("the void has no geometry");
+                        var q = Ook.Steel.Core.Geometry.Native.Keep(form.get_Geometry(new Options())).OfType<Solid>().SelectMany(s => s.Edges.Cast<Edge>().SelectMany(x => x.Tessellate())).ToList(); if (q.Count == 0) throw new OokException("the void has no geometry");
                         bool Is(double min, double max, double want) => Math.Abs(U.Mm(min)) < 0.1 && Math.Abs(U.Mm(max) - want) < 0.1;
                         if (!Is(q.Min(v => v.X), q.Max(v => v.X), a) || !Is(q.Min(v => v.Y), q.Max(v => v.Y), b) || !Is(q.Min(v => v.Z), q.Max(v => v.Z), c)) throw new OokException($"the void does not follow its sizes ({a} x {b} x {c})");
                     }

@@ -51,10 +51,10 @@ namespace Ook.Steel.Core.Families
 
         static bool Shown(Element e, ViewDetailLevel level)
         {
-            var g = e.get_Geometry(new Options { DetailLevel = level });
+            var g = Ook.Steel.Core.Geometry.Native.Keep(e.get_Geometry(new Options { DetailLevel = level }));
             return g != null && Any(g);
         }
-        static bool Any(GeometryElement g) => g.Any(o => o is Solid s ? s.Volume > 1e-9 : o is GeometryInstance i && Any(i.GetInstanceGeometry()));
+        static bool Any(GeometryElement g) => g.Any(o => o is Solid s ? s.Volume > 1e-9 : o is GeometryInstance i && Any(Ook.Steel.Core.Geometry.Native.Keep(i.GetInstanceGeometry())));
 
         /// <summary>For the self test: what is wrong with the visibility of a placed bolt or weld, or null.</summary>
         public static string Problem(FamilyInstance i, bool bolt) => bolt ? (Shown(i, ViewDetailLevel.Medium) ? null : "not shown at Medium") : Shown(i, ViewDetailLevel.Coarse) ? "shown at Coarse" : !Shown(i, ViewDetailLevel.Medium) ? "not shown at Medium" : null;
