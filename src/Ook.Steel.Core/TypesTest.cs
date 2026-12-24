@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.UI;
+using Ook.Steel.Core.Storage;
+
+namespace Ook.Steel.Core
+{
+    /// <summary>Developer command "TypesTest": node types and corrections made by hand, through the calls that the windows use. Two places with the same
+    /// sections and a place with several beams are taken from the model. Everything is rolled back; lines "TYPES PASS / FAIL" go to the log.</summary>
+    static class TypesTest
+    {
+        public static Result Run(UIApplication ui)
+        {
+            var doc = ui.ActiveUIDocument.Document; bool quiet = Flow.Quiet; Flow.Quiet = true; NodeTypes.Testing = true; int pass = 0, fail = 0;
+            void Say(string what, bool ok, string note = "") { if (ok) pass++; else fail++; Log.Write($"TYPES {(ok ? "PASS" : "FAIL")} {what}" + (note == "" ? "" : ": " + note)); }
+            string Name(ConnectionRecord r) => ConnectionStore.Load(doc, r.Id)?.Params.S(NodeTypes.TypeKey) ?? "(lost)";
+            ConnectionRecord Now(ConnectionRecord r) => ConnectionStore.Load(doc, r.Id);
+            void Do(string name, Action a) { using (var t = new Transaction(doc, name)) { Flow.Begin(t); a(); Flow.Commit(t); } }
+            void Step(string what, Action a) { try { a(); } catch (Exception ex) { Say(what, false, ex.Message); if (!(ex is OokException)) Log.Write(ex.ToString()); } }
+            using (new Unattended(ui))
+                try
+                {
+                    var parts = Pairs.Parts(doc); var busy = Pairs.Connected(doc);
+                    var free = SelfTest.FindPairs(ui).Where(p => !busy.Contains(Pairs.Key(p.col.Id, p.beam.Id))).ToList();
+                    foreach (var kind in new[] { "BeamColumn.FinPlate", "BeamColumn.ExtendedEndPlate", "BeamColumn.AngleCleats", "BeamColumn.StubSplice" })
+                        Step(kind, () => { if (Registry.Types.TryGetValue(kind, out var type)) One(type); });
+                    Step("common node", Common);
+
+                    void One(IConnectionType type)
+                    {
+                        using (var tg = new TransactionGroup(doc, "Ook types test"))
+                        {
+                            tg.Start();
+                            try
+                            {
+                                // the first place that suits, then another one that the type is offered for
+                                string code = Registry.Code(type.Kind); ConnectionRecord a = null; IList<Element> first = null;
+                                foreach (var (col, beam) in free)
+                                {
+                                    var m = new List<Element> { col, beam };
+                                    try { var ctx = type.Analyze(doc, m); var p = AutoSize.Defaults(type, doc, ctx); if (Check.Blocking(type.Evaluate(ctx, p), p) != null) continue; a = Flow.Run(doc, type, m, p, null, type.Title); first = m; break; }
+                                    catch (OokException) { }
+                                }
+                                if (a == null) { Log.Write("TYPES " + code + ": no place in this model"); return; }
+                                Say(code + " gets a type", Name(a) == code + "-1", Name(a)); Say(code + " untouched is not changed by hand", !HandEdits.Pending(doc, Now(a)), HandEdits.Diff(doc, Now(a))?.Serialize());
+                                var other = free.Where(p => p.beam.Id != first[1].Id).Select(p => (IList<Element>)new List<Element> { p.col, p.beam }).Select(m => NodeTypes.Suitable(doc, new List<IList<Element>> { m }).FirstOrDefault(r => r.Type.Name == Name(a) && r.Why == null)).FirstOrDefault(r => r != null);
+                                ConnectionRecord b = null;
+                                if (other == null) Log.Write("TYPES " + code + ": no second place with the same sections");
+                                else
+                                {
+                                    var had = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id));
+                                    using (NodeTypes.Hold(doc)) Flow.BuildReady(doc, other.Type, other.Places[0].rot, other.Places[0].members);
+                                    b = ConnectionStore.All(doc).First(r => !had.Contains(r.Id)); Say(code + " placed as a type", Name(b) == Name(a), $"{Name(b)}, turned {b.Params.S(NodeTypes.RotKey)}°");
+                                }
+                                // a plate is moved by hand, 5 mm down
+                                var plate = Now(a).Parts.Where(id => !Now(a).Members.Contains(id)).Select(doc.GetElement).First(Probe.IsPlate);
+                                Do("Move", () => ElementTransformUtils.MoveElement(doc, plate.Id, new XYZ(0, 0, -U.Ft(5)))); var diff = HandEdits.Diff(doc, Now(a));
+                                Say(code + " moved plate is noticed", HandEdits.Pending(doc, Now(a)), HandEdits.Describe(new[] { diff }) + " " + diff.Serialize());
+                                var (msg, bad) = Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.All);
+                                Say(code + " applied to all the same", bad.Count == 0 && Name(a) == code + "-1" && (b == null || Name(b) == code + "-1" && HandEdits.Accepted(Now(b)).Any), msg + " " + string.Join("; ", bad));
+                                // rebuilt with the same values (a neighbour, a check): the correction stays
+                                var ra = Now(a); Flow.Warnings.Clear(); Flow.Run(doc, type, ra.Members.Select(doc.GetElement).ToList(), new ParamSet(ra.Params), ra, type.Title);
+                                Say(code + " correction kept by a rebuild", HandEdits.Accepted(Now(a)).Same(HandEdits.Accepted(ra)) && Name(a) == code + "-1", Name(a) + " " + string.Join("; ", Flow.Warnings));
+                                // the main plate is deleted: the connection is still known; put back
+                                int count = Now(a).Parts.Count; var main = Now(a).Parts.First(id => !Now(a).Members.Contains(id)); Do("Delete", () => doc.Delete(main));
+                                Say(code + " main part deleted", Now(a) != null && HandEdits.Pending(doc, Now(a)), Now(a) == null ? "lost" : HandEdits.Diff(doc, Now(a)).Edits.Count + " edits");
+                                if (Now(a) != null) { Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.Back); Say(code + " put back", Now(a).Parts.Count == count && !HandEdits.Pending(doc, Now(a)) && HandEdits.Accepted(Now(a)).Any, $"{Now(a).Parts.Count} of {count} parts, {Name(a)}"); }
+                                // one part copied beside: a new type
+                                var weldOrBolt = Now(a).Parts.Where(id => !Now(a).Members.Contains(id)).Select(doc.GetElement).FirstOrDefault(Probe.IsPlate);
+                                Do("Copy", () => ElementTransformUtils.CopyElement(doc, weldOrBolt.Id, new XYZ(0, 0, -U.Ft(60)))); int before = NodeTypes.All(doc).Count;
+                                Say(code + " copied part is noticed", HandEdits.Pending(doc, Now(a)), HandEdits.Describe(new[] { HandEdits.Diff(doc, Now(a)) }));
+                                (msg, bad) = Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.New);
+                                Say(code + " saved as a new type", bad.Count == 0 && Name(a) == code + "-2" && NodeTypes.All(doc).Count == before + 1 && (b == null || Name(b) == code + "-1"), msg + " " + string.Join("; ", bad));
+                                // the whole connection copied with Revit: not a part of it
+                                var own = Now(a).Parts.Where(id => !Now(a).Members.Contains(id)).ToList(); Do("Copy", () => ElementTransformUtils.CopyElements(doc, own, new XYZ(U.Ft(20000), 0, 0)));
+                                Say(code + " whole copy is told apart", Now(a).Parts.Count == own.Count + Now(a).Parts.Count(Now(a).Members.Contains) && Now(a).Copies.Count >= own.Count && !HandEdits.Pending(doc, Now(a)), $"{Now(a).Copies.Count} copies of {own.Count}");
+                                // the second node goes, the type with the corrections is placed there
+                                if (b == null) return;
+                                Manager.RemoveRecords(doc, new List<ConnectionRecord> { Now(b) }); var again = NodeTypes.Suitable(doc, new List<IList<Element>> { other.Places[0].members[0].Select(e => doc.GetElement(e.Id)).ToList() }).FirstOrDefault(r => r.Type.Name == code + "-2");
+                                if (again == null) { Say(code + " type with corrections is offered", false); return; }
+                                var was = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); using (NodeTypes.Hold(doc)) Flow.BuildReady(doc, again.Type, again.Places[0].rot, again.Places[0].members);
+                                var c = ConnectionStore.All(doc).First(r => !was.Contains(r.Id)); Say(code + " type with corrections placed", Name(c) == code + "-2" && c.Parts.Count == Now(a).Parts.Count, $"{Name(c)}, {c.Parts.Count} of {Now(a).Parts.Count} parts");
+                            }
+                            finally { tg.RollBack(); Flow.Warnings.Clear(); }
+                        }
+                    }
+
+                    void Common()
+                    {
+                        var place = free.GroupBy(p => p.col.Id).Where(g => g.Count() >= 2 && g.Count() <= 4).Select(g => g.Select(p => (IList<Element>)new List<Element> { p.col, p.beam }).ToList()).ToList();
+                        foreach (var sets in place)
+                        {
+                            var ctxs = sets.Select(m => { var d = new Dictionary<IConnectionType, object>(); foreach (var t in Registry.Types.Values) try { d[t] = t.Analyze(doc, m); } catch (OokException) { } return d; }).ToList();
+                            foreach (var plan in Registry.Common(doc, sets, ctxs))
+                            {
+                                var picks = Flow.Compose(doc, plan, sets, ctxs, Flow.Built(doc, sets[0][0].Id)).picks; if (picks == null) continue;
+                                string code = Registry.Code(plan.Node.Kind); var todo = Enumerable.Range(0, sets.Count).Where(i => picks[i] != null).Select(i => (sets[i], picks[i])).ToList(); if (todo.Count < 2) continue;
+                                using (var tg = new TransactionGroup(doc, "Ook types test"))
+                                {
+                                    tg.Start();
+                                    try
+                                    {
+                                        var had = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); List<ConnectionRecord> Mine() => ConnectionStore.All(doc).Where(r => !had.Contains(r.Id)).ToList();
+                                        int failed; using (NodeTypes.Hold(doc)) failed = Flow.BuildEach(doc, todo, code).failed;
+                                        if (failed > 0) continue;
+                                        Say(code + " is one node", Mine().Select(r => r.Params.S(NodeTypes.TypeKey)).Distinct().SequenceEqual(new[] { code + "-1" }) && NodeTypes.Of(doc, Mine()[0]).Recs.Count == todo.Count, string.Join(", ", Mine().Select(Name)));
+                                        Say(code + " untouched is not changed by hand", !Mine().Any(r => HandEdits.Pending(doc, r)), string.Join(" / ", Mine().Select(r => HandEdits.Diff(doc, r)?.Serialize())));
+                                        Manager.RemoveRecords(doc, Mine()); var ready = NodeTypes.Suitable(doc, sets.Select(m => (IList<Element>)m.Select(e => doc.GetElement(e.Id)).ToList()).ToList()).FirstOrDefault(r => r.Type.Name == code + "-1");
+                                        if (ready == null) { Say(code + " is offered again", false); return; }
+                                        using (NodeTypes.Hold(doc)) Flow.BuildReady(doc, ready.Type, ready.Places[0].rot, ready.Places[0].members);
+                                        Say(code + " placed as a type", Mine().Count == todo.Count && Mine().All(r => Name(r) == code + "-1"), string.Join(", ", Mine().Select(Name))); return;
+                                    }
+                                    finally { tg.RollBack(); Flow.Warnings.Clear(); }
+                                }
+                            }
+                        }
+                        Log.Write("TYPES common node: no place in this model");
+                    }
+                }
+                catch (Exception ex) { Say("test", false, ex.ToString()); }
+                finally { Flow.Quiet = quiet; NodeTypes.Testing = false; Flow.Warnings.Clear(); }
+            Log.Write($"TYPES done: {pass} pass, {fail} fail"); return Result.Succeeded;
+        }
+    }
+}

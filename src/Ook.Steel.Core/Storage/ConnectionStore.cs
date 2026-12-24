@@ -46,6 +46,10 @@ namespace Ook.Steel.Core.Storage
         public ParamSet State = new ParamSet();  // things needed to undo (e.g. original beam extension)
         public List<ElementId> Members = new List<ElementId>();
         public List<ElementId> Parts = new List<ElementId>();
+        /// <summary>Elements that carry the id of this connection but were not made for it: copies made with Revit's own Copy.</summary>
+        public List<ElementId> Copies = new List<ElementId>();
+        /// <summary>Its main part was deleted by hand: the data was read from one of the spare parts.</summary>
+        public bool FromSpare;
     }
 
     /// <summary>Extensible storage: every created element carries the connection id; the main part carries the full record.</summary>
@@ -74,22 +78,33 @@ namespace Ook.Steel.Core.Storage
             return b.Finish();
         }
 
-        static string Join(IEnumerable<ElementId> ids) => string.Join(";", ids.Select(i => Ids.Value(i).ToString(CultureInfo.InvariantCulture)));
-        static List<ElementId> Split(string s) => (s ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+        internal static readonly ExtensibleStorageFilter Filter = new ExtensibleStorageFilter(SchemaGuid);
+        internal static string Join(IEnumerable<ElementId> ids) => string.Join(";", ids.Select(i => Ids.Value(i).ToString(CultureInfo.InvariantCulture)));
+        internal static List<ElementId> Split(string s) => (s ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(x => Ids.Make(long.Parse(x, CultureInfo.InvariantCulture))).ToList();
 
-        /// <summary>Writes the record: main element gets everything, other parts get the id.</summary>
+        /// <summary>State key: the elements of the connection in the order in which they were made. Copies made with Revit carry the same data, but not
+        /// these ids. The order is the same in every connection of one type and size (HandEdits).</summary>
+        public const string IdsKey = "ids";
+        /// <summary>So many parts besides the main one carry the full record: the user may delete the main plate by hand.</summary>
+        const int Spares = 2;
+        static bool Carries(string role) => role == "main" || role == "spare";
+
+        /// <summary>Writes the record: the main element and two spare ones get everything, other parts get the id.</summary>
         public static void Save(Document doc, ConnectionRecord r, Element main)
         {
-            var sc = GetSchema();
-            foreach (var id in r.Parts)
+            var sc = GetSchema(); int spare = 0;
+            var parts = r.Parts.Distinct().Where(id => doc.GetElement(id) != null).ToList();
+            r.State[IdsKey] = Join(parts);
+            foreach (var id in parts)
             {
-                var e = doc.GetElement(id); if (e == null) continue;
+                var e = doc.GetElement(id);
                 var ent = new Entity(sc);
+                string role = id == main.Id ? "main" : !r.Members.Contains(id) && spare++ < Spares ? "spare" : "part";
                 ent.Set(FId, r.Id);
-                ent.Set(FRole, id == main.Id ? "main" : "part");
+                ent.Set(FRole, role);
                 ent.Set(FKind, r.Kind);
-                if (id == main.Id)
+                if (Carries(role))
                 {
                     ent.Set(FParams, r.Params.Serialize());
                     ent.Set(FState, r.State.Serialize());
@@ -99,33 +114,24 @@ namespace Ook.Steel.Core.Storage
             }
         }
 
-        /// <summary>Rewrites only the parameters of a stored connection (e.g. detached from its template); no rebuild.</summary>
-        public static void UpdateParams(Document doc, ConnectionRecord r)
+        static void Update(Document doc, ConnectionRecord r, string field, string value)
         {
             var sc = Schema.Lookup(SchemaGuid); if (sc == null) return;
             foreach (var id in r.Parts)
             {
                 var e = doc.GetElement(id); if (e == null) continue;
                 var ent = e.GetEntity(sc);
-                if (!ent.IsValid() || ent.Get<string>(FRole) != "main") continue;
-                ent.Set(FParams, r.Params.Serialize());
+                if (!ent.IsValid() || !Carries(ent.Get<string>(FRole))) continue;
+                ent.Set(field, value);
                 e.SetEntity(ent);
             }
         }
 
+        /// <summary>Rewrites only the parameters of a stored connection (e.g. detached from its template); no rebuild.</summary>
+        public static void UpdateParams(Document doc, ConnectionRecord r) => Update(doc, r, FParams, r.Params.Serialize());
+
         /// <summary>Rewrites only the state of a stored connection (e.g. its status after a check); no rebuild.</summary>
-        public static void UpdateState(Document doc, ConnectionRecord r)
-        {
-            var sc = Schema.Lookup(SchemaGuid); if (sc == null) return;
-            foreach (var id in r.Parts)
-            {
-                var e = doc.GetElement(id); if (e == null) continue;
-                var ent = e.GetEntity(sc);
-                if (!ent.IsValid() || ent.Get<string>(FRole) != "main") continue;
-                ent.Set(FState, r.State.Serialize());
-                e.SetEntity(ent);
-            }
-        }
+        public static void UpdateState(Document doc, ConnectionRecord r) => Update(doc, r, FState, r.State.Serialize());
 
         public static string IdOf(Element e)
         {
@@ -135,52 +141,41 @@ namespace Ook.Steel.Core.Storage
             return ent.IsValid() ? ent.Get<string>(FId) : null;
         }
 
-        public static ConnectionRecord Load(Document doc, string connId)
-        {
-            var sc = Schema.Lookup(SchemaGuid); if (sc == null) return null;
-            var els = new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).ToElements();
-            ConnectionRecord r = null; var parts = new List<ElementId>();
-            foreach (var e in els)
-            {
-                var ent = e.GetEntity(sc);
-                if (!ent.IsValid() || ent.Get<string>(FId) != connId) continue;
-                parts.Add(e.Id);
-                if (ent.Get<string>(FRole) == "main")
-                    r = new ConnectionRecord
-                    {
-                        Id = connId,
-                        Kind = ent.Get<string>(FKind),
-                        Params = ParamSet.Parse(ent.Get<string>(FParams)),
-                        State = ParamSet.Parse(ent.Get<string>(FState)),
-                        Members = Split(ent.Get<string>(FMembers))
-                    };
-            }
-            if (r != null) r.Parts = parts;
-            return r;
-        }
+        public static ConnectionRecord Load(Document doc, string connId) => Read(doc, connId).FirstOrDefault();
 
         /// <summary>Every connection in the model (from the main parts).</summary>
-        public static List<ConnectionRecord> All(Document doc)
+        public static List<ConnectionRecord> All(Document doc) => Read(doc, null);
+
+        static List<ConnectionRecord> Read(Document doc, string only)
         {
-            var sc = Schema.Lookup(SchemaGuid); var res = new Dictionary<string, ConnectionRecord>(); var parts = new Dictionary<string, List<ElementId>>();
-            if (sc == null) return new List<ConnectionRecord>();
+            var sc = Schema.Lookup(SchemaGuid); var res = new List<ConnectionRecord>(); if (sc == null) return res;
+            var parts = new Dictionary<string, List<ElementId>>(); var heads = new Dictionary<string, List<(ElementId id, bool main, Entity ent)>>();
             foreach (var e in new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).ToElements())
             {
                 var ent = e.GetEntity(sc); if (!ent.IsValid()) continue;
-                var id = ent.Get<string>(FId);
-                if (!parts.TryGetValue(id, out var l)) parts[id] = l = new List<ElementId>();
+                var id = ent.Get<string>(FId); if (only != null && id != only) continue;
+                if (!parts.TryGetValue(id, out var l)) { parts[id] = l = new List<ElementId>(); heads[id] = new List<(ElementId, bool, Entity)>(); }
                 l.Add(e.Id);
-                if (ent.Get<string>(FRole) == "main")
-                    res[id] = new ConnectionRecord
-                    {
-                        Id = id, Kind = ent.Get<string>(FKind),
-                        Params = ParamSet.Parse(ent.Get<string>(FParams)),
-                        State = ParamSet.Parse(ent.Get<string>(FState)),
-                        Members = Split(ent.Get<string>(FMembers))
-                    };
+                var role = ent.Get<string>(FRole); if (Carries(role)) heads[id].Add((e.Id, role == "main", ent));
             }
-            foreach (var r in res.Values) r.Parts = parts[r.Id];
-            return res.Values.ToList();
+            foreach (var kv in heads)
+            {
+                // the original among copies: its own id is in its list. No list (older connections, ids changed by worksharing): every part belongs to it
+                ConnectionRecord best = null; List<ElementId> ids = null;
+                foreach (var (id, main, ent) in kv.Value.OrderByDescending(h => h.main))
+                {
+                    var state = ParamSet.Parse(ent.Get<string>(FState)); var own = Split(state.S(IdsKey)); bool original = own.Contains(id);
+                    if (best != null && !original) continue;
+                    best = new ConnectionRecord { Id = kv.Key, Kind = ent.Get<string>(FKind), Params = ParamSet.Parse(ent.Get<string>(FParams)), State = state, Members = Split(ent.Get<string>(FMembers)), FromSpare = !main };
+                    if (original) { ids = own; break; }
+                }
+                if (best == null) continue;
+                var all = parts[kv.Key];
+                if (ids == null) best.Parts = all;
+                else { var have = new HashSet<ElementId>(all); best.Parts = ids.Where(have.Contains).ToList(); best.Copies = all.Except(best.Parts).ToList(); }
+                res.Add(best);
+            }
+            return res;
         }
 
         /// <summary>Connection ids that use the given member element.</summary>
@@ -191,9 +186,9 @@ namespace Ook.Steel.Core.Storage
             foreach (var e in new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).ToElements())
             {
                 var ent = e.GetEntity(sc);
-                if (ent.IsValid() && ent.Get<string>(FRole) == "main" && Split(ent.Get<string>(FMembers)).Contains(member)) res.Add(ent.Get<string>(FId));
+                if (ent.IsValid() && Carries(ent.Get<string>(FRole)) && Split(ent.Get<string>(FMembers)).Contains(member)) res.Add(ent.Get<string>(FId));
             }
-            return res;
+            return res.Distinct().ToList();
         }
     }
 }

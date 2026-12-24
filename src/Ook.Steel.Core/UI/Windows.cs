@@ -73,16 +73,51 @@ namespace Ook.Steel.Core.UI
         }
     }
 
+    /// <summary>A node type of the project that suits the selected members (first row of the window).</summary>
+    public class ReadyCard { public string Name, Title, Count, Places, Why; public bool ByHand; public Func<Sketch> Picture; public object Tag; }
+
     /// <summary>Step 1: pick a connection subtype from preview pictures.</summary>
     public class SubtypeWindow : Window
     {
         public IConnectionType Selected { get; private set; }
+        /// <summary>A type of the project was chosen instead: it is placed at once, without the sizes window.</summary>
+        public object Ready { get; private set; }
         /// <summary>Card width with its margin and padding (picture 240 + 2·8 + 2·6).</summary>
         const double CardW = 268;
         static double _lastW, _lastH;
         /// <summary>Olive (Pavel 2026-12-23).</summary>
         static readonly Brush BestBrush = new SolidColorBrush(Color.FromRgb(0x6b, 0x73, 0x2e));
         static readonly Brush LastBrush = new SolidColorBrush(Color.FromRgb(0x0b, 0x4a, 0x85));
+
+        /// <summary>"Already in the project" (Pavel 2026-12-24): types of nodes with the same sections, above the recommended ones. The first four are shown,
+        /// the rest on demand, so that the row does not push the others away.</summary>
+        UIElement ReadyRow(IList<ReadyCard> ready)
+        {
+            const int First = 4;
+            var part = new StackPanel(); var wrap = new WrapPanel { Margin = new Thickness(6, 0, 6, 0) }; var rest = new List<UIElement>();
+            part.Children.Add(new TextBlock { Text = Lang.T("Already in the project") + " (" + ready.Count + ")", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(14, 10, 12, 0) });
+            part.Children.Add(new TextBlock { Text = Lang.T("Placed at once with the same sizes, without the sizes window."), Foreground = Brushes.Gray, FontSize = 11, Margin = new Thickness(14, 0, 12, 4) });
+            foreach (var c in ready)
+            {
+                var sp = new StackPanel(); sp.Children.Add(c.Picture().ToElement(240));
+                sp.Children.Add(new TextBlock { Text = c.Name, FontWeight = FontWeights.Bold, FontSize = 15, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
+                sp.Children.Add(new TextBlock { Text = c.Title, TextWrapping = TextWrapping.Wrap, Width = 240 });
+                sp.Children.Add(new TextBlock { Text = c.Count + (c.Places == null ? "" : " · " + c.Places), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, FontSize = 12, Width = 240, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
+                if (c.ByHand) sp.Children.Add(new TextBlock { Text = Lang.T("Corrected by hand"), Foreground = new SolidColorBrush(Color.FromRgb(0xa8, 0x5a, 0x00)), FontSize = 11, Width = 240, Margin = new Thickness(0, 4, 0, 0) });
+                if (c.Why != null) sp.Children.Add(new TextBlock { Text = Lang.T("Not here") + ": " + Lang.T(c.Why), Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
+                var b = new Button { Content = sp, Margin = new Thickness(6), Padding = new Thickness(7), Background = Brushes.White, BorderBrush = LastBrush, BorderThickness = new Thickness(2), Tag = c.Tag, IsEnabled = c.Why == null, Opacity = c.Why == null ? 1 : 0.55 };
+                b.Click += (s, e) => { Ready = ((Button)s).Tag; DialogResult = true; };
+                if (wrap.Children.Count >= First) { b.Visibility = Visibility.Collapsed; rest.Add(b); }
+                wrap.Children.Add(b);
+            }
+            part.Children.Add(wrap);
+            if (rest.Count > 0)
+            {
+                var more = new Button { Content = Lang.T("Show all") + " (" + ready.Count + ")", Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(14, 2, 12, 6), HorizontalAlignment = HorizontalAlignment.Left };
+                more.Click += (s, e) => { foreach (var x in rest) x.Visibility = Visibility.Visible; more.Visibility = Visibility.Collapsed; }; part.Children.Add(more);
+            }
+            return part;
+        }
 
         /// <param name="reasons">Subtypes that do not fit the selected members, with the reason; shown greyed out.</param>
         /// <param name="ctxOf">Geometry context of a subtype that fits: its picture shows the picked beam section (channel).</param>
@@ -91,7 +126,7 @@ namespace Ook.Steel.Core.UI
         /// <param name="notes">Subtypes that fit beside the other connections only with a change: a line on the card, never recommended.</param>
         /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
         public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null,
-            Func<IConnectionType, object> ctxOf = null, string usedKind = null, string sameKind = null, IDictionary<IConnectionType, string> notes = null)
+            Func<IConnectionType, object> ctxOf = null, string usedKind = null, string sameKind = null, IDictionary<IConnectionType, string> notes = null, IList<ReadyCard> ready = null)
         {
             Look.OwnByRevit(this);
             Title = Lang.T(title); FontFamily = Look.Font;
@@ -154,6 +189,7 @@ namespace Ook.Steel.Core.UI
                 if (isLast && why == null) into.Insert(0, b); else into.Add(b);
             }
             var page = new StackPanel { Margin = new Thickness(6) };
+            if (ready != null && ready.Count > 0) page.Children.Add(ReadyRow(ready));
             var parts = new List<(StackPanel part, TextBlock head, int group)>();
             for (int gi = 0; gi < groups.Length; gi++)
             {

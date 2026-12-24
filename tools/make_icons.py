@@ -46,6 +46,16 @@ P(d,rot([(22,-10),(38,0),(22,10)],cx,cy),(238,226,208))
 P(d,rot([(30,-5),(38,0),(30,5)],cx,cy),INK,1)
 P(d,rot([(-44,-10),(-34,-10),(-34,10),(-44,10)],cx,cy),PLT)
 save(im,'edit-connection')
+# 2B Select node: the whole node in a selection frame, with the mouse pointer
+SEL=(31,111,197)
+im,d=new(); node_sm(d,12,10,0.74)
+for a0,a1 in ((4,20),(30,46),(56,72)):
+    for y in (4,86): L(d,[(a0,y),(a1,y)],SEL,4)
+    for x in (4,86): L(d,[(x,a0),(x,a1)],SEL,4)
+for x in (4,86):
+    for y in (4,86): R(d,[x-4,y-4,x+4,y+4],SEL,0)
+P(d,[(50,42),(50,88),(61,78),(68,94),(78,90),(71,74),(86,73)],(255,255,255),3.5)
+save(im,'select-node')
 # 3 Update welds: T-joint, one big weld centred, refresh arrow
 im,d=new()
 R(d,[2,62,94,80],GREY); R(d,[22,6,38,62],GREY)          # plates, weld fills the middle

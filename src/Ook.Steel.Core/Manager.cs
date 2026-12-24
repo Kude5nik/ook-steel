@@ -51,6 +51,14 @@ namespace Ook.Steel.Core
                 .OrderBy(k => order.IndexOf(k) < 0 ? int.MaxValue : order.IndexOf(k)).ToList();
             var res = new List<MgrGroup>();
             var live = recs.Where(r => !IsOrphan(doc, r)).ToList();
+            var types = NodeTypes.All(doc);
+            if (types.Count > 0)
+            {
+                // whole nodes first: K2-1 (10)
+                var nodes = NodeTypes.Nodes(doc); var g = new MgrGroup { Title = Lang.T("Node types") };
+                foreach (var t in types) g.Rows.Add(new MgrRow { NodeType = t.Name, Label = t.Name + (t.ByHand ? " · " + Lang.T("Corrected by hand") : ""), Count = nodes.Count(n => n.Type == t.Name) });
+                res.Add(g);
+            }
             foreach (var k in kinds)
             {
                 var g = new MgrGroup { Title = TypeTitle(k) };
@@ -76,6 +84,7 @@ namespace Ook.Steel.Core
         static List<ConnectionRecord> Records(Document doc, MgrRow row, HashSet<string> only)
         {
             var recs = ConnectionStore.All(doc).Where(r => only == null || only.Contains(r.Id));
+            if (row.NodeType != null) return recs.Where(r => r.Params.S(NodeTypes.TypeKey) == row.NodeType).ToList();
             if (row.Orphans) return recs.Where(r => IsOrphan(doc, r)).ToList();
             var names = new HashSet<string>(Templates.Of(doc, row.Kind).Select(t => t.Name));
             return recs.Where(r => r.Kind == row.Kind && !IsOrphan(doc, r) &&
@@ -122,6 +131,13 @@ namespace Ook.Steel.Core
                         t.Commit();
                     }
                     return false;
+                case "rename" when row.NodeType != null:
+                {
+                    var to = Prompt.Ask(w, Lang.T("Rename node type…"), Lang.T("Name of the node type"), row.NodeType)?.Trim();
+                    if (string.IsNullOrEmpty(to) || to == row.NodeType) return false;
+                    NodeTypes.Rename(doc, row.NodeType, to); row.NodeType = to; return false;
+                }
+                case "delete" when row.NodeType != null: NodeTypes.Delete(doc, row.NodeType); return false;
                 case "rename":
                 {
                     var name = Prompt.Ask(w, Lang.T("Rename template…"), Lang.T("Template name"), tpl.Name)?.Trim();
@@ -176,6 +192,8 @@ namespace Ook.Steel.Core
             using (var tg = new TransactionGroup(doc, "Ook: delete connections"))
             {
                 tg.Start();
+                using (NodeTypes.Hold(doc, fresh: true))
+                {
                 foreach (var r in recs)
                 {
                     bool orphan = IsOrphan(doc, r); string where = orphan ? r.Kind : Pairs.Where(r.Members.Select(doc.GetElement).ToList());
@@ -189,11 +207,12 @@ namespace Ook.Steel.Core
                             Flow.DeleteParts(doc, r);
                             Flow.Commit(t);
                         }
-                        done.Add(r.Id);
+                        done.Add(r.Id); NodeTypes.Touch(doc, r);
                     }
                     catch (Exception ex) { Log.Write("Delete " + r.Id + ": " + ex); failed.Add(where + ": " + Lang.T(ex.Message)); }
                 }
                 failed.AddRange(Neighbours.Refresh(doc).Select(x => Lang.T(x)));   // neighbours that used their stiffeners get their own
+                }
                 Flow.RefreshWelds(doc);
                 Flow.Warnings.Clear();
                 tg.Assimilate();
@@ -242,6 +261,12 @@ namespace Ook.Steel.Core
             int i = Pick.One(w, Lang.T("Replace with…"), Lang.T("Connections to replace") + ": " + recs.Count + "\n" + Lang.T("Replace them with:"), labels);
             if (i < 0) return false;
             var (type, tpl) = targets[i];
+            int hand = recs.Count(r => Flow.IsByHand(doc, r));
+            if (hand > 0)
+            {
+                var td = new TaskDialog("Ook") { MainInstruction = Lang.T("Corrected by hand") + ": " + hand, MainContent = Lang.T("Their corrections are lost when they are replaced. Go on?"), CommonButtons = TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No, DefaultButton = TaskDialogResult.No };
+                if (td.Show() != TaskDialogResult.Yes) return false;
+            }
 
             var (done, skipped, stopped) = ReplaceRecords(doc, recs, type, tpl);
             var msg = Lang.T("Replaced") + ": " + done + " / " + recs.Count + "  →  " + labels[i] + (stopped ? "\n" + Lang.T("Stopped by the user, the rest is unchanged.") : "");
@@ -263,6 +288,7 @@ namespace Ook.Steel.Core
             {
                 tg.Start();
                 Flow.Batch = true; Flow.BatchNotes.Clear();
+                using (NodeTypes.Hold(doc))
                 try
                 {
                     foreach (var r in recs)
@@ -287,6 +313,7 @@ namespace Ook.Steel.Core
                                 var err = Check.Blocking(type.Evaluate(ctx, p), p);
                                 if (err != null) throw new OokException(err.Text);
                                 if (string.IsNullOrEmpty(p.S(Templates.Key))) p.Remove(Templates.Key);
+                                NodeTypes.Carry(r.Params, p);   // it stays a part of its node
                                 var now = Flow.Run(doc, type, members, p, null, type.Title);
                                 if (NodeViews.HasViews(doc, r.Id))
                                 {

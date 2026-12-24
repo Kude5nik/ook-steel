@@ -95,11 +95,11 @@ namespace Ook.Steel.Core.Storage
             if (t.StorageId != ElementId.InvalidElementId && doc.GetElement(t.StorageId) != null) doc.Delete(t.StorageId);
         }
 
-        /// <summary>Next free name in the series of a subtype code, e.g. "R6" → "R6-3".</summary>
-        public static string NextName(Document doc, string kind, string code)
+        /// <summary>Next free name in the series of a subtype code, e.g. "R6-T" → "R6-T3".</summary>
+        public static string NextName(Document doc, string kind, string code, string dash = "-")
         {
             var names = new HashSet<string>(Of(doc, kind).Select(t => t.Name));
-            for (int i = 1; ; i++) if (!names.Contains($"{code}-{i}")) return $"{code}-{i}";
+            for (int i = 1; ; i++) if (!names.Contains(code + dash + i)) return code + dash + i;
         }
     }
 

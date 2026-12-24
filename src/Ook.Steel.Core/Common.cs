@@ -80,7 +80,7 @@ namespace Ook.Steel.Core
 
         /// <summary>CreateEach, first step: the cards of the common nodes (and of the types that take all beams). Returns the connections to build, the
         /// ordinary type chosen for all beams, or neither: back to the question.</summary>
-        static (Pick[] picks, IConnectionType whole, bool look) PickCommon(Document doc, string title, List<CommonPlan> plans, List<IConnectionType> whole, IList<IList<Element>> sets, IList<Dictionary<IConnectionType, object>> ctxs, IList<(IConnectionType, object, ParamSet)> built)
+        static (Pick[] picks, IConnectionType whole, bool look, ReadyType ready) PickCommon(Document doc, string title, List<CommonPlan> plans, List<IConnectionType> whole, IList<IList<Element>> sets, IList<Dictionary<IConnectionType, object>> ctxs, IList<(IConnectionType, object, ParamSet)> built, List<ReadyType> known)
         {
             var why = new Dictionary<IConnectionType, string>(); var clock = System.Diagnostics.Stopwatch.StartNew();
             using (Measure.Scope(doc))
@@ -93,17 +93,20 @@ namespace Ook.Steel.Core
             while (true)
             {
                 var win = new SubtypeWindow(title, whole.Concat(plans.Select(p => (IConnectionType)p.Node)), why, null,
-                    t => plans.FirstOrDefault(p => p.Node == t)?.View ?? (ctxs[0].TryGetValue(t, out var cx) ? cx : null));
-                if (win.ShowDialog() != true || win.Selected == null) return (null, null, false);
-                if (!(win.Selected is CommonNode node)) return (null, win.Selected, false);
+                    t => plans.FirstOrDefault(p => p.Node == t)?.View ?? (ctxs[0].TryGetValue(t, out var cx) ? cx : null),
+                    ready: Cards(known, (t, code) => plans.FirstOrDefault(p => Registry.Code(p.Node.Kind) == code)?.View ?? (t != null && ctxs[0].TryGetValue(t, out var cx) ? cx : null)));
+                if (win.ShowDialog() != true || win.Selected == null && win.Ready == null) return (null, null, false, null);
+                if (win.Ready is ReadyType rt) return (null, null, false, rt);
+                if (!(win.Selected is CommonNode node)) return (null, win.Selected, false, null);
                 var (picks, _) = Compose(doc, plans.First(p => p.Node == node), sets, ctxs, built); if (picks == null) continue;
+                foreach (var p in picks.Where(p => p != null)) p.Common = Registry.Code(node.Kind);
                 string name = Registry.Code(node.Kind) + " · " + Lang.T(node.Title);
                 var td = new TaskDialog("Ook") { MainInstruction = name, MainContent = string.Join("\n", picks.Select((p, i) => (p, i)).Where(x => x.p != null).Select(x => $"{Lang.T("Beam")} {x.i + 1}: {Registry.Code(x.p.Type.Kind)} · {Lang.T(x.p.Type.Title)}")), CommonButtons = TaskDialogCommonButtons.Cancel };
                 td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Build all with automatic sizes"), Lang.T("Every connection can be changed afterwards with Edit Connection."));
                 td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Look at the sizes of every beam first"));
                 var a = td.Show();
-                if (a == TaskDialogResult.CommandLink1) return (picks, null, false);
-                if (a == TaskDialogResult.CommandLink2) return (picks, null, true);
+                if (a == TaskDialogResult.CommandLink1) return (picks, null, false, null);
+                if (a == TaskDialogResult.CommandLink2) return (picks, null, true, null);
             }
         }
     }

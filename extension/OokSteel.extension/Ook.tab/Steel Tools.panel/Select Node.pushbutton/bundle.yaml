@@ -1,0 +1,8 @@
+title: "Select\nNode"
+tooltip:
+  en_us: "Selects the whole node by one of its parts: all plates, angles, bolts and welds of all its connections. Shows the type of the node (K2-1) and how many such nodes are in the project."
+  ru: "Выделяет весь узел по одной его детали: все пластины, уголки, болты и швы всех его соединений. Показывает тип узла (K2-1) и сколько таких узлов в проекте."
+  de_de: "Wählt den ganzen Knoten über eines seiner Teile: alle Bleche, Winkel, Schrauben und Nähte aller seiner Anschlüsse. Zeigt den Knotentyp (K2-1) und die Anzahl solcher Knoten im Projekt."
+  fr_fr: "Sélectionne tout le nœud à partir d'une de ses pièces : toutes les platines, cornières, boulons et soudures de ses assemblages. Affiche le type du nœud (K2-1) et le nombre de nœuds de ce type dans le projet."
+  pl: "Zaznacza cały węzeł po jednej jego części: wszystkie blachy, kątowniki, śruby i spoiny wszystkich jego połączeń. Pokazuje typ węzła (K2-1) i liczbę takich węzłów w projekcie."
+author: "Instagram: @semko_paulo"

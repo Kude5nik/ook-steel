@@ -56,11 +56,21 @@ Your connections and templates are stored in the project, so nothing is lost. Th
 
 **Many connections at once:** select the members with a box before pressing the button. The plugin finds every place where a beam meets a column and builds the chosen type at each place.
 
-**Templates:** in the sizes window, **Save as template…** keeps the values under a name, for example "R1-1". Later you choose that template from the list.
+**Templates:** in the sizes window, **Save as template…** keeps the values under a name, for example "R1-T1". Later you choose that template from the list.
+
+## Node types
+
+Every node gets a type by itself, like the types of a Revit family: the first K2 is **K2-1**, one with other sizes **K2-2**. A type holds the sections, all connections of the node and their sizes. You can rename it in **Connection Manager**.
+
+- **Place it again:** select a column and beams of the same sections at the same angles. The row **Already in the project** stands above the recommended types and shows how many such nodes there are. A click places the node at once, without the sizes window; it works for many places too.
+- **Change it:** after **Edit Connection** the plugin asks once: change all K2-1, or only this one as a new type.
+- **Change parts by hand:** move, turn, resize, delete or copy parts of a node with the usual Revit tools. After the first change a small panel appears and does not disturb you. When you are ready, press its button (or **Edit Connection**) and choose: apply the changes to all the same nodes, save them as a new type, or put the node back as it was. The plugin does not check sizes changed by hand, and such a type can be placed only at the same sections, angles and number of beams. A new part is noticed when it is a copy of a part of the node.
+- **Select Node** selects all parts of a node by any one of them.
+- Parts copied with Revit's own **Copy** are not a connection: the beams there are not cut. Place the type instead.
 
 ## Edit Connection
 
-Press the button and click any plate, bolt or weld of a connection. You can change its values and rebuild it, delete it, or **Replace with another…** type. Tick **Apply to all the same** to change every connection with the same type, members and values.
+Press the button and click any plate, bolt or weld of a connection. You can change its values and rebuild it, delete it, or **Replace with another…** type. After a change the plugin asks whether to change all nodes of the same type or only this one.
 
 ## Node Views
 
@@ -85,7 +95,7 @@ This button colours columns, beams, plates, bolts and welds with view filters: b
 
 **Check all connections** at the top of the window checks every connection again and colours its parts in the open view: green OK, yellow warnings, red errors. While the colours are shown, the window has a button to switch them off.
 
-You see every template with its connections. Here you can edit a template (all its connections are rebuilt), replace its connections with another type, select them, detach one from its template, rename or delete a template. The window shows only the actions that suit the selected line.
+You see the node types with the number of their nodes: select them, rename a type, delete an unused type or its connections. Below stands every template with its connections. Here you can edit a template (all its connections are rebuilt), replace its connections with another type, select them, detach one from its template, rename or delete a template. The window shows only the actions that suit the selected line.
 
 **All connection types…** shows every connection type with its picture, one tab per category, without picking any members. Each card says how many such connections the model has.
 

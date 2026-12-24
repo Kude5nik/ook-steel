@@ -24,7 +24,7 @@ namespace Ook.Steel.Core
         public static bool Fits(Element e, BuiltInCategory role) =>
             role == BuiltInCategory.OST_StructuralColumns ? IsColumn(e) : role == BuiltInCategory.OST_StructuralFraming ? IsBeam(e) : IsCat(e, role);
         /// <summary>Parts of all connections. Some are framing families themselves (plates, angles): they are neither beams nor columns.</summary>
-        public static HashSet<long> Parts(Document doc) => new HashSet<long>(ConnectionStore.All(doc).SelectMany(r => r.Parts).Select(Ids.Value));
+        public static HashSet<long> Parts(Document doc) => new HashSet<long>(ConnectionStore.All(doc).SelectMany(r => r.Parts.Concat(r.Copies)).Select(Ids.Value));
 
         /// <summary>Column + beam pairs: a beam end that lies inside a column's extent (in plan within ReachMm of its box and pointing at it,
         /// in height between its bottom and top). Each beam end goes to the nearest such column only. Order: column, beam.</summary>

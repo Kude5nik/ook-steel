@@ -19,12 +19,20 @@ namespace Ook.Steel.Core
 
         public static void Run(UIApplication ui, string folder, string command)
         {
+            EditWatch.Busy++;
+            try { RunNow(ui, folder, command); }
+            finally { EditWatch.Busy--; try { EditWatch.After(ui); } catch (Exception ex) { Log.Write("Edit watch: " + ex.Message); } }
+        }
+
+        static void RunNow(UIApplication ui, string folder, string command)
+        {
             try
             {
                 Init(folder);
                 try { UI.Look.RevitHwnd = ui.MainWindowHandle; } catch { }
                 try { if (CommandFile.DevMode(folder)) CommandFile.Ensure(folder); } catch (Exception ex) { Log.Write("Command watcher not started: " + ex.Message); }
                 Lang.Init(ui.Application, folder, AppDomain.CurrentDomain.GetData("OokSteel.Locale") as string);
+                try { EditWatch.Ensure(ui); } catch (Exception ex) { Log.Write("Edit watch not started: " + ex.Message); }
                 if (command.StartsWith("SelfTestNodes ", StringComparison.Ordinal))   // only the subtypes a change touches (Pavel 2026-12-22)
                 {
                     SelfTest.Nodes = new HashSet<string>(command.Substring(14).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0)); SelfTest.IgnoreSelection = true;
@@ -39,11 +47,12 @@ namespace Ook.Steel.Core
                 if (!Commands.TryGetValue(command, out var f)) { Msg.Info(Lang.T("Unknown command") + ": " + command); return; }
                 f(ui);
             }
+            catch (Exception ex) when (command == "Watch") { Log.Write(ex.ToString()); }   // at the start of Revit: no windows
             catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); }
         }
 
         /// <summary>The ribbon buttons: they work in a project only.</summary>
-        static readonly HashSet<string> InProject = new HashSet<string> { "BeamColumn", "Dimensions", "DimensionType", "Edit", "Manager", "NodeViews", "SectionColors", "UpdateWelds" };
+        static readonly HashSet<string> InProject = new HashSet<string> { "BeamColumn", "Dimensions", "DimensionType", "Edit", "Manager", "NodeViews", "SectionColors", "SelectNode", "UpdateWelds" };
 
         /// <summary>Commands with an argument after a space (developer tools, command file only).</summary>
         public static readonly Dictionary<string, Action<UIApplication, string>> ArgCommands = new Dictionary<string, Action<UIApplication, string>>();
@@ -55,7 +64,7 @@ namespace Ook.Steel.Core
             _init = true;
             Log.SetFolder(folder);
             Installation.RemoveRetired(folder);
-            Commands["Edit"] = Flow.Edit;
+            Commands["Edit"] = Flow.Edit; Commands["SelectNode"] = Flow.SelectNode; Commands["TypesTest"] = TypesTest.Run;
             Commands["SelfTest"] = SelfTest.Run;
             Commands["Watch"] = ui => Result.Succeeded; // the watcher starts in Run for every command
             Commands["SelfTestFile"] = ui => { SelfTest.IgnoreSelection = true; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; } };

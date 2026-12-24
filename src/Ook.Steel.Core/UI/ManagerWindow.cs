@@ -13,6 +13,7 @@ namespace Ook.Steel.Core.UI
     {
         public string Kind;          // subtype
         public string Template;      // template name, null = connections without a template
+        public string NodeType;      // name of a node type (K2-1), null = not such a line
         public bool Orphans;         // connections with a deleted member
         public int Count;
         public string Label;
@@ -156,7 +157,7 @@ namespace Ook.Steel.Core.UI
                     var ri = new TreeViewItem { Header = r.Label + "   (" + r.Count + ")", Tag = r, FontWeight = FontWeights.Normal };
                     if (r.Orphans) ri.Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30));
                     gi.Items.Add(ri);
-                    if (keep != null && r.Kind == keep.Kind && r.Template == keep.Template && r.Orphans == keep.Orphans) select = ri;
+                    if (keep != null && r.Kind == keep.Kind && r.Template == keep.Template && r.Orphans == keep.Orphans && r.NodeType == keep.NodeType) select = ri;
                 }
                 _tree.Items.Add(gi);
             }
@@ -173,13 +174,16 @@ namespace Ook.Steel.Core.UI
             void Show(string key, bool on) => _btn[key].Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             Show("select", any);
             Show("edit", any && r.IsTemplate);
-            Show("replace", any && !r.Orphans);
+            bool node = r?.NodeType != null;
+            Show("replace", any && !r.Orphans && !node);
             Show("detach", any && r.IsTemplate);
-            Show("rename", r != null && r.IsTemplate);
-            Show("delete", r != null && r.IsTemplate && r.Count == 0);
+            Show("rename", r != null && (r.IsTemplate || node));
+            Show("delete", r != null && (r.IsTemplate || node) && r.Count == 0);
+            _btn["rename"].Content = Lang.T(node ? "Rename node type…" : "Rename template…"); _btn["delete"].Content = Lang.T(node ? "Delete node type" : "Delete template");
             Show("remove", any || r == null && Only);   // no line picked: all connections selected in the model
             _info.Text = r == null && Only ? Lang.T("Select a line on the left, or delete all connections selected in the model.")
                 : r == null ? Lang.T("Select a line on the left.")
+                : node ? Lang.T(r.Count == 0 ? "No node of this type is in the model. It is offered when you place a connection." : "A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Connection.")
                 : r.Orphans ? Lang.T("A beam or column of these connections was deleted. Their plates, bolts and welds are still in the model.")
                 : r.IsTemplate ? (r.Count == 0 ? Lang.T("No connection uses this template yet. It is offered when you place a connection.") : Lang.T("Edit the template to rebuild all its connections at once."))
                 : Lang.T("Connections without a template. Each one is edited on its own (Edit Connection).");

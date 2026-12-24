@@ -1,6 +1,7 @@
 # Tools shared by all connection categories, in the order of work.
 layout:
   - Edit Connection
+  - Select Node
   - Node Views
   - Dimensions
   - Update Welds
