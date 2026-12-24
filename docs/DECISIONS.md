@@ -531,3 +531,4 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 
 ## After v123 (thread "Исправить существующие узлы балка-колонна"), not built or installed yet
 - Card K1 with a sloped secondary beam (Pavel 24 Dec 09:41, bolt on the plate edge): the picture kept the plate level while beam and bolts leaned. The plate leans now; a sloped channel leans too (K1 and K3, it was drawn level). Only the pictures were wrong: `FinPlate.cs` builds the plate parallel to the beam. Check sheet: `tools/SketchSvg`, mode `isecs`.
+- A column drawn as a beam, main beam on its top, secondary beam into the web of the main beam (Pavel 24 Dec 09:45): the T types were greyed, because `Between.AtSide` read the column with the length it was drawn with, so the secondary beam seemed to end at its side. It now reads the steel as Revit shows it (`ColumnTop.EndsUnder`). Cause found in the code only: run it in Revit.

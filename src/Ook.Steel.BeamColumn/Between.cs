@@ -301,21 +301,23 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>A beam can lie on the column only when no other beam runs into the side of the column up there: the column is cut down to the
         /// underside of the beam. Null: free.</summary>
-        static string AtSide(Document doc, CapCtx t) => t.S.Count > 0 && SideBeam(doc, t.C, new[] { t.C.Beam.Id, t.Beam2?.Id }, t.Cx, t.S.Min(s => s.Z0) - 40)
+        static string AtSide(Document doc, CapCtx t) => t.S.Count > 0 && SideBeam(doc, t.C, new[] { t.C.Beam.Id, t.Beam2?.Id }, t.Cx, t.S.Min(s => s.Z0) - 40, true)
             ? "Another beam ends at the side of this column at the same height: the column cannot be cut down under this beam" : null;
 
         /// <summary>T6 takes the whole column top at the height of its beam: no room for a second beam there.</summary>
         static string AtKnee(Document doc, BeamColumnCtx c) => SideBeam(doc, c, new[] { c.Beam.Id }, c.Pc, c.Plumb(0).yBot)
             ? "Another beam ends at the side of this column at the same height: the eaves knee T6 is for one beam. Take R5 for this beam" : null;
 
-        /// <summary>Another beam ends at the side of the column with its top above 'under' (mm from the point 'zero').</summary>
-        static bool SideBeam(Document doc, BeamColumnCtx me, ElementId[] mine, XYZ zero, double under)
+        /// <summary>Another beam ends at the side of the column with its top above 'under' (mm from the point 'zero'). steel: a column drawn as a beam
+        /// counts as Revit shows it, cut back under the main beam: a secondary beam above that end meets the main beam, not the column (Pavel 2026-12-24).</summary>
+        static bool SideBeam(Document doc, BeamColumnCtx me, ElementId[] mine, XYZ zero, double under, bool steel = false)
         {
             foreach (var b in Around(doc, me.Column, mine))
             {
                 BeamColumnCtx c;
                 try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b }, true); }
                 catch (Exception) { continue; }   // does not end at the side of this column
+                if (steel && ColumnTop.EndsUnder(c)) continue;
                 if (U.Mm((c.Pc - zero).DotProduct(me.Up)) + c.yTop > under) return true;
             }
             return false;

@@ -50,6 +50,10 @@ namespace Ook.Steel.BeamColumn
             return U.Mm((over - c.ColAxisPt).DotProduct(c.Up)) + c.yTop / k > real + 1 ? drawn - real : 0;
         }
 
+        /// <summary>Revit has cut the column (drawn as a beam) back so far that its steel ends below the underside of this beam.</summary>
+        public static bool EndsUnder(BeamColumnCtx c) =>
+            CutBack(c) > 0 && EndLow(c.Column, c.Up, c.ColAxisPt) < U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.Up)) + c.yBot / Math.Cos(c.SlopeDeg * Math.PI / 180) + 1;
+
         const string Freed = "colfree.end";
         /// <summary>The upper column end is held free by another connection.</summary>
         static bool HeldFree(Document doc, ElementId col, string but) =>
