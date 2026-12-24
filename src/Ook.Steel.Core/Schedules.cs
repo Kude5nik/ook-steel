@@ -204,7 +204,7 @@ namespace Ook.Steel.Core
             var (made, noData) = Run(uidoc.Document, key);
             if (made.Count == 0) { UI.Msg.Info(Lang.T("The project already has schedules for all parts."), null, owner); return; }
             var msg = Lang.T("Schedules added") + ":\n" + string.Join("\n", made.Select(v => "• " + v.Name)) + "\n\n" + Lang.T("They are ordinary Revit schedules: rename them, change columns, standards and names as you like.");
-            if (noData > 0) msg += "\n\n" + Lang.T("Parts without data, made by the first versions of the plugin") + ": " + noData + ". " + Lang.T("Open their connections with Edit Connection and press OK.");
+            if (noData > 0) msg += "\n\n" + Lang.T("Parts without data, made by the first versions of the plugin") + ": " + noData + ". " + Lang.T("Open their connections with Edit Connection and press Rebuild.");
             Log.Write("Schedules: " + msg.Replace("\n", " "));
             try { uidoc.RequestViewChange(made[0]); } catch (Exception ex) { Log.Write("Schedule not opened: " + ex.Message); }
             UI.Msg.Info(msg, null, owner);
