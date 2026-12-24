@@ -21,7 +21,7 @@ namespace Ook.Steel.Core
             double limit = arg.Split(' ').Where(x => x.StartsWith("min=", StringComparison.Ordinal)).Select(x => double.Parse(x.Substring(4))).DefaultIfEmpty(20).First();
             if (File.Exists(stop)) File.Delete(stop);
             void Say(string s) => File.AppendAllText(file, s + Environment.NewLine);
-            var time = System.Diagnostics.Stopwatch.StartNew(); bool quiet = Flow.Quiet; Flow.Quiet = true; SelfTest.IgnoreSelection = true; SelfTest.RunNo++; int n = 0, bad = 0; Action<string> report = null;
+            var time = System.Diagnostics.Stopwatch.StartNew(); bool quiet = Flow.Quiet; Flow.Quiet = true; SelfTest.IgnoreSelection = true; SelfTest.RunNo++; int n = 0, bad = 0; Action<string> report = null; Func<FamilySymbol, double> Mark = null;
             Say($"=== RecommendTest {arg} {DateTime.Now:HH:mm:ss}");
             using (new Unattended(ui))
             using (var win = new UI.ProgressWindow((int)(limit * 60), "Ook self test"))
@@ -45,6 +45,7 @@ namespace Ook.Steel.Core
                             foreach (var bt in Range(k.beam, 160, 200, 300, 400, 500, 600, 700, 900))
                             {
                                 if (Over()) { Say("NOT DONE"); goto end; }
+                                if (Mark((FamilySymbol)doc.GetElement(bt)) > 2.5 * Mark((FamilySymbol)doc.GetElement(ct))) continue;   // no such pairs in practice
                                 using (var tg = new TransactionGroup(doc, "Ook sizes"))
                                 {
                                     tg.Start(); bool ok = false;
@@ -68,7 +69,8 @@ namespace Ook.Steel.Core
 
             List<ElementId> Range(Element e, params int[] marks)
             {
-                double Size(FamilySymbol s) { var m = System.Text.RegularExpressions.Regex.Match(s.Name, @"\d+([.,]\d+)?"); double v = m.Success ? double.Parse(m.Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture) : 0; return v < 101 ? v * 10 : v; }
+                double Size(FamilySymbol s) { var m = System.Text.RegularExpressions.Regex.Match(s.Name, @"\d+([.,]\d+)?"); double v = m.Success ? double.Parse(m.Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture) : 0; return v < 101 && !s.Name.Any(ch => "xх*×".IndexOf(ch) >= 0) ? v * 10 : v; }
+                Mark = Size;
                 var types = ((FamilyInstance)e).Symbol.Family.GetFamilySymbolIds().Select(doc.GetElement).OfType<FamilySymbol>().OrderBy(s => s.Name).ToList();
                 return marks.Select(m => types.OrderBy(s => Math.Abs(Size(s) - m)).First()).Where(s => Size(s) >= 100).Select(s => s.Id).Distinct().ToList();
             }

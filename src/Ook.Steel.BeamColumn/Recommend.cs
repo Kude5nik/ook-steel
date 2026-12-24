@@ -12,6 +12,23 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Deepest beam for a fin plate by SCI P358 (UB 610), above it the full depth end plate holds the beam end better.</summary>
         const double FinDepth = 615;
 
+        const int Never = 1000;
+
+        /// <summary>Remarks of the checks on the default sizes; Never: this type cannot be recommended for these members.</summary>
+        static int Remarks(IConnectionType t, object ctx)
+        {
+            var doc = (ctx as BeamColumnCtx ?? (ctx as TwoSidedCtx)?.C1 ?? (ctx as TubeMultiCtx)?.C1 ?? (ctx as CapCtx)?.C)?.Column?.Document; if (doc == null) return 0;
+            try
+            {
+                var bad = t.Evaluate(ctx, AutoSize.Defaults(t, doc, ctx)).Where(c => c.Level >= Severity.Warning).ToList();
+                // a plate that hangs over the column, or diaphragms where other beams stand: another joint is needed, not other sizes
+                if (bad.Any(c => c.Level == Severity.Error || c.Text.Contains("Plate within the column flange width") || c.Text.Contains("Plate within the tube width") || c.Text.StartsWith("Other beams frame into", StringComparison.Ordinal))) return Never;
+                // P1w always has the bolts far from the web: a known remark, no reason for another type
+                return bad.Count(c => c.Text.Contains("Not met") && !c.Text.Contains("Bolt line from the weld"));
+            }
+            catch (OokException) { return Never; }
+        }
+
         public static Dictionary<string, string> Of(IEnumerable<IConnectionType> fits, Func<IConnectionType, object> ctxOf)
         {
             var res = new Dictionary<string, string>(); var all = fits.ToDictionary(t => t.Kind.Substring(t.Kind.IndexOf('.') + 1));
@@ -19,18 +36,28 @@ namespace Ook.Steel.BeamColumn
             int Takes(string kind) => Flow.Covered.TryGetValue("BeamColumn." + kind, out var n) ? n : 0;   // mass placement only
             void First(params (string kind, bool ok, string why)[] list)
             {
+                // the first one whose default sizes pass the checks for these members; when none does, the one with the fewest remarks (Pavel 2026-12-24)
+                IConnectionType best = null; string text = null; int least = Never;
                 foreach (var (kind, ok, why) in list)
-                    if (ok && all.TryGetValue(kind, out var t)) { res[t.Kind] = why; return; }
+                {
+                    if (!ok || !all.TryGetValue(kind, out var t)) continue;
+                    int n = Remarks(t, ctxOf(t)); if (n < least) { best = t; text = why; least = n; }
+                    if (n == 0) break;
+                }
+                if (best != null) res[best.Kind] = text;
             }
             const string tube = "welded to the tube in the shop, no bolts into the closed section", shop = "all welds to the tube are made in the shop, only bolts on site",
                 bolted = "welds in the shop, only bolts on site", many = "one connection for all beams at this level, welds to the tube in the shop",
-                cap = "the beam lies on the cap plate, few parts and easy erection";
+                cap = "the beam lies on the cap plate, few parts and easy erection",
+                deep = "deep beam, the plate over the full depth keeps its end from twisting (SCI P358)";
             double depth = C("FinPlate")?.hb ?? 0; bool round = C("FinPlate")?.Round == true;
             var box = C("FinPlateTube") ?? C("FinPlateThrough"); double slim = box == null ? 0 : box.ColFaceB / box.ColFaceTf;
             First(   // pinned
                 ("FinPlate", round, tube),
-                ("EndPlateFull", depth > FinDepth, "deep beam, the plate over the full depth keeps its end from twisting (SCI P358)"),
+                ("EndPlateFull", depth > FinDepth, deep),
                 ("FinPlate", true, "one plate and one line of bolts, the easiest to erect"),
+                ("EndPlate", true, bolted),
+                ("EndPlateFullWeb", (C("EndPlateFullWeb")?.hb ?? 0) > FinDepth, deep),
                 ("FinPlateWeb", true, "the bolts are outside the column flanges and easy to reach"),
                 ("FinPlateThrough", slim > 35, $"the tube wall is slender (b0/t0 = {U.F(slim)} > 35), the plate passes through both walls"),
                 ("FinPlateTube", true, tube),
