@@ -159,6 +159,7 @@ namespace Ook.Steel.BeamColumn
                 case "CapEnd": return CapBolted(v.Col, false, true, v.Slopes);
                 case "CapRigid": return CapBolted(v.Col, true, v.End, v.Slopes);
                 case "CapTwoEnds": return CapTwo(v.Col, v.Slopes);
+                case "CapRidge": return CapTwo(v.Col, v.Slopes, true);
                 case "CapBearing": return CapBearing();
                 case "CapEaves": return v.Col == ic ? Haunched(New(v), true) : Through(v.Col == rd, false, new[] { 0.0 }, IsoView.Sign(v.Slopes[0]) * Show, true);
                 default: return null;
@@ -428,7 +429,7 @@ namespace Ook.Steel.BeamColumn
             return s.ToSketch();
         }
 
-        static Sketch CapTwo(MemberKind col, double[] slopes)
+        static Sketch CapTwo(MemberKind col, double[] slopes, bool joined = false)
         {
             bool tube = col != MemberKind.ColumnI; double hf = HalfOf(col), ox = tube ? 90 : 22; const double tc = 20;
             // slopes[0]: beam to the right, slopes[1]: to the left; the picture frames keep the uprights upright
@@ -441,11 +442,13 @@ namespace Ook.Steel.BeamColumn
             {
                 s.At(0, 0, 0, i * 180, sl[i], true);
                 if (!one) s.Plate(0, hf + ox, -hf - 20, hf + 20, -tc, 0, Iso.End);
-                s.BeamI(6, hf + 280, H, H, B, Tf, Tw);
+                if (joined) { s.Plate(0, 20, -B / 2 - 8, B / 2 + 8, 1, H, Iso.End); s.WeldZ(20, i == 0 ? -Tw / 2 : Tw / 2, i == 0 ? 7 : -7, i == 0 ? -7 : 7, Tf, H - Tf); }
+                s.BeamI(joined ? 20 : 6, hf + 280, H, H, B, Tf, Tw);
                 double u = hf - 9.5; s.Plate(u - 8, u + 8, -B / 2 + 2, -Tw / 2, Tf, H - Tf, Iso.Rib).Plate(u - 8, u + 8, Tw / 2, B / 2 - 2, Tf, H - Tf, Iso.Rib);
                 s.WeldZ(i == 0 ? u + 8 : u - 8, i == 0 ? -Tw / 2 : Tw / 2, i == 0 ? 7 : -7, i == 0 ? -7 : 7, Tf, H - Tf);
                 foreach (var y in new[] { -55.0, 55 }) s.Bolt('z', tube ? hf + 45 : 65, y, 0, Tf, -tc, 22);
             }
+            if (joined) { s.At(0, 0, 0, 0, 0, true); foreach (var z in new[] { 0.22, 0.6, 0.78 }) foreach (var y in new[] { -55.0, 55 }) s.Bolt('x', 0, y, z * H, 20, -20, 22); }
             s.At(0, 0, 0, 0, sl[0], true); if (col != MemberKind.ColumnRoundTube) s.WeldY(hf, -tc, 9, -9, -hf, hf);
             return s.ToSketch();
         }

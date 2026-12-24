@@ -55,6 +55,7 @@ else if (args.Length > 1 && args[1] == "caps") {
     foreach (var (v, sk) in Ook.Steel.BeamColumn.CapSketches.DimsEaves(Ook.Steel.BeamColumn.DimSketches.ExtendedEndPlate(true, true))) Add(new[] { ("d", "T6 " + v, sk) });
     var top = Ook.Steel.BeamColumn.CapSketches.DimsTop(); Add(new[] { ("d", top.Item1, top.Item2) });
 }
+else if (args.Length > 1 && args[1] == "ridge") { foreach (var (v, sk) in Ook.Steel.BeamColumn.CapSketches.Dims(7, Ook.Steel.Core.UI.MemberKind.ColumnI)) sb.Append($"<figure>{sk.ToSvg(520)}<figcaption>T7 {v}</figcaption></figure>\n"); foreach (var sl in new[] { 0.0, -5 }) Add(new[] { ("T7", "T7", Ook.Steel.BeamColumn.IsoCards.Card("CapRidge", new Ook.Steel.BeamColumn.IsoView { Slopes = new[] { sl, sl } })) }); }
 else if (args.Length > 1 && args[1] == "h6") Add(new[] { ("H6", "H6", Ook.Steel.BeamColumn.IsoCards.Card("EndPlateTube")) });
 else if (args.Length > 1 && args[1] == "iso") Add(IsoSheet.All);
 else if (args.Length > 1 && args[1] == "isov") Add(IsoSheet.Variants);

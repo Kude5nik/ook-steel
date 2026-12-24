@@ -13,7 +13,7 @@ namespace Ook.Steel.BeamColumn
             ["EndPlate"] = Sloped.Max, ["EndPlateWeb"] = Sloped.Max, ["EndPlateFull"] = Sloped.Max, ["EndPlateFullWeb"] = Sloped.Max, ["EndPlateTube"] = Sloped.Max, ["Seat"] = Sloped.Max,
             ["ExtendedEndPlate"] = Sloped.Max, ["FlushEndPlate"] = Sloped.Max, ["HaunchedEndPlate"] = Sloped.Max, ["TwoSidedExtended"] = Sloped.Max,
             ["Welded"] = Sloped.Max, ["StubSplice"] = Sloped.Max, ["TubeStubSplice"] = Sloped.Max, ["RoundStubSplice"] = Sloped.Max,
-            ["CapThrough"] = 45, ["CapEnd"] = 45, ["CapTwoEnds"] = 45, ["CapRigid"] = 45, ["CapEaves"] = 15 };
+            ["CapThrough"] = 45, ["CapEnd"] = 45, ["CapTwoEnds"] = 45, ["CapRidge"] = 30, ["CapRigid"] = 45, ["CapEaves"] = 15 };
 
         static (double max, double slope, bool? up) SlopeOf(string kind, object ctx)
         {
@@ -43,7 +43,7 @@ namespace Ook.Steel.BeamColumn
             return IsoCards.Card(kind.Substring(kind.IndexOf('.') + 1), v);
         }
 
-        public static readonly IConnectionType[] Types = { new Capped(new FinPlateToFlange()), new Capped(new FinPlateToWeb()), new Capped(new EndPlateToFlange()), new Capped(new EndPlateToWeb()), new Capped(new EndPlateFullDepth()), new Capped(new EndPlateFullDepthToWeb()), new Capped(new SeatToFlange()), new Capped(new SeatToWeb()), new Capped(new BearingSeat()), new Capped(new FinPlateToTube()), new Capped(new FinPlateThroughTube()), new Capped(new SeatToTube()), new Capped(new AngleCleatsToFlange()), new Capped(new AngleCleatsToWeb()), new Capped(new AngleCleatsToTube()), new Capped(new SeatAnglesToFlange()), new Capped(new SeatAnglesToWeb()), new Capped(new SeatAnglesToTube()), new Capped(new EndPlateToTube()), new CapThrough(), new CapEnd(), new CapTwoEnds(), new CapBearing(), new CapRigid(), new CapEaves(), new ExtendedEndPlate(), new FlushEndPlate(), new HaunchedEndPlate(), new StubSplice(), new TwoSidedExtended(), new TwoSidedWebEndPlates(), new WeldedBeam(), new FlangePlates(), new FlangePlatesToWeb(), new FlangePlatesWelded(), new ExternalDiaphragms(), new WeldedBeamTube(), new StubSpliceTube(), new ExternalRingRound(), new WeldedBeamRound(), new StubSpliceRound(), new ExternalDiaphragmsMulti(), new WeldedBeamTubeMulti(), new StubSpliceTubeMulti(), new ExternalRingRoundMulti(), new WeldedBeamRoundMulti(), new StubSpliceRoundMulti() };
+        public static readonly IConnectionType[] Types = { new Capped(new FinPlateToFlange()), new Capped(new FinPlateToWeb()), new Capped(new EndPlateToFlange()), new Capped(new EndPlateToWeb()), new Capped(new EndPlateFullDepth()), new Capped(new EndPlateFullDepthToWeb()), new Capped(new SeatToFlange()), new Capped(new SeatToWeb()), new Capped(new BearingSeat()), new Capped(new FinPlateToTube()), new Capped(new FinPlateThroughTube()), new Capped(new SeatToTube()), new Capped(new AngleCleatsToFlange()), new Capped(new AngleCleatsToWeb()), new Capped(new AngleCleatsToTube()), new Capped(new SeatAnglesToFlange()), new Capped(new SeatAnglesToWeb()), new Capped(new SeatAnglesToTube()), new Capped(new EndPlateToTube()), new CapThrough(), new CapEnd(), new CapTwoEnds(), new CapRidge(), new CapBearing(), new CapRigid(), new CapEaves(), new ExtendedEndPlate(), new FlushEndPlate(), new HaunchedEndPlate(), new StubSplice(), new TwoSidedExtended(), new TwoSidedWebEndPlates(), new WeldedBeam(), new FlangePlates(), new FlangePlatesToWeb(), new FlangePlatesWelded(), new ExternalDiaphragms(), new WeldedBeamTube(), new StubSpliceTube(), new ExternalRingRound(), new WeldedBeamRound(), new StubSpliceRound(), new ExternalDiaphragmsMulti(), new WeldedBeamTubeMulti(), new StubSpliceTubeMulti(), new ExternalRingRoundMulti(), new WeldedBeamRoundMulti(), new StubSpliceRoundMulti() };
         public void Register()
         {
             foreach (var t in Types) Registry.Add(t);
@@ -71,7 +71,7 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.FinPlateTube"] = "H1", ["BeamColumn.FinPlateThrough"] = "H2", ["BeamColumn.SeatTube"] = "H3",
                 ["BeamColumn.AngleCleats"] = "P4", ["BeamColumn.AngleCleatsWeb"] = "P4w", ["BeamColumn.AngleCleatsTube"] = "H4",
                 ["BeamColumn.SeatAngles"] = "P5", ["BeamColumn.SeatAnglesWeb"] = "P5w", ["BeamColumn.SeatAnglesTube"] = "H5", ["BeamColumn.EndPlateTube"] = "H6",
-                ["BeamColumn.CapThrough"] = "T1", ["BeamColumn.CapEnd"] = "T2", ["BeamColumn.CapTwoEnds"] = "T3", ["BeamColumn.CapBearing"] = "T4", ["BeamColumn.CapRigid"] = "T5", ["BeamColumn.CapEaves"] = "T6",
+                ["BeamColumn.CapThrough"] = "T1", ["BeamColumn.CapEnd"] = "T2", ["BeamColumn.CapTwoEnds"] = "T3", ["BeamColumn.CapBearing"] = "T4", ["BeamColumn.CapRigid"] = "T5", ["BeamColumn.CapEaves"] = "T6", ["BeamColumn.CapRidge"] = "T7",
                 ["BeamColumn.ExtendedEndPlate"] = "R1", ["BeamColumn.FlushEndPlate"] = "R2", ["BeamColumn.HaunchedEndPlate"] = "R5", ["BeamColumn.StubSplice"] = "R6", ["BeamColumn.TwoSidedExtended"] = "D1", ["BeamColumn.TwoSidedWebEndPlates"] = "D2", ["BeamColumn.Welded"] = "R3",
                 ["BeamColumn.FlangePlates"] = "R4", ["BeamColumn.FlangePlatesWeb"] = "R4w", ["BeamColumn.FlangePlatesWelded"] = "R7",
                 ["BeamColumn.TubeExternalDiaphragms"] = "S1", ["BeamColumn.TubeThroughDiaphragms"] = "S2", ["BeamColumn.TubeStubSplice"] = "S3",
@@ -83,7 +83,7 @@ namespace Ook.Steel.BeamColumn
             Registry.BeforeBuild = (doc, ctx, rec) => One(ctx) is BeamColumnCtx c && ColumnTop.Free(doc, c, rec);
             Registry.TopShort = (doc, ctx, rec) => One(ctx) is BeamColumnCtx c ? ColumnTop.Short(doc, c, rec) : 0;
             Registry.Lengthen = (doc, ctx, rec, mm) => ColumnTop.Lengthen(doc, One(ctx), rec, mm);
-            Registry.OnTop.UnionWith(new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid" }.Select(k => "BeamColumn." + k));
+            Registry.OnTop.UnionWith(new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid", "CapRidge" }.Select(k => "BeamColumn." + k));
             Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Recommend = Recommend.Of;
             Registry.Join = Beside.Join; Registry.Advice = Beside.Advice; Registry.Beside = Between.Tell; Registry.Turn = Between.Turn; Registry.Common = CommonNodes.Of;
             foreach (var k in CommonNodes.All) Registry.Codes[k.Kind] = k.Kind.Substring(k.Kind.IndexOf('.') + 1);

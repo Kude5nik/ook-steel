@@ -10,7 +10,7 @@ namespace Ook.Steel.BeamColumn
     static class BuiltUp
     {
         /// <summary>Back to back. Bolted to the flanges, or standing on one web: any gap between the webs, also tapered flanges.</summary>
-        static readonly HashSet<string> Any = new HashSet<string> { "EndPlate", "EndPlateFull", "FinPlateWeb", "SeatWeb", "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid" };
+        static readonly HashSet<string> Any = new HashSet<string> { "EndPlate", "EndPlateFull", "FinPlateWeb", "SeatWeb", "CapThrough", "CapEnd", "CapTwoEnds", "CapRidge", "CapBearing", "CapRigid" };
         /// <summary>Bolts through both webs, or a weld on the middle of the flange, where the two channels meet: webs in contact only.</summary>
         static readonly HashSet<string> Touching = new HashSet<string> { "FinPlate", "Seat", "EndPlateWeb", "EndPlateFullWeb", "AngleCleatsWeb", "SeatAnglesWeb" };
         /// <summary>Bolt nuts on the inner flange faces, or column stiffeners between the flanges: parallel flanges only.</summary>

@@ -15,7 +15,7 @@ static class IsoSheet
             void Add(string kind, string note, IsoView v) => l.Add(("v", Codes[kind] + " " + note, IsoCards.Card(kind, v)));
             foreach (var k in new[] { "FinPlate", "FinPlateWeb", "EndPlate", "EndPlateFullWeb", "Seat", "ExtendedEndPlate", "HaunchedEndPlate", "Welded", "StubSplice", "TwoSidedExtended", "TubeStubSplice", "RoundStubSplice", "CapThrough", "CapEnd", "CapRigid", "CapEaves" })
                 foreach (var s in new[] { 5.0, -5 }) Add(k, s > 0 ? "балка вверх" : "балка вниз", new IsoView { Slopes = new[] { s, s } });
-            foreach (var s in new[] { new[] { 5.0, 5 }, new[] { -5.0, -5 }, new[] { 5.0, -5 } }) Add("CapTwoEnds", s[0] * s[1] < 0 ? "сквозной уклон" : s[0] > 0 ? "обе вверх" : "конёк", new IsoView { Slopes = s });
+            foreach (var ck in new[] { "CapRidge", "CapTwoEnds" }) foreach (var s in new[] { new[] { 5.0, 5 }, new[] { -5.0, -5 }, new[] { 5.0, -5 } }) Add(ck, s[0] * s[1] < 0 ? "сквозной уклон" : s[0] > 0 ? "обе вверх" : "конёк", new IsoView { Slopes = s });
             foreach (var k in new[] { "FinPlate", "FinPlateWeb", "FinPlateTube", "EndPlate", "EndPlateFull", "Seat", "SeatTube", "AngleCleats" }) Add(k, "швеллер", new IsoView { Channel = true });
             foreach (var c in new[] { sq, rd }) foreach (var k in new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapRigid", "CapEaves" }) Add(k, c == sq ? "квадратная труба" : "круглая труба", new IsoView { Col = c });
             Add("FinPlate", "круглая труба", new IsoView { Col = rd }); Add("Seat", "круглая труба", new IsoView { Col = rd }); Add("CapRigid", "балка кончается", new IsoView { End = true });
