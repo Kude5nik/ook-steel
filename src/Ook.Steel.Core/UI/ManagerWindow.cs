@@ -29,9 +29,9 @@ namespace Ook.Steel.Core.UI
         readonly TreeView _tree = new TreeView { MinWidth = 330 };
         readonly TextBlock _info = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Width = 230 };
         readonly Dictionary<string, Button> _btn = new Dictionary<string, Button>();
-        readonly CheckBox _onlySel; readonly Func<int> _selected; readonly Func<List<ScheduleOffer>> _schedules, _dims;
+        readonly CheckBox _onlySel; readonly Func<int> _selected; readonly Func<List<ScheduleOffer>> _schedules;
 
-        public ManagerWindow(Func<List<MgrGroup>> load, Func<int> selectedInModel, int connections, bool checkShown, Func<string, MgrRow, bool, bool> act, Func<List<ScheduleOffer>> schedules, Func<List<ScheduleOffer>> dims)
+        public ManagerWindow(Func<List<MgrGroup>> load, Func<int> selectedInModel, int connections, bool checkShown, Func<string, MgrRow, bool, bool> act, Func<List<ScheduleOffer>> schedules)
         {
             _load = load; _act = act; _selected = selectedInModel; int picked = _selected();
             Look.OwnByRevit(this);
@@ -47,12 +47,11 @@ namespace Ook.Steel.Core.UI
             bottom.Children.Add(close);
             var files = new StackPanel { Orientation = Orientation.Horizontal };
             files.Children.Add(Btn("catalog", "All connection types…", false));
-            files.Children.Add(Btn("export", "Export templates…", false));
-            files.Children.Add(Btn("import", "Import templates…", false));
+            // export and import of templates (Manager.Export, Import) have no buttons until they are tested (Pavel 2026-12-24)
             bottom.Children.Add(files);
             root.Children.Add(bottom);
 
-            _schedules = schedules; _dims = dims; var check = CheckBar(connections, checkShown); DockPanel.SetDock(check, Dock.Top); root.Children.Add(check);
+            _schedules = schedules; var check = CheckBar(connections, checkShown); DockPanel.SetDock(check, Dock.Top); root.Children.Add(check);
 
             _onlySel = new CheckBox
             {
@@ -102,11 +101,7 @@ namespace Ook.Steel.Core.UI
             var add = new Button { Content = Lang.T("Add schedule") + " ▾", Padding = new Thickness(14, 4, 14, 4), HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center, IsEnabled = connections > 0,
                 ToolTip = Lang.T("Schedules of bolts, plates, angles and welds. The menu shows what your own schedules already list.") };
             add.Click += (s, e) => Menu(add, _schedules, "schedule:");
-            var two = new System.Windows.Controls.Primitives.UniformGrid { Columns = 1 }; bar.Children.Add(two); two.Children.Add(add); add.Margin = new Thickness(0, 0, 0, 4);
-            var dim = new Button { Content = Lang.T("Add dimensions") + " ▾", Padding = new Thickness(14, 4, 14, 4), HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center,
-                ToolTip = Lang.T("Bolts, plates and gaps in the open view made with Node Views. Choose the dimension type.") + " " + Lang.T("They stand outside the picture. In crowded nodes move some of them by hand; your own dimensions stay when the views are updated.") };
-            dim.Click += (s, e) => Menu(dim, _dims, "dims:");
-            two.Children.Add(dim);
+            bar.Children.Add(add);
             return bar;
         }
 

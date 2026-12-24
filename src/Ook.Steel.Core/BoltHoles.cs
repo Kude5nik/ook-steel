@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core.Families;
+using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Storage;
 
 namespace Ook.Steel.Core
@@ -13,6 +14,12 @@ namespace Ook.Steel.Core
     /// </summary>
     public static class BoltHoles
     {
+        static bool Through(Solid s, Line axis)
+        {
+            try { var r = s.IntersectWithCurve(axis, new SolidCurveIntersectionOptions()); return r != null && Enumerable.Range(0, r.SegmentCount).Sum(i => U.Mm(r.GetCurveSegment(i).Length)) > 1; }
+            catch (Autodesk.Revit.Exceptions.ApplicationException) { return false; }
+        }
+
         /// <summary>Must be called inside the build transaction, when all parts are there. Returns notes for the status.</summary>
         public static List<string> Cut(Document doc, ConnectionRecord rec)
         {
@@ -30,7 +37,14 @@ namespace Ook.Steel.Core
                 if (grip < 2 || d <= 0) continue;
                 var z = b.GetTransform().BasisZ.Normalize(); var p = ((LocationPoint)b.Location).Point;
                 var shank = Probe.Cylinder(p - z * U.Ft(0.5), -z, d / 2 - 0.5, grip - 1);
-                foreach (var e in new FilteredElementCollector(doc, solid).WherePasses(new ElementIntersectsSolidFilter(shank))) todo.Add((b, e));
+                var hit = new FilteredElementCollector(doc, solid).WherePasses(new ElementIntersectsSolidFilter(shank)).ToList();
+                // Revit can miss a part with sloped cuts (its solid operation fails without a word): the bolt axis tells then
+                if (hit.Count < 2)
+                {
+                    var axis = Line.CreateBound(p - z * U.Ft(0.5), p - z * U.Ft(grip - 0.5));
+                    hit.AddRange(solid.Where(i => hit.All(h => h.Id != i)).Select(doc.GetElement).Where(e => GeoUtil.Solids(e).Any(s => Through(s, axis))));
+                }
+                foreach (var e in hit) todo.Add((b, e));
             }
             int n = 0; var failed = new HashSet<string>();
             foreach (var (b, e) in todo)

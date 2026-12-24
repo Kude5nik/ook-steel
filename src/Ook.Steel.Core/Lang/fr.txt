@@ -406,23 +406,8 @@ All plans => Tous les plans
 All sections and elevations => Toutes les coupes et élévations
 Change colour… => Changer la couleur…
 Every type of columns, framing and structural connections gets its own colour through a view filter. => Chaque type de poteaux, poutres et assemblages reçoit sa couleur via un filtre de vue.
-Give a colour to every placed type that has none => Donner une couleur à chaque type placé qui n'en a pas
 If a view template controls filters, the colours are added to the template. Colours show at Medium and Fine detail level. => Si un gabarit de vue contrôle les filtres, les couleurs sont ajoutées au gabarit. Couleurs visibles en niveau de détail Moyen et Élevé.
-Materials and parameters are not changed. Existing colours stay as they are; new types get the next free colour of the palette. => Les matériaux et paramètres ne sont pas modifiés. Les couleurs existantes restent ; les nouveaux types reçoivent la couleur libre suivante de la palette.
-Palette colour => Couleur de palette
-Remove colour => Retirer la couleur
-Select all => Tout sélectionner
-Select none => Tout désélectionner
-Show only types placed in the model => Seulement les types placés dans le modèle
 Show the colours in: => Afficher les couleurs dans :
-Switch the active view to Hidden Line (colours are not shown in Realistic style) => Passer la vue active en Lignes cachées (les couleurs ne s'affichent pas en style Réaliste)
-Tick one or more types first. => Cochez d'abord un ou plusieurs types.
-Undo changes => Annuler les modifications
-new colour => nouvelle couleur
-no colour => sans couleur
-palette colour => couleur de palette
-remove colour => retirer la couleur
-Delete colour filters of types that no longer exist => Supprimer les filtres de couleur des types disparus
 The model has no solid fill pattern. => Le modèle n'a pas de motif de remplissage plein.
 Apply => Appliquer
 Sections => Profilés
@@ -541,7 +526,6 @@ Haunch web weld => Soudure de l'âme du jarret
 Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled) => Semelle du jarret sur la platine et sur la semelle de la poutre : soudures bout à bout à pleine pénétration (non modélisées)
 Some parts were not created => Certaines pièces n'ont pas été créées
 Stiffeners kept clear of the column root radius (no corner snipes) => Raidisseurs écartés du congé du poteau (sans grugeage d'angle)
-
 # ---- dimensions window, beam reach (2026-12-20) ----
 Pitch => Pas
 Thickness => Épaisseur
@@ -556,7 +540,6 @@ Click a field: its size lights up here => Cliquez sur un champ : sa cote s'allum
 lengthened along its axis to reach the column => allongée suivant son axe jusqu'au poteau
 The beam end is more than => L'extrémité de la poutre est à plus de
 mm away from the column face. => mm de la face du poteau.
-
 Bolt to plate edge (vertical) => Pince boulon–bord de platine (verticale)
 Bolt to plate edge (horizontal) => Pince boulon–bord de platine (horizontale)
 Number of bolts => Nombre de boulons
@@ -607,7 +590,6 @@ already has a connection: delete it first. => a déjà un assemblage : le suppri
 Common bolts: beam tops at the same level, difference => Boulons communs : dessus des poutres au même niveau, écart
 Common bolts: beam webs in one line, offset => Boulons communs : âmes des poutres alignées, décalage
 Select the column and a beam. => Sélectionner le poteau et une poutre.
-
 # ---- Tube carré (H1–H3) ----
 Fin plate to square tube => Gousset sur tube carré
 Through fin plate (square tube) => Gousset traversant (tube carré)
@@ -630,7 +612,6 @@ Local bending of the tube wall (t0 = => Flexion locale de la paroi du tube (t0 =
 Slots in the column for the through plate were not created. => Les lumières du poteau pour la platine traversante n'ont pas été créées.
 (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (poinçonnement de la paroi du tube, EN 1993-1-8 tableau 7.13 ; fy
 from the column material) => selon le matériau du poteau)
-
 # ---- Square tube rigid (S1–S3) ----
 External diaphragms, bolted flange plates (square tube) => Diaphragmes extérieurs, platines de semelle boulonnées (tube carré)
 Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate. => Rigide. Anneaux-diaphragmes soudés autour du tube, boulonnés aux semelles de la poutre ; âme sur un gousset.
@@ -675,7 +656,6 @@ Stub web + welds => Âme du tronçon + soudures
 Stub web => Âme du tronçon
 Slots in the column for the diaphragm were not created. => Les découpes du poteau pour le diaphragme n'ont pas été créées.
 Slots for the diaphragm were not created: the column is not a family instance. => Les découpes pour le diaphragme n'ont pas été créées : le poteau n'est pas une instance de famille.
-
 # ---- Round tube rigid (C1–C3) ----
 External ring diaphragms, bolted flange plates (round tube) => Diaphragmes annulaires extérieurs, couvre-joints boulonnés (tube rond)
 Rigid. Ring diaphragms welded round the tube, bolted to the beam flanges; web on a fin plate. => Rigide. Diaphragmes annulaires soudés autour du tube, boulonnés aux semelles de la poutre ; âme sur gousset.
@@ -700,7 +680,6 @@ at one face ≤ 3 (beam line off the tube centre: shape the web end) => sur une 
 on the tube D= => sur le tube D=
 diaphragm ring => anneau du diaphragme
 The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Le trou pour le tube dans l'anneau du diaphragme est plus grand que le tube : vérifier l'anneau dans le modèle.
-
 # ---- Status, ship marks, erection checks ----
 Erection: bolt nut clashes with => Montage : l'écrou touche
 Erection: bolt head clashes with => Montage : la tête de boulon touche
@@ -824,7 +803,6 @@ Top plate weld => Soudure de la platine supérieure
 Last used => Dernier utilisé
 Ook self test => Autotest Ook
 Stopping after the current connection… => Arrêt après l'assemblage en cours…
-
 # ---- Node views, replace, apply to all the same ----
 Node => Nœud
 Node views => Vues du nœud
@@ -871,7 +849,6 @@ Connections rebuilt => Assemblages reconstruits
 Stopped by the user, the rest is unchanged. => Arrêté par l'utilisateur, le reste est inchangé.
 The connection joins several beams, this subtype joins only one. => L'assemblage relie plusieurs poutres, ce sous-type une seule.
 No other connection type fits these members. => Aucun autre type d'assemblage ne convient à ces éléments.
-
 Click the column or the beam, in any order. To place many connections at once, box-select the members before pressing the button. => Cliquez le poteau ou la poutre, dans n'importe quel ordre. Pour plusieurs assemblages à la fois, sélectionnez les éléments par une fenêtre avant d'appuyer sur le bouton.
 Click the next member. => Cliquez l'élément suivant.
 connection created => assemblage créé
@@ -880,7 +857,6 @@ Undo: Ctrl+Z => Annuler : Ctrl+Z
 All connection types… => Tous les types d'assemblage…
 All connection types => Tous les types d'assemblage
 In the model => Dans le modèle
-
 # ---- Channel beams ----
 Full depth end plate to column web => Platine d'about sur toute la hauteur sur l'âme du poteau
 Pinned. Plate over the full beam depth, welded to the web and flanges, bolted to the column web between the flanges. => Articulé. Platine de la hauteur de la poutre, soudée à l'âme et aux semelles, boulonnée à l'âme du poteau entre les semelles.
@@ -909,7 +885,6 @@ Plate beyond the beam => Débord de la platine au-delà de la poutre
 Plate beyond the beam (top and bottom) => Débord de la platine au-delà de la poutre (haut et bas)
 room for the outer flange welds => place pour les soudures extérieures des semelles
 Beam as a column: it must be vertical (within => Poutre servant de poteau : elle doit être verticale (écart maximal
-
 # ---- Column caps ----
 Two beams with bearing end plates on a cap plate => Deux poutres à platines d'about d'appui sur platine de tête
 Pinned. Planed end plates bear on the cap plate at the column axis, bolted to each other through a shim; ribs on the column web under the plate. I-columns, horizontal beams. => Articulé. Les platines d'about dressées portent sur la platine de tête dans l'axe du poteau, boulonnées entre elles avec une cale; raidisseurs sur l'âme du poteau sous la platine. Poteaux en I, poutres horizontales.
@@ -1073,7 +1048,6 @@ Fin plate of the deeper beam below a middle diaphragm => Gousset de la poutre la
 : no room for a fin plate below the middle diaphragm => : pas de place pour un gousset sous le diaphragme intermédiaire
 , lower fin plate: => , gousset inférieur :
 : lower fin plate => : gousset inférieur
-
 # ---- Sloped beams at the column side ----
 the axial part of the beam load grows, check the bolts and welds by calculation => la part axiale de la charge augmente, vérifier les boulons et les soudures par le calcul
 Nuts clear the sloped beam flange => Écrous dégagés de la semelle de la poutre inclinée
@@ -1107,10 +1081,8 @@ Seat projects beyond the end plate: t seat => Le taquet dépasse la platine : t 
 t plate + 10 => t platine + 10
 (even bearing under the end plate) => (appui uniforme de la platine)
 The seat takes the shear, the bolts take the moment: lower edge of the end plate planed and tight on the seat; seat welds by calculation => Le taquet reprend l'effort tranchant, les boulons le moment : bord inférieur de la platine dressé et bien appliqué sur le taquet ; soudures du taquet par calcul
-Colours => Couleurs
 By part role => Selon le rôle de la pièce
 By section and thickness => Selon le profil et l'épaisseur
-Columns light grey, beams grey, stiffeners and diaphragms dark, connection plates and angles red, end plates and cap plates green, welds blue => Poteaux gris clair, poutres grises, raidisseurs et diaphragmes foncés, platines et cornières rouges, platines d'about et de tête vertes, soudures bleues
 Every section and every plate thickness has a colour of its own => Chaque profil et chaque épaisseur a sa propre couleur
 The colours in the model are replaced by the colours of this mode. => Les couleurs du modèle sont remplacées par celles de ce mode.
 Some plates have no role yet: they were built by an older version. Rebuild their connections to tell the parts apart. => Certaines platines n'ont pas encore de rôle : elles viennent d'une version antérieure. Reconstruisez leurs assemblages pour distinguer les pièces.
@@ -1145,7 +1117,6 @@ the tube wall is slender => la paroi du tube est élancée
 the plate passes through both walls => la plaque traverse les deux parois
 the usual rigid joint to a column web => l'assemblage rigide usuel sur l'âme du poteau
 bolts on both sides of the column carry the moment => les boulons des deux côtés du poteau reprennent le moment
-
 # ---- v104 ----
 (closer: haunch, or beams of one depth) => (plus près : jarret ou poutres de même hauteur)
 (depth difference => (différence de hauteur
@@ -1374,9 +1345,6 @@ Check all connections again => Vérifier à nouveau tous les assemblages
 Colours them in the open view: green, yellow, red => Les colore dans la vue ouverte : vert, jaune, rouge
 Switch off the check colours => Désactiver les couleurs de contrôle
 To remove the colours, open Connection Templates again. => Pour enlever les couleurs, rouvrez Connection Templates.
-Colour everything => Tout colorer
-Gives every section, plate, bolt and weld of the model that has no colour the standard one and closes the window => Donne la couleur standard à chaque profilé, platine, boulon et soudure du modèle sans couleur et ferme la fenêtre
-They stand outside the picture. In crowded nodes move some of them by hand; your own dimensions stay when the views are updated. => Elles sont placées hors du dessin. Dans les nœuds chargés, déplacez-en certaines à la main ; vos propres cotes sont conservées lors de la mise à jour.
 Terms of use => Conditions d'utilisation
 The plugin checks only the detailing: edge distances, bolt spacing, weld legs. Verify the resistance of the connection by calculation. => Le plugin ne vérifie que les dispositions constructives : pinces, entraxes des boulons, côtés des soudures. Vérifiez la résistance de l'assemblage par le calcul.
 Ook Steel is made to make the work of a designer easier and faster. The plugin is free and may be used without limits, also in commercial projects. It may be sold or included in commercial products only with the author's permission. => Ook Steel est conçu pour faciliter et accélérer le travail du projeteur. Le plugin est gratuit et utilisable sans limites, y compris dans des projets commerciaux. Sa vente ou son intégration dans des produits commerciaux n'est possible qu'avec l'autorisation de l'auteur.
@@ -1433,7 +1401,6 @@ In use now => Utilisé actuellement
 Other copies => Autres copies
 Version => Version
 Add dimensions => Ajouter des cotes
-Bolts, plates and gaps in the open view made with Node Views. Choose the dimension type. => Boulons, platines et jeux dans la vue ouverte créée avec Node Views. Choisissez le type de cote.
 Remove the dimensions of the plugin => Supprimer les cotes du plugin
 Revit did not accept the dimensions. => Revit n'a pas accepté les cotes.
 The project has no linear dimension type. => Le projet n'a pas de type de cote linéaire.
@@ -1443,7 +1410,6 @@ Dimensions: open a view, then press Dimensions on the ribbon. => Cotes : ouvrez 
 Dimension type => Type de cote
 The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Le bouton Dimensions utilisera désormais ce type. Pour le changer : la flèche sous le bouton. Pour enlever les cotes : Connection Templates → « Ajouter des cotes ».
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Les boulons de cet assemblage viennent d'une ancienne version et ne peuvent pas être cotés. Ouvrez l'assemblage avec Edit Connection, appuyez sur OK, puis ajoutez de nouveau les cotes.
-
 # ---- v121 ----
 Plate clears the column stiffeners beside it: free => Platine dégagée des raidisseurs de poteau voisins : marge
 Bolt heads clear the column stiffeners of the other beam and their welds => Têtes de boulons dégagées des raidisseurs de poteau de l'autre poutre et de leurs soudures
@@ -1568,3 +1534,19 @@ Web stiffeners over the column web => Raidisseurs d'âme au-dessus de l'âme du 
 no bolts through the column, the easiest to erect => pas de boulons à travers le poteau, le plus simple à monter
 the usual frame: rigid main beams, pinned secondary ones => ossature courante : poutres principales rigides, secondaires articulées
 the usual ridge: beams bolted together over the column, purlins pass over them => faîtage courant : poutres boulonnées entre elles sur le poteau, les pannes passent dessus
+upper edge along the stiffener => le bord supérieur le long du raidisseur
+lower edge along the stiffener => le bord inférieur le long du raidisseur
+column stiffener: cut its ends parallel to the column flanges by hand => raidisseur du poteau : coupez ses extrémités à la main, parallèlement aux semelles du poteau
+Its level flange plates would meet the inclined column stiffeners of => Ses couvre-joints horizontaux rencontreraient les raidisseurs inclinés du poteau de
+Take P1w for this beam => Prenez P1w pour cette poutre
+Click a colour to change it => Cliquez sur une couleur pour la modifier
+Colour all => Tout colorer
+Connection plates => Platines
+One colour for every kind of part, the same in all models => Une couleur par type de pièce, la même dans tous les modèles
+Placed in the model => Nombre dans le modèle
+There are no columns, beams or connection parts in this model. => Ce modèle ne contient ni poteaux, ni poutres, ni pièces d'assemblage.
+Ticked: the type is coloured => Coché : le type est coloré
+Columns => Poteaux
+Beams => Poutres
+Stiffeners => Raidisseurs
+Haunches => Jarrets

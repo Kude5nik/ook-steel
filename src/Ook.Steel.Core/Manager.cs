@@ -29,7 +29,7 @@ namespace Ook.Steel.Core
                 }
                 ManagerWindow w = null;
                 var all = ConnectionStore.All(doc);
-                w = new ManagerWindow(() => Load(doc), () => sel.Count, all.Count, Status.Shown(doc, doc.ActiveView, all), (a, row, only) => Act(uidoc, w, a, row, only ? sel : null), () => Schedules.Offers(doc), () => NodeViews.DimensionOffers(doc));
+                w = new ManagerWindow(() => Load(doc), () => sel.Count, all.Count, Status.Shown(doc, doc.ActiveView, all), (a, row, only) => Act(uidoc, w, a, row, only ? sel : null), () => Schedules.Offers(doc));
                 w.ShowDialog();
                 return Result.Succeeded;
             }

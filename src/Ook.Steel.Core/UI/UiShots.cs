@@ -77,7 +77,7 @@ namespace Ook.Steel.Core.UI
                 (new NodeViewOptions { Name = Lang.T("Node") + " 2", Scale = 50, Rotate = true, UseBox = true, Sides = new List<string> { "Front", "Right", "Top" } }, 12.5, false, false, true, true, "node-views-box")
             }) Shot(new NodeViewsWindow(o, u => a, col, s => null, s => has, box, forced), folder, file);
             var lang = Lang.Code;
-            try { foreach (var code in new[] { "en", "ru", "de", "fr", "pl" }) { Lang.Set(code); Shot(new ManagerWindow(() => Manager.Load(doc), () => 2, 5, true, (a, r, o) => false, () => new List<ScheduleOffer>(), () => new List<ScheduleOffer>()), folder, "templates-" + code); } }
+            try { foreach (var code in new[] { "en", "ru", "de", "fr", "pl" }) { Lang.Set(code); Shot(new ManagerWindow(() => Manager.Load(doc), () => 2, 5, true, (a, r, o) => false, () => new List<ScheduleOffer>()), folder, "templates-" + code); } }
             finally { Lang.Set(lang); }
             try { foreach (var code in new[] { "ru", "de" }) { Lang.Set(code); Shot(new DimensionTypeWindow(NodeAnnotations.Types(doc).Select(t => new ScheduleOffer { Key = t.UniqueId, Label = t.Name, Enabled = true }).ToList(), NodeAnnotations.Types(doc).Last().UniqueId), folder, "dimtype-" + code); } }
             finally { Lang.Set(lang); }
@@ -86,7 +86,7 @@ namespace Ook.Steel.Core.UI
             return Result.Succeeded;
         }
 
-        static void Shot(Window w, string folder, string name, Action<Window> act = null)
+        public static void Shot(Window w, string folder, string name, Action<Window> act = null)
         {
             try
             {

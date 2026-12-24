@@ -25,6 +25,8 @@ namespace Ook.Steel.BeamColumn
         public double At(BeamColumnCtx c) => Along == null ? Z : Z + M * U.Mm((c.Pc - c.ColAxisPt).DotProduct(Along));
         public double Lo => Z - T / 2;
         public double Hi => Z + T / 2;
+        /// <summary>How much higher and lower than on the axis an inclined plate reaches at this distance from it.</summary>
+        public double Spread(double half) => Along == null ? 0 : Math.Abs(M) * half;
     }
 
     /// <summary>What other connections at the same column have between its flanges.</summary>
@@ -93,7 +95,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         static string Meets(Near near, List<ColumnPlate> own) => near == null ? null :
-            near.Beams.Where(b => own.Any(r => (r.Side == 0 || b.side == r.Side) && r.Hi > b.lo + 0.5 && r.Lo < b.hi - 0.5)).Select(b => b.code).FirstOrDefault();
+            near.Beams.Where(b => own.Any(r => (r.Side == 0 || b.side == r.Side) && r.Hi + r.Spread(100) > b.lo + 0.5 && r.Lo - r.Spread(100) < b.hi - 0.5)).Select(b => b.code).FirstOrDefault();
 
         static List<ColumnPlate> PlatesOf(IConnectionType t, object ctx, ParamSet p)
         {
@@ -271,17 +273,19 @@ namespace Ook.Steel.BeamColumn
             }
             if (Beside.AtWeb(type.Kind))
             {
+                double wide = U.Mm(one.Bm.B) / 2;
                 foreach (var b in BeamsOf(type, ctx, def))
-                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == b.side) && r.Hi > b.lo + 0.5 && r.Lo < b.hi - 0.5) is ColumnPlate r1)
+                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == b.side) && r.Hi + r.Spread(wide) > b.lo + 0.5 && r.Lo - r.Spread(wide) < b.hi - 0.5) is ColumnPlate r1)
                         return (r1.Cap ? $"The beam would run between the column flanges into the cap plate of {r1.Code}. Take P1w, or a beam that lies lower" : $"The beam would run between the column flanges into the plates of {r1.Code}. Take P1w, or switch off the column stiffeners there", null);
                 return (null, null);
             }
             var own = PlatesOf(type, ctx, def);
             if (own.FirstOrDefault(r => r.OfBeam) is ColumnPlate mine)
             {
+                double wide = (one.ColFlangeInHi - one.ColFlangeInLo) / 2;
                 foreach (var a in own.Where(r => r.OfBeam))
-                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == a.Side) && r.Hi > a.Lo + 0.5 && r.Lo < a.Hi - 0.5) is ColumnPlate r1)
-                        return ($"Its flange plates would meet the column stiffeners of {r1.Code}. Switch the stiffeners off there to use this type", null);
+                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == a.Side) && r.Hi + r.Spread(wide) > a.Lo + 0.5 && r.Lo - r.Spread(wide) < a.Hi - 0.5) is ColumnPlate r1)
+                        return (r1.Along != null && Math.Abs(r1.M) > 1e-4 ? $"Its level flange plates would meet the inclined column stiffeners of {r1.Code}. Take P1w for this beam" : $"Its flange plates would meet the column stiffeners of {r1.Code}. Switch the stiffeners off there to use this type", null);
                 own = own.Where(r => !r.OfBeam).ToList();   // its stiffeners on the other side of the web
             }
             if (!(Meets(near, own) is string code)) return (null, null);
@@ -304,7 +308,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var b in Around(doc, me.Column, mine))
             {
                 BeamColumnCtx c;
-                try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b }); }
+                try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b }, true); }
                 catch (Exception) { continue; }   // does not end at the side of this column
                 if (U.Mm((c.Pc - zero).DotProduct(me.Up)) + c.yTop > under) return true;
             }
@@ -318,7 +322,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var b in Around(doc, me.Column, me.Beam.Id))
             {
                 BeamColumnCtx c;
-                try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b }); }
+                try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b }, true); }
                 catch (Exception) { continue; }
                 double d = Z(me, c.Pc) - zero;
                 if (c.N.DotProduct(me.N) < -0.5 && d + c.yTop > me.yBot && d + c.yBot < me.yTop) return true;
@@ -332,7 +336,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var b in Around(doc, me.Column, me.Beam.Id))
                 try
                 {
-                    var c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b });
+                    var c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b }, true);
                     if (c.N.DotProduct(me.N) < -0.9 && Math.Abs(Z(me, c.Pc) + c.yTop - zero - me.yTop) < 300) l.Add(c);
                 }
                 catch (Exception) { }

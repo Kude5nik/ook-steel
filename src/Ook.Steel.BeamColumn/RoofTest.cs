@@ -24,6 +24,7 @@ namespace Ook.Steel.BeamColumn
             yield return new Case { On = true, A = 10, B = -10 };
             foreach (var a in new[] { -5.0, -12, -25 }) yield return new Case { A = a, B = a, Drop = a < -20 ? 60 : 0 };
             foreach (var a in new[] { 5.0, 12, 25 }) yield return new Case { A = a, B = -a, Drop = a > 6 ? 120 : 0, Channel = a == 12 };
+            foreach (var d in new[] { 0.0, 28, 140 }) yield return new Case { Drop = d };
             yield return new Case { Sec = -8 }; yield return new Case { Sec = 8 }; yield return new Case { Sec = -8, Drop = 100, Channel = true };
         }
 

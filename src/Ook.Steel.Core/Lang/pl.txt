@@ -406,23 +406,8 @@ All plans => Wszystkie rzuty
 All sections and elevations => Wszystkie przekroje i elewacje
 Change colour… => Zmień kolor…
 Every type of columns, framing and structural connections gets its own colour through a view filter. => Każdy typ słupów, belek i połączeń otrzymuje własny kolor przez filtr widoku.
-Give a colour to every placed type that has none => Nadaj kolor każdemu umieszczonemu typowi bez koloru
 If a view template controls filters, the colours are added to the template. Colours show at Medium and Fine detail level. => Jeśli filtrami steruje szablon widoku, kolory są dodawane do szablonu. Kolory widać przy średnim i wysokim poziomie szczegółowości.
-Materials and parameters are not changed. Existing colours stay as they are; new types get the next free colour of the palette. => Materiały i parametry nie są zmieniane. Istniejące kolory pozostają; nowe typy dostają kolejny wolny kolor palety.
-Palette colour => Kolor z palety
-Remove colour => Usuń kolor
-Select all => Zaznacz wszystko
-Select none => Odznacz wszystko
-Show only types placed in the model => Tylko typy umieszczone w modelu
 Show the colours in: => Pokaż kolory w:
-Switch the active view to Hidden Line (colours are not shown in Realistic style) => Przełącz aktywny widok na Linie ukryte (w stylu realistycznym kolory nie są widoczne)
-Tick one or more types first. => Najpierw zaznacz jeden lub więcej typów.
-Undo changes => Cofnij zmiany
-new colour => nowy kolor
-no colour => bez koloru
-palette colour => kolor z palety
-remove colour => usuń kolor
-Delete colour filters of types that no longer exist => Usuń filtry kolorów typów, których już nie ma
 The model has no solid fill pattern. => Model nie ma wzoru pełnego wypełnienia.
 Apply => Zastosuj
 Sections => Profile
@@ -541,7 +526,6 @@ Haunch web weld => Spoina środnika skosu
 Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled) => Pas skosu do blachy i do pasa belki: spoiny czołowe z pełnym przetopem (nie modelowane)
 Some parts were not created => Niektóre części nie zostały utworzone
 Stiffeners kept clear of the column root radius (no corner snipes) => Żebra odsunięte od promienia wyokrąglenia słupa (bez ścięcia narożników)
-
 # ---- dimensions window, beam reach (2026-12-20) ----
 Pitch => Rozstaw
 Thickness => Grubość
@@ -556,7 +540,6 @@ Click a field: its size lights up here => Kliknij pole: jego wymiar zostanie tu 
 lengthened along its axis to reach the column => wydłużona wzdłuż osi do słupa
 The beam end is more than => Koniec belki jest dalej niż
 mm away from the column face. => mm od lica słupa.
-
 Bolt to plate edge (vertical) => Odległość śruby od krawędzi blachy (pion)
 Bolt to plate edge (horizontal) => Odległość śruby od krawędzi blachy (poziom)
 Number of bolts => Liczba śrub
@@ -607,7 +590,6 @@ already has a connection: delete it first. => ma już węzeł: najpierw go usuń
 Common bolts: beam tops at the same level, difference => Wspólne śruby: górne krawędzie belek na jednym poziomie, różnica
 Common bolts: beam webs in one line, offset => Wspólne śruby: środniki belek w jednej linii, przesunięcie
 Select the column and a beam. => Wybierz słup i belkę.
-
 # ---- Rura kwadratowa (H1–H3) ----
 Fin plate to square tube => Blacha węzłowa do rury kwadratowej
 Through fin plate (square tube) => Blacha przechodząca przez rurę kwadratową
@@ -630,7 +612,6 @@ Local bending of the tube wall (t0 = => Miejscowe zginanie ścianki rury (t0 =
 Slots in the column for the through plate were not created. => Szczeliny w słupie dla blachy przechodzącej nie zostały utworzone.
 (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (przebicie ścianki rury, EN 1993-1-8 tablica 7.13; fy
 from the column material) => z materiału słupa)
-
 # ---- Square tube rigid (S1–S3) ----
 External diaphragms, bolted flange plates (square tube) => Przepony zewnętrzne, nakładki pasów na śruby (rura kwadratowa)
 Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate. => Sztywny. Pierścienie przepon przyspawane wokół rury, przykręcone do pasów belki; środnik na blasze węzłowej.
@@ -675,7 +656,6 @@ Stub web + welds => Środnik wspornika + spoiny
 Stub web => Środnik wspornika
 Slots in the column for the diaphragm were not created. => Wycięcia w słupie pod przeponę nie zostały utworzone.
 Slots for the diaphragm were not created: the column is not a family instance. => Wycięcia pod przeponę nie zostały utworzone: słup nie jest wystąpieniem rodziny.
-
 # ---- Round tube rigid (C1–C3) ----
 External ring diaphragms, bolted flange plates (round tube) => Przepony pierścieniowe zewnętrzne, nakładki na śruby (rura okrągła)
 Rigid. Ring diaphragms welded round the tube, bolted to the beam flanges; web on a fin plate. => Sztywny. Przepony pierścieniowe przyspawane wokół rury, przykręcone do pasów belki; środnik na blasze czołowej.
@@ -700,7 +680,6 @@ at one face ≤ 3 (beam line off the tube centre: shape the web end) => z jednej
 on the tube D= => na rurze D=
 diaphragm ring => pierścień przepony
 The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Otwór na rurę w pierścieniu przepony jest większy niż rura: sprawdź pierścień w modelu.
-
 # ---- Status, ship marks, erection checks ----
 Erection: bolt nut clashes with => Montaż: nakrętka śruby koliduje z
 Erection: bolt head clashes with => Montaż: łeb śruby koliduje z
@@ -824,7 +803,6 @@ Top plate weld => Spoina blachy górnej
 Last used => Ostatnio używany
 Ook self test => Autotest Ook
 Stopping after the current connection… => Zatrzymanie po bieżącym węźle…
-
 # ---- Node views, replace, apply to all the same ----
 Node => Węzeł
 Node views => Widoki węzła
@@ -871,7 +849,6 @@ Connections rebuilt => Przebudowane połączenia
 Stopped by the user, the rest is unchanged. => Zatrzymane przez użytkownika, reszta bez zmian.
 The connection joins several beams, this subtype joins only one. => Połączenie łączy kilka belek, ten podtyp tylko jedną.
 No other connection type fits these members. => Żaden inny typ połączenia nie pasuje do tych elementów.
-
 Click the column or the beam, in any order. To place many connections at once, box-select the members before pressing the button. => Kliknij słup lub belkę, w dowolnej kolejności. Aby utworzyć wiele połączeń naraz, zaznacz elementy ramką przed naciśnięciem przycisku.
 Click the next member. => Kliknij następny element.
 connection created => połączenie utworzone
@@ -880,7 +857,6 @@ Undo: Ctrl+Z => Cofnij: Ctrl+Z
 All connection types… => Wszystkie typy połączeń…
 All connection types => Wszystkie typy połączeń
 In the model => W modelu
-
 # ---- Channel beams ----
 Full depth end plate to column web => Blacha czołowa na pełną wysokość do środnika słupa
 Pinned. Plate over the full beam depth, welded to the web and flanges, bolted to the column web between the flanges. => Przegubowy. Blacha o wysokości belki, spawana do środnika i pasów, przykręcona do środnika słupa między pasami.
@@ -909,7 +885,6 @@ Plate beyond the beam => Wysunięcie blachy poza belkę
 Plate beyond the beam (top and bottom) => Wysunięcie blachy poza belkę (góra i dół)
 room for the outer flange welds => miejsce na zewnętrzne spoiny pasów
 Beam as a column: it must be vertical (within => Belka jako słup: musi być pionowa (odchylenie najwyżej
-
 # ---- Column caps ----
 Two beams with bearing end plates on a cap plate => Dwie belki z blachami oporowymi na blasze głowicowej
 Pinned. Planed end plates bear on the cap plate at the column axis, bolted to each other through a shim; ribs on the column web under the plate. I-columns, horizontal beams. => Przegub. Strugane blachy czołowe opierają się na blasze głowicowej w osi słupa i są skręcone przez przekładkę; pod blachą żebra na środniku słupa. Słupy dwuteowe, belki poziome.
@@ -1073,7 +1048,6 @@ Fin plate of the deeper beam below a middle diaphragm => Blacha węzłowa wyższ
 : no room for a fin plate below the middle diaphragm => : brak miejsca na blachę pod środkową przeponą
 , lower fin plate: => , dolna blacha:
 : lower fin plate => : dolna blacha
-
 # ---- Sloped beams at the column side ----
 the axial part of the beam load grows, check the bolts and welds by calculation => rośnie osiowa część obciążenia belki, sprawdzić śruby i spoiny obliczeniowo
 Nuts clear the sloped beam flange => Nakrętki nie kolidują z pasem pochylonej belki
@@ -1107,10 +1081,8 @@ Seat projects beyond the end plate: t seat => Stolik wystaje poza blachę czoło
 t plate + 10 => t blachy + 10
 (even bearing under the end plate) => (równomierne oparcie blachy)
 The seat takes the shear, the bolts take the moment: lower edge of the end plate planed and tight on the seat; seat welds by calculation => Stolik przenosi siłę poprzeczną, śruby moment: dolna krawędź blachy czołowej strugana i ściśle oparta na stoliku; spoiny stolika według obliczeń
-Colours => Kolory
 By part role => Według roli elementu
 By section and thickness => Według przekroju i grubości
-Columns light grey, beams grey, stiffeners and diaphragms dark, connection plates and angles red, end plates and cap plates green, welds blue => Słupy jasnoszare, belki szare, żebra i przepony ciemne, blachy i kątowniki czerwone, blachy czołowe i głowicowe zielone, spoiny niebieskie
 Every section and every plate thickness has a colour of its own => Każdy przekrój i każda grubość blachy ma własny kolor
 The colours in the model are replaced by the colours of this mode. => Kolory w modelu zostaną zastąpione kolorami tego trybu.
 Some plates have no role yet: they were built by an older version. Rebuild their connections to tell the parts apart. => Część blach nie ma jeszcze roli: powstały w starszej wersji. Przebuduj ich węzły, aby rozróżnić elementy.
@@ -1145,7 +1117,6 @@ the tube wall is slender => ścianka rury jest smukła
 the plate passes through both walls => blacha przechodzi przez obie ścianki
 the usual rigid joint to a column web => typowy węzeł sztywny do środnika słupa
 bolts on both sides of the column carry the moment => śruby po obu stronach słupa przenoszą moment
-
 # ---- v104 ----
 (closer: haunch, or beams of one depth) => (bliżej: skos lub belki o jednej wysokości)
 (depth difference => (różnica wysokości
@@ -1374,9 +1345,6 @@ Check all connections again => Sprawdź ponownie wszystkie węzły
 Colours them in the open view: green, yellow, red => Koloruje je w otwartym widoku: zielony, żółty, czerwony
 Switch off the check colours => Wyłącz kolory sprawdzania
 To remove the colours, open Connection Templates again. => Aby usunąć kolory, otwórz ponownie Connection Templates.
-Colour everything => Pokoloruj wszystko
-Gives every section, plate, bolt and weld of the model that has no colour the standard one and closes the window => Nadaje standardowy kolor każdemu profilowi, blasze, śrubie i spoinie modelu bez koloru i zamyka okno
-They stand outside the picture. In crowded nodes move some of them by hand; your own dimensions stay when the views are updated. => Stoją poza rysunkiem. W gęstych węzłach część trzeba przesunąć ręcznie; własne wymiary pozostają przy aktualizacji widoków.
 Terms of use => Warunki użytkowania
 The plugin checks only the detailing: edge distances, bolt spacing, weld legs. Verify the resistance of the connection by calculation. => Wtyczka sprawdza tylko konstruowanie: odległości od krawędzi, rozstaw śrub, boki spoin. Nośność węzła sprawdź obliczeniowo.
 Ook Steel is made to make the work of a designer easier and faster. The plugin is free and may be used without limits, also in commercial projects. It may be sold or included in commercial products only with the author's permission. => Ook Steel powstał, aby ułatwić i przyspieszyć pracę projektanta. Wtyczka jest bezpłatna i można jej używać bez ograniczeń, także w projektach komercyjnych. Sprzedaż lub włączenie do produktów komercyjnych tylko za zgodą autora.
@@ -1433,7 +1401,6 @@ In use now => Teraz w użyciu
 Other copies => Inne kopie
 Version => Wersja
 Add dimensions => Dodaj wymiary
-Bolts, plates and gaps in the open view made with Node Views. Choose the dimension type. => Śruby, blachy i szczeliny w otwartym widoku z Node Views. Wybierz typ wymiaru.
 Remove the dimensions of the plugin => Usuń wymiary wtyczki
 Revit did not accept the dimensions. => Revit nie przyjął wymiarów.
 The project has no linear dimension type. => Projekt nie ma typu wymiaru liniowego.
@@ -1443,7 +1410,6 @@ Dimensions: open a view, then press Dimensions on the ribbon. => Wymiary: otwór
 Dimension type => Typ wymiaru
 The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Przycisk Dimensions będzie odtąd używał tego typu. Zmiana typu: strzałka pod przyciskiem. Usunięcie wymiarów: Connection Templates → „Dodaj wymiary”.
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Śruby tego węzła pochodzą ze starszej wersji i nie można ich zwymiarować. Otwórz węzeł przez Edit Connection, naciśnij OK, a potem dodaj wymiary ponownie.
-
 # ---- v121 ----
 Plate clears the column stiffeners beside it: free => Blacha poza sąsiednimi żebrami słupa: zapas
 Bolt heads clear the column stiffeners of the other beam and their welds => Łby śrub poza żebrami słupa drugiej belki i ich spoinami
@@ -1568,3 +1534,19 @@ Web stiffeners over the column web => Żebra środnika nad środnikiem słupa
 no bolts through the column, the easiest to erect => brak śrub przez słup, najłatwiejsze w montażu
 the usual frame: rigid main beams, pinned secondary ones => typowa rama: belki główne sztywno, drugorzędne przegubowo
 the usual ridge: beams bolted together over the column, purlins pass over them => typowa kalenica: belki skręcone nad słupem, płatwie przechodzą górą
+upper edge along the stiffener => górnej krawędzi wzdłuż żebra
+lower edge along the stiffener => dolnej krawędzi wzdłuż żebra
+column stiffener: cut its ends parallel to the column flanges by hand => żebro słupa: przytnij jego końce ręcznie równolegle do pasów słupa
+Its level flange plates would meet the inclined column stiffeners of => Jej poziome nakładki trafiłyby na nachylone żebra słupa węzła
+Take P1w for this beam => Weź P1w dla tej belki
+Click a colour to change it => Kliknij kolor, aby go zmienić
+Colour all => Pokoloruj wszystkie
+Connection plates => Blachy
+One colour for every kind of part, the same in all models => Każdy rodzaj części ma swój kolor, taki sam we wszystkich modelach
+Placed in the model => Sztuk w modelu
+There are no columns, beams or connection parts in this model. => W tym modelu nie ma słupów, belek ani części węzłów.
+Ticked: the type is coloured => Zaznaczone: typ jest pokolorowany
+Columns => Słupy
+Beams => Belki
+Stiffeners => Żebra
+Haunches => Skosy

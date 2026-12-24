@@ -35,7 +35,7 @@ namespace Ook.Steel.BeamColumn
         public static void Build(Document doc, BeamColumnCtx c, bool top, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes)
         {
             var t = CapCtx.Of(c); var s = Mid(t, top); var col = c.Col; double r = c.ColR, m = Math.Abs(s.M);
-            double len = Math.Floor((t.CD - 2 * t.Tf) / s.K - tst * m);   // both ends square to the plate, between plumb flanges
+            double half = t.CD / 2 - t.Tf, lean = s.Vb.DotProduct(s.Ah), len = Math.Ceiling(2 * half / s.K + tst * m + 2);   // the ends are cut plumb, along the column flanges
             foreach (int side in new[] { 1, -1 })
             {
                 var Wd = col.W * side; double web = U.Mm(side > 0 ? col.Web2 : -col.Web1), w = U.Mm(side > 0 ? col.WMax : -col.WMin) - web;
@@ -46,16 +46,20 @@ namespace Ook.Steel.BeamColumn
                 try { st = Place.Plate(doc, null, f, len, w, tst, f.P(len / 2, w / 2, 0)).As(PartRole.Rib); }
                 catch (Exception ex) { Log.Write("Inclined stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                 rec.Parts.Add(st.Id); doc.Regenerate();
+                foreach (int e in new[] { 1, -1 })
+                    if (!Place.CutByPlane(doc, st, s.B0 + s.Ah * U.Ft(e * half) + Wd * U.Ft(web + w / 2), s.Ah * e, c.Up, false)) notes.Add("column stiffener: cut its ends parallel to the column flanges by hand");
                 bool coped = ExtendedEndPlate.FitToRoot(doc, st, (FamilyInstance)c.Column, Wd, w, r, "column");
                 if (!welds) continue;
                 foreach (int face in new[] { 1, -1 })
                 {
                     double n = face > 0 ? tst : 0; var nn = f.N * face;
+                    double End(int e) => len / 2 + (e * half - (n - tst / 2) * lean) / s.K;   // where this face of the plate meets the column flange
+                    double u0 = End(-1), u1 = End(1);
                     // where the plate leans over the flange, the weld moves off it by kf·tanθ
                     double a = -face * s.M < 0 ? kf * m : 0, b = -face * s.M > 0 ? kf * m : 0;
-                    CapParts.Weld(doc, st, f.P(a, r, n), Wd, nn, f.U, w - r, kf, site, rec, notes);
-                    CapParts.Weld(doc, st, f.P(len - b, r, n), Wd, nn, -f.U, w - r, kf, site, rec, notes);
-                    CapParts.Weld(doc, st, f.P(r, coped || r < 0.5 ? 0 : r, n), f.U, nn, Wd, len - 2 * r, kf, site, rec, notes);
+                    CapParts.Weld(doc, st, f.P(u0 + a, r, n), Wd, nn, f.U, w - r, kf, site, rec, notes);
+                    CapParts.Weld(doc, st, f.P(u1 - b, r, n), Wd, nn, -f.U, w - r, kf, site, rec, notes);
+                    CapParts.Weld(doc, st, f.P(u0 + r, coped || r < 0.5 ? 0 : r, n), f.U, nn, Wd, u1 - u0 - 2 * r, kf, site, rec, notes);
                 }
             }
         }

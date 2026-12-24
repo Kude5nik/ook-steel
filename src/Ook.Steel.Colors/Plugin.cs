@@ -12,7 +12,7 @@ namespace Ook.Steel.Colors
     {
         public void Register()
         {
-            Loader.Commands["SectionColors"] = Run;
+            Loader.Commands["SectionColors"] = Run; Loader.Commands["ColorsShots"] = Shots;
             SelfTest.Paint = ColorService.PaintByRole;
             Loader.Commands["ColorsTest"] = ui => ColorsTest.Run(ui); Loader.Commands["ColorsTestFile"] = ui => ColorsTest.Run(ui, false);
             // colours are switched on and off only with the Section Colors button (Pavel 2026-12-22); in a coloured model a new connection is completed (2026-12-23)
@@ -20,6 +20,33 @@ namespace Ook.Steel.Colors
         }
 
         static void OnBuilt(Document doc, Ook.Steel.Core.Storage.ConnectionRecord rec) => ColorService.AfterBuild(doc, rec);
+
+        /// <summary>Developer command: pictures of the window for both schemes, nothing is changed.</summary>
+        static Result Shots(UIApplication ui)
+        {
+            var doc = ui.ActiveUIDocument.Document; var folder = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.PathName), "ui-shots"); System.IO.Directory.CreateDirectory(folder); var lang = Lang.Code;
+            try
+            {
+                foreach (var code in new[] { "ru", "en", "de" })
+                    foreach (var m in new[] { ColorMode.Role, ColorMode.Section }) { Lang.Set(code); UiShots.Shot(new ColorsWindow(x => RowsOf(doc, x, null, new Dictionary<string, ColorEntry>()), m, false), folder, $"colors-{code}-{m}"); }
+            }
+            finally { Lang.Set(lang); }
+            Log.Write("Colors shots: done"); return Result.Succeeded;
+        }
+
+        /// <summary>The lines of the window: every type, its colour in the model and the colour the scheme gives it.</summary>
+        static List<ColorRow> RowsOf(Document doc, ColorMode m, ColorMode? now, Dictionary<string, ColorEntry> map)
+        {
+            var targets = ColorService.AllTargets(doc, m); var off = ColorService.Removed(doc); bool anew = now != null && m != now;   // another mode: the model is coloured anew, every placed part gets the colour of that mode
+            var rows = targets.Select(t => new ColorRow { Target = t, Off = !anew && off.Contains(t.Key), Current = !anew && map.TryGetValue(t.Key, out var e) ? e.Color : (Rgb?)null }).ToList();
+            // the first bolt colour of the role mode was too light: such models are given the new one
+            foreach (var r in rows.Where(r => m == ColorMode.Role && r.Target.Group == ColorGroup.Bolt && r.Current?.Packed == Palette.OldRoleBolt.Packed)) r.Current = null;
+            // the colours the scheme hands out, shown before they are applied: in the order Apply gives them
+            var next = anew ? new Dictionary<string, ColorEntry>() : new Dictionary<string, ColorEntry>(map);
+            foreach (var r in rows.Where(r => r.Target.Count > 0 && !r.Current.HasValue && !r.Off)) { next.Remove(r.Target.Key); r.Next = ColorService.NextColor(r.Target, next, m); next[r.Target.Key] = new ColorEntry { Key = r.Target.Key, Color = r.Next.Value }; }
+            foreach (var r in rows.Where(r => !r.Next.HasValue)) r.Next = r.Current ?? ColorService.NextColor(r.Target, next, m);
+            return rows;
+        }
 
         public static Result Run(UIApplication uiapp)
         {
@@ -31,16 +58,13 @@ namespace Ook.Steel.Colors
                 var map = ColorService.Load(doc);
                 var now = ColorService.ModeOf(doc);
                 var orphans = new List<ColorEntry>();
-                List<ColorRow> RowsOf(ColorMode m)
+                List<ColorRow> Rows(ColorMode m)
                 {
                     var targets = ColorService.AllTargets(doc, m);
                     if (m == (now ?? m)) { var keys = new HashSet<string>(targets.Select(t => t.Key)); orphans = map.Values.Where(v => !keys.Contains(v.Key) && !PartRole.All.Contains(v.Key.StartsWith("R|", StringComparison.Ordinal) ? v.Key.Substring(2) : "")).ToList(); }
-                    // another mode: the model is coloured anew, every placed part gets the colour of that mode
-                    if (now != null && m != now) return targets.Select(t => new ColorRow { Target = t, Action = t.Count > 0 ? RowAction.Palette : RowAction.None }).ToList();
-                    return targets.Select(t => new ColorRow { Target = t, Current = map.TryGetValue(t.Key, out var e) ? e.Color : (Rgb?)null,
-                        Action = m == ColorMode.Role && t.Group == ColorGroup.Bolt && e != null && e.Color.Packed == Palette.OldRoleBolt.Packed ? RowAction.Palette : RowAction.None }).ToList();
+                    return RowsOf(doc, m, now, map);
                 }
-                var win = new ColorsWindow(RowsOf, now, map.Count > 0);
+                var win = new ColorsWindow(Rows, now, map.Count > 0);
                 win.PickColor = start =>
                 {
                     using (var dlg = new ColorSelectionDialog())
@@ -69,11 +93,11 @@ namespace Ook.Steel.Colors
                 var toDelete = new List<ElementId>(); var mode = w.Mode;
                 // views that show colours now keep showing them
                 var coloured = ColorService.ColoredHolders(doc, map);
-                var off = w.Everything || otherMode ? new HashSet<string>() : ColorService.Removed(doc);
+                var off = otherMode ? new HashSet<string>() : ColorService.Removed(doc);
                 if (otherMode) { toDelete.AddRange(map.Values.Select(v => v.FilterId)); removed += map.Count; map.Clear(); }
                 foreach (var r in w.Rows.Where(r => r.Action == RowAction.Remove && map.ContainsKey(r.Target.Key)))
                 { toDelete.Add(map[r.Target.Key].FilterId); map.Remove(r.Target.Key); removed++; off.Add(r.Target.Key); }
-                if (w.RemoveUnused && !otherMode) foreach (var o in orphans) { toDelete.Add(o.FilterId); map.Remove(o.Key); removed++; }
+                if (!otherMode) foreach (var o in orphans) { toDelete.Add(o.FilterId); map.Remove(o.Key); removed++; }
 
                 // explicit colours first, then palette colours, so the palette skips colours just chosen
                 foreach (var r in w.Rows.Where(r => r.Action == RowAction.SetColor))
@@ -86,15 +110,11 @@ namespace Ook.Steel.Colors
                     if (map.TryGetValue(r.Target.Key, out var e))
                     {
                         map.Remove(r.Target.Key);                       // exclude its own colour from "used"
-                        e.Color = ColorService.NextColor(r.Target, map, mode);
+                        e.Color = r.Next ?? ColorService.NextColor(r.Target, map, mode);
                         map[r.Target.Key] = e; changed++;
                     }
-                    else { map[r.Target.Key] = ColorService.CreateFilter(doc, r.Target, ColorService.NextColor(r.Target, map, mode)); created++; }
+                    else { map[r.Target.Key] = ColorService.CreateFilter(doc, r.Target, r.Next ?? ColorService.NextColor(r.Target, map, mode)); created++; }
                 }
-                if (w.ColorNew)
-                    foreach (var r in w.Rows.Where(r => r.Target.Count > 0 && r.Action == RowAction.None && !map.ContainsKey(r.Target.Key)))
-                    { map[r.Target.Key] = ColorService.CreateFilter(doc, r.Target, ColorService.NextColor(r.Target, map, mode)); created++; }
-
                 if (removed > 0 && !w.Rows.Any(r => r.Target.Count > 0 && map.ContainsKey(r.Target.Key)))
                 {
                     // the last colour that can be seen was removed: the filters of roles without parts go too, the model has no colours any more
@@ -119,7 +139,7 @@ namespace Ook.Steel.Colors
                 if (w.ToActive && ColorService.CanColor(doc.ActiveView)) Add(doc.ActiveView);
                 foreach (var h in coloured) holders[Ids.Value(h.Id)] = h;
                 foreach (var h in holders.Values) { ColorService.ApplyTo(doc, h, map.Values, true); views++; }
-                if (w.HiddenLine && ColorService.CanColor(doc.ActiveView)) ColorService.ShowColorsIn(doc.ActiveView);
+                if (w.ToActive && ColorService.CanColor(doc.ActiveView)) ColorService.ShowColorsIn(doc.ActiveView);
                 t.Commit();
             }
             Log.Write($"Colors window: {created} new, {changed} changed, {removed} removed, {views} views/templates updated");

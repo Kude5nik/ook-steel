@@ -107,14 +107,24 @@ namespace Ook.Steel.BeamColumn
             try { t.Analyze(doc, m); return "?"; } catch (OokException ex) { return ex.Message; }
         }
 
-        /// <summary>K4: stiffeners of the main beams whose place the flange plates of the secondary beams take.</summary>
+        /// <summary>K4: stiffeners of the main beams whose place the flange plates of the secondary beams take, and the column top: a cap plate when the
+        /// secondary beam lies low enough for it; at one height with the main beams the upper flange plates close the column top themselves.</summary>
         static ParamSet Shared(Document doc, BeamColumnCtx[] side, List<int> main, List<int> web, IList<Dictionary<IConnectionType, object>> ctxs)
         {
-            var set = new ParamSet(); if (main.Count == 0 || side[main[0]].SlopeDeg > 0.5) return set;   // sloped main beams: their stiffeners are inclined or stand at other heights
+            var set = new ParamSet(); if (main.Count == 0) return set;
             var r4 = T("FlangePlatesWeb"); var plates = new List<ColumnPlate>();
             foreach (int i in web)
                 if (ctxs[i].TryGetValue(r4, out var cx) && r4 is FlangePlates f) { var c = (BeamColumnCtx)cx; plates.AddRange(f.ColumnPlates(c, AutoSize.Defaults(r4, doc, c))); }
-            var m = side[main[0]]; double z = Between.Z(m, m.Pc);
+            if (plates.Count == 0) return set;
+            var m0 = side[main[0]]; var m = m0.Plumb(0); double z = Between.Z(m, m.Pc), top = z + m.yTop; bool through = InclinedRib.Suits(doc, m0);
+            var ups = plates.Where(r => r.OfBeam).GroupBy(r => r.Side).Select(g => g.Max(r => r.Hi)).ToList(); var t = CapCtx.Of(m0);
+            if (Capped.AtColumnTop(doc, t))
+            {
+                double under = top - Math.Max(12, m.tfTop) - 5 - (through ? Math.Tan(m0.SlopeDeg * Math.PI / 180) * t.CD : 0);
+                if (ups.All(h => h <= under - 60)) set.Set("capS", true);
+                else if (!through && ups.All(h => Math.Abs(h - top) <= 35)) { set.Set("capS", true); set.Set("capNo", true); set.Set("capOwn", false); set.Set("skipTop", true); }
+            }
+            if (through) return set;   // these stiffeners follow the slope
             bool Near(double level) => plates.Any(r => r.Hi + 25 > level && r.Lo - 25 < level);
             if (Near(z + m.yTop - m.tfTop / 2)) set.Set("skipTop", true);
             if (Near(z + m.yBot + m.tfBot / 2)) set.Set("skipBot", true);

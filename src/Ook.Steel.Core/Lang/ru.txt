@@ -1,6 +1,5 @@
 # Ook Steel: русский интерфейс. Формат: English => Русский. Строка ищется целиком, иначе заменяются известные фразы внутри текста.
 # Длинные фразы имеют приоритет над короткими. Числа, id элементов и обозначения (d0, kf, tw) не переводятся.
-
 # ---- Общие окна ----
 Beam to Column => Балка к колонне
 Edit connection: => Изменить узел:
@@ -27,7 +26,6 @@ Revit warning => Предупреждение Revit
 Unknown command => Неизвестная команда
 Select the beam => Выберите балку
 Select the column => Выберите колонну
-
 # ---- Группы полей ----
 Bolts => Болты
 Bolt => Болт
@@ -47,7 +45,6 @@ Erection plate => Монтажная фасонка
 Column / beam => Колонна / балка
 Column web => Стенка колонны
 Beam web => Стенка балки
-
 # ---- Значения списков ----
 Shop => Заводской
 Site => Монтажный
@@ -56,7 +53,6 @@ Left => Слева
 None => Нет
 Web plate => Накладка на стенку
 Diagonal stiffeners => Диагональные рёбра
-
 # ---- Подтипы: названия ----
 Fin plate to column flange => Фасонка к полке колонны
 Fin plate to column web => Фасонка к стенке колонны
@@ -72,7 +68,6 @@ Welded beam to column flange => Балка на сварке к полке ко�
 Flange plates to column flange => Накладки поясов к полке колонны
 Flange plates to column web => Накладки поясов к стенке колонны
 Welded flange plates to column flange => Накладки поясов на сварке к полке колонны
-
 # ---- Подтипы: описания ----
 Pinned. Plate welded to the column flange, beam web bolted to it. => Шарнир. Фасонка приварена к полке колонны, стенка балки крепится к ней на болтах.
 Pinned. Extended plate welded to the column web, beam web bolted to it outside the column flanges. => Шарнир. Удлинённая фасонка приварена к стенке колонны, стенка балки крепится к ней на болтах за полками колонны.
@@ -88,7 +83,6 @@ Rigid. Beam flanges and web welded to the column flange, erection fin plate with
 Rigid. Plates on the beam flanges welded to the column flange and bolted to the beam; web on a fin plate; column stiffeners. => Жёсткий. Накладки на поясах балки приварены к полке колонны и прикручены к балке; стенка на фасонке; рёбра колонны.
 Rigid. Plates between the column flanges welded to the web and flanges, bolted to the beam flanges; web on a fin plate. => Жёсткий. Накладки между полками колонны приварены к стенке и полкам, прикручены к поясам балки; стенка на фасонке.
 Rigid. Plates welded to the column flange and to the beam flanges; web on a fin plate; column stiffeners. => Жёсткий. Накладки приварены к полке колонны и к поясам балки; стенка на фасонке; рёбра колонны.
-
 # ---- Поля ----
 Bolt size => Диаметр болтов
 Bolt length => Длина болтов
@@ -171,7 +165,6 @@ Plate + welds => Пластина + швы
 Seat + welds => Столик + швы
 Beam flanges + welds => Пояса балки + швы
 Flange plates + welds => Накладки поясов + швы
-
 # ---- Названия деталей в сообщениях ----
 Plate-to-column weld => Шов пластины к колонне
 Plate-to-beam web weld => Шов пластины к стенке балки
@@ -199,7 +192,6 @@ web plate => накладка на стенку
 diagonal stiffener => диагональное ребро
 flange plate not fitted to the column root radius => накладка не подогнана к радиусу сопряжения колонны
 stiffeners kept clear of the column root radius (no corner snipes) => рёбра отодвинуты от радиуса сопряжения колонны (без срезки углов)
-
 # ---- Проверки (фразы внутри сообщений) ----
 EN 1993-1-8 Tab. => EN 1993-1-8 табл.
 rotation capacity of a pinned joint => поворотная способность шарнирного узла
@@ -397,7 +389,6 @@ outstand => свес
 Room for a web plate between the column root radii => Место для накладки между радиусами колонны
 Supplementary web plate t => Накладка на стенку t
 column web tw => стенка колонны tw
-
 # ---- Семейства и швы на видах ----
 Weld family is not loaded. => Семейство шва не загружено.
 Face based generic model template not found. => Не найден шаблон «Обобщённая модель на основе грани».
@@ -413,7 +404,6 @@ Plate: host offset parameter not available. => Пластина: парамет�
 Bolt: length parameter not found. => Болт: не найден параметр длины.
 Host face for plate not found on element => Не найдена грань основы для пластины на элементе
 Host face for weld not found on element => Не найдена грань основы для шва на элементе
-
 # ---- Цвета сечений ----
 Section Colors => Цвета сечений
 New colours => Новые цвета
@@ -427,23 +417,8 @@ All plans => Все планы
 All sections and elevations => Все разрезы и фасады
 Change colour… => Изменить цвет…
 Every type of columns, framing and structural connections gets its own colour through a view filter. => Каждый тип колонн, балок и соединений получает свой цвет через фильтр вида.
-Give a colour to every placed type that has none => Дать цвет каждому размещённому типу без цвета
 If a view template controls filters, the colours are added to the template. Colours show at Medium and Fine detail level. => Если фильтрами управляет шаблон вида, цвета добавляются в шаблон. Цвета видны при среднем и высоком уровне детализации.
-Materials and parameters are not changed. Existing colours stay as they are; new types get the next free colour of the palette. => Материалы и параметры не меняются. Существующие цвета остаются; новые типы получают следующий свободный цвет палитры.
-Palette colour => Цвет палитры
-Remove colour => Убрать цвет
-Select all => Выбрать все
-Select none => Снять выбор
-Show only types placed in the model => Только типы, размещённые в модели
 Show the colours in: => Показать цвета на:
-Switch the active view to Hidden Line (colours are not shown in Realistic style) => Переключить активный вид в «Скрытые линии» (в реалистичном стиле цвета не видны)
-Tick one or more types first. => Сначала отметьте один или несколько типов.
-Undo changes => Отменить изменения
-new colour => новый цвет
-no colour => без цвета
-palette colour => цвет палитры
-remove colour => убрать цвет
-Delete colour filters of types that no longer exist => Удалить фильтры цветов для типов, которых уже нет
 The model has no solid fill pattern. => В модели нет образца сплошной заливки.
 Apply => Применить
 Sections => Профили
@@ -562,7 +537,6 @@ Haunch web weld => Шов стенки вута
 Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled) => Пояс вута к фланцу и к поясу балки: стыковые швы с полным проплавлением (не моделируются)
 Some parts were not created => Некоторые детали не созданы
 Stiffeners kept clear of the column root radius (no corner snipes) => Рёбра отодвинуты от радиуса сопряжения колонны (без срезки углов)
-
 # ---- dimensions window, beam reach (2026-12-20) ----
 Pitch => Шаг
 Thickness => Толщина
@@ -577,7 +551,6 @@ Click a field: its size lights up here => Нажмите на поле: его �
 lengthened along its axis to reach the column => удлинена по своей оси до колонны
 The beam end is more than => Торец балки дальше чем на
 mm away from the column face. => мм от грани колонны.
-
 Bolt to plate edge (vertical) => Расстояние от болта до края пластины (по вертикали)
 Bolt to plate edge (horizontal) => Расстояние от болта до края пластины (по горизонтали)
 Number of bolts => Количество болтов
@@ -628,7 +601,6 @@ already has a connection: delete it first. => уже имеет узел: сна
 Common bolts: beam tops at the same level, difference => Общие болты: верх балок на одной отметке, разница
 Common bolts: beam webs in one line, offset => Общие болты: стенки балок на одной оси, смещение
 Select the column and a beam. => Выберите колонну и балку.
-
 # ---- Квадратная труба (H1–H3) ----
 Fin plate to square tube => Фасонка к квадратной трубе
 Through fin plate (square tube) => Сквозная фасонка через квадратную трубу
@@ -651,7 +623,6 @@ Local bending of the tube wall (t0 = => Местный изгиб стенки �
 Slots in the column for the through plate were not created. => Прорези в колонне для сквозной пластины не созданы.
 (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (продавливание стенки трубы, EN 1993-1-8 табл. 7.13; fy
 from the column material) => по материалу колонны)
-
 # ---- Square tube rigid (S1–S3) ----
 External diaphragms, bolted flange plates (square tube) => Наружные диафрагмы, накладки на болтах (квадратная труба)
 Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate. => Жёсткий. Кольца-диафрагмы приварены вокруг трубы, крепятся к поясам балки на болтах; стенка на фасонке.
@@ -696,7 +667,6 @@ Stub web + welds => Стенка консоли + швы
 Stub web => Стенка консоли
 Slots in the column for the diaphragm were not created. => Вырезы в колонне под диафрагму не созданы.
 Slots for the diaphragm were not created: the column is not a family instance. => Вырезы под диафрагму не созданы: колонна не является экземпляром семейства.
-
 # ---- Round tube rigid (C1–C3) ----
 External ring diaphragms, bolted flange plates (round tube) => Наружные кольца-диафрагмы, накладки на болтах (круглая труба)
 Rigid. Ring diaphragms welded round the tube, bolted to the beam flanges; web on a fin plate. => Жёсткий. Кольца-диафрагмы приварены вокруг трубы, крепятся к поясам балки на болтах; стенка на фасонке.
@@ -721,7 +691,6 @@ at one face ≤ 3 (beam line off the tube centre: shape the web end) => с од�
 on the tube D= => на трубе D=
 diaphragm ring => кольцо диафрагмы
 The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Отверстие под трубу в кольце диафрагмы больше трубы: проверьте кольцо в модели.
-
 # ---- Status, ship marks, erection checks ----
 Erection: bolt nut clashes with => Монтаж: гайка болта задевает
 Erection: bolt head clashes with => Монтаж: головка болта задевает
@@ -912,7 +881,6 @@ Top plate weld => Шов верхней пластины
 Last used => Последний выбранный
 Ook self test => Автотест Ook
 Stopping after the current connection… => Останавливаю после текущего узла…
-
 # ---- Node views, replace, apply to all the same ----
 Node => Узел
 Node views => Виды узла
@@ -959,7 +927,6 @@ Connections rebuilt => Перестроено узлов
 Stopped by the user, the rest is unchanged. => Остановлено пользователем, остальные узлы не изменены.
 The connection joins several beams, this subtype joins only one. => Узел соединяет несколько балок, а этот подтип только одну.
 No other connection type fits these members. => Другие типы узлов к этим элементам не подходят.
-
 Click the column or the beam, in any order. To place many connections at once, box-select the members before pressing the button. => Щёлкните колонну или балку, в любом порядке. Чтобы сделать много узлов сразу, выделите элементы рамкой до нажатия кнопки.
 Click the next member. => Щёлкните следующий элемент.
 connection created => узел создан
@@ -968,7 +935,6 @@ Undo: Ctrl+Z => Отменить: Ctrl+Z
 All connection types… => Все типы узлов…
 All connection types => Все типы узлов
 In the model => В модели
-
 # ---- Балки из швеллера ----
 Full depth end plate to column web => Торцевой фланец на всю высоту к стенке колонны
 Pinned. Plate over the full beam depth, welded to the web and flanges, bolted to the column web between the flanges. => Шарнирный. Пластина на всю высоту балки, приварена к стенке и поясам, на болтах к стенке колонны между полками.
@@ -997,7 +963,6 @@ Plate beyond the beam => Выпуск пластины за балку
 Plate beyond the beam (top and bottom) => Выпуск пластины за балку (сверху и снизу)
 room for the outer flange welds => место для наружных швов поясов
 Beam as a column: it must be vertical (within => Балка вместо колонны: она должна быть вертикальной (отклонение не больше
-
 # ---- Column caps ----
 Two beams with bearing end plates on a cap plate => Две балки с опорными рёбрами на плите оголовка
 Pinned. Planed end plates bear on the cap plate at the column axis, bolted to each other through a shim; ribs on the column web under the plate. I-columns, horizontal beams. => Шарнирный. Строганые опорные рёбра балок стоят на плите по оси колонны и стянуты болтами через прокладку; под плитой рёбра на стенке колонны. Двутавровые колонны, горизонтальные балки.
@@ -1160,7 +1125,6 @@ Fin plate of the deeper beam below a middle diaphragm => Фасонка высо
 : no room for a fin plate below the middle diaphragm => : нет места для фасонки под средней диафрагмой
 , lower fin plate: => , нижняя фасонка:
 : lower fin plate => : нижняя фасонка
-
 # ---- Sloped beams at the column side ----
 the axial part of the beam load grows, check the bolts and welds by calculation => растёт осевая составляющая нагрузки балки, проверьте болты и швы расчётом
 Nuts clear the sloped beam flange => Гайки не задевают пояс наклонной балки
@@ -1194,10 +1158,8 @@ Seat projects beyond the end plate: t seat => Столик выступает з
 t plate + 10 => t фланца + 10
 (even bearing under the end plate) => (равномерное опирание фланца)
 The seat takes the shear, the bolts take the moment: lower edge of the end plate planed and tight on the seat; seat welds by calculation => Столик воспринимает поперечную силу, болты воспринимают момент: нижний торец фланца строгать и плотно пригнать к столику; швы столика по расчёту
-Colours => Цвета
 By part role => По роли детали
 By section and thickness => По сечению и толщине
-Columns light grey, beams grey, stiffeners and diaphragms dark, connection plates and angles red, end plates and cap plates green, welds blue => Колонны светло-серые, балки серые, рёбра и диафрагмы тёмные, накладки, пластины и уголки красные, фланцы и плиты оголовка зелёные, швы синие
 Every section and every plate thickness has a colour of its own => У каждого сечения и каждой толщины пластины свой цвет
 The colours in the model are replaced by the colours of this mode. => Цвета в модели будут заменены цветами этого режима.
 Some plates have no role yet: they were built by an older version. Rebuild their connections to tell the parts apart. => У части пластин ещё нет роли: они построены старой версией. Перестройте их узлы, чтобы детали различались по цвету.
@@ -1232,7 +1194,6 @@ the tube wall is slender => стенка трубы гибкая
 the plate passes through both walls => пластина проходит через обе стенки
 the usual rigid joint to a column web => обычный жёсткий узел к стенке колонны
 bolts on both sides of the column carry the moment => болты по обе стороны колонны воспринимают момент
-
 # ---- v104 ----
 Author => Автор
 Video => Видео
@@ -1400,9 +1361,6 @@ Check all connections again => Проверить все узлы снова
 Colours them in the open view: green, yellow, red => Красит их на открытом виде: зелёный, жёлтый, красный
 Switch off the check colours => Убрать цвета проверки
 To remove the colours, open Connection Templates again. => Чтобы убрать цвета, снова откройте Connection Templates.
-Colour everything => Раскрасить всё
-Gives every section, plate, bolt and weld of the model that has no colour the standard one and closes the window => Даёт стандартный цвет каждому сечению, пластине, болту и шву модели без цвета и закрывает окно
-They stand outside the picture. In crowded nodes move some of them by hand; your own dimensions stay when the views are updated. => Размеры стоят снаружи рисунка. В сложных узлах часть из них придётся подвинуть вручную. Ваши собственные размеры при обновлении видов сохраняются.
 Terms of use => Условия использования
 The plugin checks only the detailing: edge distances, bolt spacing, weld legs. Verify the resistance of the connection by calculation. => Плагин проверяет только конструирование: отступы, шаг болтов, катеты швов. Несущую способность узла проверяйте расчётом.
 Ook Steel is made to make the work of a designer easier and faster. The plugin is free and may be used without limits, also in commercial projects. It may be sold or included in commercial products only with the author's permission. => Ook Steel создан, чтобы облегчить и ускорить работу проектировщика. Плагин распространяется бесплатно, им можно пользоваться без ограничений, в том числе в коммерческих проектах. Продавать его или включать в коммерческие продукты можно только с разрешения автора.
@@ -1459,7 +1417,6 @@ In use now => Сейчас работает
 Other copies => Другие копии
 Version => Версия
 Add dimensions => Добавить размеры
-Bolts, plates and gaps in the open view made with Node Views. Choose the dimension type. => Болты, пластины и зазоры на открытом виде, созданном через Node Views. Выберите тип размера.
 Remove the dimensions of the plugin => Убрать размеры плагина
 Revit did not accept the dimensions. => Revit не принял размеры.
 The project has no linear dimension type. => В проекте нет типа линейного размера.
@@ -1469,7 +1426,6 @@ Dimensions: open a view, then press Dimensions on the ribbon. => Размеры:
 Dimension type => Тип размера
 The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Кнопка Dimensions дальше сразу ставит размеры этого типа. Сменить тип: стрелка под кнопкой. Убрать размеры: Connection Templates → «Добавить размеры».
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Размеры болтов этого узла поставить нельзя: он построен старой версией. Откройте узел через Edit Connection, нажмите ОК, затем добавьте размеры ещё раз.
-
 # ---- v121 ----
 Plate clears the column stiffeners beside it: free => Пластина не задевает рёбра колонны рядом: запас
 Bolt heads clear the column stiffeners of the other beam and their welds => Головки болтов не задевают рёбра колонны другой балки и их швы
@@ -1594,3 +1550,19 @@ Web stiffeners over the column web => Рёбра балки над стенко�
 no bolts through the column, the easiest to erect => нет болтов через колонну, проще всего монтировать
 the usual frame: rigid main beams, pinned secondary ones => обычный каркас: главные балки жёстко, второстепенные шарнирно
 the usual ridge: beams bolted together over the column, purlins pass over them => обычный конёк: балки стянуты болтами над колонной, прогоны проходят поверх
+upper edge along the stiffener => верхнюю кромку вдоль ребра
+lower edge along the stiffener => нижнюю кромку вдоль ребра
+column stiffener: cut its ends parallel to the column flanges by hand => ребро колонны: срежьте его концы параллельно полкам колонны вручную
+Its level flange plates would meet the inclined column stiffeners of => Её горизонтальные накладки поясов встретились бы с наклонными рёбрами колонны узла
+Take P1w for this beam => Возьмите P1w для этой балки
+Click a colour to change it => Чтобы изменить цвет, нажмите на него
+Colour all => Раскрасить все
+Connection plates => Пластины
+One colour for every kind of part, the same in all models => Свой цвет у каждого вида деталей, одинаковый во всех моделях
+Placed in the model => Штук в модели
+There are no columns, beams or connection parts in this model. => В этой модели нет колонн, балок и деталей узлов.
+Ticked: the type is coloured => Галочка: тип раскрашен
+Columns => Колонны
+Beams => Балки
+Stiffeners => Рёбра
+Haunches => Вуты

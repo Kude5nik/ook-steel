@@ -66,13 +66,15 @@ namespace Ook.Steel.Core
                         using (var fam = new TransactionGroup(doc, "Ook families"))
                         {
                             fam.Start(); Families.FamilyService.PrepareStandard(doc, true); Families.CutterFamily.Ensure(doc);
+                            var made = new HashSet<string>();
                             foreach (var p in places)
                             {
                                 if (Over()) { Say("NOT DONE " + p.Name); continue; }
                                 Say("--- " + p.Name);
                                 if (mode == "roof")
                                 {
-                                    if (Made != null) foreach (var (name, make) in Made(doc, p.G).ToList())
+                                    // two places of one column have the same sections: every made place once
+                                    if (Made != null) foreach (var (name, make) in Made(doc, p.G).Where(x => made.Add(Ids.Value(p.G[0].col.Id) + " " + x.name)).ToList())
                                     {
                                         if (Over()) { Say("NOT DONE " + name); continue; }
                                         using (var tg = new TransactionGroup(doc, "Ook roof"))

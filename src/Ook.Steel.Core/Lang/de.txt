@@ -406,23 +406,8 @@ All plans => Alle Grundrisse
 All sections and elevations => Alle Schnitte und Ansichten
 Change colour… => Farbe ändern…
 Every type of columns, framing and structural connections gets its own colour through a view filter. => Jeder Typ von Stützen, Trägern und Tragwerksverbindungen erhält über einen Ansichtsfilter eine eigene Farbe.
-Give a colour to every placed type that has none => Jedem platzierten Typ ohne Farbe eine Farbe geben
 If a view template controls filters, the colours are added to the template. Colours show at Medium and Fine detail level. => Steuert eine Ansichtsvorlage die Filter, werden die Farben in der Vorlage ergänzt. Farben sind bei Detaillierungsgrad Mittel und Fein sichtbar.
-Materials and parameters are not changed. Existing colours stay as they are; new types get the next free colour of the palette. => Materialien und Parameter werden nicht geändert. Vorhandene Farben bleiben; neue Typen erhalten die nächste freie Farbe der Palette.
-Palette colour => Palettenfarbe
-Remove colour => Farbe entfernen
-Select all => Alle wählen
-Select none => Keine wählen
-Show only types placed in the model => Nur im Modell platzierte Typen
 Show the colours in: => Farben anzeigen in:
-Switch the active view to Hidden Line (colours are not shown in Realistic style) => Aktive Ansicht auf Verdeckte Linien umstellen (im Stil Realistisch keine Farben)
-Tick one or more types first. => Zuerst einen oder mehrere Typen ankreuzen.
-Undo changes => Änderungen zurücksetzen
-new colour => neue Farbe
-no colour => keine Farbe
-palette colour => Palettenfarbe
-remove colour => Farbe entfernen
-Delete colour filters of types that no longer exist => Farbfilter nicht mehr vorhandener Typen löschen
 The model has no solid fill pattern. => Das Modell hat kein Füllmuster „Vollfüllung“.
 Apply => Anwenden
 Sections => Profile
@@ -541,7 +526,6 @@ Haunch web weld => Naht des Voutenstegs
 Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled) => Voutengurt an Stirnplatte und Trägergurt: durchgeschweißte Stumpfnähte (nicht modelliert)
 Some parts were not created => Einige Teile wurden nicht erzeugt
 Stiffeners kept clear of the column root radius (no corner snipes) => Steifen vom Ausrundungsradius der Stütze abgerückt (ohne Eckausschnitte)
-
 # ---- dimensions window, beam reach (2026-12-20) ----
 Pitch => Lochabstand
 Thickness => Dicke
@@ -556,7 +540,6 @@ Click a field: its size lights up here => Feld anklicken: sein Maß wird hier he
 lengthened along its axis to reach the column => entlang ihrer Achse bis zur Stütze verlängert
 The beam end is more than => Das Trägerende ist mehr als
 mm away from the column face. => mm von der Stützenfläche entfernt.
-
 Bolt to plate edge (vertical) => Randabstand Schraube–Blechrand (vertikal)
 Bolt to plate edge (horizontal) => Randabstand Schraube–Blechrand (horizontal)
 Number of bolts => Anzahl Schrauben
@@ -607,7 +590,6 @@ already has a connection: delete it first. => hat bereits einen Anschluss: zuers
 Common bolts: beam tops at the same level, difference => Gemeinsame Schrauben: Trägeroberkanten auf gleicher Höhe, Differenz
 Common bolts: beam webs in one line, offset => Gemeinsame Schrauben: Trägerstege in einer Linie, Versatz
 Select the column and a beam. => Stütze und Träger wählen.
-
 # ---- Quadratrohr (H1–H3) ----
 Fin plate to square tube => Fahnenblech an Quadratrohr
 Through fin plate (square tube) => Durchgestecktes Fahnenblech (Quadratrohr)
@@ -630,7 +612,6 @@ Local bending of the tube wall (t0 = => Örtliche Biegung der Rohrwand (t0 =
 Slots in the column for the through plate were not created. => Schlitze in der Stütze für das durchgesteckte Blech wurden nicht erzeugt.
 (punching shear of the tube wall, EN 1993-1-8 Table 7.13; fy => (Durchstanzen der Rohrwand, EN 1993-1-8 Tabelle 7.13; fy
 from the column material) => aus dem Stützenwerkstoff)
-
 # ---- Square tube rigid (S1–S3) ----
 External diaphragms, bolted flange plates (square tube) => Außenliegende Schotte, geschraubte Gurtlaschen (Quadratrohr)
 Rigid. Diaphragm rings welded round the tube, bolted to the beam flanges; web on a fin plate. => Biegesteif. Schottringe rund um das Rohr geschweißt, mit den Trägergurten verschraubt; Steg an einem Fahnenblech.
@@ -675,7 +656,6 @@ Stub web + welds => Stummelsteg + Nähte
 Stub web => Stummelsteg
 Slots in the column for the diaphragm were not created. => Ausschnitte in der Stütze für das Schott wurden nicht erstellt.
 Slots for the diaphragm were not created: the column is not a family instance. => Ausschnitte für das Schott wurden nicht erstellt: die Stütze ist keine Familieninstanz.
-
 # ---- Round tube rigid (C1–C3) ----
 External ring diaphragms, bolted flange plates (round tube) => Außenliegende Ringschotte, geschraubte Gurtlaschen (Rundrohr)
 Rigid. Ring diaphragms welded round the tube, bolted to the beam flanges; web on a fin plate. => Biegesteif. Ringschotte um das Rohr geschweißt, mit den Trägergurten verschraubt; Steg an Fahnenblech.
@@ -700,7 +680,6 @@ at one face ≤ 3 (beam line off the tube centre: shape the web end) => an einer
 on the tube D= => am Rohr D=
 diaphragm ring => Schottring
 The hole for the tube in the diaphragm ring is larger than the tube: check the ring in the model. => Die Öffnung für das Rohr im Schottring ist größer als das Rohr: Ring im Modell prüfen.
-
 # ---- Status, ship marks, erection checks ----
 Erection: bolt nut clashes with => Montage: Mutter stößt an
 Erection: bolt head clashes with => Montage: Schraubenkopf stößt an
@@ -824,7 +803,6 @@ Top plate weld => Naht der oberen Platte
 Last used => Zuletzt verwendet
 Ook self test => Ook-Selbsttest
 Stopping after the current connection… => Stoppt nach dem aktuellen Anschluss…
-
 # ---- Node views, replace, apply to all the same ----
 Node => Knoten
 Node views => Knotenansichten
@@ -871,7 +849,6 @@ Connections rebuilt => Anschlüsse neu erzeugt
 Stopped by the user, the rest is unchanged. => Vom Benutzer gestoppt, der Rest ist unverändert.
 The connection joins several beams, this subtype joins only one. => Der Anschluss verbindet mehrere Träger, dieser Untertyp nur einen.
 No other connection type fits these members. => Kein anderer Anschlusstyp passt zu diesen Bauteilen.
-
 Click the column or the beam, in any order. To place many connections at once, box-select the members before pressing the button. => Stütze oder Träger anklicken, in beliebiger Reihenfolge. Für viele Anschlüsse auf einmal die Bauteile vor dem Klick auf die Schaltfläche mit einem Rahmen auswählen.
 Click the next member. => Das nächste Bauteil anklicken.
 connection created => Anschluss erstellt
@@ -880,7 +857,6 @@ Undo: Ctrl+Z => Rückgängig: Strg+Z
 All connection types… => Alle Anschlusstypen…
 All connection types => Alle Anschlusstypen
 In the model => Im Modell
-
 # ---- Channel beams ----
 Full depth end plate to column web => Stirnplatte über volle Höhe am Stützensteg
 Pinned. Plate over the full beam depth, welded to the web and flanges, bolted to the column web between the flanges. => Gelenkig. Blech in Trägerhöhe, an Steg und Flansche geschweißt, zwischen den Flanschen an den Stützensteg geschraubt.
@@ -909,7 +885,6 @@ Plate beyond the beam => Blechüberstand über den Träger
 Plate beyond the beam (top and bottom) => Blechüberstand über den Träger (oben und unten)
 room for the outer flange welds => Platz für die äußeren Flanschnähte
 Beam as a column: it must be vertical (within => Träger als Stütze: er muss senkrecht sein (Abweichung höchstens
-
 # ---- Column caps ----
 Two beams with bearing end plates on a cap plate => Zwei Träger mit Auflagerstirnplatten auf der Kopfplatte
 Pinned. Planed end plates bear on the cap plate at the column axis, bolted to each other through a shim; ribs on the column web under the plate. I-columns, horizontal beams. => Gelenkig. Gehobelte Stirnplatten stehen in Stützenachse auf der Kopfplatte und sind über ein Futter verschraubt; Rippen am Stützensteg unter der Platte. I-Stützen, horizontale Träger.
@@ -1073,7 +1048,6 @@ Fin plate of the deeper beam below a middle diaphragm => Fahnenblech des höhere
 : no room for a fin plate below the middle diaphragm => : kein Platz für ein Fahnenblech unter dem mittleren Schott
 , lower fin plate: => , unteres Fahnenblech:
 : lower fin plate => : unteres Fahnenblech
-
 # ---- Sloped beams at the column side ----
 the axial part of the beam load grows, check the bolts and welds by calculation => der Längsanteil der Trägerlast wächst, Schrauben und Nähte nachweisen
 Nuts clear the sloped beam flange => Muttern frei vom geneigten Trägergurt
@@ -1107,10 +1081,8 @@ Seat projects beyond the end plate: t seat => Knagge steht über die Kopfplatte 
 t plate + 10 => t Platte + 10
 (even bearing under the end plate) => (gleichmäßige Auflagerung der Kopfplatte)
 The seat takes the shear, the bolts take the moment: lower edge of the end plate planed and tight on the seat; seat welds by calculation => Die Knagge nimmt die Querkraft auf, die Schrauben das Moment: Unterkante der Kopfplatte bearbeitet und satt auf der Knagge; Knaggennähte nach Berechnung
-Colours => Farben
 By part role => Nach Funktion des Teils
 By section and thickness => Nach Profil und Dicke
-Columns light grey, beams grey, stiffeners and diaphragms dark, connection plates and angles red, end plates and cap plates green, welds blue => Stützen hellgrau, Träger grau, Steifen und Schotte dunkel, Anschlussbleche und Winkel rot, Kopfplatten und Stützenkopfplatten grün, Nähte blau
 Every section and every plate thickness has a colour of its own => Jedes Profil und jede Blechdicke hat eine eigene Farbe
 The colours in the model are replaced by the colours of this mode. => Die Farben im Modell werden durch die Farben dieses Modus ersetzt.
 Some plates have no role yet: they were built by an older version. Rebuild their connections to tell the parts apart. => Einige Bleche haben noch keine Funktion: Sie stammen aus einer älteren Version. Bauen Sie ihre Knoten neu auf, um die Teile zu unterscheiden.
@@ -1145,7 +1117,6 @@ the tube wall is slender => die Rohrwand ist schlank
 the plate passes through both walls => das Blech geht durch beide Wände
 the usual rigid joint to a column web => der übliche biegesteife Anschluss am Stützensteg
 bolts on both sides of the column carry the moment => Schrauben beiderseits der Stütze tragen das Moment
-
 # ---- v104 ----
 (closer: haunch, or beams of one depth) => (näher: Voute oder Träger gleicher Höhe)
 (depth difference => (Höhenunterschied
@@ -1374,9 +1345,6 @@ Check all connections again => Alle Anschlüsse erneut prüfen
 Colours them in the open view: green, yellow, red => Färbt sie in der offenen Ansicht: grün, gelb, rot
 Switch off the check colours => Prüffarben ausschalten
 To remove the colours, open Connection Templates again. => Zum Entfernen der Farben Connection Templates erneut öffnen.
-Colour everything => Alles einfärben
-Gives every section, plate, bolt and weld of the model that has no colour the standard one and closes the window => Gibt jedem Profil, Blech, jeder Schraube und Naht des Modells ohne Farbe die Standardfarbe und schließt das Fenster
-They stand outside the picture. In crowded nodes move some of them by hand; your own dimensions stay when the views are updated. => Sie stehen außerhalb des Bildes. In dichten Knoten einige von Hand verschieben; eigene Maße bleiben beim Aktualisieren erhalten.
 Terms of use => Nutzungsbedingungen
 The plugin checks only the detailing: edge distances, bolt spacing, weld legs. Verify the resistance of the connection by calculation. => Das Plugin prüft nur die Konstruktion: Randabstände, Schraubenabstände, Nahtschenkel. Die Tragfähigkeit des Anschlusses rechnerisch nachweisen.
 Ook Steel is made to make the work of a designer easier and faster. The plugin is free and may be used without limits, also in commercial projects. It may be sold or included in commercial products only with the author's permission. => Ook Steel soll die Arbeit des Planers erleichtern und beschleunigen. Das Plugin ist kostenlos und darf ohne Einschränkungen genutzt werden, auch in kommerziellen Projekten. Verkauf oder Aufnahme in kommerzielle Produkte nur mit Erlaubnis des Autors.
@@ -1433,7 +1401,6 @@ In use now => Jetzt in Gebrauch
 Other copies => Weitere Kopien
 Version => Version
 Add dimensions => Maße hinzufügen
-Bolts, plates and gaps in the open view made with Node Views. Choose the dimension type. => Schrauben, Bleche und Spalte in der offenen Ansicht aus Node Views. Den Bemaßungstyp wählen.
 Remove the dimensions of the plugin => Maße des Plugins entfernen
 Revit did not accept the dimensions. => Revit hat die Maße nicht angenommen.
 The project has no linear dimension type. => Das Projekt hat keinen linearen Bemaßungstyp.
@@ -1443,7 +1410,6 @@ Dimensions: open a view, then press Dimensions on the ribbon. => Maße: Ansicht 
 Dimension type => Bemaßungstyp
 The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Die Schaltfläche Dimensions verwendet ab jetzt diesen Typ. Typ ändern: Pfeil unter der Schaltfläche. Maße entfernen: Connection Templates → „Maße hinzufügen“.
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Die Schrauben dieses Knotens stammen aus einer älteren Version und können nicht bemaßt werden. Den Knoten mit Edit Connection öffnen, OK drücken und die Maße erneut hinzufügen.
-
 # ---- v121 ----
 Plate clears the column stiffeners beside it: free => Blech frei von den Stützensteifen daneben: Abstand
 Bolt heads clear the column stiffeners of the other beam and their welds => Schraubenköpfe frei von den Stützensteifen des anderen Trägers und deren Nähten
@@ -1568,3 +1534,19 @@ Web stiffeners over the column web => Stegsteifen über dem Stützensteg
 no bolts through the column, the easiest to erect => keine Schrauben durch die Stütze, am einfachsten zu montieren
 the usual frame: rigid main beams, pinned secondary ones => üblicher Rahmen: Hauptträger biegesteif, Nebenträger gelenkig
 the usual ridge: beams bolted together over the column, purlins pass over them => üblicher First: Träger über der Stütze verschraubt, Pfetten laufen darüber
+upper edge along the stiffener => die obere Kante entlang der Steife
+lower edge along the stiffener => die untere Kante entlang der Steife
+column stiffener: cut its ends parallel to the column flanges by hand => Stützensteife: Enden von Hand parallel zu den Stützenflanschen schneiden
+Its level flange plates would meet the inclined column stiffeners of => Ihre waagerechten Laschen träfen auf die geneigten Stützensteifen von
+Take P1w for this beam => Nehmen Sie P1w für diesen Träger
+Click a colour to change it => Farbe anklicken, um sie zu ändern
+Colour all => Alle färben
+Connection plates => Laschen
+One colour for every kind of part, the same in all models => Jede Bauteilart hat ihre Farbe, in allen Modellen gleich
+Placed in the model => Anzahl im Modell
+There are no columns, beams or connection parts in this model. => In diesem Modell gibt es keine Stützen, Träger oder Anschlussteile.
+Ticked: the type is coloured => Häkchen: der Typ ist gefärbt
+Columns => Stützen
+Beams => Träger
+Stiffeners => Steifen
+Haunches => Vouten

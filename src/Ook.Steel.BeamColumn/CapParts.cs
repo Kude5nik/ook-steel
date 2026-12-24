@@ -276,13 +276,14 @@ namespace Ook.Steel.BeamColumn
                 rec.Parts.Add(st.Id);
                 bool coped = ExtendedEndPlate.FitToRoot(doc, st, (FamilyInstance)c.Beam, f.U, w, Math.Max(root, taper > 0.01 ? 1 : 0), "beam");
                 if (!welds) continue;
-                double x0 = coped || root <= 0.5 ? 0 : root, rise = taper * (w - q);   // the inner faces of the flanges rise toward the web
+                double x0 = coped || root <= 0.5 ? 0 : root, rise = taper * (w - q),   // the inner faces of the flanges rise toward the web
+                    at = rise + taper * Math.Max(0, (sg > 0 ? s.FlHi - s.WebR : s.WebR - s.FlLo) - c.tw / 2 - w);   // the plate stops short of the flange tips
                 XYZ along(int up) => (f.U * (w - q) - f.V * (up * rise)).Normalize(); XYZ off(int up) => (f.V * (up * (w - q)) + f.U * rise).Normalize();
                 foreach (var (z, n) in new[] { (0.0, -s.A), (ts, s.A) })
                 {
                     Weld(doc, st, f.P(x0, q + taper * w, z), f.V, n, f.U, hw - 2 * (q + taper * w), kf, site, rec, notes);
-                    Weld(doc, st, f.P(q, rise, z), along(1), n, off(1), w - q, kf, site, rec, notes);
-                    Weld(doc, st, f.P(q, hw - rise, z), along(-1), n, off(-1), w - q, kf, site, rec, notes);
+                    Weld(doc, st, f.P(q, at, z), along(1), n, off(1), w - q, kf, site, rec, notes);
+                    Weld(doc, st, f.P(q, hw - at, z), along(-1), n, off(-1), w - q, kf, site, rec, notes);
                 }
             }
         }
