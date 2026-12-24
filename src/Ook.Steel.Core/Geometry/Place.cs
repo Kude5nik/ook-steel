@@ -289,6 +289,7 @@ namespace Ook.Steel.Core.Geometry
             }
             Log.Write($"Plate {Ids.Value(fi.Id)} box u[{Core.U.F(Core.U.Mm(mn[0]))};{Core.U.F(Core.U.Mm(mx[0]))}] v[{Core.U.F(Core.U.Mm(mn[1]))};{Core.U.F(Core.U.Mm(mx[1]))}] n[{Core.U.F(Core.U.Mm(mn[2]))};{Core.U.F(Core.U.Mm(mx[2]))}]");
             if (DiagPlateCuts) { DiagPlateCuts = false; try { ProbeCuts(doc, fi); } catch (Exception ex) { Log.Write("PLATECUT failed: " + ex.Message); } }
+            _placed.Add((fi, fi.GetTransform().Origin));
             return fi.As(PartRole.Cover);
         }
 
@@ -296,7 +297,7 @@ namespace Ook.Steel.Core.Geometry
         /// Family FamilyService.BoltFamily: washer and nut sit on the host face, the second washer and the head at depth "Grip"
         /// (= clamped package thickness); "Bolt Length" is the real bolt length. The holes are cut after the build (BoltHoles).
         /// blind: a bolt type without the nut; the host face is then the inner side of the tube wall, the normal n points into the tube.
-        /// The position is checked and corrected for all bolts of the connection together (SettleBolts): one regeneration instead of one per bolt.</summary>
+        /// The position is checked and corrected for all bolts of the connection together (Settle): one regeneration instead of one per bolt.</summary>
         public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double gripMm, double nominalMm, bool blind = false)
         {
             var sym = blind ? BlindBolt.Type(doc, dMm) : FamilyService.BoltType(doc, dMm, nominalMm);
@@ -317,11 +318,37 @@ namespace Ook.Steel.Core.Geometry
 
         sealed class Set { public FamilyInstance Bolt; public XYZ At, N, U; public double Want; public XYZ V => N.CrossProduct(U).Normalize(); }
         static readonly List<Set> _bolts = new List<Set>();
+        /// <summary>Plates and welds of this build with the place they were put at.</summary>
+        static readonly List<(FamilyInstance fi, XYZ at)> _placed = new List<(FamilyInstance, XYZ)>();
+        static FamilyInstance Placed(FamilyInstance fi, XYZ at) { _placed.Add((fi, at)); return fi; }
+        /// <summary>A plate that its builder has moved on purpose after placing it.</summary>
+        public static void Moved(FamilyInstance fi) { _placed.RemoveAll(p => p.fi.IsValidObject && p.fi.Id == fi.Id); _placed.Add((fi, fi.GetTransform().Origin)); }
+
         /// <summary>Before a build: nothing is left of one that was broken off.</summary>
-        public static void ForgetBolts() => _bolts.Clear();
+        public static void ForgetParts() { _bolts.Clear(); _placed.Clear(); }
+
+        /// <summary>After all parts of a connection are placed: bolts are turned and centred, and what has slid on its host is put back.</summary>
+        public static void Settle(Document doc) { SettleBolts(doc); PutBack(doc); }
+
+        /// <summary>A part on the face of a member slides along with the end of that face when Revit changes the length of the member later in the same
+        /// build (Pavel's friend 2026-12-24, haunch of T6 about 150 mm off after a rebuild). Every part is compared with the place it was put at.</summary>
+        static void PutBack(Document doc)
+        {
+            var all = _placed.Where(p => p.fi.IsValidObject).ToList(); _placed.Clear(); if (all.Count == 0) return;
+            doc.Regenerate(); int n = 0; double most = 0;
+            foreach (var (fi, at) in all)
+            {
+                var off = at - fi.GetTransform().Origin; double mm = Core.U.Mm(off.GetLength()); if (mm < 0.3) continue;
+                ElementTransformUtils.MoveElement(doc, fi.Id, off); doc.Regenerate(); n++; most = Math.Max(most, mm);
+                double left = Core.U.Mm(at.DistanceTo(fi.GetTransform().Origin));
+                Log.Write($"Part {Ids.Value(fi.Id)} ({fi.Symbol.FamilyName}) had slid {Core.U.F(mm)} mm, now {Core.U.F(left)} mm off");
+                if (left > 1) throw new OokException("A part of the connection does not stay at its place on the member. The connection was not built.");
+            }
+            if (n > 0) Log.Write($"Slid parts put back: {n} of {all.Count}, up to {Core.U.F(most)} mm");
+        }
 
         /// <summary>After all parts are placed: the bolts placed since the last call are turned to the right side and centred; throws when one does not fit.</summary>
-        public static void SettleBolts(Document doc)
+        static void SettleBolts(Document doc)
         {
             var all = _bolts.Where(b => b.Bolt.IsValidObject).ToList(); _bolts.Clear(); if (all.Count == 0) return;
             doc.Regenerate();
@@ -486,7 +513,7 @@ namespace Ook.Steel.Core.Geometry
             WeldName(fi, false, site);
             fi.LookupParameter("Angle")?.Set(Math.Min(2 * Math.PI, sweepRad));
             fi.LookupParameter("Length")?.Set(Core.U.Ft(rMm * Math.Min(2 * Math.PI, sweepRad)));
-            return fi;
+            return Placed(fi, loc);
         }
 
         /// <summary>Full penetration butt weld between the edge face of host (outward normal n) and a plate gMm away from it: a flat seam
@@ -504,7 +531,7 @@ namespace Ook.Steel.Core.Geometry
             var fi = doc.Create.NewFamilyInstance(face.Ref, loc, x, sym);
             WeldName(fi, true, site);
             fi.LookupParameter("Length")?.Set(Core.U.Ft(lengthMm));
-            return fi;
+            return Placed(fi, loc);
         }
 
         /// <summary>Weld symbols on drawings.</summary>
@@ -545,7 +572,7 @@ namespace Ook.Steel.Core.Geometry
             WeldName(fi, false, site);
             fi.LookupParameter("Length")?.Set(Core.U.Ft(lengthMm));
             fi.LookupParameter("Leg")?.Set(legMm);
-            return fi;
+            return Placed(fi, loc);
         }
     }
 }

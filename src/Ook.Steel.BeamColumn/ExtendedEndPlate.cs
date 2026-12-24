@@ -481,7 +481,7 @@ namespace Ook.Steel.BeamColumn
             ElementTransformUtils.MoveElement(doc, st.Id, Wd * U.Ft(r));
             var pw = ParamNames.Get(st, ParamNames.PlateWidth); var pl = ParamNames.Get(st, ParamNames.PlateLength);
             foreach (var prm in new[] { pw, pl }) if (prm != null && !prm.IsReadOnly && Math.Abs(U.Mm(prm.AsDouble()) - w) < 0.5) prm.Set(U.Ft(w - r));
-            doc.Regenerate();
+            doc.Regenerate(); Place.Moved(st);
             string note = $"Stiffeners kept clear of the {what} root radius (no corner snipes)";
             if (!Flow.Warnings.Contains(note)) Flow.Warnings.Add(note);
             return false;

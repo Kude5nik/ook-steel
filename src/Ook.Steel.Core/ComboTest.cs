@@ -55,7 +55,7 @@ namespace Ook.Steel.Core
                 try
                 {
                     var places = new List<Place>(); var seen = new HashSet<string>();
-                    foreach (var p in SelfTest.FindPairs(ui).GroupBy(x => x.col.Id).SelectMany(SelfTest.Storeys).Select(Describe).OrderByDescending(p => p.G.Count))
+                    foreach (var p in SelfTest.FindPairs(ui).Where(x => !Pairs.Connected(doc).Contains(Pairs.Key(x.col.Id, x.beam.Id))).GroupBy(x => x.col.Id).SelectMany(SelfTest.Storeys).Select(Describe).OrderByDescending(p => p.G.Count))
                     {
                         bool twice = !seen.Add(p.Key); Say($"PLACE {p.G.Count} beam(s), {p.Name}{(twice ? " (the same as another place)" : "")}");
                         if (p.G.Count > 1 && !twice && (ids == null || ids.Contains(Ids.Value(p.G[0].col.Id).ToString()))) places.Add(p);

@@ -731,7 +731,7 @@ namespace Ook.Steel.Core
                     var keep = new ParamSet(rec.State); int notes = Warnings.Count; Element main;
                     using (var st = new SubTransaction(doc))
                     {
-                        st.Start(); using (Prof.Step("build parts")) { Place.ForgetBolts(); main = type.Build(doc, ctx, p, rec); Place.SettleBolts(doc); } using (Prof.Step("regenerate")) doc.Regenerate();
+                        st.Start(); using (Prof.Step("build parts")) { Place.ForgetParts(); main = type.Build(doc, ctx, p, rec); Place.Settle(doc); } using (Prof.Step("regenerate")) doc.Regenerate();
                         double more; using (Prof.Step("column top")) more = Registry.TopShort?.Invoke(doc, ctx, rec) ?? 0;
                         if (more <= 0) st.Commit();
                         else
@@ -740,8 +740,8 @@ namespace Ook.Steel.Core
                             st.RollBack();
                             rec.State = keep; rec.Parts.Clear(); Warnings.RemoveRange(notes, Warnings.Count - notes); Place.WorkPlanes.Clear();
                             Registry.Lengthen(doc, ctx, rec, more);
-                            ctx = type.Analyze(doc, members); Neighbours.Begin(doc, rec); Place.ForgetBolts();
-                            main = type.Build(doc, ctx, p, rec); Place.SettleBolts(doc);
+                            ctx = type.Analyze(doc, members); Neighbours.Begin(doc, rec); Place.ForgetParts();
+                            main = type.Build(doc, ctx, p, rec); Place.Settle(doc);
                         }
                     }
                     Neighbours.End(rec);
@@ -770,6 +770,7 @@ namespace Ook.Steel.Core
                     using (Prof.Step("commit")) Commit(t);
                     result = rec;
                 }
+                if (byHand?.Any != true) HandEdits.PutBack(doc, result);
                 using (Prof.Step("detail levels")) Families.DetailLevels.Update(doc); // families loaded by an older build: bolts at Medium, no welds at Coarse
                 using (Prof.Step("section colours")) if (!Quiet && AfterBuild != null)
                     foreach (Action<Document, ConnectionRecord> h in AfterBuild.GetInvocationList())

@@ -33,7 +33,7 @@ namespace Ook.Steel.Core
                     all.Start(); Families.FamilyService.PrepareStandard(doc, true); Families.CutterFamily.Ensure(doc);
                     string Family(Element e) => (e as FamilyInstance)?.Symbol?.Family?.Name ?? "";
                     var seen = new HashSet<string>(); var kinds = new List<(Element col, Element beam, string key)>();
-                    foreach (var (col, beam) in SelfTest.FindPairs(ui))
+                    var busy = Pairs.Connected(doc); foreach (var (col, beam) in SelfTest.FindPairs(ui).Where(x => !busy.Contains(Pairs.Key(x.col.Id, x.beam.Id))))
                     {
                         double a = Angle(col, beam, out var s, out _); string side = Family(col) + "|" + Math.Round(a % 180) + "|" + Family(beam) + "|" + Math.Round(s);
                         if (seen.Add(side + TypeName(col) + TypeName(beam))) kinds.Add((col, beam, side));

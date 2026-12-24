@@ -26,7 +26,74 @@ namespace Ook.Steel.Core
                     var free = SelfTest.FindPairs(ui).Where(p => !busy.Contains(Pairs.Key(p.col.Id, p.beam.Id))).ToList();
                     foreach (var kind in new[] { "BeamColumn.FinPlate", "BeamColumn.ExtendedEndPlate", "BeamColumn.AngleCleats", "BeamColumn.StubSplice" })
                         Step(kind, () => { if (Registry.Types.TryGetValue(kind, out var type)) One(type); });
+                    foreach (var kind in new[] { "BeamColumn.CapEaves", "BeamColumn.HaunchedEndPlate", "BeamColumn.FlangePlates", "BeamColumn.FlangePlatesWeb" })
+                        Step(kind + " places", () => { if (Registry.Types.TryGetValue(kind, out var type)) Places(type); });
                     Step("common node", Common);
+                    Step("copied node", Copied);
+
+                    // after parts were deleted, saved and brought back every part stands where it stood (Pavel 2026-12-24, T6), sloped beams first
+                    void Places(IConnectionType type)
+                    {
+                        string code = Registry.Code(type.Kind); int done = 0;
+                        double Slope(Element b) => b.Location is LocationCurve lc && lc.Curve is Line l ? Math.Abs(l.Direction.Z) : 0;
+                        foreach (var (col, beam) in free.OrderByDescending(p => Slope(p.beam)))
+                        {
+                            if (done == 2) return; var m = new List<Element> { col, beam }; ParamSet p;
+                            try { var ctx = type.Analyze(doc, m); p = AutoSize.Defaults(type, doc, ctx); if (Check.Blocking(type.Evaluate(ctx, p), p) != null) continue; } catch (OokException) { continue; }
+                            using (var tg = new TransactionGroup(doc, "Ook types test"))
+                            {
+                                tg.Start();
+                                try
+                                {
+                                    var a = Flow.Run(doc, type, m, p, null, type.Title); done++;
+                                    List<XYZ> At() { var r = Now(a); return r.Parts.Where(id => !r.Members.Contains(id)).Select(id => (doc.GetElement(id) as FamilyInstance)?.GetTransform().Origin ?? XYZ.Zero).ToList(); }
+                                    var first = At(); double Off() { var now = At(); return now.Count != first.Count ? 9999 : first.Zip(now, (x, y) => U.Mm(x.DistanceTo(y))).Max(); }
+                                    void Cut(int n) { var r = Now(a); var plates = r.Parts.Where(id => !r.Members.Contains(id)).Select(doc.GetElement).Where(Probe.IsPlate).Select(e => e.Id).ToList(); Do("Delete", () => doc.Delete(plates.Skip(1).Take(n).ToList())); }
+                                    string where = $"{code} {Pairs.Where(m)} slope {Math.Asin(Slope(beam)) * 180 / Math.PI:0.#}°";
+                                    Cut(2); Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.Back); Say(where + ": put back, places", Off() < 1, $"{Off():0.##} mm");
+                                    Cut(2); int welds = Now(a).Parts.Count(id => Probe.IsWeld(doc.GetElement(id))); Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.New);
+                                    Say(where + ": welds of deleted plates go", Now(a).Parts.Count(id => Probe.IsWeld(doc.GetElement(id))) <= welds, $"{welds} -> {Now(a).Parts.Count(id => Probe.IsWeld(doc.GetElement(id)))}");
+                                    var ra = Now(a); Flow.Run(doc, type, ra.Members.Select(doc.GetElement).ToList(), new ParamSet(ra.Params), ra, type.Title, HandMode.Drop); Say(where + ": sizes without corrections, places", Off() < 1, $"{Off():0.##} mm");
+                                    ra = Now(a); Flow.Run(doc, type, ra.Members.Select(doc.GetElement).ToList(), new ParamSet(ra.Params), ra, type.Title); Say(where + ": rebuilt, places", Off() < 1, $"{Off():0.##} mm");
+                                }
+                                finally { tg.RollBack(); Flow.Warnings.Clear(); }
+                            }
+                        }
+                        if (done == 0) Log.Write("TYPES " + code + ": no place in this model");
+                    }
+
+                    // the node, its column and its beam copied with Revit: a node of its own, which can be rebuilt and deleted
+                    void Copied()
+                    {
+                        foreach (var kind in new[] { "BeamColumn.FinPlate", "BeamColumn.ExtendedEndPlate", "BeamColumn.CapEaves" })
+                        {
+                            if (!Registry.Types.TryGetValue(kind, out var type)) continue; string code = Registry.Code(kind);
+                            foreach (var (col, beam) in free)
+                            {
+                                var m = new List<Element> { col, beam }; ParamSet p;
+                                try { var ctx = type.Analyze(doc, m); p = AutoSize.Defaults(type, doc, ctx); if (Check.Blocking(type.Evaluate(ctx, p), p) != null) continue; } catch (OokException) { continue; }
+                                using (var tg = new TransactionGroup(doc, "Ook types test"))
+                                {
+                                    tg.Start();
+                                    try
+                                    {
+                                        var a = Flow.Run(doc, type, m, p, null, type.Title); var had = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); var r0 = Now(a);
+                                        Do("Copy", () => ElementTransformUtils.CopyElements(doc, r0.Parts.Concat(r0.Members).Distinct().ToList(), new XYZ(U.Ft(200000), 0, 0)));
+                                        int n = Adopt.All(doc); var b = ConnectionStore.All(doc).FirstOrDefault(r => !had.Contains(r.Id));
+                                        Say(code + " copied node is taken over", n == 1 && b != null && b.Parts.Count == r0.Parts.Count && Name(b) == Name(a) && Now(a).Copies.Count == 0, $"{n} node(s), {b?.Parts.Count} of {r0.Parts.Count} parts"); if (b == null) return;
+                                        Say(code + " copied node is not changed by hand", !HandEdits.Pending(doc, b), HandEdits.Diff(doc, b)?.Serialize());
+                                        XYZ Mid(ConnectionRecord r) { var l = r.Parts.Where(id => !r.Members.Contains(id)).Select(id => ((FamilyInstance)doc.GetElement(id)).GetTransform().Origin).ToList(); return l.Aggregate(XYZ.Zero, (s, q) => s + q) / l.Count; }
+                                        var c0 = Mid(b); Flow.Run(doc, type, b.Members.Select(doc.GetElement).ToList(), new ParamSet(b.Params), b, type.Title);
+                                        Say(code + " copied node rebuilt in its place", Now(b).Parts.Count == b.Parts.Count && Mid(Now(b)).DistanceTo(c0) < U.Ft(1), $"{U.Mm(Mid(Now(b)).DistanceTo(c0)):0.##} mm");
+                                        double Vol(ElementId id) => Geometry.GeoUtil.Solids(doc.GetElement(id)).Sum(s => s.Volume); double before = Vol(b.Members[1]);
+                                        Manager.RemoveRecords(doc, new List<ConnectionRecord> { Now(b) }); Manager.RemoveRecords(doc, new List<ConnectionRecord> { Now(a) });
+                                        Say(code + " copied node deleted, the beam is whole again", Math.Abs(Vol(b.Members[1]) - Vol(a.Members[1])) < 1e-5 && Math.Abs(Vol(b.Members[0]) - Vol(a.Members[0])) < 1e-5, $"{Vol(b.Members[1]) * 28316.8:0} and {Vol(a.Members[1]) * 28316.8:0} cm³"); break;
+                                    }
+                                    finally { tg.RollBack(); Flow.Warnings.Clear(); }
+                                }
+                            }
+                        }
+                    }
 
                     void One(IConnectionType type)
                     {

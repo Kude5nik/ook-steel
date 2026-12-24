@@ -12,7 +12,8 @@ namespace Ook.Steel.BeamColumn
     /// <summary>R5: haunched extended end plate (portal frame eaves). As R1, plus a welded haunch under the beam: a triangular web
     /// plate in the beam web plane and an inclined flange plate; the end plate runs down to the haunch flange, with bolt rows
     /// down to it. Column stiffeners at the top flange and at the haunch flange. Sloped rafters (≤ 30°) are cut parallel to
-    /// the column face. Haunch flange to end plate / beam flange: full penetration butt welds (not modelled).</summary>
+    /// the column face. Haunch flange to the end plate: butt weld that fills the wedge at its square end; to the beam flange: weld at the end of the haunch.
+    /// All haunch parts stand on the end plate, not on the beam: they cannot slide along it when the beam end changes.</summary>
     public class HaunchedEndPlate : ExtendedEndPlate
     {
         public HaunchedEndPlate() { }
@@ -140,9 +141,17 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(above >= (welds ? p.D("kfw") : 0), Severity.Warning, $"Haunch flange above the column end: {U.F(above)} ≥ {U.F(welds ? p.D("kfw") : 0)} (smaller haunch depth)"));
             if (welds)
                 Detailing.FilletWeld(L, "Haunch web weld", p.D("kfw"), twH, Math.Min(tp, c.tfBot), hH);
-            L.Add(new Check(Severity.Info, "Haunch flange to the end plate and to the beam flange: full penetration butt welds (not modelled)"));
+            if (welds)
+            {
+                var (g, t) = Seam(tanA, tfH);
+                if (g >= 1) p[Core.Families.WeldButtFamily.SizesKey] = Core.Families.WeldButtFamily.Size(g, t);
+                L.Add(new Check(Severity.Info, "Haunch flange to the end plate and to the beam flange: full penetration welds, check them by calculation"));
+            }
             return L;
         }
+
+        /// <summary>The wedge between the end plate and the square end of the haunch flange: its largest width and its height on the plate, mm.</summary>
+        static (double g, double t) Seam(double tanA, double tf) { double a = Math.Atan(Math.Max(0, tanA)); return (tf * Math.Sin(a), tf * Math.Cos(a)); }
 
         protected override void BuildExtra(Document doc, BeamColumnCtx c, BeamColumnCtx c0, ParamSet p, ConnectionRecord rec, FamilyInstance plate, List<string> notes)
         {
@@ -162,7 +171,7 @@ namespace Ook.Steel.BeamColumn
 
             // haunch web: rectangle along the beam, cut to the triangle A-B-C
             var fw = new LocalFrame { O = A + Ub * U.Ft(umin) - Uv * U.Ft(twH / 2), U = Ub, V = Vd, N = Uv };
-            var web = Place.Plate(doc, c.Beam, fw, Lr, vC, twH, fw.P(Lr / 2, vC / 2, 0)).As(PartRole.Haunch); // carried by a beam face parallel to the web
+            var web = Place.Plate(doc, plate, fw, Lr, vC, twH, fw.P(Lr / 2, vC / 2, 0)).As(PartRole.Haunch); // carried by the side face of the end plate
             rec.Parts.Add(web.Id);
             Place.Chamfer(doc, web, fw.P(Lr, vC, twH / 2), Ub, Lb - uC, vC);                       // C-B hypotenuse
             if (uC < -0.5) Place.Chamfer(doc, web, fw.P(0, 0, twH / 2), Ub, -uC, vC);              // behind A-C (beam rises)
@@ -190,6 +199,15 @@ namespace Ook.Steel.BeamColumn
                     Weld(web, A + face, Ub, Uv * s, Vd, Lb - kfw * (Lb - uC) / Math.Max(1, vC) - 1, kfw);
                 }
             }
+            if (welds)
+                try
+                {
+                    var side = Uv * U.Ft(-HalfL(c) - webC); var (g, t) = Seam(tanA, tfH);
+                    var seam = g < 1 ? null : Place.WeldButt(doc, plate, C + side, Uv, Nx, -Up, bH, g, t, site); if (seam != null) rec.Parts.Add(seam.Id);
+                    // at the far end, on the beam flange; the haunch flange is not wider than it
+                    rec.Parts.Add(Place.Weld(doc, c.Beam, B + side, Uv, Vd, Ub, bH, kff, site).Id);
+                }
+                catch (Exception ex) { Log.Write("Haunch flange weld: " + ex.Message); notes.Add(ex.Message); }
             if (p.B("stiff"))
                 Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, plate, new[] { (zC - tfH, tfH, -Up) }); // carried by the end plate bottom face
 

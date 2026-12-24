@@ -296,6 +296,31 @@ namespace Ook.Steel.Core
             catch (Exception ex) { Log.Write("Hand edits: " + ex.Message); return false; }
         }
 
+        /// <summary>Right after a build nothing can have been changed by hand: a part that does not stand where it was built has slid on its host when Revit
+        /// finished the change. It goes back (own transaction).</summary>
+        internal static void PutBack(Document doc, ConnectionRecord rec)
+        {
+            try
+            {
+                if (!Read(rec, out _, out _, out var built)) return;
+                var off = built.Select(p => (p, e: doc.GetElement(p.Id) as FamilyInstance)).Where(x => x.e != null).Select(x => (x.e, way: x.p.O - PoseOf(x.e).O)).Where(x => x.way.GetLength() > U.Ft(MoveTol)).ToList();
+                if (off.Count == 0) return;
+                Log.Write($"After the build {off.Count} part(s) stand elsewhere, up to {U.F(U.Mm(off.Max(x => x.way.GetLength())))} mm: put back");
+                using (var t = new Transaction(doc, "Ook: parts to their places"))
+                {
+                    Flow.Begin(t);
+                    foreach (var (e, _) in off)
+                    {
+                        // a part on a plate that has just been moved has gone with it
+                        doc.Regenerate(); var way = built.First(p => p.Id == e.Id).O - PoseOf(e).O; if (way.GetLength() > U.Ft(MoveTol)) ElementTransformUtils.MoveElement(doc, e.Id, way);
+                    }
+                    Flow.Commit(t);
+                }
+                double left = off.Max(x => U.Mm((built.First(p => p.Id == x.e.Id).O - PoseOf(x.e).O).GetLength())); if (left > 1) { Log.Write($"Still {U.F(left)} mm off"); Flow.Warnings.Add("Revit has moved parts of this connection along the member: look at them and rebuild the connection."); }
+            }
+            catch (Exception ex) { Log.Write("Parts to their places: " + ex); }
+        }
+
         /// <summary>A plate was deleted by hand: its welds go with it (Pavel 2026-12-24). A weld belongs to it when it stands at the deleted plate and
         /// no longer joins two parts.</summary>
         internal static void DropLooseWelds(Document doc, ConnectionRecord rec)
