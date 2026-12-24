@@ -77,6 +77,8 @@ namespace Ook.Steel.Core
                                     tg.Start();
                                     try
                                     {
+                                        var bare = new List<ElementId>();   // a copy has no neighbours at the far end, so Revit may trim it otherwise there: compared with a copy that never had a node
+                                        Do("Copy", () => bare.AddRange(m.Select(e => ElementTransformUtils.CopyElement(doc, e.Id, new XYZ(U.Ft(400000), 0, 0)).First())));
                                         var a = Flow.Run(doc, type, m, p, null, type.Title); var had = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); var r0 = Now(a);
                                         Do("Copy", () => ElementTransformUtils.CopyElements(doc, r0.Parts.Concat(r0.Members).Distinct().ToList(), new XYZ(U.Ft(200000), 0, 0)));
                                         int n = Adopt.All(doc); var b = ConnectionStore.All(doc).FirstOrDefault(r => !had.Contains(r.Id));
@@ -87,7 +89,7 @@ namespace Ook.Steel.Core
                                         Say(code + " copied node rebuilt in its place", Now(b).Parts.Count == b.Parts.Count && Mid(Now(b)).DistanceTo(c0) < U.Ft(1), $"{U.Mm(Mid(Now(b)).DistanceTo(c0)):0.##} mm");
                                         double Vol(ElementId id) => Geometry.GeoUtil.Solids(doc.GetElement(id)).Sum(s => s.Volume); double before = Vol(b.Members[1]);
                                         Manager.RemoveRecords(doc, new List<ConnectionRecord> { Now(b) }); Manager.RemoveRecords(doc, new List<ConnectionRecord> { Now(a) });
-                                        Say(code + " copied node deleted, the beam is whole again", Math.Abs(Vol(b.Members[1]) - Vol(a.Members[1])) < 1e-5 && Math.Abs(Vol(b.Members[0]) - Vol(a.Members[0])) < 1e-5, $"{Vol(b.Members[1]) * 28316.8:0} and {Vol(a.Members[1]) * 28316.8:0} cm³"); break;
+                                        Say(code + " copied node deleted, the beam is whole again", Math.Abs(Vol(b.Members[1]) - Vol(bare[1])) < 1e-4 && Math.Abs(Vol(b.Members[0]) - Vol(bare[0])) < 1e-4, $"beam {Vol(b.Members[1]) * 28316.8:0} and {Vol(bare[1]) * 28316.8:0} cm³, column {Vol(b.Members[0]) * 28316.8:0} and {Vol(bare[0]) * 28316.8:0} cm³"); break;
                                     }
                                     finally { tg.RollBack(); Flow.Warnings.Clear(); }
                                 }

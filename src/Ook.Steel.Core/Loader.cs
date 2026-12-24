@@ -41,6 +41,7 @@ namespace Ook.Steel.Core
                 }
                 int sp = command.IndexOf(' ');
                 if (sp > 0 && ArgCommands.TryGetValue(command.Substring(0, sp), out var fa)) { Families.FamilyCache.Prepare(ui.Application); fa(ui, command.Substring(sp + 1).Trim()); return; }
+                if (sp < 0 && !Commands.ContainsKey(command) && ArgCommands.TryGetValue(command, out var plain)) { Families.FamilyCache.Prepare(ui.Application); plain(ui, ""); return; }
                 if (InProject.Contains(command) && ui.ActiveUIDocument?.Document.IsFamilyDocument == true) { Msg.Info(Lang.T("Open a project: this tool does not work in the family editor.")); return; }
                 if (InProject.Contains(command)) Installation.WarnCopies(folder);
                 if (command != "Watch" && command != "FamilyCacheTest") Families.FamilyCache.Prepare(ui.Application);
@@ -73,7 +74,7 @@ namespace Ook.Steel.Core
             Commands["SelfTestSelected"] = ui => SelfTest.Run(ui, false);
             Commands["FamilyProbe"] = FamilyProbe.Run; Commands["BoltFamilyMake"] = FamilyProbe.Make; Commands["BoltFamilyDetail"] = Families.DetailLevels.Make; Commands["FamilyEnglish"] = Families.FamilyEnglish.Run;   // developer tools (command file only)
             Commands["UiShots"] = UI.UiShots.Run;  Commands["ScheduleProbe"] = ScheduleProbe.Run; Commands["SchedulesTest"] = Schedules.Test; Commands["RemoveTest"] = SelfTest.RemoveTest; Commands["SwitchTest"] = SelfTest.SwitchTest; Commands["EachTest"] = ui => SelfTest.EachTest(ui); Commands["SizeTest"] = SelfTest.SizeTest; Commands["CutterTest"] = Families.CutterFamily.Test; Commands["FamilyCacheTest"] = Families.FamilyCache.Test; Commands["DimsTest"] = NodeViewsShot.Dims; Commands["ScheduleBaseMake"] = ScheduleBase.Make; Commands["Copies"] = ui => { Installation.WarnCopies(folder); return Result.Succeeded; };
-            ArgCommands["FamilyEnglish"] = (ui, a) => Families.FamilyEnglish.Run(ui, a.Split(',')); ArgCommands["ComboTest"] = ComboTest.Run; ArgCommands["MassTest"] = MassTest.Run; ArgCommands["RecommendTest"] = ComboTest.Recommended; ArgCommands["EachTest"] = (ui, a) => SelfTest.EachTest(ui, a); ArgCommands["NodeViewsShot"] = NodeViewsShot.Run; ArgCommands["WeldLineTest"] = (ui, a) => Families.WeldLineFamily.Test(ui, int.Parse(a));
+            ArgCommands["FamilyEnglish"] = (ui, a) => Families.FamilyEnglish.Run(ui, a.Split(',')); ArgCommands["ComboTest"] = ComboTest.Run; ArgCommands["MassTest"] = MassTest.Run; ArgCommands["RecommendTest"] = ComboTest.Recommended; ArgCommands["PairTest"] = SelfTest.PairTest; ArgCommands["EachTest"] = (ui, a) => SelfTest.EachTest(ui, a); ArgCommands["NodeViewsShot"] = NodeViewsShot.Run; ArgCommands["WeldLineTest"] = (ui, a) => Families.WeldLineFamily.Test(ui, int.Parse(a));
             Commands["UpdateWelds"] = WeldSymbols.Command;
             Commands["NodeViews"] = NodeViews.Command;
             Commands["Dimensions"] = NodeViews.DimensionsCommand; Commands["DimensionType"] = NodeViews.DimensionTypeCommand;

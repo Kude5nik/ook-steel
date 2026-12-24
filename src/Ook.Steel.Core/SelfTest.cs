@@ -366,7 +366,7 @@ namespace Ook.Steel.Core
                             var errs = new List<string>();
                             try
                             {
-                                var p = AutoSize.Defaults(type, doc, ctx);
+                                var p = AutoSize.Defaults(type, doc, ctx); if (Pair != null) Tweak?.Invoke(p);
                                 var checks = type.Evaluate(ctx, p);
                                 if (made0.Contains(Ids.Value(col.Id)) && checks.Any(c => c.Level == Severity.Error))
                                 {   // the test column has whatever section the model offers: too small a one is not a fault
@@ -645,6 +645,7 @@ namespace Ook.Steel.Core
         internal static List<(Element col, Element beam)> FindPairs(UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document;
+            if (Pair != null) return new List<(Element, Element)> { (doc.GetElement(Ids.Make(Pair[0])), doc.GetElement(Ids.Make(Pair[1]))) };
             var sel = IgnoreSelection ? new List<Element>() : ui.ActiveUIDocument.Selection.GetElementIds().Select(doc.GetElement).ToList();
             var sc = sel.Where(e => Pairs.IsColumn(e)).ToList();
             var sb = sel.Where(e => Pairs.IsBeam(e)).ToList();
@@ -660,6 +661,7 @@ namespace Ook.Steel.Core
         /// vertical member of the widest I framing section at its end, flange and web toward the beam. Rolled back with the test.</summary>
         static List<(Element col, Element beam)> StandingBeams(Document doc, List<(Element col, Element beam)> pairs, Action<string> Line, ref int pass, ref int fail)
         {
+            if (Pair != null) return PairVariants(doc, Line, ref fail);
             var res = new List<(Element, Element)>(); var errs = new List<string>();
             try
             {
@@ -704,6 +706,49 @@ namespace Ook.Steel.Core
             catch (Exception ex) { errs.Add("exception: " + ex.Message); Log.Write(ex.ToString()); res.Clear(); }
             if (errs.Count == 0) { pass++; Line("PASS vertical beams are found as columns"); }
             else { fail++; Line("FAIL vertical beams as columns"); foreach (var e in errs) Line("   - " + e); }
+            return res;
+        }
+
+        static long[] Pair; static Action<ParamSet> Tweak;
+
+        /// <summary>Developer command "PairTest column,beam [flip] [wide] [nodes=R1,T6]": every subtype on one column and beam and on copies of them high above the model:
+        /// the column turned by 90°, ending at the beam top, the beam rising, falling and level. flip: the other column top (level instead of inclined);
+        /// wide: R4 wider at the column.</summary>
+        internal static void PairTest(UIApplication ui, string arg)
+        {
+            var a = arg.Split(' '); bool flip = a.Contains("flip"), wide = a.Contains("wide"); var nodes = a.FirstOrDefault(x => x.StartsWith("nodes=", StringComparison.Ordinal))?.Substring(6).Split(',');
+            Pair = a[0].Split(',').Select(x => long.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            Tweak = p => { if (flip && p.S("capI", null) != null) p.Set("capI", !p.B("capI")); if (wide && p.S("wide", null) != null) p.Set("wide", true); };
+            if (nodes != null) Nodes = new HashSet<string>(Registry.Types.Keys.Where(k => nodes.Contains(Registry.Code(k))));
+            try { Run(ui, false); } finally { Pair = null; Tweak = null; Nodes = null; }
+        }
+
+        static List<(Element col, Element beam)> PairVariants(Document doc, Action<string> Line, ref int fail)
+        {
+            var res = new List<(Element, Element)>(); var col0 = doc.GetElement(Ids.Make(Pair[0])); var beam0 = doc.GetElement(Ids.Make(Pair[1])); int n = 0;
+            foreach (var turn in new[] { false, true })
+                foreach (var atTop in new[] { false, true })
+                    foreach (int slope in new[] { 1, -1, 0 })
+                        try
+                        {
+                            using (var t = new Transaction(doc, "test pair"))
+                            {
+                                Quiet(t); t.Start();
+                                var shift = new XYZ(U.Ft(30000 * n++), 0, U.Ft(100000));
+                                var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, col0.Id, shift).First()); var beam = doc.GetElement(ElementTransformUtils.CopyElement(doc, beam0.Id, shift).First());
+                                var cl = (LocationCurve)col.Location; XYZ c0 = cl.Curve.GetEndPoint(0), c1 = cl.Curve.GetEndPoint(1); if (c0.Z > c1.Z) (c0, c1) = (c1, c0);
+                                var bl = (LocationCurve)beam.Location; XYZ q0 = bl.Curve.GetEndPoint(0), q1 = bl.Curve.GetEndPoint(1); double Off(XYZ q) => new XYZ(q.X - c0.X, q.Y - c0.Y, 0).GetLength();
+                                bool first = Off(q0) < Off(q1); var near = first ? q0 : q1; var far = first ? q1 : q0; double rise = Math.Max(Math.Abs(far.Z - near.Z), far.DistanceTo(near) * 0.08);
+                                var far1 = new XYZ(far.X, far.Y, near.Z + slope * rise); bl.Curve = first ? Autodesk.Revit.DB.Line.CreateBound(near, far1) : Autodesk.Revit.DB.Line.CreateBound(far1, near);
+                                doc.Regenerate(); double top = GeoUtil.Extents(beam, near, XYZ.BasisX, XYZ.BasisY, XYZ.BasisZ).max[2]; if (slope > 0) top -= rise;
+                                cl.Curve = Autodesk.Revit.DB.Line.CreateBound(c0, new XYZ(c1.X, c1.Y, atTop ? near.Z + top : Math.Max(c1.Z, near.Z + top + U.Ft(1000))));
+                                if (turn) { var rot = col.get_Parameter(BuiltInParameter.STRUCTURAL_BEND_DIR_ANGLE); rot.Set(rot.AsDouble() + Math.PI / 2); }
+                                if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the copy");
+                                Line($"  pair col {Ids.Value(col.Id)} beam {Ids.Value(beam.Id)}: column {(turn ? "turned" : "as drawn")}, {(atTop ? "ends at the beam top" : "goes on above")}, beam {(slope > 0 ? "rises" : slope < 0 ? "falls" : "level")}");
+                                res.Add((col, beam));
+                            }
+                        }
+                        catch (Exception ex) { fail++; Line("FAIL test pair: " + ex.Message); }
             return res;
         }
 
