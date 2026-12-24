@@ -24,7 +24,7 @@ namespace Ook.Steel.Core
         {
             var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; bool quiet = Flow.Quiet, batch = Flow.Batch; int done = 0; var failed = new List<string>(); ElementId view = null;
             var parts = Pairs.Parts(doc); var busy = new HashSet<ElementId>(Core.Storage.ConnectionStore.All(doc).SelectMany(r => r.Members));
-            var beam = Symbol(doc, parts); var columns = Columns(doc, busy); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
+            var beam = Symbol(doc, parts); var columns = Columns(doc, busy).Where(c => string.IsNullOrWhiteSpace(arg) || c.kind.StartsWith(arg.Trim(), StringComparison.OrdinalIgnoreCase)).ToList(); Log.Write("GALLERY columns: " + string.Join(", ", columns.Select(c => c.kind + " " + Ids.Value(c.col.Id)))); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
             using (new Unattended(ui))
             using (var tg = new TransactionGroup(doc, "Ook: all node types"))
             {
@@ -73,12 +73,12 @@ namespace Ook.Steel.Core
         static List<(string kind, Element col)> Columns(Document doc, ICollection<ElementId> busy)
         {
             var found = new Dictionary<string, (double off, Element col)>();
-            foreach (var e in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().Where(e => Pairs.IsColumn(e) && e.get_Parameter(BuiltInParameter.COLUMN_TOP_ATTACHED_PARAM)?.AsInteger() != 1))
+            foreach (var e in new FilteredElementCollector(doc).WherePasses(new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming })).WhereElementIsNotElementType().Where(e => Pairs.IsColumn(e) && e.get_Parameter(BuiltInParameter.COLUMN_TOP_ATTACHED_PARAM)?.AsInteger() != 1))
             {
                 string kind; double size;
                 try { var s = Section.Read(e); if (s.Channel || s.Pair != null) continue; kind = s.Box ? "square tube" : "I-column"; size = Math.Abs(U.Mm(s.H) - (s.Box ? 300 : 400)) + Math.Abs(U.Mm(s.B) - (s.Box ? 300 : 400)); }
                 catch (Exception) { try { var c = GeoUtil.Cylinders(e, XYZ.BasisZ); if (c.Count == 0) continue; kind = "round tube"; size = Math.Abs(U.Mm(2 * c.Max(x => x.r)) - 350); } catch (Exception) { continue; } }
-                size += busy.Contains(e.Id) ? 5000 : 0; if (!found.TryGetValue(kind, out var was) || size < was.off) found[kind] = (size, e);
+                size += (busy.Contains(e.Id) ? 5000 : 0) + (Pairs.IsVerticalFraming(e) ? 2000 : 0); if (!found.TryGetValue(kind, out var was) || size < was.off) found[kind] = (size, e);
             }
             return new[] { "I-column", "square tube", "round tube" }.Where(found.ContainsKey).Select(k => (k, found[k].col)).ToList();
         }
