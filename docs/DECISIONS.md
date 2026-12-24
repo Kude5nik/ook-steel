@@ -530,6 +530,21 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 - Results in Revit 2027: K1–K5 34 of 34 at the places of test 27, combinations 143 of 145 (the cause of the two, P1w under a cap plate already in the model, is fixed and rerun), RecommendTest 251 nodes without errors, slopes and ridge without errors. Not run in 2022–2026. Not tested: editing and deleting the new parts by hand, `ComboTest sizes` with K nodes.
 - Next: no new category (Pavel 24 Dec 08:07), fixes of the existing nodes go on in a new thread. Order of later categories: project memory, roadmap.
 
+## v126 (2026-12-24, same thread): built for 2022–2027, NOT run in Revit, not installed, not published
+17 points of Pavel, approved together 24 Dec 20:41 Kyiv.
+- **Flow**: a beam at the joint of two stacked columns goes to the column of its storey (`Pairs`); a second node over an existing one asks first: edit, one more, cancel (`Flow.AskConnected`); mass placement, templates and "all the same" have a progress window with Stop; equal reasons "does not fit" are one line.
+- **Speed**: `ConnectionStore` keeps the connections of a model, `EditWatch` tells it what changed; bolts are turned and centred together (`Place.Settle`). OokSteel.log is cut at 5 MB. Compare with `MassTest`: P1 0.31 s, R1 1.05 s, rebuild R1 1.8 s, check all 0.5 s before.
+- **Nodes copied with Revit** together with their members become connections of their own at the next Ook command (`Adopt`).
+- **Tapered flanges** (IPN, GOST 8239, ДСТУ 8768) of beams and columns in all nodes: grips read at the bolt, stiffeners made for the flange tips and cut to the slope, welds along the slope. Taper washers are not modelled: a warning, 7 mm more bolt length (`BuiltUp.Wash`).
+- **Cutter** (void) as large as the part it cuts off (`CutterFamily.Sized`, made once per Revit version, else the fixed sizes), hidden in the open views. A cut by reference planes is not in the API (REVIT-221256).
+- **Column top**: the cards and sketches of all side types show a column that ends at the beam top (`IsoView.Top`, `Capped.Ends`). Choice `capI` "Column top inclined with the beam (not ticked: level)", only where one slope runs through; default inclined, level at a ridge or horizontal beams.
+- **Flange plates**: R4w and K4 taper to a narrower beam (tick, on); R4 has "Wider at the column" (tick, off).
+- **Hand corrections**: three buttons in the panel itself; welds of a deleted plate go with it.
+- **Haunch** (T6, R5): welds of the haunch flange are modelled; all haunch parts stand on the end plate, and a part that slid on its host goes back (`Place.PutBack`, `HandEdits.PutBack`). The cause of Pavel's bug was not reproduced.
+- **Node Views**: hidden lines are a tick, off by default. Commands read the open graphical view (`Views.Open`), not `Document.ActiveView`, which can be the Project Browser; the Dimensions button names the open view and says why it refuses.
+- **Languages**: Russian read in full, `tools/check_lang.py <ru|de|fr|pl> [old]` lists texts without a translation. Many "old" lines are put together at run time: don't delete them blindly.
+- **To run in Revit 2022**: CutterTest, TypesTest, MassTest and `MassTest storeys`, RecommendTest, ComboTest edit, UiShots; T6 and R5 with a sloped beam (deleted haunch parts, put back); tapered beam and column; R4w taper, R4 wider; both column tops for P1, R1, D1. By hand: does the cursor still catch the void.
+
 ## v125 (2026-12-24, same thread): run in Revit 2027, installed, published. Contains v124
 Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:47 Kyiv ("Делаем все").
 - **Plain words** (`Plain.cs`): a failed check says what has happened ("The nuts are too close to the beam web") and the numbers ("Free distance: 12 mm, needed at least 18 mm"). Only the display: `Check.Text` stays the English rule, because AutoSize, Recommend, Remedy and the subtypes compare it. `Lang.T` does it for every text with "Not met: ". A new check needs a line in `Plain.Heads`, or its own words are used.
