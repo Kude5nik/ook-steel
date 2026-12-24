@@ -11,13 +11,16 @@ namespace Ook.Steel.Core
     /// <summary>
     /// Developer command "ComboTest [mode] [ids=1,2] [min=20] [sizes]" (Pavel 2026-12-23: go through every combination at the places of the model with 2 or more
     /// beams). Types are set beam after beam exactly as CreateEach does it, with the same greying and the same recommendations, and built together.
-    /// Modes: places (the list only); common: only the common nodes K1–K5; best: every combination of recommended types in both orders of the beams, also built one by one as single
+    /// Modes: places (the list only); roof: the common nodes at column tops made for the test (level, ridge, one slope, beams on the column); common: only the common nodes K1–K5; best: every combination of recommended types in both orders of the beams, also built one by one as single
     /// connections; all: any type that is not greyed, until every pair of types beside each other has been built. sizes: the same with other
     /// sections of the columns and beams (from=8: starts with the 8th set). Same places (sections, angles, slopes, heights) are tried once. Every run is rolled back; the results go to "combo.log" beside the log.
     /// </summary>
-    static partial class ComboTest
+    public static partial class ComboTest
     {
         sealed class Place { public List<(Element col, Element beam)> G; public string Name, Key; }
+
+        /// <summary>Set by a category for the mode "roof": places made of the sections of a place, away from the model.</summary>
+        public static Func<Document, List<(Element col, Element beam)>, IEnumerable<(string name, Func<List<(Element col, Element beam)>> make)>> Made;
 
         static string TypeName(Element e) => (e as FamilyInstance)?.Symbol?.Name ?? e.Name;
         static string Code(IConnectionType t) => Registry.Code(t.Kind) ?? t.Kind;
@@ -67,6 +70,21 @@ namespace Ook.Steel.Core
                             {
                                 if (Over()) { Say("NOT DONE " + p.Name); continue; }
                                 Say("--- " + p.Name);
+                                if (mode == "roof")
+                                {
+                                    if (Made != null) foreach (var (name, make) in Made(doc, p.G).ToList())
+                                    {
+                                        if (Over()) { Say("NOT DONE " + name); continue; }
+                                        using (var tg = new TransactionGroup(doc, "Ook roof"))
+                                        {
+                                            tg.Start(); List<(Element, Element)> g = null;
+                                            using (var t = new Transaction(doc, "members")) { SelfTest.Quiet(t); t.Start(); try { g = make(); if (t.Commit() != TransactionStatus.Committed) g = null; } catch (Exception ex) { Say($"SKIP {name}: {ex.Message}"); Log.Write(ex.ToString()); g = null; if (t.HasStarted() && !t.HasEnded()) t.RollBack(); } }
+                                            if (g != null) { Say("-- " + name); Combos(doc, g, "common", "", Say, Over, win, time, ref pass, ref fail); }
+                                            tg.RollBack();
+                                        }
+                                    }
+                                    continue;
+                                }
                                 if (!sizes) { Combos(doc, p.G, mode, "", Say, Over, win, time, ref pass, ref fail); continue; }
                                 int no = 0;
                                 foreach (var (name, change) in Sizes(doc, p.G))
