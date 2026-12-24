@@ -1,0 +1,249 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Structure;
+using Autodesk.Revit.UI;
+using Ook.Steel.Core;
+using Ook.Steel.Core.Geometry;
+using Ook.Steel.Core.UI;
+
+namespace Ook.Steel.BeamColumn
+{
+    /// <summary>Developer command "Gallery" (Pavel 2026-12-24): every node type once with the beam at the middle of the column and once at its top, built beside the
+    /// model on members of their own, the code of the node on the ground, a 3D view of its own. One undo step takes everything away.</summary>
+    static class Gallery
+    {
+        const string ViewName = "Ook node types";
+        const double Length = 1800, StepX = 5500, StepY = 6000;   // mm
+        const int PerLine = 14;
+
+        sealed class Spot { public string Place, Code; public List<Element> M; public IConnectionType Type; public bool Common; }
+        sealed class Config { public string Place; public List<Element> M; public List<Dictionary<IConnectionType, object>> Ctx; }
+
+        public static void Run(UIApplication ui, string arg)
+        {
+            var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; bool quiet = Flow.Quiet, batch = Flow.Batch; int done = 0; var failed = new List<string>(); ElementId view = null;
+            var parts = Pairs.Parts(doc); var busy = new HashSet<ElementId>(Core.Storage.ConnectionStore.All(doc).SelectMany(r => r.Members));
+            var beam = Symbol(doc, parts); var columns = Columns(doc, busy); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
+            using (new Unattended(ui))
+            using (var tg = new TransactionGroup(doc, "Ook: all node types"))
+            {
+                tg.Start(); Flow.Quiet = true;
+                try
+                {
+                    double x0 = 0, y0 = 0;
+                    foreach (var e in new FilteredElementCollector(doc).WherePasses(new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming })).WhereElementIsNotElementType())
+                        if (e.get_BoundingBox(null) is BoundingBoxXYZ bb) { x0 = Math.Max(x0, bb.Max.X); y0 = Math.Min(y0, bb.Min.Y); }
+                    var at = new XYZ(x0 + U.Ft(20000), y0, 0); var made = new List<ElementId>(); int line = 0;
+                    using (var win = new ProgressWindow(100, "Ook node types"))
+                        foreach (var (kind, col) in columns)
+                        {
+                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-200000), 0)); var spots = Choose(doc, configs); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + "/" + s.Place)));
+                            var codes = spots.Select(s => s.Code).Distinct().ToList(); int n = 0;
+                            foreach (var s in spots)
+                            {
+                                if (win.StopRequested) break;
+                                win.Report(Math.Min(99, 100 * n++ / spots.Count), kind + ": " + s.Code + " " + s.Place + "   ✔ " + done + "   ✖ " + failed.Count);
+                                int i = codes.IndexOf(s.Code); var to = at + new XYZ(U.Ft(StepX * (i % PerLine)), -U.Ft(StepY * (line + 2 * (i / PerLine) + (s.Place == "top" ? 1 : 0))), 0);
+                                try { made.AddRange(One(doc, s, to)); done++; }
+                                catch (Exception ex) { failed.Add(kind + " " + s.Code + " " + s.Place + ": " + ex.Message); Log.Write("GALLERY " + failed.Last() + (ex is OokException ? "" : "\n" + ex)); }
+                            }
+                            line += 2 * ((codes.Count + PerLine - 1) / PerLine);
+                            using (var t = new Transaction(doc, "samples")) { SelfTest.Quiet(t); t.Start(); foreach (var id in configs.SelectMany(c => c.M).Select(e => e.Id).ToList()) if (doc.GetElement(id) != null) doc.Delete(id); t.Commit(); }
+                        }
+                    if (made.Count > 0) view = Look(doc, made);
+                    if (done > 0) tg.Assimilate(); else tg.RollBack();
+                }
+                catch (Exception ex) { Log.Write("GALLERY " + ex); if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack(); }
+                finally { Flow.Quiet = quiet; Flow.Batch = batch; Flow.Warnings.Clear(); Flow.BatchNotes.Clear(); }
+            }
+            Log.Write($"GALLERY done: {done} nodes, {failed.Count} not built");
+            try { if (view != null) uidoc.ActiveView = (View)doc.GetElement(view); } catch (Exception ex) { Log.Write("GALLERY view: " + ex.Message); }
+        }
+
+        // ---- members ----
+        static FamilySymbol Symbol(Document doc, ICollection<long> parts)
+        {
+            (double h, double b)? Size(Element e) { try { var s = Section.Read(e); return s.Box || s.Channel || s.Pair != null ? ((double, double)?)null : (U.Mm(s.H), U.Mm(s.B)); } catch (Exception) { return null; } }
+            return new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().OfType<FamilyInstance>()
+                .Where(f => f.Location is LocationCurve lc && lc.Curve is Line l && Math.Abs(l.Direction.Z) < 0.5 && !parts.Contains(Ids.Value(f.Id))).GroupBy(f => Ids.Value(f.Symbol.Id)).Select(g => (g.First().Symbol, s: Size(g.First())))
+                .Where(x => x.s != null).OrderBy(x => Math.Abs(x.s.Value.h - 300) + Math.Abs(x.s.Value.b - 150)).FirstOrDefault().Symbol;
+        }
+
+        static List<(string kind, Element col)> Columns(Document doc, ICollection<ElementId> busy)
+        {
+            var found = new Dictionary<string, (double off, Element col)>();
+            foreach (var e in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().Where(e => Pairs.IsColumn(e) && ColumnTop.Fixed(e) == null))
+            {
+                string kind; double size;
+                try { var s = Section.Read(e); if (s.Channel || s.Pair != null) continue; kind = s.Box ? "square tube" : "I-column"; size = Math.Abs(U.Mm(s.H) - (s.Box ? 300 : 400)) + Math.Abs(U.Mm(s.B) - (s.Box ? 300 : 400)); }
+                catch (Exception) { try { var c = GeoUtil.Cylinders(e, XYZ.BasisZ); if (c.Count == 0) continue; kind = "round tube"; size = Math.Abs(U.Mm(2 * c.Max(x => x.r)) - 350); } catch (Exception) { continue; } }
+                size += busy.Contains(e.Id) ? 5000 : 0; if (!found.TryGetValue(kind, out var was) || size < was.off) found[kind] = (size, e);
+            }
+            return new[] { "I-column", "square tube", "round tube" }.Where(found.ContainsKey).Select(k => (k, found[k].col)).ToList();
+        }
+
+        /// <summary>The arrangements of beams that some type may want, far from each other.</summary>
+        static List<Config> Configs(Document doc, Element from, FamilySymbol sym, XYZ at)
+        {
+            var res = new List<Config>(); int n = 0; var zero = Middle(from, out _, out _);
+            using (var t = new Transaction(doc, "samples"))
+            {
+                SelfTest.Quiet(t); t.Start(); if (!sym.IsActive) sym.Activate();
+                void Make(string place, Func<XYZ, XYZ, IEnumerable<(XYZ dir, double drop, int on, double slope)>> beams)
+                {
+                    var goal = at + new XYZ(U.Ft(12000 * n++), 0, 0); var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, from.Id, new XYZ(goal.X - zero.X, goal.Y - zero.Y, 0)).First()); doc.Regenerate();
+                    var mid = Middle(col, out double lo, out double hi); XYZ d = XYZ.BasisX, w = XYZ.BasisY; try { var s = Section.Read(col); d = s.D; w = s.W; } catch (OokException) { }
+                    var list = new List<Element> { col };
+                    foreach (var (kd, drop, on, slope) in beams(d, w))
+                    {
+                        // on: 0 frames into the side, 1 ends on the column, 2 runs over it
+                        double z = place == "middle" ? (lo + hi) / 2 : hi, tan = Math.Tan(slope * Math.PI / 180); var o = new XYZ(mid.X, mid.Y, z); var dir = (kd + XYZ.BasisZ * tan).Normalize();
+                        var b = doc.Create.NewFamilyInstance(Line.CreateBound(on == 2 ? o - dir * U.Ft(Length) : o, o + dir * U.Ft(Length)), sym, Core.Geometry.Place.LevelFor(doc, from, o), StructuralType.Beam);
+                        foreach (int end in new[] { 0, 1 }) StructuralFramingUtils.DisallowJoinAtEnd(b, end);
+                        doc.Regenerate(); var r = XYZ.BasisZ.CrossProduct(kd).Normalize(); var (mn, mx) = GeoUtil.Extents(b, o, kd, r, XYZ.BasisZ); double run = U.Ft(Length) * dir.Z;
+                        double up = on == 0 ? -(mx[2] - Math.Max(0, run)) - U.Ft(drop) : -(mn[2] - Math.Min(0, run)) + U.Ft(10);
+                        ElementTransformUtils.MoveElement(doc, b.Id, r * -((mn[1] + mx[1]) / 2) + XYZ.BasisZ * up); list.Add(b);
+                    }
+                    doc.Regenerate(); res.Add(new Config { Place = place, M = list });
+                }
+                foreach (var place in new[] { "middle", "top" })
+                {
+                    Make(place, (d, w) => new[] { (d, 0.0, 0, 0.0) }); Make(place, (d, w) => new[] { (w, 0.0, 0, 0.0) });
+                    Make(place, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0) }); Make(place, (d, w) => new[] { (w, 0.0, 0, 0.0), (-w, 0.0, 0, 0.0) });
+                    Make(place, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0), (w, 0.0, 0, 0.0), (-w, 0.0, 0, 0.0) });
+                }
+                Make("top", (d, w) => new[] { (d, 0.0, 2, 0.0) }); Make("top", (d, w) => new[] { (d, 0.0, 1, 0.0) }); Make("top", (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0) });
+                Make("top", (d, w) => new[] { (d, 0.0, 1, -6.0), (-d, 0.0, 1, -6.0) });
+                Make("top", (d, w) => new[] { (d, 0.0, 2, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) }); Make("top", (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
+                if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the sample members");
+            }
+            foreach (var c in res) c.Ctx = ComboTest.Analyse(doc, Sets(c.M));
+            return res;
+        }
+
+        static List<IList<Element>> Sets(List<Element> m) => m.Skip(1).Select(b => (IList<Element>)new List<Element> { m[0], b }).ToList();
+
+        static XYZ Middle(Element col, out double lo, out double hi)
+        {
+            var (mn, mx) = GeoUtil.Extents(col, XYZ.Zero, XYZ.BasisX, XYZ.BasisY, XYZ.BasisZ); lo = mn[2]; hi = mx[2]; return new XYZ((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, 0);
+        }
+
+        // ---- which type where ----
+        static List<Spot> Choose(Document doc, List<Config> configs)
+        {
+            var res = new List<Spot>();
+            foreach (var type in Registry.Types.Values.Where(t => t.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal)))
+                foreach (var place in new[] { "middle", "top" })
+                {
+                    // as few beams as the type needs; the nodes for several beams get all of them
+                    bool many = type.Kind.EndsWith("Multi", StringComparison.Ordinal); var order = configs.Where(c => c.Place == place); order = many ? order.OrderByDescending(c => c.M.Count) : order.OrderBy(c => c.M.Count);
+                    foreach (var c in order.ToList())
+                    {
+                        if (!c.Ctx[0].TryGetValue(type, out var ctx)) continue;
+                        int takes = type is IAllMembers a ? a.AllMembers(ctx).Count() : 2; if (takes != c.M.Count) continue;
+                        try { var p = AutoSize.Defaults(type, doc, ctx); if (Check.Blocking(type.Evaluate(ctx, p), p) != null) continue; } catch (OokException) { continue; }
+                        res.Add(new Spot { Place = place, Code = Registry.Code(type.Kind) ?? type.Kind, M = c.M, Type = type }); break;
+                    }
+                }
+            foreach (var c in configs.Where(c => c.M.Count > 3))
+                foreach (var (plan, _, _, _) in Plans(doc, c.M, c.Ctx))
+                {
+                    string code = Registry.Code(plan.Node.Kind) ?? plan.Node.Kind;
+                    if (!res.Any(s => s.Code == code && s.Place == c.Place)) res.Add(new Spot { Place = c.Place, Code = code, M = c.M, Common = true });
+                }
+            return res;
+        }
+
+        /// <summary>The common nodes that can be composed here, beams in the order of CreateEach.</summary>
+        static List<(CommonPlan plan, List<IList<Element>> sets, Flow.Pick[] picks, string code)> Plans(Document doc, List<Element> m, List<Dictionary<IConnectionType, object>> ctxs)
+        {
+            var res = new List<(CommonPlan, List<IList<Element>>, Flow.Pick[], string)>(); if (Registry.Common == null) return res;
+            var sets = Sets(m); var o = Enumerable.Range(0, sets.Count).OrderBy(i => Registry.Turn?.Invoke(ctxs[i].Values) ?? 0).ToList(); var ks = o.Select(i => sets[i]).ToList(); var cs = o.Select(i => ctxs[i]).ToList();
+            foreach (var plan in Registry.Common(doc, ks, cs))
+            {
+                var (picks, _) = Flow.Compose(doc, plan, ks, cs, new List<(IConnectionType, object, Core.Storage.ParamSet)>());
+                if (picks != null) res.Add((plan, ks, picks, Registry.Code(plan.Node.Kind) ?? plan.Node.Kind));
+            }
+            return res;
+        }
+
+        // ---- building ----
+        static List<ElementId> One(Document doc, Spot s, XYZ to)
+        {
+            var from = Middle(s.M[0], out double lo, out _); List<Element> m = null; var ids = new List<ElementId>();
+            using (var one = new TransactionGroup(doc, "Ook: node " + s.Code))
+            {
+                one.Start();
+                using (var t = new Transaction(doc, "members"))
+                {
+                    SelfTest.Quiet(t); t.Start(); var shift = new XYZ(to.X - from.X, to.Y - from.Y, 0);
+                    m = s.M.Select(e => doc.GetElement(ElementTransformUtils.CopyElement(doc, e.Id, shift).First())).ToList();
+                    foreach (var b in m.Skip(1).OfType<FamilyInstance>()) foreach (int end in new[] { 0, 1 }) StructuralFramingUtils.DisallowJoinAtEnd(b, end);
+                    if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the members");
+                }
+                ids.AddRange(m.Select(e => e.Id)); Flow.Warnings.Clear();
+                if (s.Common)
+                {
+                    var (_, sets, picks, _) = Plans(doc, m, ComboTest.Analyse(doc, Sets(m))).FirstOrDefault(p => p.code == s.Code); if (picks == null) throw new OokException("the common node does not fit here");
+                    Dictionary<int, List<string>> bad; int no;
+                    using (Core.Storage.NodeTypes.Hold(doc)) (bad, _, no) = Flow.BuildEach(doc, Enumerable.Range(0, sets.Count).Where(i => picks[i] != null).Select(i => (sets[i], picks[i])).ToList(), s.Code);
+                    if (no > 0) throw new OokException(string.Join("; ", bad.Values.SelectMany(b => b)));
+                    foreach (var b in bad.Values.SelectMany(b => b)) Log.Write($"GALLERY note {s.Code} {s.Place}: {b}");
+                }
+                else
+                {
+                    var pair = new List<Element> { m[0], m[1] }; var ctx = s.Type.Analyze(doc, pair); var p = AutoSize.Defaults(s.Type, doc, ctx); Flow.Run(doc, s.Type, pair, p, null, s.Type.Title);
+                    foreach (var w in Flow.Warnings.Distinct()) Log.Write($"GALLERY note {s.Code} {s.Place}: {w}");
+                }
+                using (var t = new Transaction(doc, "label")) { SelfTest.Quiet(t); t.Start(); ids.Add(Letters(doc, s.Code, new XYZ(to.X, to.Y - U.Ft(2300), lo))); t.Commit(); }
+                one.Assimilate();
+            }
+            return ids;
+        }
+
+        // ---- letters on the ground: strokes on a grid of 2 x 4 ----
+        static readonly Dictionary<char, string> Strokes = new Dictionary<char, string>
+        {
+            ['P'] = "0004 0424 2422 2202", ['H'] = "0004 2024 0222", ['R'] = "0004 0424 2422 2202 0220", ['S'] = "0020 2022 2202 0204 0424", ['C'] = "2000 0004 0424", ['D'] = "0004 0414 1423 2321 2110 1000",
+            ['T'] = "1014 0424", ['K'] = "0004 0224 0220", ['0'] = "0004 0424 2420 2000", ['1'] = "1014 0314", ['2'] = "0424 2422 2202 0200 0020", ['3'] = "0424 2420 2000 0222", ['4'] = "2024 0402 0222",
+            ['5'] = "2404 0402 0222 2220 2000", ['6'] = "2404 0400 0020 2022 2202", ['7'] = "0424 2410", ['8'] = "0004 0424 2420 2000 0222", ['9'] = "0020 2024 2404 0402 0222",
+            ['m'] = "0002 0222 1012 2022", ['w'] = "0200 0011 1120 2022", ['s'] = "0020 2021 2101 0102 0222"
+        };
+
+        static ElementId Letters(Document doc, string text, XYZ at)
+        {
+            double k = U.Ft(150), wide = U.Ft(35), high = U.Ft(20), step = 3.2 * k; var L = new List<GeometryObject>(); double x = at.X - text.Length * step / 2;
+            foreach (var ch in text)
+            {
+                if (Strokes.TryGetValue(ch, out var all))
+                    foreach (var q in all.Split(' '))
+                    {
+                        XYZ a = new XYZ(x + (q[0] - '0') * k, at.Y + (q[1] - '0') * k, at.Z), b = new XYZ(x + (q[2] - '0') * k, at.Y + (q[3] - '0') * k, at.Z);
+                        var d = (b - a).Normalize(); var n = XYZ.BasisZ.CrossProduct(d) * wide; a -= d * wide; b += d * wide; var c = new[] { a - n, b - n, b + n, a + n };
+                        L.Add(GeometryCreationUtilities.CreateExtrusionGeometry(new[] { CurveLoop.Create(Enumerable.Range(0, 4).Select(i => (Curve)Line.CreateBound(c[i], c[(i + 1) % 4])).ToList()) }, XYZ.BasisZ, high));
+                    }
+                x += step;
+            }
+            var ds = DirectShape.CreateElement(doc, new ElementId(BuiltInCategory.OST_GenericModel)); ds.SetShape(L); ds.Name = "Ook " + text; return ds.Id;
+        }
+
+        static ElementId Look(Document doc, List<ElementId> made)
+        {
+            using (var t = new Transaction(doc, "view"))
+            {
+                SelfTest.Quiet(t); t.Start();
+                var old = new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>().Select(v => v.Name).ToList(); string name = ViewName; for (int i = 2; old.Contains(name); i++) name = ViewName + " " + i;
+                var type = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(v => v.ViewFamily == ViewFamily.ThreeDimensional);
+                var view = View3D.CreateIsometric(doc, type.Id); view.ViewTemplateId = ElementId.InvalidElementId; view.Name = name; view.DetailLevel = ViewDetailLevel.Fine; view.DisplayStyle = DisplayStyle.ShadingWithEdges;
+                XYZ min = null, max = null;
+                foreach (var bb in made.Select(doc.GetElement).Where(e => e != null).Select(e => e.get_BoundingBox(null)).Where(b => b != null))
+                {
+                    min = min == null ? bb.Min : new XYZ(Math.Min(min.X, bb.Min.X), Math.Min(min.Y, bb.Min.Y), Math.Min(min.Z, bb.Min.Z)); max = max == null ? bb.Max : new XYZ(Math.Max(max.X, bb.Max.X), Math.Max(max.Y, bb.Max.Y), Math.Max(max.Z, bb.Max.Z));
+                }
+                var m = new XYZ(1, 1, 1) * U.Ft(500); view.SetSectionBox(new BoundingBoxXYZ { Min = min - m, Max = max + m }); t.Commit(); return view.Id;
+            }
+        }
+    }
+}

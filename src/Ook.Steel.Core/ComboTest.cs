@@ -128,7 +128,7 @@ namespace Ook.Steel.Core
                 yield return ($"column {N(cs[c])}, beams {string.Join(" + ", bs.Select((b, i) => N(b[pick(i)])))}", () => { Set(col, cs[c]); for (int i = 0; i < beams.Count; i++) Set(beams[i], bs[i][pick(i)]); doc.Regenerate(); });
         }
 
-        static List<Dictionary<IConnectionType, object>> Analyse(Document doc, IEnumerable<IList<Element>> sets)
+        internal static List<Dictionary<IConnectionType, object>> Analyse(Document doc, IEnumerable<IList<Element>> sets)
         {
             var types = Registry.Types.Values.Where(t => t.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal)).ToList();
             return sets.Select(m =>
