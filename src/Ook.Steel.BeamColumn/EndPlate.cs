@@ -79,7 +79,7 @@ namespace Ook.Steel.BeamColumn
         static double TfBolts(BeamColumnCtx c, double ctr, double g, double nut)
         {
             double r = ctr + c.Open * (g / 2 - nut);
-            return c.Channel ? Math.Max(c.TfAt(true, r), c.TfAt(false, r)) : Math.Max(c.tfTop, c.tfBot);
+            return c.Channel ? Math.Max(c.TfAt(true, r), c.TfAt(false, r)) : Math.Max(BuiltUp.BeamT(c, true, g / 2, 2 * nut), BuiltUp.BeamT(c, false, g / 2, 2 * nut));
         }
 
         double Overhang(ParamSet p) => Full ? Math.Max(0, p.D("ov")) : 0;
@@ -113,7 +113,7 @@ namespace Ook.Steel.BeamColumn
             if (Full)
             {
                 // rows between the flanges, nuts clear of the flange welds
-                double free = c.hb - (c.Channel ? 2 * TfBolts(c, ctr, g, dims.e / 2) : c.tfTop + c.tfBot) - 2 * (Math.Max(kf, (dims.m + dims.h + 8) * Math.Abs(Sloped.Tan((BeamColumnCtx)ctx))) + dims.e / 2 + 2);
+                double free = c.hb - (c.Channel || c.FlTaper > 0 ? 2 * TfBolts(c, ctr, g, dims.e / 2) : c.tfTop + c.tfBot) - 2 * (Math.Max(kf, (dims.m + dims.h + 8) * Math.Abs(Sloped.Tan((BeamColumnCtx)ctx))) + dims.e / 2 + 2);
                 n = Math.Max(2, (int)Math.Floor(free / pitch) + 1);
             }
             else
@@ -177,7 +177,7 @@ namespace Ook.Steel.BeamColumn
             double nut = dims.e / 2, ctr = Centre(c, g, p.B("welds") ? kf : 0, nut);
             double onCol = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * ctr - (Web || Tube ? 0 : ColWebC(c)); // plate centre from the column web
             double grip = tp + BuiltUp.FlangeT(c, Math.Max(0, g / 2 - Math.Abs(onCol)), 2 * (nut + 1)) + p.D("gripAdd"); // D2: the bolts also clamp the end plate of the opposite beam
-            double boltL = Length(c, d, grip);
+            double boltL = Length(c, d, grip + (Tube ? 0 : BuiltUp.ColWash(c)));
             p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, tw={U.F(c.tw)}" + (Tube ? $"\ntube section {U.F(c.ColDepthN)}×{U.F(c.ColFaceB)}×{U.F(c.ColFaceTf)}" : "");
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
             p["info_H"] = U.F(H);
@@ -355,11 +355,13 @@ namespace Ook.Steel.BeamColumn
                             return plate;
                         }
                         double wL = B / 2 - c.tw / 2 - c.r, wR = B / 2 + c.tw / 2 + c.r;
-                        foreach (var (v, sd) in new[] { (hT - c.tfTop, -1.0), (vB + c.tfBot, 1.0) })
-                        {
-                            rec.Parts.Add(FW(f.P(uL, v, tp), c.V * sd, wL - uL).Id);
-                            rec.Parts.Add(FW(f.P(wR, v, tp), c.V * sd, uR - wR).Id);
-                        }
+                        foreach (var tTop in new[] { true, false })
+                            foreach (var (u0, u1) in new[] { (uL, wL), (wR, uR) })
+                            {
+                                XYZ On(double u) { double t = BuiltUp.BeamT(c, tTop, u - B / 2); return f.P(u, tTop ? hT - t : vB + t, tp); }
+                                var (dir, sd, len) = BuiltUp.Along(On(u0), On(u1), c.V * (tTop ? -1 : 1)); if (len < 10) continue;
+                                rec.Parts.Add(FW(On(u0), sd, len, dir).Id);
+                            }
                     }
                 }
                 catch (Exception ex) { Log.Write("Welds: " + ex); Flow.Warnings.Add("Welds were not created: " + ex.Message); }

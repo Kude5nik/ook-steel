@@ -30,8 +30,8 @@ namespace Ook.Steel.BeamColumn
         static double Lo(CapCtx t, double tj) => t.S.Max(s => s.Z0 + Math.Max(0, s.M * tj));
         static double Hi(CapCtx t, double tj) => t.S.Min(s => s.Z0 + s.C.hb / s.K + Math.Min(0, s.M * tj));
         /// <summary>Inner faces of the beam flanges at the plate.</summary>
-        static double FlangeLo(CapCtx t, double tj) => t.S.Max(s => s.Z0 + s.M * tj + s.C.tfBot / s.K);
-        static double FlangeHi(CapCtx t, double tj) => t.S.Min(s => s.Z0 + s.M * tj + (s.C.hb - s.C.tfTop) / s.K);
+        static double FlangeLo(CapCtx t, double tj) => t.S.Max(s => s.Z0 + s.M * tj + (s.C.tfBot + BuiltUp.BeamMore(s.C, 0, 0) / 2) / s.K);   // tapered flanges: as thick as about at the bolts
+        static double FlangeHi(CapCtx t, double tj) => t.S.Min(s => s.Z0 + s.M * tj + (s.C.hb - s.C.tfTop - BuiltUp.BeamMore(s.C, 0, 0) / 2) / s.K);
         static double Width(CapCtx t) => t.S.Min(s => 2 * Math.Min(s.FlHi - s.WebR, s.WebR - s.FlLo));
         static double Room(CapCtx t, ParamSet p, double nut) => (p.B("welds") ? p.D("kj") * (1 + t.S.Max(s => Math.Abs(s.M))) : 0) + nut + 2;
 
@@ -139,11 +139,18 @@ namespace Ook.Steel.BeamColumn
                 CapParts.Weld(doc, pl, f.P(uc + c.tw / 2, y0 + q, tj), f.V, f.N, f.U, y1 - y0 - 2 * q, k, site, rec, notes);
                 // flanges from inside: the cap plate and the purlins keep the outside free; a flange that turns toward the weld lifts it by kf·tanθ
                 double a0 = Math.Max(1, b / 2 + s.FlLo - web), a1 = Math.Min(b - 1, b / 2 + s.FlHi - web), side = Math.Max(c.r, k + 1);
-                foreach (var (y, up) in new[] { (y0 + k * Math.Max(0, s.M), 1), (y1 - k * Math.Max(0, -s.M), -1) })
-                {
-                    CapParts.Weld(doc, pl, f.P(a0, y, tj), f.U, f.N, f.V * up, uc - c.tw / 2 - side - a0, k, site, rec, notes);
-                    CapParts.Weld(doc, pl, f.P(uc + c.tw / 2 + side, y, tj), f.U, f.N, f.V * up, a1 - uc - c.tw / 2 - side, k, site, rec, notes);
-                }
+                foreach (var top in new[] { false, true })
+                    foreach (var (u0, u1) in new[] { (a0, uc - c.tw / 2 - side), (uc + c.tw / 2 + side, a1) })
+                    {
+                        if (u1 - u0 < 10) continue;
+                        XYZ On(double u)
+                        {
+                            double more = (BuiltUp.BeamT(c, top, u - uc) - (top ? c.tfTop : c.tfBot)) / s.K;   // tapered flanges
+                            return f.P(u, top ? y1 - k * Math.Max(0, -s.M) - more : y0 + k * Math.Max(0, s.M) + more, tj);
+                        }
+                        var (dir, sd, run) = BuiltUp.Along(On(u0), On(u1), top ? -f.V : f.V);
+                        CapParts.Weld(doc, pl, On(u0), dir, f.N, sd, run, k, site, rec, notes);
+                    }
             }
             var s1 = t.S[0]; double grip = 2 * tj, len = BeamColumnAnalysis.BoltLength(t.C, d, grip);
             foreach (var y in JointRows(t, p))

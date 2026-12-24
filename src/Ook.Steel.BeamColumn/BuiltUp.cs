@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Autodesk.Revit.DB;
 using Ook.Steel.Core;
 using Ook.Steel.Core.Geometry;
 
@@ -11,10 +12,9 @@ namespace Ook.Steel.BeamColumn
     {
         /// <summary>Back to back. Bolted to the flanges, or standing on one web: any gap between the webs, also tapered flanges.</summary>
         static readonly HashSet<string> Any = new HashSet<string> { "EndPlate", "EndPlateFull", "FinPlateWeb", "SeatWeb", "CapThrough", "CapEnd", "CapTwoEnds", "CapRidge", "CapBearing", "CapRigid" };
-        /// <summary>Bolts through both webs, or a weld on the middle of the flange, where the two channels meet: webs in contact only.</summary>
-        static readonly HashSet<string> Touching = new HashSet<string> { "FinPlate", "Seat", "EndPlateWeb", "EndPlateFullWeb", "AngleCleatsWeb", "SeatAnglesWeb" };
-        /// <summary>Bolt nuts on the inner flange faces, or column stiffeners between the flanges: parallel flanges only.</summary>
-        static readonly HashSet<string> Parallel = new HashSet<string> { "AngleCleats", "SeatAngles", "ExtendedEndPlate", "FlushEndPlate", "HaunchedEndPlate" };
+        /// <summary>Bolts outside the root radii, or column stiffeners between the flanges: any gap between the webs. Tapered flanges suit every
+        /// subtype since v126: grips are read at the bolt, stiffeners are fitted to the slope.</summary>
+        static readonly HashSet<string> AnyGap = new HashSet<string> { "AngleCleats", "SeatAngles", "ExtendedEndPlate", "FlushEndPlate", "HaunchedEndPlate" };
         /// <summary>A gap this small is a drawing tolerance (mm).</summary>
         const double Contact = 1;
 
@@ -32,10 +32,8 @@ namespace Ook.Steel.BeamColumn
                 return;
             }
             if (Any.Contains(k)) return;
-            bool tapered = s.Taper > 0.005, gap = s.Gap > Contact;
-            if (Parallel.Contains(k)) { if (tapered) throw new OokException("Column with tapered flanges: nuts and stiffeners do not fit inside the flanges."); return; }
-            if (gap) throw new OokException($"Column of two channels with a gap of {U.F(s.Gap)} mm between the webs: this connection needs webs in contact (or packing plates).");
-            if (!Touching.Contains(k) && tapered) throw new OokException("Column with tapered flanges: nuts and stiffeners do not fit inside the flanges.");
+            if (AnyGap.Contains(k)) return;
+            if (s.Gap > Contact) throw new OokException($"Column of two channels with a gap of {U.F(s.Gap)} mm between the webs: this connection needs webs in contact (or packing plates).");
         }
 
         /// <summary>Notes for the checks of every subtype. onTop: cap plates.</summary>
@@ -55,6 +53,41 @@ namespace Ook.Steel.BeamColumn
         {
             var s = Pair(c);
             return s == null || s.Box || !c.ToFlange ? c.ColFaceTf : PairSection.At(c.ColFaceTf, s.Taper, s.Mid, false, Math.Max(U.Mm(c.Col.Tw) / 2, Math.Abs(a) - washer / 2));
+        }
+
+        // ---- tapered flanges (IPN, GOST 8239, ДСТУ 8768), column and beam (Pavel 2026-12-24: they must work in all connections) ----
+        /// <summary>Bolt length for a square taper washer (mm), which is not modelled.</summary>
+        public const double Wash = 7;
+        /// <summary>Slope of the inner faces of the column flanges, 0: parallel.</summary>
+        public static double ColTaper(BeamColumnCtx c) => Pair(c) is PairSection s && !s.Box && s.Taper > 0.005 ? s.Taper : 0;
+        public static double ColWash(BeamColumnCtx c) => c.ToFlange && ColTaper(c) > 0 ? Wash : 0;
+        public static double BeamWash(BeamColumnCtx c) => c.FlTaper > 0 ? Wash : 0;
+        /// <summary>The column flange is thinner at its tips than its nominal thickness by this much (mm).</summary>
+        public static double ColTipLess(BeamColumnCtx c) => ColTaper(c) * Math.Max(0, U.Mm(c.Col?.B ?? 0) / 2 - (Pair(c)?.Mid ?? 0));
+        /// <summary>The column flange is thicker beside the web than its nominal thickness by this much (mm).</summary>
+        public static double ColRootMore(BeamColumnCtx c) => ColTaper(c) * Math.Max(0, (Pair(c)?.Mid ?? 0) - U.Mm(c.Col?.Tw ?? 0) / 2);
+        /// <summary>Column flange under two bolts, half from the middle of the beam web, where the flange is thicker.</summary>
+        public static double ColFlangeAt(BeamColumnCtx c, double half, int d)
+        {
+            if (!c.ToFlange || ColTaper(c) == 0) return c.ColFaceTf;
+            double pc = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * BeamColumnAnalysis.WebCenterRight(c);
+            return FlangeT(c, Math.Max(0, half - Math.Abs(pc - U.Mm(c.Col.WebCenter))), BeamColumnAnalysis.Dims(c, d).e + 2);
+        }
+        /// <summary>Beam flange thickness a mm from the middle of its web; washer: at the edge of a washer next to the web.</summary>
+        public static double BeamT(BeamColumnCtx c, bool top, double a, double washer = 0) => c.FlTaper == 0 ? top ? c.tfTop : c.tfBot
+            : c.TfAt(top, BeamColumnAnalysis.WebCenterRight(c) + Math.Max(c.tw / 2, Math.Abs(a) - washer / 2));
+        /// <summary>Two bolts, a from the web, beside a beam flange: the flange is thicker there than its nominal thickness by this much (mm).</summary>
+        public static double BeamMore(BeamColumnCtx c, double a, double nut) => c.FlTaper == 0 ? 0 : Math.Max(0, Math.Max(BeamT(c, true, a, 2 * nut) - c.tfTop, BeamT(c, false, a, 2 * nut) - c.tfBot));
+        /// <summary>Bolts through the beam flanges.</summary>
+        public static void BeamNote(List<Check> L, BeamColumnCtx c)
+        {
+            if (c.FlTaper > 0) L.Add(new Check(Severity.Warning, $"Tapered beam flanges ({U.F(100 * c.FlTaper)} %): put square taper washers (DIN 435) under the bolt heads inside the beam; they are not modelled"));
+        }
+        /// <summary>A weld from a to b along a sloped flange: its direction, the direction of its leg nearest to side, its length (mm).</summary>
+        public static (XYZ dir, XYZ side, double len) Along(XYZ a, XYZ b, XYZ side)
+        {
+            var v = b - a; if (v.GetLength() < U.Ft(0.5)) return (side, side, 0);
+            var dir = v.Normalize(); return (dir, (side - dir * side.DotProduct(dir)).Normalize(), U.Mm(v.GetLength()));
         }
     }
 }

@@ -156,7 +156,7 @@ namespace Ook.Steel.BeamColumn
                 Detailing.FilletWeld(L, "Rib weld", krc, trc, t.WebT, Math.Min(wr - Math.Max(kf, krc) - 1, hrc));
                 CapParts.ColumnWeld(L, t, kf, tc);
             }
-            BuiltUp.Note(L, c, true);
+            BuiltUp.Note(L, c, true); if (t.S.FirstOrDefault(s => s.C.FlTaper > 0) is CapSide sloping) BuiltUp.BeamNote(L, sloping.C);
             return L;
         }
 
@@ -183,12 +183,15 @@ namespace Ook.Steel.BeamColumn
                 CapParts.Weld(doc, pl, f.P(uc - c.tw / 2, y0, tr), f.V, f.N, -f.U, y1 - y0, kr, site, rec, notes);
                 CapParts.Weld(doc, pl, f.P(uc + c.tw / 2, y0, tr), f.V, f.N, f.U, y1 - y0, kr, site, rec, notes);
                 // flanges from inside (the packing plate and the bearing face keep the outside free)
-                foreach (var (y, up) in new[] { (ar + c.tfBot, 1), (h - c.tfTop, -1) })
-                {
-                    double lo = br / 2 + s.FlLo - web, hi = br / 2 + s.FlHi - web;
-                    CapParts.Weld(doc, pl, f.P(lo, y, tr), f.U, f.N, f.V * up, uc - c.tw / 2 - q - lo, kr, site, rec, notes);
-                    CapParts.Weld(doc, pl, f.P(uc + c.tw / 2 + q, y, tr), f.U, f.N, f.V * up, hi - uc - c.tw / 2 - q, kr, site, rec, notes);
-                }
+                double lo = br / 2 + s.FlLo - web, hi = br / 2 + s.FlHi - web;
+                foreach (var top in new[] { false, true })
+                    foreach (var (u0, u1) in new[] { (lo, uc - c.tw / 2 - q), (uc + c.tw / 2 + q, hi) })
+                    {
+                        if (u1 - u0 < 10) continue;
+                        XYZ On(double u) { double tf = BuiltUp.BeamT(c, top, u - uc); return f.P(u, top ? h - tf : ar + tf, tr); }
+                        var (dir, sd, len) = BuiltUp.Along(On(u0), On(u1), top ? -f.V : f.V);
+                        CapParts.Weld(doc, pl, On(u0), dir, f.N, sd, len, kr, site, rec, notes);
+                    }
                 return pl;
             }
             var e1 = End(t.S[0]); End(t.S[1]);
@@ -209,9 +212,9 @@ namespace Ook.Steel.BeamColumn
             {
                 double bf = 2 * Math.Min(s.FlHi - s.WebR, s.WebR - s.FlLo), lp = Math.Min(3 * d0, 2 * (row - gs / 2 - tr - 1)), wp = Math.Min(bf, g + 3 * d0);
                 CapParts.Cap(doc, s, row - lp / 2, row + lp / 2, s.WebR - wp / 2, s.WebR + wp / 2, ar, rec).As(PartRole.Cover);
-                double gr = s.C.tfBot + ar + tc;
+                double gr = BuiltUp.BeamT(s.C, false, g / 2, BeamColumnAnalysis.Dims(s.C, d).e + 2) + ar + tc;
                 foreach (int q in new[] { -1, 1 })
-                    rec.Parts.Add(Place.Bolt(doc, cap, s.P(row, s.WebR + q * g / 2, -ar - tc), -s.Vb, s.A, d, gr, BeamColumnAnalysis.BoltLength(s.C, d, gr)).Id);
+                    rec.Parts.Add(Place.Bolt(doc, cap, s.P(row, s.WebR + q * g / 2, -ar - tc), -s.Vb, s.A, d, gr, BeamColumnAnalysis.BoltLength(s.C, d, gr + BuiltUp.BeamWash(s.C))).Id);
             }
 
             // ribs on the column web under the end plates

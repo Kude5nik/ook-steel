@@ -304,6 +304,16 @@ namespace Ook.Steel.BeamColumn
                  .DimV(262, 90, 130, "fg", "p2", 215);
             }
             p.DimV(300, 70, 150, "fB", "b", 245).DimH(40, 65, 40, "gap", "g", 70);
+            if (web)
+            {
+                // to the column web: the plate fills the column between the flanges and tapers to the beam outside them
+                p = Sketch.Plain().Mem(20, 20, 60, 180, col).Solid(28, 30, 53, 160, Sketch.Background).MemLine(28, 30, 80, 30, col).MemLine(28, 190, 80, 190, col).MemLine(28, 30, 28, 190, col)
+                    .Mem(95, 60, 235, 100, bm).Poly(new double[] { 28, 30, 80, 30, 250, 60, 250, 160, 80, 190, 28, 190 }, Sketch.Plate)
+                    .Weld(28, 190, 5, -5).Weld(28, 30, 5, 5);
+                Bolts(p, new[] { 140.0, 183, 226 }, new[] { 90.0, 130 });
+                p.DimH(95, 140, 206, "feb", "eb", 160).DimH(140, 183, 206, "fp", "p1", 160).DimH(183, 226, 206, "fp", "p1", 160).DimH(226, 250, 206, "fe1", "e1", 160)
+                 .DimV(270, 90, 130, "fg", "p2", 230).DimV(12, 30, 190, "fB", "b", 25).DimH(28, 95, 12, "gap", "g", 30);
+            }
             // side
             var t = Sketch.Plain().Mem(0, 0, 40, 220, col).MemLine(10, 0, 10, 220, col, web)
                 .Mem(65, 50, 265, 120, bm).MemLine(65, 58, 330, 58, bm).MemLine(65, 162, 330, 162, bm)
@@ -312,6 +322,13 @@ namespace Ook.Steel.BeamColumn
             if (!welded) foreach (var x in new[] { 120.0, 165, 210 }) t.BoltV(x, 40, 58, 3).BoltV(x, 180, 162, 3);
             t.DimV(255, 40, 50, "ft", "tf", 240).Tag(25, 180, 70, 205, "tst", "ts").Tag(44, 36, 120, 18, "kfp", "kfp");
             var list = new List<(string, Sketch)> { ("Top", p), ("Side", t) };
+            if (!web && !welded)
+            {
+                var w = Sketch.Plain().Mem(20, 10, 20, 200, col).Mem(65, 65, 265, 90, bm).Poly(new double[] { 40, 30, 50, 30, 240, 65, 240, 155, 50, 190, 40, 190 }, Sketch.Plate);
+                Bolts(w, new[] { 120.0, 165, 210 }, new[] { 92.0, 128 });
+                w.DimV(300, 65, 155, "fB", "b", 245).DimV(12, 30, 190, "fBc", "bc", 38);
+                list.Add(("Wider at the column", w));
+            }
             foreach (var (n, sk) in FinPlate(web)) list.Add(("Web fin plate: " + n, sk));
             return list;
         }

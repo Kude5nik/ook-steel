@@ -262,9 +262,9 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Stiffeners on both sides of the beam web, full height between the flanges, centred at u, square to the beam.</summary>
         public static void WebStiffeners(Document doc, CapSide s, double u, double ts, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes)
         {
-            var c = s.C; // a channel has them on its open side only; its flanges get thinner toward the tips, the plate is made for the tips and coped to the member
-            double tb = c.tfBot, tt = c.tfTop, root = c.Channel ? c.RootR : c.r, taper = c.Channel ? c.Taper : 0;
-            if (c.Channel) { double tip = c.FromBack(U.Mm(c.Bm.B)); tb = c.TfAt(false, tip); tt = c.TfAt(true, tip); }
+            var c = s.C; // a channel has them on its open side only; tapered flanges get thinner toward the tips, the plate is made for the tips and coped to the member
+            double tb = c.tfBot, tt = c.tfTop, root = c.Channel ? c.RootR : c.r, taper = c.Channel ? c.Taper : c.FlTaper;
+            if (taper > 0) { double tip = c.Channel ? c.FromBack(U.Mm(c.Bm.B)) : BeamColumnAnalysis.WebCenterRight(c) + U.Mm(c.Bm.B) / 2; tb = c.TfAt(false, tip); tt = c.TfAt(true, tip); }
             double hw = c.hb - tt - tb, q = Math.Max(root, kf + 1);
             foreach (int sg in new[] { -1, 1 })
             {

@@ -141,8 +141,9 @@ namespace Ook.Steel.BeamColumn
             double nut = dims.e / 2;
             var lines = Lines(c, p); var (rLo, rHi) = Edges(c, bs, tst, kf);
             double w1 = p.D("w1"), pb = p.D("pb"); int ns = c.Channel ? Math.Max(1, p.I("ns")) : 1;
-            double gripS = ts + (c.Channel ? TfHead(c, false, lines[0], nut) : c.tfBot), gripT = tt + (c.Channel ? TfHead(c, true, lines[0], nut) : c.tfTop);
-            bool taper = c.Taper > 0.01; double wash = taper ? 7 : 0; // tapered channel flange: about 7 mm of the bolt for the taper washer (not modelled)
+            double gripS = ts + (c.Channel ? TfHead(c, false, lines[0], nut) : BuiltUp.BeamT(c, false, g / 2, dims.e + 2)), gripT = tt + (c.Channel ? TfHead(c, true, lines[0], nut) : BuiltUp.BeamT(c, true, g / 2, dims.e + 2));
+            BuiltUp.BeamNote(L, c);
+            bool taper = c.Taper > 0.01; double wash = taper ? BuiltUp.Wash : BuiltUp.BeamWash(c); // tapered channel flange: about 7 mm of the bolt for the taper washer (not modelled)
             double LS = BeamColumnAnalysis.BoltLength(c, d, gripS + wash);
             double LT = BeamColumnAnalysis.BoltLength(c, d, gripT + wash);
             Sloped.Note(L, c); p.Set("sloped", Sloped.Is(c));

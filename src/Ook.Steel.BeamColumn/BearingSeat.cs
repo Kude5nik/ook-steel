@@ -96,7 +96,7 @@ namespace Ook.Steel.BeamColumn
             double tr = p.D("tr"), ar = p.D("ar"), br = p.D("br"), ts = p.D("ts"), bs = p.D("bs"), hs = p.D("hs"), g = p.D("g"), kf = p.D("kf"), kfs = p.D("kfs");
             bool welds = p.B("welds");
             double bf = HalfL(c) + HalfR(c);
-            double grip = tr + c.ColFaceTf, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
+            double grip = tr + BuiltUp.ColFlangeAt(c, g / 2, d), boltL = BeamColumnAnalysis.BoltLength(c, d, grip + BuiltUp.ColWash(c));
             var rows = Rows(c, p);
             p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, b={U.F(bf)}, tw={U.F(c.tw)}";
             p["info_boltL"] = U.F(boltL);

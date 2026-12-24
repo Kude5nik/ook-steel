@@ -146,7 +146,9 @@ namespace Ook.Steel.BeamColumn
             double open = c.Open * Math.Sign(c.Right.DotProduct(s.R)); return new[] { s.WebR + open * (g - c.tw / 2) };
         }
         /// <summary>Flange thickness under the bolt (channel with tapered flanges: at the thickest point of the head).</summary>
-        static double Flange(CapSide s, double g, double nut) => s.C.Channel ? s.C.TfAt(false, s.C.FromBack(g - nut)) : s.C.tfBot;
+        static double Flange(CapSide s, double g, double nut) => s.C.Channel ? s.C.TfAt(false, s.C.FromBack(g - nut)) : BuiltUp.BeamT(s.C, false, g / 2, 2 * nut);
+        /// <summary>Bolt length for taper washers.</summary>
+        static double Wash(CapSide s) => s.C.Channel && s.C.Taper > 0.01 ? BuiltUp.Wash : BuiltUp.BeamWash(s.C);
 
         /// <summary>The cap plate as a beam at the column web sees it (K5): over 100 mm on both sides of the column axis.</summary>
         internal static ColumnPlate PlateOf(CapCtx t, ParamSet p)
@@ -268,7 +270,7 @@ namespace Ook.Steel.BeamColumn
             double tc = p.D("tc"), ox = p.D("ox"), oy = p.D("oy"), g = p.D("g"), ts = p.D("ts"), kf = p.D("kf"), kfs = p.D("kfs"), hd = t.CD / 2;
             bool welds = p.B("welds"), stiff = p.B("stiff"), one = OnePlate(t); var rows = Rows(t, p);
             p.Set("sloped", t.S.Any(s => !s.Flat));
-            double grip = tc + t.S.Max(s => Flange(s, g, nut)), taper = t.S.Any(s => s.C.Channel && s.C.Taper > 0.01) ? 7 : 0, boltL = BeamColumnAnalysis.BoltLength(c, d, grip + taper);
+            double grip = tc + t.S.Max(s => Flange(s, g, nut)), taper = t.S.Max(Wash), boltL = BeamColumnAnalysis.BoltLength(c, d, grip + taper);
             p["info_members"] = MembersInfo(t); p["info_boltL"] = U.F(boltL);
             double len = one ? 2 * (hd + ox) / t.S[0].K : 0;
             p["info_cap"] = one ? $"{U.F(tc)} × {U.F(len)} × {U.F(t.CW + 2 * oy)}" : string.Join("; ", t.S.Select(s => $"{U.F(tc)} × {U.F(s.Us(hd + ox, tc) - Math.Max(0, -tc * s.M))} × {U.F(t.CW + 2 * oy)}"));
@@ -290,6 +292,7 @@ namespace Ook.Steel.BeamColumn
             // bolts across
             double off = t.S.Max(s => Math.Abs(s.WebR)), tmin = Math.Min(tc, t.S.Min(s => s.C.tfBot));
             if (off > 2) L.Add(new Check(Severity.Warning, $"Beam web {U.F(off)} mm off the column axis: the load is eccentric"));
+            if (t.S.FirstOrDefault(s => s.C.FlTaper > 0) is CapSide sloping) BuiltUp.BeamNote(L, sloping.C);
             if (!c.Channel) Detailing.Pitch(L, "Gauge p2", g, d, true, tmin);
             else
             {
@@ -379,7 +382,7 @@ namespace Ook.Steel.BeamColumn
             var rows = Rows(t, p);
             for (int j = 0; j < t.S.Count; j++)
             {
-                var s = t.S[j]; var cap = caps[one ? 0 : j]; double nut = BeamColumnAnalysis.Dims(s.C, d).e / 2, grip = tc + Flange(s, g, nut), bl = BeamColumnAnalysis.BoltLength(s.C, d, grip + (s.C.Channel && s.C.Taper > 0.01 ? 7 : 0));
+                var s = t.S[j]; var cap = caps[one ? 0 : j]; double nut = BeamColumnAnalysis.Dims(s.C, d).e / 2, grip = tc + Flange(s, g, nut), bl = BeamColumnAnalysis.BoltLength(s.C, d, grip + Wash(s));
                 foreach (int e in Two ? new[] { 1 } : new[] { -1, 1 })
                 {
                     foreach (var x in rows)

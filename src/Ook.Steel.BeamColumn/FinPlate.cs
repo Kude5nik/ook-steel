@@ -50,10 +50,11 @@ namespace Ook.Steel.BeamColumn
         public bool Channel;
         public double Open;         // channel: side of the flanges along Right (+1 or -1); the flat back of the web is on the other side
         public double RootR, Taper; // channel: root radius (mm), slope of the inner flange faces (0.08 = 8 %)
+        public double FlTaper;      // I-beam with tapered flanges: slope of their inner faces (0: parallel); tfTop and tfBot are the thicknesses between web and tip
         public double PlumbK = 1;   // vertical depths of a plumb cut are this much larger (1/cos θ)
         /// <summary>Position along Right (mm from the beam line) w mm from the flat back of a channel toward its flange tips.</summary>
         public double FromBack(double w) => Open * (w - U.Mm(Bm.Outer(-Right * Open)));
-        /// <summary>Flange thickness (mm) at position r along Right: tapered channel flanges are thicker at the web.</summary>
+        /// <summary>Flange thickness (mm) at position r along Right: tapered flanges are thicker at the web.</summary>
         public double TfAt(bool top, double r) => PlumbK * U.Mm(Bm.FlangeTAt(top ? Bm.D : -Bm.D, U.Ft(r) * Math.Sign(Right.DotProduct(Bm.W))));
         public double WebPos(XYZ n) => U.Mm(n.DotProduct(Bm.W) > 0 ? Bm.Web2 : -Bm.Web1);
         public Dictionary<int, (double e, double m, double h)> BoltDims = new Dictionary<int, (double, double, double)>();
@@ -104,7 +105,7 @@ namespace Ook.Steel.BeamColumn
         public BeamColumnCtx WithSection(double tf, double tw, double r = 0)
         {
             var c = (BeamColumnCtx)MemberwiseClone();
-            c.tfTop = tf; c.tfBot = tf; c.tw = tw; c.r = r;
+            c.tfTop = tf; c.tfBot = tf; c.tw = tw; c.r = r; c.FlTaper = 0;
             return c;
         }
 
@@ -159,7 +160,7 @@ namespace Ook.Steel.BeamColumn
             line = ln;
             var c = new BeamColumnCtx { Column = col, Beam = beam };
             c.Bm = Section.Read(beam);
-            if (c.Bm.Pair != null) throw new OokException("Beams of two channels or with tapered flanges are not supported (I, H and single channel beams only).");
+            if (c.Bm.Pair != null && (c.Bm.Pair.Box || c.Bm.Pair.Parts)) throw new OokException("Beams of two channels are not supported (I, H and single channel beams only).");
             if (c.Bm.Box) throw new OokException("Tube beams are not supported (I or H beams only).");
             if (c.Bm.Channel && !channel) throw new OokException("Channel beam: only P1, P2, P3 and P7 (fin plate, end plates, seat) are available.");
             if (!Pairs.IsColumn(col)) throw new OokException($"Beam as a column: it must be vertical (within {U.F(Pairs.VerticalDeg)}°).");
@@ -282,6 +283,7 @@ namespace Ook.Steel.BeamColumn
             c.hb = U.Mm(c.Bm.H); c.tw = U.Mm(c.Bm.Tw); c.r = U.Mm(c.Bm.R);
             c.yTop = U.Mm(c.Bm.Outer(c.V)); c.yBot = -U.Mm(c.Bm.Outer(-c.V));
             c.tfTop = U.Mm(c.Bm.FlangeT(c.V)); c.tfBot = U.Mm(c.Bm.FlangeT(-c.V));
+            c.FlTaper = c.Bm.Pair != null && c.Bm.Pair.Taper > 0.005 ? c.Bm.Pair.Taper : 0;
             if (c.Bm.Channel)
             {
                 c.Channel = true; c.RootR = U.Mm(c.Bm.RootR); c.Taper = c.Bm.Taper;
@@ -645,7 +647,7 @@ namespace Ook.Steel.BeamColumn
         {
             double sR = c.Right.DotProduct(c.ColA);
             double b1 = c.BeamLineOnColA + sR * U.Mm(c.Bm.Outer(c.Right)), b2 = c.BeamLineOnColA - sR * U.Mm(c.Bm.Outer(-c.Right));
-            return Math.Min(Math.Min(b1, b2) - c.ColFlangeInLo, c.ColFlangeInHi - Math.Max(b1, b2));
+            return Math.Min(Math.Min(b1, b2) - c.ColFlangeInLo, c.ColFlangeInHi - Math.Max(b1, b2)) - BuiltUp.ColRootMore(c);
         }
 
         /// <summary>Next standard bolt length (ISO 4014 series) not shorter than the required length.</summary>

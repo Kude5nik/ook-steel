@@ -174,8 +174,8 @@ namespace Ook.Steel.BeamColumn
             double H = 2 * e1 + (n - 1) * p1;
             var dims = BeamColumnAnalysis.Dims(c, d);
             double nut = dims.e / 2;
-            double gripB = 2 * t + c.tw, gripC = t + c.ColFaceTf;
-            double LB = BeamColumnAnalysis.BoltLength(c, d, gripB), LC = BeamColumnAnalysis.BoltLength(c, d, gripC);
+            double gripB = 2 * t + c.tw, gripC = t + BuiltUp.ColFlangeAt(c, c.tw / 2 + wc, d);
+            double LB = BeamColumnAnalysis.BoltLength(c, d, gripB), LC = BeamColumnAnalysis.BoltLength(c, d, gripC + BuiltUp.ColWash(c));
             p["info_H"] = U.F(H);
             p["info_boltL"] = U.F(LB) + (Tube ? "" : " / " + U.F(LC));
             p.Set("H", H); p.Set("gripB", Math.Round(gripB, 2)); p.Set("gripC", Math.Round(gripC, 2)); p.Set("LB", LB); p.Set("LC", LC);
@@ -249,7 +249,9 @@ namespace Ook.Steel.BeamColumn
                 rec.Parts.Add(Place.Bolt(doc, ang[1], P(wb, y, webC + c.tw / 2 + t), R, Vv, d, p.D("gripB"), p.D("LB")).Id);
                 if (!Tube)
                     foreach (var s in new[] { 1, -1 })
-                        rec.Parts.Add(Place.Bolt(doc, c.Column, P(-c.ColFaceTf, y, webC + s * (c.tw / 2 + wc)), c.O, Vv, d, p.D("gripC"), p.D("LC")).Id); // head on the angle, nut inside the column
+                        // head on the angle, nut inside the column; on a tapered flange the head is inside, on the taper washer
+                        rec.Parts.Add((BuiltUp.ColWash(c) > 0 ? Place.Bolt(doc, ang[s], P(t, y, webC + s * (c.tw / 2 + wc)), Out, Vv, d, p.D("gripC"), p.D("LC"))
+                            : Place.Bolt(doc, c.Column, P(-c.ColFaceTf, y, webC + s * (c.tw / 2 + wc)), c.O, Vv, d, p.D("gripC"), p.D("LC"))).Id);
             }
 
             if (Tube && p.B("welds"))

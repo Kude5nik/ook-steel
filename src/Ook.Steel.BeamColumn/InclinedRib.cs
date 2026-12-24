@@ -34,8 +34,8 @@ namespace Ook.Steel.BeamColumn
 
         public static void Build(Document doc, BeamColumnCtx c, bool top, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes)
         {
-            var t = CapCtx.Of(c); var s = Mid(t, top); var col = c.Col; double r = c.ColR, m = Math.Abs(s.M);
-            double half = t.CD / 2 - t.Tf, lean = s.Vb.DotProduct(s.Ah), len = Math.Ceiling(2 * half / s.K + tst * m + 2);   // the ends are cut plumb, along the column flanges
+            var t = CapCtx.Of(c); var s = Mid(t, top); var col = c.Col; double slope = BuiltUp.ColTaper(c), less = BuiltUp.ColTipLess(c), r = slope > 0 ? Math.Max(1, c.ColR) : c.ColR, m = Math.Abs(s.M);
+            double half = t.CD / 2 - t.Tf + less, lean = s.Vb.DotProduct(s.Ah), len = Math.Ceiling(2 * half / s.K + tst * m + 2);   // the ends are cut plumb, along the column flanges
             foreach (int side in new[] { 1, -1 })
             {
                 var Wd = col.W * side; double web = U.Mm(side > 0 ? col.Web2 : -col.Web1), w = U.Mm(side > 0 ? col.WMax : -col.WMin) - web;
@@ -57,9 +57,12 @@ namespace Ook.Steel.BeamColumn
                     double u0 = End(-1), u1 = End(1);
                     // where the plate leans over the flange, the weld moves off it by kf·tanθ
                     double a = -face * s.M < 0 ? kf * m : 0, b = -face * s.M > 0 ? kf * m : 0;
-                    CapParts.Weld(doc, st, f.P(u0 + a, r, n), Wd, nn, f.U, w - r, kf, site, rec, notes);
-                    CapParts.Weld(doc, st, f.P(u1 - b, r, n), Wd, nn, -f.U, w - r, kf, site, rec, notes);
-                    CapParts.Weld(doc, st, f.P(u0 + r, coped || r < 0.5 ? 0 : r, n), f.U, nn, Wd, u1 - u0 - 2 * r, kf, site, rec, notes);
+                    foreach (int e in new[] { 1, -1 })
+                    {
+                        XYZ On(double v) => f.P(e > 0 ? u0 + a + slope * (w - v) / s.K : u1 - b - slope * (w - v) / s.K, v, n);   // along tapered column flanges
+                        var (dir, sd, run) = BuiltUp.Along(On(r), On(w), f.U * e); CapParts.Weld(doc, st, On(r), dir, nn, sd, run, kf, site, rec, notes);
+                    }
+                    CapParts.Weld(doc, st, f.P(u0 + r + less, coped || r < 0.5 ? 0 : r, n), f.U, nn, Wd, u1 - u0 - 2 * (r + less), kf, site, rec, notes);
                 }
             }
         }

@@ -81,7 +81,7 @@ namespace Ook.Steel.BeamColumn
             double tp = Thick(d);
             double kff = FitLeg(Detailing.DefaultLeg(tp, Math.Min(c.tfTop, c.tfBot)), Math.Min(c.tfTop, c.tfBot), InnerRun(c));
             double kfw = Detailing.DefaultLeg(tp, c.tw);
-            double mx = U.Ceil5(Math.Max(kff + 1.5 * d, Math.Max(kff, Lean(c, dims.e, dims.m, dims.h)) + dims.e / 2 + 2));
+            double mx = U.Ceil5(Math.Max(kff + 1.5 * d, Math.Max(kff, Lean(c, dims.e, dims.m, dims.h)) + dims.e / 2 + 2) + BuiltUp.BeamMore(c, 0, 0) / 2);
             double ex = U.Ceil5(1.5 * d0);
             double half = Math.Max(c.tw / 2 + Math.Max(kfw, c.r) + dims.e / 2 + 2, (c.Box || c.Round ? 0 : ColWebZone(c)) + dims.e / 2 + 2);
             double g = Math.Max(90, Math.Max(U.Ceil5(2 * half), U.Ceil5(2.4 * d0)));
@@ -205,7 +205,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Clamped thickness of the bolts (mm).</summary>
         /// <summary>Thickness of the part the end plate is bolted to: the column flange, or the other plate of a splice.</summary>
         protected virtual double OtherT(BeamColumnCtx c, double tp) => c.ColFaceTf;
-        protected virtual double Grip(BeamColumnCtx c, ParamSet p) => p.D("tp") + c.ColFaceTf;
+        protected virtual double Grip(BeamColumnCtx c, ParamSet p) => p.D("tp") + BuiltUp.ColFlangeAt(c, p.D("g") / 2, BeamColumnAnalysis.BoltD(p));
         /// <summary>Beam flanges that get a column stiffener (outer face, thickness, outward normal). D1: a flange at the level of a
         /// stiffener of the other beam has none of its own.</summary>
         IList<(double, double, XYZ)> StiffLevels(BeamColumnCtx c, ParamSet p)
@@ -289,7 +289,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("ext", ext);
             double H = Math.Ceiling(c.yTop + (TopFlush(p) ? 0 : ext) - PlateBottom(c, p) - 0.01); // whole mm: the top edge takes the rounding
             var dims = BeamColumnAnalysis.Dims(c, d); double nut = dims.e / 2;
-            double grip = Grip(c, p), boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
+            double grip = Grip(c, p), boltL = BeamColumnAnalysis.BoltLength(c, d, grip + (BoltsToColumn ? BuiltUp.ColWash(c) : 0));
             p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, b={U.F(HalfL(c) + HalfR(c))}, tf={U.F(c.tfTop)}, tw={U.F(c.tw)}";
             p["info_plate"] = $"{U.F(tp)} × {U.F(H)} × {U.F(B)}";
             p["info_H"] = U.F(H);
@@ -313,10 +313,11 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(tp >= 0.8 * d - 1e-9, Severity.Warning, $"End plate t = {U.F(tp)} ≥ 0.8·d = {U.F(0.8 * d)} (thin plates need a calculation)"));
 
             // bolts next to the beam flanges and web
-            double kfFl = welds ? kff : 0, kfWb = welds ? kfw : 0;
+            double kfFl = (welds ? kff : 0) + BuiltUp.BeamMore(c, g / 2, nut), kfWb = welds ? kfw : 0;
             L.Add(Check.Rule(mx - d0 / 2 >= kfFl - 1e-6, Severity.Error, $"Holes clear the beam flange{(welds ? " weld" : "")}: {U.F(mx - d0 / 2)} ≥ {U.F(kfFl)}"));
             L.Add(Check.Rule(mx >= kfFl + nut + 2 - 1e-6, Severity.Warning, $"Nut clears the beam flange{(welds ? " weld" : "")} (spanner): {U.F(mx)} ≥ {U.F(kfFl + nut + 2)}"));
             double lean = Lean(c, dims.e, dims.m, dims.h);
+            if (lean > 0) lean += BuiltUp.BeamMore(c, g / 2, nut);
             if (lean > kfFl) L.Add(Check.Rule(mx >= lean + nut + 2 - 1e-6, Severity.Warning, $"Nuts clear the sloped beam flange: {U.F(mx)} ≥ {U.F(lean + nut + 2)}"));
             double inner = g / 2 - c.tw / 2 - Math.Max(kfWb, c.r);
             L.Add(Check.Rule(inner >= nut + 2 - 1e-6, Severity.Warning, $"Inner nuts clear the beam web{(welds ? " weld" : "")} and root radius: {U.F(inner)} ≥ {U.F(nut + 2)}"));
@@ -456,10 +457,14 @@ namespace Ook.Steel.BeamColumn
             if (!TopFlush(p)) Weld(plate, f.P(uL, vTop, tp), Uv, N, Up, uR - uL, kff);   // plate flush with the beam top: butt weld, not modelled
             if (gap <= 0) Weld(plate, f.P(uL, vBot, tp), Uv, N, -Up, uR - uL, kff);
             else { Weld(plate, f.P(uL, vBot, tp), Uv, N, -Up, B / 2 - gap - uL, kff); Weld(plate, f.P(B / 2 + gap, vBot, tp), Uv, N, -Up, uR - B / 2 - gap, kff); }
-            Weld(plate, f.P(uL, vTop - c.tfTop, tp), Uv, N, -Up, wL - c.r - uL, kff);
-            Weld(plate, f.P(wR + c.r, vTop - c.tfTop, tp), Uv, N, -Up, uR - wR - c.r, kff);
-            Weld(plate, f.P(uL, vBot + c.tfBot, tp), Uv, N, Up, wL - c.r - uL, kff);
-            Weld(plate, f.P(wR + c.r, vBot + c.tfBot, tp), Uv, N, Up, uR - wR - c.r, kff);
+            foreach (var top in new[] { true, false })
+                foreach (var (u0, u1) in new[] { (uL, wL - c.r), (wR + c.r, uR) })
+                {
+                    if (u1 - u0 < 10) continue;
+                    XYZ On(double u) { double t = BuiltUp.BeamT(c, top, u - B / 2); return f.P(u, top ? vTop - t : vBot + t, tp); }
+                    var (dir, side, len) = BuiltUp.Along(On(u0), On(u1), top ? -Up : Up);   // tapered flanges: along the slope
+                    Weld(plate, On(u0), dir, N, side, len, kff);
+                }
             // web, both sides
             double w0 = vBot + c.tfBot + c.r, w1 = vTop - c.tfTop - c.r;
             Weld(plate, f.P(wL, w0, tp), Up, N, -Uv, w1 - w0, kfw);
@@ -494,8 +499,10 @@ namespace Ook.Steel.BeamColumn
             IList<(double yFace, double tf, XYZ n)> levels = null, bool hostless = false)
         {
             var col = c.Col; var Up = c.V;
-            double dLo = U.Mm(col.DMin + col.TfMin), dHi = U.Mm(col.DMax - col.TfMax), len = dHi - dLo;
-            double r = c.ColR;
+            // tapered column flanges: the plate is made for the flange tips and cut to the slope with the root radii
+            double slope = BuiltUp.ColTaper(c), less = BuiltUp.ColTipLess(c);
+            double dLo = U.Mm(col.DMin + col.TfMin) - less, dHi = U.Mm(col.DMax - col.TfMax) + less, len = dHi - dLo;
+            double r = slope > 0 ? Math.Max(1, c.ColR) : c.ColR, rw = r + less;   // rw: where the flat web starts, from the plate end
             foreach (var (yFace, tf, n) in levels ?? new[] { (c.yTop, c.tfTop, Up), (c.yBot, c.tfBot, -Up) })
             {
                 double yMid = yFace - Math.Sign(n.DotProduct(Up)) * tf / 2;
@@ -524,9 +531,12 @@ namespace Ook.Steel.BeamColumn
                     foreach (var (face, nn) in new[] { (top, n), (bot, -n) })
                     {
                         double ws = (coped || r < 0.5) ? r : r; // flange welds start beyond the root radius at the web
-                        Weld(st, face + Wd * U.Ft(ws), Wd, nn, col.D, w - ws);
-                        Weld(st, face + col.D * U.Ft(len) + Wd * U.Ft(ws), Wd, nn, -col.D, w - ws);
-                        Weld(st, face + col.D * U.Ft(r) + Wd * U.Ft(coped || r < 0.5 ? 0 : r), col.D, nn, Wd, len - 2 * r);
+                        foreach (int e in new[] { 1, -1 })
+                        {
+                            XYZ On(double v) => face + Wd * U.Ft(v) + col.D * U.Ft(e > 0 ? slope * (w - v) : len - slope * (w - v));
+                            var (dir, sd, run) = BuiltUp.Along(On(ws), On(w), col.D * e); Weld(st, On(ws), dir, nn, sd, run);
+                        }
+                        Weld(st, face + col.D * U.Ft(rw) + Wd * U.Ft(coped || r < 0.5 ? 0 : r), col.D, nn, Wd, len - 2 * rw);
                     }
                 }
             }

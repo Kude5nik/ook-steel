@@ -110,9 +110,11 @@ namespace Ook.Steel.BeamColumn
             if (top && ta == null) { L.Add(new Check(Severity.Error, "Unknown angle size: " + p.S("topAngle"))); return L; }
             var dims = BeamColumnAnalysis.Dims(c, d);
             double nut = dims.e / 2, bf = Bf(c);
-            double gS = sa.T + c.tfBot, gSc = sa.T + c.ColFaceTf, gT = top ? ta.T + c.tfTop : 0, gTc = top ? ta.T + c.ColFaceTf : 0;
-            double LS = BeamColumnAnalysis.BoltLength(c, d, gS), LSc = BeamColumnAnalysis.BoltLength(c, d, gSc);
-            double LT = top ? BeamColumnAnalysis.BoltLength(c, d, gT) : 0, LTc = top ? BeamColumnAnalysis.BoltLength(c, d, gTc) : 0;
+            double tfc = BuiltUp.ColFlangeAt(c, gc / 2, d), wB = BuiltUp.BeamWash(c), wC = BuiltUp.ColWash(c);
+            double gS = sa.T + BuiltUp.BeamT(c, false, g / 2, dims.e + 2), gSc = sa.T + tfc, gT = top ? ta.T + BuiltUp.BeamT(c, true, g / 2, dims.e + 2) : 0, gTc = top ? ta.T + tfc : 0;
+            double LS = BeamColumnAnalysis.BoltLength(c, d, gS + wB), LSc = BeamColumnAnalysis.BoltLength(c, d, gSc + wC);
+            double LT = top ? BeamColumnAnalysis.BoltLength(c, d, gT + wB) : 0, LTc = top ? BeamColumnAnalysis.BoltLength(c, d, gTc + wC) : 0;
+            BuiltUp.BeamNote(L, c);
             p["info_boltL"] = $"seat angle {U.F(LS)}" + (Tube ? "" : $" / {U.F(LSc)}") + (top ? $", top angle {U.F(LT)}" + (Tube ? "" : $" / {U.F(LTc)}") : "") + (Tube ? "" : " (beam / column)");
             p.Set("gS", Math.Round(gS, 2)); p.Set("gSc", Math.Round(gSc, 2)); p.Set("gT", Math.Round(gT, 2)); p.Set("gTc", Math.Round(gTc, 2));
             p.Set("LS", LS); p.Set("LSc", LSc); p.Set("LT", LT); p.Set("LTc", LTc);
@@ -204,13 +206,16 @@ namespace Ook.Steel.BeamColumn
                 rec.Parts.Add(topA.Id);
             }
             doc.Regenerate();
+            // head on the angle, nut inside the column; on a tapered flange the head is inside, on the taper washer
+            FamilyInstance ColBolt(FamilyInstance on, double t, double y, double r, double grip, double len) => BuiltUp.ColWash(c) > 0 ? Place.Bolt(doc, on, P(t, y, r), Out, Vv, d, grip, len)
+                : Place.Bolt(doc, c.Column, P(-c.ColFaceTf, y, r), c.O, Vv, d, grip, len);
             foreach (var s in new[] { -1, 1 })
             {
                 rec.Parts.Add(Place.Bolt(doc, seat, P(ws, c.yBot - sa.T, webC + s * g / 2), -Vv, Out, d, p.D("gS"), p.D("LS")).Id);
-                if (!Tube) rec.Parts.Add(Place.Bolt(doc, c.Column, P(-c.ColFaceTf, c.yBot - wsv, webC + s * gc / 2), c.O, Vv, d, p.D("gSc"), p.D("LSc")).Id);
+                if (!Tube) rec.Parts.Add(ColBolt(seat, sa.T, c.yBot - wsv, webC + s * gc / 2, p.D("gSc"), p.D("LSc")).Id);
                 if (topA == null) continue;
                 rec.Parts.Add(Place.Bolt(doc, topA, P(wt, c.yTop + ta.T, webC + s * g / 2), Vv, Out, d, p.D("gT"), p.D("LT")).Id);
-                if (!Tube) rec.Parts.Add(Place.Bolt(doc, c.Column, P(-c.ColFaceTf, c.yTop + wtv, webC + s * gc / 2), c.O, Vv, d, p.D("gTc"), p.D("LTc")).Id);
+                if (!Tube) rec.Parts.Add(ColBolt(topA, ta.T, c.yTop + wtv, webC + s * gc / 2, p.D("gTc"), p.D("LTc")).Id);
             }
 
             // stiffener in the plane of the beam web, inside the seat angle: snipped at the heel, chamfered at the outer corner

@@ -138,9 +138,10 @@ namespace Ook.Steel.Core.Geometry
             return dir.DotProduct(W) > 0 ? WMax : -WMin;
         }
         public double FlangeT(XYZ dirAlongD) => dirAlongD.DotProduct(D) > 0 ? TfMax : TfMin;
-        /// <summary>Flange thickness at position w along W (the same everywhere unless the flanges of a channel are tapered).</summary>
+        /// <summary>Flange thickness at position w along W (the same everywhere unless the flanges are tapered).</summary>
         public double FlangeTAt(XYZ dirAlongD, double w)
         {
+            if (Pair != null && !Pair.Box) return U.Ft(PairSection.At(U.Mm(FlangeT(dirAlongD)), Pair.Taper, Pair.Mid, false, Math.Max(U.Mm(Tw) / 2, Math.Min(U.Mm(B) / 2, U.Mm(Math.Abs(w - WebCenter))))));
             if (!Channel) return FlangeT(dirAlongD);
             w = Math.Max(WMin, Math.Min(WMax, w));
             return dirAlongD.DotProduct(D) > 0 ? DMax - (_aMax + _bMax * w) : _aMin + _bMin * w - DMin;

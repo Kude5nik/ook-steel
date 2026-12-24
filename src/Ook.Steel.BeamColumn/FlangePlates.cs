@@ -71,8 +71,34 @@ namespace Ook.Steel.BeamColumn
         static double Thick(double min) => BeamColumnAnalysis.Thicknesses.Where(t => t >= min - 1e-9).DefaultIfEmpty(BeamColumnAnalysis.Thicknesses.Last()).First();
         static double Bf(BeamColumnCtx c) => 2 * Math.Min(U.Mm(c.Bm.Outer(c.Right)), U.Mm(c.Bm.Outer(-c.Right)));
 
-        /// <summary>Plate width between the column flanges, down to 0.1 mm.</summary>
-        static double BetweenFlanges(BeamColumnCtx c) => Math.Floor((c.ColFlangeInHi - c.ColFlangeInLo) * 10 + 1e-6) / 10;
+        /// <summary>Plate width between the column flanges (tapered ones: at their tips), down to 0.1 mm.</summary>
+        static double BetweenFlanges(BeamColumnCtx c) => Math.Floor((c.ColFlangeInHi - c.ColFlangeInLo + 2 * BuiltUp.ColTipLess(c)) * 10 + 1e-6) / 10;
+
+        /// <summary>R4: the plate may be wider at the column and taper to the beam (tick, Pavel 2026-12-24).</summary>
+        bool CanWiden => !Web && !TubeCol && !WeldedPl;
+        /// <summary>Outline of a flange plate: width at the column, distance x0 from the column face where the straight taper starts, and what it takes off
+        /// both sides at the plate end. R4w (Pavel 2026-12-24): full width as far as the column flange tips, where the welds are, then down to the
+        /// beam flange, as is usual (Driscoll, AISC Engineering Journal, on moment connections to column webs).</summary>
+        (double w, double beam, double x0, double lo, double hi) Shape(BeamColumnCtx c, ParamSet p)
+        {
+            double fB = p.D("fB"), webC = BeamColumnAnalysis.WebCenterRight(c), L = p.D("fL"), end;
+            if (CanWiden)
+            {
+                double wc = p.D("fBc"); if (!p.B("wide") || wc <= fB + 1) return (fB, fB / 2, 0, 0, 0);
+                double from = p.B("welds") ? p.D("kfp") + 5 : 5; return (wc, wc / 2, from, (wc - fB) / 2, (wc - fB) / 2);
+            }
+            if (!Web) return (fB, fB / 2, 0, 0, 0);
+            double w = BetweenFlanges(c), beam = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * webC - c.ColFlangeInLo + BuiltUp.ColTipLess(c), x0 = c.ColOutstand;
+            if (!p.B("taper") || L - x0 < 20) return (w, beam, x0, 0, 0);
+            end = EndWidth(c, p); double lo = Math.Max(0, beam - end / 2), hi = Math.Max(0, w - beam - end / 2);
+            return (w, beam, x0, lo < 3 ? 0 : lo, hi < 3 ? 0 : hi);
+        }
+        /// <summary>R4w: plate width at its end: the beam flange, or what the bolts need.</summary>
+        static double EndWidth(BeamColumnCtx c, ParamSet p) => Math.Max(Math.Round(Bf(c)), U.Ceil5(p.D("fg") + 2 * 1.5 * Detailing.D0(FBolt(p))));
+        static int FBolt(ParamSet p) => int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var d) ? d : 20;
+
+        /// <summary>Middle of the beam web on the column face, along ColA (mm).</summary>
+        static double Middle(BeamColumnCtx c) => c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * BeamColumnAnalysis.WebCenterRight(c);
 
         public ParamSet Defaults(Document doc, object ctx)
         {
@@ -98,7 +124,13 @@ namespace Ook.Steel.BeamColumn
                 p.Set("fLw", U.Ceil5(Math.Max(150, bf)));                  // weld length along the beam ≥ plate width
                 p["weldTypeB"] = "Site";                                   // plates shop-welded to the column, beam welded on site
             }
-            if (Web) p.Set("ribs", true);
+            if (Web) { p.Set("ribs", true); p.Set("taper", BetweenFlanges(c) >= bf + 20); }
+            if (CanWiden)
+            {
+                // the taper is no more than about 1:2 on each side over a plate of the usual length
+                double face = 2 * Math.Min(c.ColAMax - Middle(c), Middle(c) - c.ColAMin) - 2 * (p.D("kfp") + 3);
+                p.Set("wide", false); p.Set("fBc", Math.Max(Math.Round(bf, 1), Math.Floor(Math.Min(face, 1.5 * bf) / 5) * 5));
+            }
             p.Set("stiff", !TubeCol && c.Near?.NoStiff != true); p["tst"] = U.F(Thick(tf));
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
             if (TubeCol) p.Set("hr", TubeDiaphragm.DefaultRing(c));
@@ -120,7 +152,10 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Members", "info_members", "Column / beam", FieldKind.Info),
                 new FieldDef("Flange plates", "ft", "Plate thickness", FieldKind.Choice) { Options = th, Sym = "tf" },
                 Web ? new FieldDef("Flange plates", "fB", "Plate width (between the column flanges)", FieldKind.Info) { Sym = "b" } : new FieldDef("Flange plates", "fB", "Plate width") { Sym = "b" },
-            };
+                Web ? new FieldDef("Flange plates", "taper", "Taper to the beam flange", FieldKind.Bool) : null,
+                CanWiden ? new FieldDef("Flange plates", "wide", "Wider at the column, tapering to the beam", FieldKind.Bool) : null,
+                CanWiden ? new FieldDef("Flange plates", "fBc", "Plate width at the column") { Sym = "bc", Needs = new[] { "wide" } } : null,
+            }.Where(f => f != null).ToList();
             if (WeldedPl)
             {
                 L.Add(new FieldDef("Flange plates", "fLw", "Plate on the beam flange (weld length)") { Sym = "Lw" });
@@ -197,7 +232,8 @@ namespace Ook.Steel.BeamColumn
                 BuiltUp.Note(L, (BeamColumnCtx)ctx);
                 return L;
             }
-            double grip = ft + tf, boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
+            double wash = BeamColumnAnalysis.Dims(c, d).e + 2, grip = ft + (c.FlTaper > 0 ? Math.Max(BuiltUp.BeamT(c, true, g / 2, wash), BuiltUp.BeamT(c, false, g / 2, wash)) : tf), boltL = BeamColumnAnalysis.BoltLength(c, d, grip + BuiltUp.BeamWash(c));
+            BuiltUp.BeamNote(L, c);
             p.Set("fL", Lp); p.Set("fgrip", Math.Round(grip, 2)); p.Set("fboltL", boltL);
             p["info_fplate"] = $"{U.F(ft)} × {U.F(Lp)} × {U.F(fB)}, M{d} L={U.F(boltL)}";
 
@@ -215,6 +251,18 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(ft >= tf - 1e-6, Severity.Warning, $"Flange plate t = {U.F(ft)} ≥ beam flange t = {U.F(tf)}"));
             double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA), pc = c.BeamLineOnColA + sgn * webC;
             double m = p.B("welds") ? kfp : 0;
+            if (CanWiden && p.B("wide")) L.Add(Check.Rule(p.D("fBc") >= fB - 1e-6, Severity.Error, $"Plate width at the column {U.F(p.D("fBc"))} ≥ plate width {U.F(fB)}"));
+            var sh = Shape(c, p); if (CanWiden) fB = sh.w;
+            if (sh.lo > 0 || sh.hi > 0)
+            {
+                p["info_fplate"] = $"{U.F(ft)} × {U.F(Lp)} × {U.F(sh.w)} / {U.F(sh.w - sh.lo - sh.hi)}, M{d} L={U.F(boltL)}";
+                // the bolts stand beside a slanted edge: square to it, the nearest one is not always in the last row
+                double Free(double off, double x, double side) { double k = off / (Lp - sh.x0); return (side - k * Math.Max(0, x - sh.x0)) / Math.Sqrt(1 + k * k); }
+                double least = Enumerable.Range(0, Math.Max(1, n)).Select(i => gap + feb + i * fp).Min(x => Math.Min(Free(sh.lo, x, sh.beam - g / 2), Free(sh.hi, x, sh.w - sh.beam - g / 2)));
+                Detailing.EdgeMin(L, "Bolt to the slanted plate edge", least, d);
+                double steep = Math.Atan(Math.Max(sh.lo, sh.hi) / (Lp - sh.x0)) * 180 / Math.PI;
+                L.Add(Check.Rule(steep <= 45 + 1e-6, Severity.Info, $"Taper of the flange plate {U.F(Math.Round(steep))}° to the beam axis ≤ 45° (a longer plate makes it flatter)"));
+            }
             if (!Web && !TubeCol) BeamColumnAnalysis.OnColumnFace(L, c, false, m > 0 ? "Flange plates + welds" : "Flange plates", pc - fB / 2 - m, pc + fB / 2 + m);
             // flange bolt heads inside the beam vs the web fin plate (fin plate top below the flange root)
             double headIn = g / 2 - c.tw / 2 - p.D("tp") - nut;
@@ -266,13 +314,15 @@ namespace Ook.Steel.BeamColumn
             var Out = -c.O; var R = c.Right; var Up = c.V;
             double webC = BeamColumnAnalysis.WebCenterRight(c);
             var notes = new List<string>();
+            var sh = Shape(c, p); if (CanWiden) fB = sh.w;
+            double slope = Web ? BuiltUp.ColTaper(c) : 0, less = Web ? BuiltUp.ColTipLess(c) : 0;   // tapered column flanges: the plate is made for their tips and cut to them
             foreach (var (y, nrm) in new[] { (c.yTop, Up), (c.yBot, -Up) })
             {
                 // plate on the outer face of the flange: x along the beam from the column face, across from its side edge
                 // flange connection: plate centred on the beam web; web connection: plate spans between the column flanges (along ColA)
                 var V = Web ? c.ColA : R;
-                double v0 = Web ? c.ColFlangeInLo - c.BeamLineOnColA : webC - fB / 2;                 // plate side edge from the beam line, along V
-                double vb = Web ? c.BeamLineOnColA + R.DotProduct(c.ColA) * webC - c.ColFlangeInLo : fB / 2; // beam web centre on the plate
+                double v0 = Web ? c.ColFlangeInLo - less - c.BeamLineOnColA : webC - fB / 2;                 // plate side edge from the beam line, along V
+                double vb = Web ? c.BeamLineOnColA + R.DotProduct(c.ColA) * webC - c.ColFlangeInLo + less : fB / 2; // beam web centre on the plate
                 double W = fB, hr = p.D("hr");
                 bool topLevel = nrm.DotProduct(Up) > 0;
                 if (TubeCol && c.Node != null)
@@ -336,8 +386,10 @@ namespace Ook.Steel.BeamColumn
                 var plate = Place.Plate(doc, c.Beam, f, Lp, W, ft, f.P(WeldedPl ? gap + p.D("fLw") / 2 : gap + feb, vb, 0));
                 rec.Parts.Add(plate.Id);
                 doc.Regenerate();
+                if (sh.lo > 0) Place.Chamfer(doc, plate, f.P(Lp, 0, ft / 2), Out, Lp - sh.x0, sh.lo);
+                if (sh.hi > 0) Place.Chamfer(doc, plate, f.P(Lp, W, ft / 2), Out, Lp - sh.x0, sh.hi);
                 bool coped = false;
-                if (Web && c.ColR > 0.5)
+                if (Web && (c.ColR > 0.5 || slope > 0))
                     try { plate.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0); plate.AddCoping((FamilyInstance)c.Column); doc.Regenerate(); coped = true; }
                     catch (Exception ex) { Log.Write("Flange plate coping: " + ex.Message); notes.Add("flange plate not fitted to the column root radius"); }
                 if (!WeldedPl)
@@ -347,14 +399,18 @@ namespace Ook.Steel.BeamColumn
                 if (welds)
                     try
                     {
-                        double r0 = Web && coped ? c.ColR : 0;
+                        double r0 = Web && coped ? c.ColR + less : 0;
                         rec.Parts.Add(Place.Weld(doc, plate, f.P(0, r0, ft), V, nrm, Out, fB - 2 * r0, kfp, site).Id);        // outer face
                         if (kfp < gap) rec.Parts.Add(Place.Weld(doc, plate, f.P(0, r0, 0), V, -nrm, Out, fB - 2 * r0, kfp, site).Id); // under the plate, in the gap
                         if (Web)
                         {
                             // to both column flanges, on the outer face, from the root radius to the flange tips
-                            rec.Parts.Add(Place.Weld(doc, plate, f.P(r0, 0, ft), Out, nrm, V, c.ColOutstand - r0, kfp, site).Id);
-                            rec.Parts.Add(Place.Weld(doc, plate, f.P(r0, fB, ft), Out, nrm, -V, c.ColOutstand - r0, kfp, site).Id);
+                            foreach (int e in new[] { 1, -1 })
+                            {
+                                XYZ On(double x) { double q = slope * (c.ColOutstand - x); return f.P(x, e > 0 ? q : fB - q, ft); }
+                                var (dir, sd, len) = BuiltUp.Along(On(r0), On(c.ColOutstand), V * e);
+                                rec.Parts.Add(Place.Weld(doc, plate, On(r0), dir, nrm, sd, len, kfp, site).Id);
+                            }
                         }
                         if (WeldedPl)
                         {
