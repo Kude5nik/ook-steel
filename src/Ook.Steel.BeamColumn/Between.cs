@@ -259,7 +259,9 @@ namespace Ook.Steel.BeamColumn
             {
                 var sizes = type.Defaults(doc, ctx);
                 foreach (var o in caps)
-                    if (Each(o.ctx).Any(c => High(type, ctx, sizes, Z(c, c.Pc) + c.Plumb(0).yTop + (o.p.B("capF") ? 0.5 : o.p.D("capZ")))))
+                    // P1w: the beam ends outside the column, only its plate stands under the cap plate
+                    if (type.Kind == "BeamColumn.FinPlateWeb" && ctx is BeamColumnCtx fin ? Each(o.ctx).Any(c => { double hi = FinPlate.TakesAtWeb(type, fin, sizes).hi, level = Z(c, c.Pc) + c.Plumb(0).yTop - (o.p.B("capF") ? o.p.D("capT") : -o.p.D("capZ")); return hi > level && hi < level + 600; })
+                        : Each(o.ctx).Any(c => High(type, ctx, sizes, Z(c, c.Pc) + c.Plumb(0).yTop + (o.p.B("capF") ? 0.5 : o.p.D("capZ")))))
                         return ($"Its parts rise above the beam, into the cap plate of {Registry.Code(o.type.Kind)}. Switch the cap plate off there first (Edit Connection)", null);
             }
             if (one.Box || one.Round) return (IsFin(type.Kind) ? null : OnTube(type, ctx, type.Defaults(doc, ctx), near, others), null);
