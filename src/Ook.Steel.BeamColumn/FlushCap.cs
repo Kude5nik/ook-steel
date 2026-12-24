@@ -21,6 +21,9 @@ namespace Ook.Steel.BeamColumn
             return t.Level(U.Mm((c.Pc - t.Cx).DotProduct(t.Up)) + c.yTop / k + (c.ToFlange ? 0 : m * (t.CW - t.Tw) / 2));
         }
 
+        /// <summary>Height of the inclined plate top on the column axis; the same zero for all beams of a column.</summary>
+        public static double Height(BeamColumnCtx c) { var t = CapCtx.Of(c); return Plane(t, true).Z0 + Between.Z(c, t.Cx); }
+
         /// <summary>The slope runs through the column: the plate follows it. At a ridge or in a valley it is level.</summary>
         public static bool Inclined(Document doc, BeamColumnCtx c)
         {

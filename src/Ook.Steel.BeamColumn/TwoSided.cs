@@ -138,7 +138,8 @@ namespace Ook.Steel.BeamColumn
         static void Cap(TwoSidedCtx t, ParamSet p, ParamSet side, int no)
         {
             if (!p.B("capS")) return;
-            var a = t.C1.Plumb(p.D("tp")); var b = t.C2.Plumb(p.D("tp")); double lower = U.Mm((b.Pc - a.Pc).DotProduct(a.Up)) + b.yTop - a.yTop; if (no == 2) lower = -lower;   // of this side
+            var a = t.C1.Plumb(p.D("tp")); var b = t.C2.Plumb(p.D("tp")); double lower = U.Mm((b.Pc - a.Pc).DotProduct(a.Up)) + b.yTop - a.yTop; if (p.B("capI")) lower = FlushCap.Height(t.C2) - FlushCap.Height(t.C1);   // one slope through: compared in the plane of the plate
+            if (no == 2) lower = -lower;   // of this side
             bool level = Math.Abs(lower) <= 5; side.Set("capOwn", !p.B("capNo") && (level ? no == 1 : lower < 0));   // capNo: the flange plates of R4w close the column top
             side.Set("capLow", !level && lower > 0); side.Set("capOff", !level && lower > p.D("mx") + p.D("ex") + p.D("capST") + 20);
         }
