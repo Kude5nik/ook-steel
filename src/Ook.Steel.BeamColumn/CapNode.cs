@@ -148,6 +148,13 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Flange thickness under the bolt (channel with tapered flanges: at the thickest point of the head).</summary>
         static double Flange(CapSide s, double g, double nut) => s.C.Channel ? s.C.TfAt(false, s.C.FromBack(g - nut)) : s.C.tfBot;
 
+        /// <summary>The cap plate as a beam at the column web sees it (K5): over 100 mm on both sides of the column axis.</summary>
+        internal static ColumnPlate PlateOf(CapCtx t, ParamSet p)
+        {
+            double tc = p.D("tc"), hi = t.S.Max(s => s.Z0 + 100 * Math.Max(0, OnePlate(t) ? Math.Abs(s.M) : s.M)), lo = t.S.Min(s => s.Z0 - tc / s.K - 100 * Math.Max(0, OnePlate(t) ? Math.Abs(s.M) : -s.M));
+            return new ColumnPlate { Z = (hi + lo) / 2, T = hi - lo, Leg = p.B("welds") ? p.D("kf") : 0, Cap = true };
+        }
+
         /// <summary>Bolt rows: distances from the column axis on one side.</summary>
         List<double> Rows(CapCtx t, ParamSet p)
         {

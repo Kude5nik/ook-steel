@@ -50,6 +50,14 @@ namespace Ook.Steel.BeamColumn
                 bolted = "welds in the shop, only bolts on site", many = "one connection for all beams at this level, welds to the tube in the shop",
                 cap = "the beam lies on the cap plate, few parts and easy erection",
                 deep = "deep beam, the plate over the full depth keeps its end from twisting (SCI P358)";
+            // common nodes (Pavel 2026-12-24): only those that Flow.Compose could size for the selected beams come here
+            string common = new[] { "K5", "K5s", "K1", "K2" }.FirstOrDefault(all.ContainsKey), stiff = new[] { "K3", "K4" }.FirstOrDefault(all.ContainsKey);
+            var texts = new Dictionary<string, string> {
+                ["K5"] = all.TryGetValue("K5", out var k5) && ctxOf(k5) is CommonView kv && kv.Joined ? "the usual ridge: beams bolted together over the column, purlins pass over them" : cap,
+                ["K5s"] = cap, ["K1"] = "no bolts through the column, the easiest to erect", ["K2"] = bolted,
+                ["K3"] = "the usual frame: rigid main beams, pinned secondary ones", ["K4"] = "rigid in both directions" };
+            foreach (var k in new[] { common, stiff }) if (k != null) res[all[k].Kind] = texts[k];
+            if (common != null || stiff != null) return res;
             double depth = C("FinPlate")?.hb ?? 0; bool round = C("FinPlate")?.Round == true;
             var box = C("FinPlateTube") ?? C("FinPlateThrough"); double slim = box == null ? 0 : box.ColFaceB / box.ColFaceTf;
             First(   // pinned

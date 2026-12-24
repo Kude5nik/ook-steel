@@ -33,7 +33,7 @@ namespace Ook.Steel.BeamColumn
         public static ColumnPlate Plate(BeamColumnCtx c, ParamSet p, double tc, double leg)
         {
             var t = CapCtx.Of(c); var s = Plane(t, p.B("capI"));
-            return new ColumnPlate { Z = s.Z0 - tc / s.K / 2, T = tc / s.K, Leg = leg, Cap = true };
+            return new ColumnPlate { Z = s.Z0 - tc / s.K / 2, T = tc / s.K, Leg = leg, Cap = true, Along = s.Ah, M = s.M };
         }
 
         /// <summary>Change of the column length and the weld.</summary>

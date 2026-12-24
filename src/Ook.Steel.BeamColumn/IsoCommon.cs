@@ -10,16 +10,16 @@ namespace Ook.Steel.BeamColumn
         /// <summary>The picture for the selected beams; code: K1…K5, without members the usual place (two main beams, one secondary beam, column running on).</summary>
         internal static Sketch Card(string code, CommonView c)
         {
-            int k = code[1] - '0'; c = c ?? new CommonView(); bool top = c.Top || c.Roof > 0 || k == 5;
+            int k = code[1] - '0'; c = c ?? new CommonView { Ends = code == "K5s" }; bool top = c.Top || c.Roof > 0 || k == 5;
             double drop = c.Lower ? 90 : k == 2 && top ? c.Roof == 2 ? 40 : 22 : k == 4 && top ? c.Roof == 2 ? 60 : Cap : 0;
-            return Draw(k, top, new V { Mains = System.Math.Max(1, System.Math.Min(2, c.Mains)), Seconds = System.Math.Max(1, System.Math.Min(2, c.Seconds)), Channel = c.Channel, Drop = drop, Roof = c.Roof, Joined = c.Joined });
+            return Draw(k, top, new V { Mains = System.Math.Max(1, System.Math.Min(2, c.Mains)), Seconds = System.Math.Max(1, System.Math.Min(2, c.Seconds)), Channel = c.Channel, Drop = drop, Roof = c.Roof, Joined = c.Joined, Ends = c.Ends, Sec = c.Falls * 8 });
         }
 
         const double Hc = 300, Tfc = 19, Twc = 11, Face = Hc / 2, Web = Twc / 2;             // column
         const double H = 400, B = 180, Tf = 14, Tw = 9, Top = 200, Bot = -200;               // main beam
         const double Hs = 260, Bs = 130, Tfs = 11, Tws = 8, Cap = 16;                        // secondary beam, cap plate
 
-        internal class V { public int Mains = 2, Seconds = 1; public double Drop; public bool Channel; /* roof: 0 level, 1 both main beams fall from the column, 2 one slope through; Sec: slope of the secondary beam */ public int Roof; public bool Joined; public double Sec; }
+        internal class V { public int Mains = 2, Seconds = 1; public double Drop; public bool Channel; /* roof: 0 level, 1 both main beams fall from the column, 2 one slope through; Sec: slope of the secondary beam */ public int Roof; public bool Joined, Ends; public double Sec; }
         static double M => System.Math.Tan(Deg * System.Math.PI / 180); const double Deg = 12;
 
         /// <summary>k: 1 fin plates, 2 end plates, 3 rigid main + plate between the stiffeners, 4 rigid both ways, 5 main beams over the column.</summary>
@@ -126,7 +126,7 @@ namespace Ook.Steel.BeamColumn
         static Sketch Over(V v)
         {
             var s = new Iso(); const double tc = 20, z0 = 0; double zs = -tc - 30 - v.Drop, mid = zs - Hs / 2, a = mid + 88, b = mid - 88;
-            if (v.Roof == 1) { Ridge(s, v, tc); goto second; }
+            if (v.Roof == 1 || v.Ends) { Ridge(s, v, tc); goto second; }
             double deg = v.Roof == 0 ? 0 : Deg, m = v.Roof == 0 ? 0 : M;
             s.At().ColumnI(Hc, Hc, Tfc, Twc, -480, -tc, false, x => x * m); s.At(0, 0, 0, 0, deg).Plate(-172, 172, -170, 170, -tc, z0, Iso.End).WeldY(Face, -tc, 9, -9, -150, 150);
             s.BeamI(-430, 430, H, H, B, Tf, Tw);
@@ -146,10 +146,11 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Ridge over the column: the rafters meet on it, each on its half of the cap plate (as T3). Joined: with end plates bolted together.</summary>
         static void Ridge(Iso s, V v, double tc)
         {
-            s.At().ColumnI(Hc, Hc, Tfc, Twc, -480, -tc, false, x => -System.Math.Abs(x) * M);
+            double deg = v.Roof == 1 ? Deg : 0, m = v.Roof == 1 ? M : 0;
+            s.At().ColumnI(Hc, Hc, Tfc, Twc, -480, -tc, false, x => -System.Math.Abs(x) * m);
             for (int i = 1; i >= 0; i--)
             {
-                int n = i == 0 ? -1 : 1; double e = v.Joined ? 20 : 0; s.At(0, 0, 0, i * 180, -Deg, true).Plate(0, 172, -170, 170, -tc, 0, Iso.End);
+                int n = i == 0 ? -1 : 1; s.At(0, 0, 0, i * 180, -deg, true).Plate(0, 172, -170, 170, -tc, 0, Iso.End);
                 if (v.Joined) s.Plate(0, 20, -B / 2 - 10, B / 2 + 10, 1, H, Iso.End);
                 s.BeamI(v.Joined ? 20 : 6, 440, H, H, B, Tf, Tw).Plate(132, 148, -B / 2 + 2, -Tw / 2, Tf, H - Tf, Iso.Rib).Plate(132, 148, Tw / 2, B / 2 - 2, Tf, H - Tf, Iso.Rib);
                 if (v.Joined) s.WeldZ(20, n * Tw / 2, 8, n * 8, Tf, H - Tf);

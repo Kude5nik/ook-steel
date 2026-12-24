@@ -97,6 +97,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Distance between the flange centres of the two beams, top and bottom (sloped beams: in the plumb cut at the end plates).</summary>
         static (double top, double bot) Apart(TwoSidedCtx t, ParamSet p)
         {
+            if (p.B("stI")) return (Math.Abs(InclinedRib.Height(t.C1, true) - InclinedRib.Height(t.C2, true)), Math.Abs(InclinedRib.Height(t.C1, false) - InclinedRib.Height(t.C2, false)));
             var c1 = t.C1.Plumb(p.D("tp")); var c2 = t.C2.Plumb(p.D("tp")); double dz = U.Mm((c2.Pc - c1.Pc).DotProduct(c1.Up));
             return (Math.Abs(dz + c2.yTop - c2.tfTop / 2 - c1.yTop + c1.tfTop / 2), Math.Abs(dz + c2.yBot + c2.tfBot / 2 - c1.yBot - c1.tfBot / 2));
         }

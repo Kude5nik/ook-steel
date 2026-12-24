@@ -105,6 +105,7 @@ namespace Ook.Steel.BeamColumn
                 p.Set("capOwn", !beside); p.Set("capI", FlushCap.Inclined(doc, c0));
             }
             p["tp"] = U.F(tp);
+            if (GetType() == typeof(ExtendedEndPlate) && InclinedRib.Suits(doc, (BeamColumnCtx)ctx)) p.Set("stI", true);
             p.Set("stiff", c.Near?.NoStiff != true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("welds", true); p.Set("kff", kff); p.Set("kfw", kfw); p["weldType"] = "Shop";
             p["webRf"] = "None"; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
@@ -221,6 +222,7 @@ namespace Ook.Steel.BeamColumn
             if (TopFlush(p) && p.B("capOwn")) res.Add(FlushCap.Plate(ctx, p, p.D("capST"), p.B("welds") ? p.D("capSK") : 0));
             if (!p.B("stiff")) return res;
             var c = AtColumn(View(ctx, p.D("tp")));
+            if (p.B("stI")) { res.AddRange(StiffLevels(c, p).Select(l => InclinedRib.Plate(ctx, l.Item3.DotProduct(c.V) > 0, p.D("tst"), p.B("welds") ? p.D("kfw") : 0))); return res; }
             res.AddRange(StiffLevels(c, p).Select(l => Between.Plate(c, l.Item1, l.Item2, l.Item3, p.D("tst"), p.B("welds") ? p.D("kfw") : 0)));
             return res;
         }
@@ -362,7 +364,7 @@ namespace Ook.Steel.BeamColumn
             else if (stiff)
             {
                 L.Add(Check.Rule(tst >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tst)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
-                double headGap = mx + Math.Min(c.tfTop, c.tfBot) / 2 - tst / 2 - (welds ? kfw : 0) - nut;
+                double headGap = mx + Math.Min(c.tfTop, c.tfBot) / 2 - tst / 2 - (welds ? kfw : 0) - nut - (p.B("stI") ? 30 * Math.Tan(((BeamColumnCtx)ctx).SlopeDeg * Math.PI / 180) : 0);
                 if (BoltsToColumn) L.Add(Check.Rule(headGap >= 2, Severity.Warning, $"Bolt heads inside the column clear the stiffeners{(welds ? " and their welds" : "")}: {U.F(headGap)} ≥ 2"));
                 double outst = U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin));
                 L.Add(Check.Rule(outst - c.ColR >= 30, Severity.Error, $"Column flange outstand {U.F(outst)} leaves room for a stiffener"));
@@ -419,7 +421,7 @@ namespace Ook.Steel.BeamColumn
             var notes = new List<string>();
             if (welds) PlateWelds(doc, c, p, plate, f, B, yPB, UnderFlangeGap(c, p), tanS, rec, notes);
 
-            if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) { var cc = AtColumn(c); Stiffeners(doc, cc, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, StiffLevels(cc, p), cc.PlumbCut && !c.PlumbCut); }
+            if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) { var cc = AtColumn(c); if (p.B("stI")) foreach (var l in StiffLevels(cc, p)) InclinedRib.Build(doc, c0, l.Item3.DotProduct(cc.V) > 0, tst, welds, kfw, site, rec, notes); else Stiffeners(doc, cc, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, StiffLevels(cc, p), cc.PlumbCut && !c.PlumbCut); }
             if (TopFlush(p) && p.B("capOwn")) FlushCap.Build(doc, c0, p, p.D("capST"), p.I("capSK"), rec, notes);
             BuildExtra(doc, c, c0, p, rec, plate, notes);
             if (CanSeat && p.B("seat")) ShearSeat.Build(doc, c, f.P(B / 2, 0, 0), Uv, Up, N, p.D("seB"), p.D("seH"), p.D("seT"), welds, p.I("seK"), site, rec, notes);

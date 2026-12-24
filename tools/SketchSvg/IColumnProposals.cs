@@ -10,7 +10,7 @@ static class IColumnProposals
     public static (string, string, Sketch)[] All =>
         Codes.Take(4).Select(k => ("mid", k, C(k))).Concat(Codes.Select(k => ("top", k + "t", C(k, new CommonView { Top = true }))))
         .Concat(new[] { 1, 2 }.SelectMany(r => Codes.Select(k => ("roof", k + "r" + r, C(k, new CommonView { Top = true, Roof = r })))))
-        .Concat(new[] { ("var", "drop", C("K3", new CommonView { Lower = true })), ("var", "channel", C("K3", new CommonView { Channel = true })), ("var", "one", C("K3", new CommonView { Mains = 1 })), ("var", "four", C("K3", new CommonView { Seconds = 2 })) }).ToArray();
+        .Concat(new[] { ("k5", "K5 конёк", C("K5", new CommonView { Roof = 1 }.On(true))), ("k5", "K5s конёк", C("K5s", new CommonView { Roof = 1 }.On(false))), ("k5", "K5 ровно", C("K5", new CommonView().On(true))), ("k5", "K5s", C("K5s")), ("k5", "sec falls", C("K3", new CommonView { Top = true, Falls = 1 })), ("k5", "sec rises", C("K1", new CommonView { Top = true, Falls = -1 })) }).Concat(new[] { ("var", "drop", C("K3", new CommonView { Lower = true })), ("var", "channel", C("K3", new CommonView { Channel = true })), ("var", "one", C("K3", new CommonView { Mains = 1 })), ("var", "four", C("K3", new CommonView { Seconds = 2 })) }).ToArray();
 }
 /// <summary>The cards of T1 as they are in the plugin: one beam that runs on over the column.</summary>
 static class OverSheet

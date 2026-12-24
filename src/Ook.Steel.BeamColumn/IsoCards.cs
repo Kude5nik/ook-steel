@@ -35,7 +35,12 @@ namespace Ook.Steel.BeamColumn
         public int Roof;
         /// <summary>K5 at a ridge: the main beams are bolted together with end plates.</summary>
         public bool Joined;
-        public override string ToString() => $"{Mains}{Seconds}{Top}{Channel}{Lower}{Roof}{Joined}";
+        /// <summary>K5: two beams end on the column (else one beam runs over it).</summary>
+        public bool Ends;
+        /// <summary>Secondary beams: 1 they fall away from the column, -1 they rise.</summary>
+        public int Falls;
+        public CommonView On(bool joined) { var v = (CommonView)MemberwiseClone(); v.Ends = true; v.Joined = joined; return v; }
+        public override string ToString() => $"{Mains}{Seconds}{Top}{Channel}{Lower}{Roof}{Joined}{Ends}{Falls}";
     }
 
     /// <summary>Isometric cards of all beam-column subtypes (style and colours approved by Pavel 2026-12-23): one viewpoint, colours by part role.
@@ -119,7 +124,7 @@ namespace Ook.Steel.BeamColumn
             const MemberKind sq = MemberKind.ColumnSquareTube, rd = MemberKind.ColumnRoundTube, ic = MemberKind.ColumnI;
             switch (kind)
             {
-                case "K1": case "K2": case "K3": case "K4": case "K5": return IsoCommon.Card(kind, v.Common);
+                case "K1": case "K2": case "K3": case "K4": case "K5": case "K5s": return IsoCommon.Card(kind, v.Common);
                 case "FinPlate": return New(v).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();
                 case "FinPlateWeb": return New(v, true, ic).Column().Beam(160).Fin(268, 212, 115, 10, 0, Three).S.ToSketch();
                 case "FinPlateTube": return New(v, false, sq).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();

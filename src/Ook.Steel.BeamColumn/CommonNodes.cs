@@ -17,8 +17,9 @@ namespace Ook.Steel.BeamColumn
             K2 = Node("K2", "End plates for all beams", "Pinned. End plates bolted to the column flanges and to its web; two secondary beams share the bolts through the web."),
             K3 = Node("K3", "Rigid main beams, secondary beams on a stiffened fin plate", "Rigid for the main beams (extended end plates), pinned for the secondary ones: their fin plate runs from column stiffener to column stiffener and is welded to them and to the web."),
             K4 = Node("K4", "Rigid in both directions", "Rigid for all beams. Main beams with extended end plates; the flange plates of the secondary beams are the column stiffeners of the main ones, their web plate runs between them."),
-            K5 = Node("K5", "Main beam on the column, secondary beams below", "Pinned. The main beam lies on the cap plate of the column, the secondary beams end at the column web under it on fin plates.");
-        internal static readonly CommonNode[] All = { K1, K2, K3, K4, K5 };
+            K5 = Node("K5", "Main beam on the column, secondary beams below", "Pinned on the column. The main beam lies on its cap plate (two beams are joined there by end plates), the secondary beams end at the column web below it on fin plates."),
+            K5s = Node("K5s", "Two main beams with a gap on the column, secondary beams below", "Pinned. The main beams end on the column with a gap, each on its half of the cap plate, the secondary beams end at the column web below it on fin plates.");
+        internal static readonly CommonNode[] All = { K1, K2, K3, K4, K5, K5s };
 
         static IConnectionType T(string kind) => Registry.Types["BeamColumn." + kind];
 
@@ -46,7 +47,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var g in new[] { main, web })
                 if (g.Count > 2 || g.Count == 2 && side[g[0]].N.DotProduct(side[g[1]].N) > 0) crowd = "Two beams stand at the same side of the column: only one beam per side.";
             string noMain = web.Count + main.Count < n ? "A beam lies on the column: take K5." : null;
-            var view = View(doc, side, main, web, on);
+            var view = View(doc, side, main, web, on, on.Select(i => ctxs[i].Values.OfType<CapCtx>().Select(c => c.S[0].M).DefaultIfEmpty(0).First()).ToList());
             bool Has(int i, string kind) => ctxs[i].Keys.Any(t => t.Kind == "BeamColumn." + kind);
             CommonPlan New(CommonNode k, string why = null) => new CommonPlan { Node = k, View = view, Why = crowd ?? why };
             // adds the first type of the list that suits the beam
@@ -83,17 +84,22 @@ namespace Ook.Steel.BeamColumn
                 var skip = Shared(doc, side, main, web, ctxs);
                 if (Pair(main, "TwoSidedExtended")) k4.Add(main[0], T("TwoSidedExtended"), skip); else foreach (int i in main) Put(k4, i, skip, "ExtendedEndPlate");
                 foreach (int i in web) Put(k4, i, null, "FlangePlatesWeb");
+                if (k4.Why != null && web.Any(i => side[i].SlopeDeg > 0.5)) k4.Why += " Take K3: its fin plate also holds a sloped beam.";
             }
 
             var k5 = New(K5, on.Count == 0 ? "The main beams end at the side of the column: K5 needs a beam that lies on the column." : on.Count > 2 || on.Count + web.Count < n ? "Only one line of main beams can lie on the column." : null);
             if (k5.Why == null)
             {
                 if (on.Count == 1) Put(k5, on[0], null, "CapThrough", "CapEnd");
-                else if (Pair(on, "CapTwoEnds")) k5.Add(on[0], T("CapTwoEnds"));
-                else k5.Why = "The two main beams do not meet on the column: " + Why(doc, T("CapTwoEnds"), sets[on[0]]);
+                else if (Pair(on, "CapRidge")) k5.Add(on[0], T("CapRidge"));
+                else k5.Why = "The two main beams do not meet on the column: " + Why(doc, T("CapRidge"), sets[on[0]]);
                 foreach (int i in web) Put(k5, i, null, "FinPlateWeb");
             }
-            return new List<CommonPlan> { k1, k2, k3, k4, k5 };
+            var res = new List<CommonPlan> { k1, k2, k3, k4, k5 }; if (on.Count != 2) return res;
+            // two beams meet on the column (Pavel 2026-12-24, ridge): joined by end plates, or each on its half of the cap plate
+            k5.View = view.On(true); var k5s = New(K5s, k5.Why != null && k5.Parts.Count == 0 && !Pair(on, "CapTwoEnds") ? k5.Why : null); k5s.View = view.On(false);
+            if (k5s.Why == null) { k5s.Add(on[0], T("CapTwoEnds")); foreach (int i in web) Put(k5s, i, null, "FinPlateWeb"); }
+            res.Add(k5s); return res;
         }
 
         static string Why(Document doc, IConnectionType t, IList<Element> m)
@@ -104,7 +110,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>K4: stiffeners of the main beams whose place the flange plates of the secondary beams take.</summary>
         static ParamSet Shared(Document doc, BeamColumnCtx[] side, List<int> main, List<int> web, IList<Dictionary<IConnectionType, object>> ctxs)
         {
-            var set = new ParamSet(); if (main.Count == 0) return set;
+            var set = new ParamSet(); if (main.Count == 0 || side[main[0]].SlopeDeg > 0.5) return set;   // sloped main beams: their stiffeners are inclined or stand at other heights
             var r4 = T("FlangePlatesWeb"); var plates = new List<ColumnPlate>();
             foreach (int i in web)
                 if (ctxs[i].TryGetValue(r4, out var cx) && r4 is FlangePlates f) { var c = (BeamColumnCtx)cx; plates.AddRange(f.ColumnPlates(c, AutoSize.Defaults(r4, doc, c))); }
@@ -115,10 +121,15 @@ namespace Ook.Steel.BeamColumn
             return set;
         }
 
-        static CommonView View(Document doc, BeamColumnCtx[] side, List<int> main, List<int> web, List<int> on)
+        static CommonView View(Document doc, BeamColumnCtx[] side, List<int> main, List<int> web, List<int> on, List<double> slopes)
         {
             var v = new CommonView { Mains = main.Count + on.Count, Seconds = web.Count };
-            var w = side[web[0]]; v.Channel = w.Channel; double Top(BeamColumnCtx c) => Between.Z(c, c.Pc) + c.yTop;
+            var w = side[web[0]]; v.Channel = w.Channel; v.Falls = w.SlopeDeg < 0.5 ? 0 : w.O.DotProduct(w.Up) > 0 ? 1 : -1; double Top(BeamColumnCtx c) => Between.Z(c, c.Pc) + c.yTop;
+            if (on.Count > 0)
+            {
+                // on the column: a ridge when both beams fall from it (the picture shows no other slopes there)
+                v.Roof = on.Count == 2 && slopes.All(m => m < -0.008) ? 1 : 0; return v;
+            }
             var ms = main.Select(i => side[i]).ToList(); if (ms.Count == 0) return v;
             v.Lower = Top(w) < ms.Max(Top) - 30;
             var t = CapCtx.Of(ms[0]); v.Top = t.Top < U.Mm((ms[0].Pc - t.Cx).DotProduct(t.Up)) + ms[0].yTop + 100;

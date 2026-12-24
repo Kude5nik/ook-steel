@@ -20,6 +20,9 @@ namespace Ook.Steel.BeamColumn
         public string Code = "D1";
         /// <summary>Cap plate flush with the beam tops.</summary>
         public bool Cap;
+        /// <summary>The plate follows the slope of the beams: it rises by M per mm along this direction (Z: on the column axis).</summary>
+        public XYZ Along; public double M;
+        public double At(BeamColumnCtx c) => Along == null ? Z : Z + M * U.Mm((c.Pc - c.ColAxisPt).DotProduct(Along));
         public double Lo => Z - T / 2;
         public double Hi => Z + T / 2;
     }
@@ -67,7 +70,7 @@ namespace Ook.Steel.BeamColumn
         {
             var ys = rows.ToList(); if (c.Near == null || c.Near.Plates.Count == 0 || ys.Count == 0) return;
             double z = Z(c, c.Pc);
-            var (free, r) = c.Near.Plates.Select(q => (ys.Min(y => Math.Abs(z + y - q.Z)) - q.T / 2 - nut - q.Leg, q)).OrderBy(x => x.Item1).First();
+            var (free, r) = c.Near.Plates.Select(q => (ys.Min(y => Math.Abs(z + y - q.At(c))) - q.T / 2 - nut - q.Leg, q)).OrderBy(x => x.Item1).First();
             L.Add(Check.Rule(free >= 2 - 1e-6, free + r.Leg < 0 ? Severity.Error : Severity.Warning, $"Bolt heads clear the column stiffeners of the other beam and their welds: {U.F(Math.Round(free, 1))} ≥ 2"));
         }
 
@@ -105,6 +108,7 @@ namespace Ook.Steel.BeamColumn
             }
             else if (c?.Col != null) l = t is ExtendedEndPlate e ? e.ColumnPlates(c, p) : t is FlangePlates f ? f.ColumnPlates(c, p) : t is WeldedBeam w ? w.ColumnPlates(c, p) : l;
             if (t is Capped && c?.Col != null && !c.Box && !c.Round && p.B("cap") && p.B("capF")) l.Add(FlushCap.Plate(c, p, p.D("capT"), p.B("welds") ? p.D("capK") : 0));
+            if (t is CapBolted && ctx is CapCtx on && !on.Tube && !on.Cross) l.Add(CapBolted.PlateOf(on, p));
             foreach (var r in l) r.Code = Registry.Code(t.Kind);
             return l;
         }
