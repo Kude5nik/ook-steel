@@ -13,7 +13,7 @@ namespace Ook.Steel.Core.Families
     /// beside the weld family.</summary>
     public static class CutterFamily
     {
-        /// <summary>The largest cutter; the smaller ones add their size: "OOK_Cutter 300x60x150".</summary>
+        /// <summary>The largest cutter; the smaller ones add their size: "OOK_Cutter 300x60x150 Coarse".</summary>
         public const string Name = "OOK_Cutter";
         /// <summary>Size of the largest void along X and Z, and along Y (mm).</summary>
         public const double Length = 3000, Width = 2000;
@@ -22,10 +22,10 @@ namespace Ook.Steel.Core.Families
         public sealed class Box
         {
             public readonly double L, W, H;
-            /// <summary>Test only: the void is shown at the Coarse detail level only.</summary>
-            public readonly bool Coarse;
-            public Box(double l, double w, double h, bool coarse = false) { L = l; W = w; H = h; Coarse = coarse; }
-            public string Family => $"{Name} {U.F(L)}x{U.F(W)}x{U.F(H)}" + (Coarse ? " coarse" : "");
+            public Box(double l, double w, double h) { L = l; W = w; H = h; }
+            /// <summary>"Coarse": shown at the Coarse detail level only, so the cursor and a selection window do not catch it at Medium and Fine; it
+            /// cuts at every level (CutterTest in Revit 2027, 2026-12-24).</summary>
+            public string Family => $"{Name} {U.F(L)}x{U.F(W)}x{U.F(H)} Coarse";
             internal string Path => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(WeldFamily.CachePath), Family + ".rfa");
         }
 
@@ -67,9 +67,9 @@ namespace Ook.Steel.Core.Families
             return s;
         }
 
-        /// <summary>Developer command "CutterTest": cuts the top of a column (the selected one or the first found) with the usual small cutter and with one
-        /// that is shown at the Coarse level only (Pavel 2026-12-24), and logs the volume of the column at every detail level: the cut has to stay
-        /// at Medium and Fine too. Rolled back.</summary>
+        /// <summary>Developer command "CutterTest": cuts the top of a column (the selected one or the first found) with every small cutter and logs the volume of
+        /// the column at every detail level: the cutters are shown at the Coarse level only (Pavel 2026-12-24), the cut has to stay at Medium and Fine
+        /// too. Rolled back.</summary>
         public static Autodesk.Revit.UI.Result Test(Autodesk.Revit.UI.UIApplication ui)
         {
             var doc = ui.ActiveUIDocument.Document;
@@ -80,7 +80,7 @@ namespace Ook.Steel.Core.Families
                 double v = 0; void Add(GeometryElement ge) { foreach (var o in ge) if (o is Solid s) v += s.Volume; else if (o is GeometryInstance gi) Add(gi.GetInstanceGeometry()); }
                 Add(col.get_Geometry(new Options { DetailLevel = l })); return $"{l} {v * Math.Pow(304.8, 3) / 1000:0} cm³";
             }));
-            var boxes = Boxes.Concat(new[] { new Box(600, 300, 300, true), new Box(1200, 600, 600, true) }).ToList(); bool made = true;
+            var boxes = Boxes; bool made = true;
             foreach (var b in boxes) made &= Make(doc, b);
             Log.Write($"CUTTER column {Ids.Value(col.Id)}, families {(made ? "made" : "NOT made")}; whole: {Volumes()}");
             using (var tg = new TransactionGroup(doc, "Ook cutter test"))
@@ -102,7 +102,6 @@ namespace Ook.Steel.Core.Families
                     }
                 tg.RollBack();
             }
-            foreach (var b in boxes.Where(b => b.Coarse && File.Exists(b.Path))) File.Delete(b.Path);
             return Autodesk.Revit.UI.Result.Succeeded;
         }
 
@@ -128,7 +127,7 @@ namespace Ook.Steel.Core.Families
                     for (int i = 0; i < 4; i++) loop.Append(Line.CreateBound(pts[i], pts[(i + 1) % 4]));
                     var prof = new CurveArrArray(); prof.Append(loop);
                     var v = fd.FamilyCreate.NewExtrusion(false, prof, SketchPlane.Create(fd, Plane.CreateByNormalAndOrigin(XYZ.BasisZ, XYZ.Zero)), U.Ft(box.H));
-                    if (box.Coarse) v.SetVisibility(new FamilyElementVisibility(FamilyElementVisibilityType.Model) { IsShownInCoarse = true, IsShownInMedium = false, IsShownInFine = false });
+                    v.SetVisibility(new FamilyElementVisibility(FamilyElementVisibilityType.Model) { IsShownInCoarse = true, IsShownInMedium = false, IsShownInFine = false });
                     var fm = fd.FamilyManager; if (fm.CurrentType != null && fm.CurrentType.Name != box.Family) fm.RenameCurrentType(box.Family);
                     if (t.Commit() != TransactionStatus.Committed) throw new OokException("the void was not made");
                 }

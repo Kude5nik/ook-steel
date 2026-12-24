@@ -69,7 +69,7 @@ namespace Ook.Steel.Core.UI
             var sp = new StackPanel();
             var name = new TextBlock { TextWrapping = TextWrapping.Wrap }; name.Inlines.Add(new System.Windows.Documents.Run(r.Name + "   ") { FontWeight = FontWeights.Bold, FontSize = 14 }); name.Inlines.Add(new System.Windows.Documents.Run(r.Title)); sp.Children.Add(name);
             sp.Children.Add(new TextBlock { Text = r.Where, Foreground = Brushes.DimGray, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 3) });
-            foreach (var c in r.Notes.Take(8)) { var l = Look.Said(c); l.Margin = new Thickness(0, 2, 0, 0); if (r.Seen) l.Opacity = 0.55; sp.Children.Add(l); }
+            foreach (var c in r.Notes.Take(8)) { var l = Look.Said(c, true); l.Margin = new Thickness(0, 2, 0, 0); if (r.Seen) l.Opacity = 0.55; sp.Children.Add(l); }
             if (r.Notes.Count > 8) sp.Children.Add(new TextBlock { Text = "+" + (r.Notes.Count - 8), Foreground = Brushes.DimGray });
             if (r.Notes.Count > 0 && r.Notes.All(c => c.Level != Severity.Error))
             {

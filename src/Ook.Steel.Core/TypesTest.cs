@@ -30,6 +30,7 @@ namespace Ook.Steel.Core
 
                     void One(IConnectionType type)
                     {
+                        bool Main(Element e) => Probe.IsPlate(e) || type.Kind == "BeamColumn.AngleCleats" && e is FamilyInstance && !Probe.IsBolt(e) && !Probe.IsWeld(e);   // P4 has angles, no plate
                         using (var tg = new TransactionGroup(doc, "Ook types test"))
                         {
                             tg.Start();
@@ -54,8 +55,8 @@ namespace Ook.Steel.Core
                                     using (NodeTypes.Hold(doc)) Flow.BuildReady(doc, other.Type, other.Places[0].rot, other.Places[0].members);
                                     b = ConnectionStore.All(doc).First(r => !had.Contains(r.Id)); Say(code + " placed as a type", Name(b) == Name(a), $"{Name(b)}, turned {b.Params.S(NodeTypes.RotKey)}°");
                                 }
-                                // a plate is moved by hand, 5 mm down
-                                var plate = Now(a).Parts.Where(id => !Now(a).Members.Contains(id)).Select(doc.GetElement).First(Probe.IsPlate);
+                                // the main plate (P4: the main angle) is moved by hand, 5 mm down
+                                var plate = Now(a).Parts.Where(id => !Now(a).Members.Contains(id)).Select(doc.GetElement).First(Main);
                                 Do("Move", () => ElementTransformUtils.MoveElement(doc, plate.Id, new XYZ(0, 0, -U.Ft(5)))); var diff = HandEdits.Diff(doc, Now(a));
                                 Say(code + " moved plate is noticed", HandEdits.Pending(doc, Now(a)), HandEdits.Describe(new[] { diff }) + " " + diff.Serialize());
                                 var (msg, bad) = Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.All);
@@ -78,7 +79,7 @@ namespace Ook.Steel.Core
                                 Say(code + " main part deleted", Now(a) != null && HandEdits.Pending(doc, Now(a)), Now(a) == null ? "lost" : HandEdits.Diff(doc, Now(a)).Edits.Count + " edits");
                                 if (Now(a) != null) { Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.Back); Say(code + " put back", Now(a).Parts.Count == count && !HandEdits.Pending(doc, Now(a)) && HandEdits.Accepted(Now(a)).Any, $"{Now(a).Parts.Count} of {count} parts, {Name(a)}"); }
                                 // one part copied beside: a new type
-                                var weldOrBolt = Now(a).Parts.Where(id => !Now(a).Members.Contains(id)).Select(doc.GetElement).FirstOrDefault(Probe.IsPlate);
+                                var weldOrBolt = Now(a).Parts.Where(id => !Now(a).Members.Contains(id)).Select(doc.GetElement).First(Main);
                                 Do("Copy", () => ElementTransformUtils.CopyElement(doc, weldOrBolt.Id, new XYZ(0, 0, -U.Ft(60)))); int before = NodeTypes.All(doc).Count;
                                 Say(code + " copied part is noticed", HandEdits.Pending(doc, Now(a)), HandEdits.Describe(new[] { HandEdits.Diff(doc, Now(a)) }));
                                 (msg, bad) = Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.New);

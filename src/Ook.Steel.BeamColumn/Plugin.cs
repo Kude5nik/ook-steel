@@ -101,6 +101,7 @@ namespace Ook.Steel.BeamColumn
             Registry.Lengthen = (doc, ctx, rec, mm) => ColumnTop.Lengthen(doc, One(ctx), rec, mm);
             Registry.OnTop.UnionWith(new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid", "CapRidge" }.Select(k => "BeamColumn." + k));
             Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Recommend = Recommend.Of;
+            Registry.Titled = (kind, ctx) => !(ctx is BeamColumnCtx c) || !c.Round ? null : kind == "BeamColumn.FinPlate" ? "Fin plate to round tube" : kind == "BeamColumn.Seat" ? "Seat to round tube" : null;
             Registry.Join = Beside.Join; Registry.Advice = Beside.Advice; Registry.Beside = Between.Tell; Registry.Turn = Between.Turn; Registry.Common = CommonNodes.Of; Registry.Deeper = Deeper;
             foreach (var k in CommonNodes.All) Registry.Codes[k.Kind] = k.Kind.Substring(k.Kind.IndexOf('.') + 1);
             // seats, site welding and flange plates are more usual in the US, rings and through diaphragms in Japan (docs/DECISIONS.md, v108)

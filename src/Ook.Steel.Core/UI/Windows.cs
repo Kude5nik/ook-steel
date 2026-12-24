@@ -45,12 +45,12 @@ namespace Ook.Steel.Core.UI
             Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
             Child = new TextBlock { Text = Lang.T(rigid ? "Rigid" : "Pinned"), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12 }
         };
-        /// <summary>A failed check in two lines: kind and what has happened, then the numbers.</summary>
-        public static StackPanel Said(Check c)
+        /// <summary>A failed check in two lines: kind and what has happened, then the numbers. built: a connection that stands in the model already, "cannot be built" would be wrong there.</summary>
+        public static StackPanel Said(Check c, bool built = false)
         {
             var m = Plain.Of(c); var (head, detail) = Plain.Say(c.Text); var sp = new StackPanel();
             var t = new TextBlock { Foreground = For(c.Level), TextWrapping = TextWrapping.Wrap };
-            t.Inlines.Add(new System.Windows.Documents.Run(Plain.Mark(m) + "  " + Lang.T(Plain.Word(m)) + ": ") { FontWeight = FontWeights.SemiBold }); t.Inlines.Add(new System.Windows.Documents.Run(head)); sp.Children.Add(t);
+            t.Inlines.Add(new System.Windows.Documents.Run(Plain.Mark(m) + "  " + Lang.T(built && m == Meaning.Build ? "Error" : Plain.Word(m)) + ": ") { FontWeight = FontWeights.SemiBold }); t.Inlines.Add(new System.Windows.Documents.Run(head)); sp.Children.Add(t);
             if (detail != null) sp.Children.Add(new TextBlock { Text = detail, Foreground = Brushes.DimGray, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(18, 0, 0, 0) });
             return sp;
         }
@@ -160,7 +160,7 @@ namespace Ook.Steel.Core.UI
                 string why = null; reasons?.TryGetValue(t, out why);
                 var sp = new StackPanel();
                 sp.Children.Add(Registry.Picture(t, why == null ? ctxOf?.Invoke(t) : null, counts != null).ToElement(240));
-                sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Lang.T(t.Title), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
+                sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Registry.TitleFor(t, why == null ? ctxOf?.Invoke(t) : null), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(Look.Joint(Registry.IsRigid(t)));
                 // the rest is in the tooltip (Pavel 2026-12-23); mass placement (counts): many beams, so only the slope limit
                 var tip = new List<string> { Lang.T(t.Description) };
@@ -350,7 +350,7 @@ namespace Ook.Steel.Core.UI
             Look.OwnByRevit(this);
             bool tplEdit = templateNote != null; // editing a template itself (Connection Manager)
             Title = tplEdit ? Lang.T("Template") + " " + Values.S(Templates.Key) + " · " + Lang.T(type.Title) :
-                Lang.T(replacing ? "Replace with:" : edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
+                Lang.T(replacing ? "Replace with:" : edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Registry.TitleFor(type, ctx);
             if (host?.Step != null) Title = host.Step + " · " + Title;
             FontFamily = Look.Font; WindowStartupLocation = WindowStartupLocation.CenterScreen;
             var wa = SystemParameters.WorkArea; Width = Math.Min(1180, wa.Width - 16); Height = Math.Min(740, wa.Height - 16); MinWidth = 640; MinHeight = 420;
@@ -600,7 +600,9 @@ namespace Ook.Steel.Core.UI
         {
             if (_views.Count == 0) return;
             for (int i = 0; i < _tabs.Count; i++) _tabs[i].IsChecked = i == _view;
-            _sketchHost.Child = new Border { BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(1), Child = _views[_view].sketch.WithCounts(CountOf).ToElement(_sketchHost.Width - 2, _active, SizeOf) };
+            // a long list of checks leaves less height: the whole drawing gets smaller, its lower half is not cut off
+            _sketchHost.Child = new Viewbox { StretchDirection = StretchDirection.DownOnly, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                Child = new Border { BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(1), Child = _views[_view].sketch.WithCounts(CountOf).ToElement(_sketchHost.Width - 2, _active, SizeOf) } };
         }
 
         /// <summary>Present size of a field for the sketch ("70", "M20"); null when it is empty or not a size.</summary>

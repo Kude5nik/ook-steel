@@ -200,7 +200,8 @@ namespace Ook.Steel.Core
             else need = Lang.T(Words(right, left));
             string what = label ?? left;
             // an overlap is easier to understand than a negative distance
-            string now = found == null ? "" : label == Free && found.StartsWith("-", StringComparison.Ordinal) ? Lang.T("The parts overlap by") + " " + Unit(found.Substring(1)) : Lang.T(what) + ": " + Unit(found);
+            bool over = found != null && label == Free && found.StartsWith("-", StringComparison.Ordinal);
+            string now = found == null ? "" : over ? Lang.T("The parts overlap by") + " " + Unit(found.Substring(1)) : Lang.T(what) + ": " + Unit(found);
             if (found == null) now = Lang.T(what);
             // no words of its own: the size is named in the headline
             if (head == null) { now = found == null ? "" : Unit(found); return (Lang.T(left) + ": " + Lang.T(less ? "smaller than needed" : "larger than allowed"), Rest()); }
@@ -208,7 +209,7 @@ namespace Ook.Steel.Core
             string Rest()
             {
                 var extra = new[] { how == null ? null : Words(how, left), note }.Where(x => !string.IsNullOrEmpty(x)).Select(x => Lang.T(x.Trim())).ToList();
-                return (now == "" ? "" : now + ", ") + Lang.T(less ? "needed at least" : "allowed at most") + " " + need + (extra.Count > 0 ? " (" + string.Join("; ", extra) + ")" : "");
+                return (now == "" ? "" : now + ", ") + Lang.T(over ? "the gap has to be at least" : less ? "needed at least" : "allowed at most") + " " + need + (extra.Count > 0 ? " (" + string.Join("; ", extra) + ")" : "");
             }
         }
 

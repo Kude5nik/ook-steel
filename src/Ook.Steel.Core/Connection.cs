@@ -172,6 +172,10 @@ namespace Ook.Steel.Core
             try { if (Card?.Invoke(t.Kind, ctx, many) is UI.Sketch s) return s; } catch (System.Exception ex) { Log.Write($"Card {t.Kind}: {ex.Message}"); }
             return ctx != null && t is IMemberViews mv ? mv.PreviewFor(ctx) : t.Preview;
         }
+        /// <summary>Set by a category: the title for these members, where the usual one would be wrong ("column flange" at a tube); null: the usual one.</summary>
+        public static System.Func<string, object, string> Titled;
+        /// <summary>Title in the user's language for these members (ctx may be null).</summary>
+        public static string TitleFor(IConnectionType t, object ctx) => Lang.T((ctx == null ? null : Titled?.Invoke(t.Kind, ctx)) ?? t.Title);
         /// <summary>Rigid or pinned: every description begins with the word.</summary>
         public static bool IsRigid(IConnectionType t) => t.Description.StartsWith("Rigid", System.StringComparison.Ordinal);
         /// <summary>Set by a category: subtypes to recommend among those that fit (ctxOf: their geometry), with the reason.</summary>
