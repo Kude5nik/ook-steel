@@ -22,9 +22,11 @@ namespace Ook.Steel.BeamColumn
         public IList<(string, BuiltInCategory)> MemberPrompts => Inner.MemberPrompts;
         public bool ChannelBeams => (Inner as IMemberViews)?.ChannelBeams ?? false;
         public Sketch PreviewFor(object ctx) => Inner is IMemberViews v ? v.PreviewFor(ctx) : Inner.Preview;
-        static IList<(string, Sketch)> With(IList<(string, Sketch)> v) => (v ?? new List<(string, Sketch)>()).Concat(new[] { CapSketches.DimsTop() }).ToList();
+        IList<(string, Sketch)> With(IList<(string, Sketch)> v, double rise = 0) => CapSketches.Topped(Kind, v ?? new List<(string, Sketch)>()).Concat(new[] { CapSketches.DimsTop(rise) }).ToList();
         public IList<(string name, Sketch sketch)> DimViews => With((Inner as IDimViews)?.DimViews);
-        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => With(Inner is IMemberViews v ? v.DimViewsFor(ctx) : (Inner as IDimViews)?.DimViews);
+        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => With(Inner is IMemberViews v ? v.DimViewsFor(ctx) : (Inner as IDimViews)?.DimViews, Rise(ctx));
+        /// <summary>Slope of the beam away from the column, degrees, + = up.</summary>
+        internal static double Rise(object ctx) => ctx is BeamColumnCtx c ? -Math.Sign(c.O.DotProduct(c.Up)) * c.SlopeDeg : 0;
 
         public virtual object Analyze(Document doc, IList<Element> members) => Inner.Analyze(doc, members);
 
@@ -54,6 +56,14 @@ namespace Ook.Steel.BeamColumn
             return !ColumnTop.Stands(doc, t.C.Column, t.Up, top, r);
         }
 
+        /// <summary>What the pictures show of the column top: it ends at the beam; the flush plate is level although the beam slopes.
+        /// A subtype without a cap plate changes nothing at the column, so there the column must end close above the beam as it is.</summary>
+        internal static (bool top, bool level) Ends(BeamColumnCtx c, bool plate) => Core.Geometry.Measure.Of(c.Column, "card top " + Ids.Value(c.Beam.Id) + plate, () =>
+        {
+            var doc = c.Beam.Document; var t = CapCtx.Of(c);
+            return (AtColumnTop(doc, t) && (plate || t.Top - BeamTop(t, 0) <= 60), c.SlopeDeg >= 0.5 && !FlushCap.Inclined(doc, c));
+        });
+
         public virtual ParamSet Defaults(Document doc, object ctx)
         {
             var p = Inner.Defaults(doc, ctx); var t = CapCtx.Of((BeamColumnCtx)ctx);
@@ -82,6 +92,7 @@ namespace Ook.Steel.BeamColumn
             {
                 new FieldDef("Column top", "cap", "Cap plate on the column top", FieldKind.Bool),
                 CanFlush((BeamColumnCtx)ctx) && !Beside.AtWeb(Kind) ? new FieldDef("Column top", "capF", "Flush with the beam top (room for purlins)", FieldKind.Bool) { Needs = new[] { "cap" } } : null,
+                CanFlush((BeamColumnCtx)ctx) && !Beside.AtWeb(Kind) && FlushCap.Inclined(doc, (BeamColumnCtx)ctx) ? new FieldDef("Column top", "capI", FlushCap.InclinedName, FieldKind.Bool) { Needs = new[] { "cap", "capF" } } : null,
                 new FieldDef("Column top", "capT", "Cap plate thickness", FieldKind.Choice) { Options = CapParts.ThicknessOptions, Sym = "tc" },
                 new FieldDef("Column top", "capZ", "Cap plate above the beam top") { Sym = "z" },
                 new FieldDef("Column top", "capO", "Cap plate beyond the column") { Sym = "c" },

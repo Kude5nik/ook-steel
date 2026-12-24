@@ -251,6 +251,13 @@ namespace Ook.Steel.Core.UI
             return this;
         }
 
+        /// <summary>Ticks can be joined: "cap&!capF" is 1 while cap is ticked and capF is not (a tick the connection does not have is off).</summary>
+        static int? Number(string key, Func<string, int?> count) => key.IndexOf('&') < 0 && key[0] != '!' ? count(key)
+            : key.Split('&').All(k => k[0] == '!' ? (count(k.Substring(1)) ?? 0) == 0 : (count(k) ?? 0) != 0) ? 1 : 0;
+
+        /// <summary>A part of the picture that is there only while the ticks <paramref name="key"/> are set (or, with !, not set).</summary>
+        public Sketch When(string key, bool drawn, Action<Sketch> draw) => Repeat(key, 0, 1, drawn ? 1 : 0, false, (s, _) => draw(s));
+
         /// <summary>A copy with the bolt rows redrawn for the numbers now typed (count(key) = null: as drawn). Counts above 12 are drawn as 12.</summary>
         public Sketch WithCounts(Func<string, int?> count)
         {
@@ -259,7 +266,7 @@ namespace Ook.Steel.Core.UI
             var redo = new List<(Group g, int n)>();
             foreach (var g in _groups)
             {
-                int? n = count(g.Key);
+                int? n = Number(g.Key, count);
                 if (n == null || n.Value < 0 || n.Value == g.Drawn) continue;
                 items.RemoveAll(g.Items.Contains); dims.RemoveAll(g.Dims.Contains);
                 redo.Add((g, Math.Min(12, n.Value)));

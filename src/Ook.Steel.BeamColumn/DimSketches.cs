@@ -102,7 +102,8 @@ namespace Ook.Steel.BeamColumn
             f.Repeat("mid", rows[inner], rows[inner + 1], 0, false, (s, y) => Bolts(s, new[] { 135.0, 195 }, new[] { y }));
             f.DimH(110, 135, pt - 10, "e2", "e2", pt).DimH(135, 195, pt - 10, "g", "p2", rows[0]).DimH(195, 220, pt - 10, "e2", "e2", pt);
             double x = 262;
-            if (!flush) f.DimV(x, pt, rows[0], "ex", "ex", 225).DimV(x, rows[0], bt, "mx", "mx", 225);
+            if (low) f.When("!capS", true, s => s.DimV(x, pt, rows[0], "ex", "ex", 225).DimV(x, rows[0], bt, "mx", "mx", 225));
+            else if (!flush) f.DimV(x, pt, rows[0], "ex", "ex", 225).DimV(x, rows[0], bt, "mx", "mx", 225);
             else f.DimV(x, pt, bt, "ex", "ex", 225);
             f.DimV(x, bt + 8, rows[flush ? 0 : 1], "mx", "mx", 225);
             if (haunch) f.DimV(x, rows[rows.Count - 1], pb - 14, "mxH", "mxH", 225).DimV(x, pb - 6, pb, "exH", "exH", 225).DimV(300, bb, pb - 6, "hH", "hH", 230);
@@ -117,7 +118,17 @@ namespace Ook.Steel.BeamColumn
             if (low) t.Repeat("below", bb + 14, bb + 16, 1, false, (s, y) => s.Rect(50, bb, 10, pb - bb, Sketch.Plate, true).BoltH(40, 60, y, 3.5));
             foreach (var y in rows) t.BoltH(40, 60, y, 3.5);   // head on the inner face of the near column flange
             t.Repeat("mid", rows[inner], rows[inner + 1], 0, false, (s, y) => s.BoltH(40, 60, y, 3.5));
-            t.DimH(50, 60, haunch ? 12 : 16, "tp", "tp", pt).Tag(30, st, 80, st - 26, "tst", "ts")
+            if (low)
+            {
+                // cap plate flush with the beam top instead of the top stiffener: the column, the end plate and the bolts end below it
+                var (none, edge) = (Sketch.Background, Sketch.Background); double last = rows[rows.Count - 1];
+                f.When("capS", false, s => s.MemPoly(new[] { 100.0, 0, 230, 0, 230, bt, 100, bt }, none, edge).Line(110, bt, 220, bt, Sketch.Plate, 2));
+                f.When("capS&below", false, s => s.DimV(x, last, pb, "ex", "ex", 225).DimV(x, bb, last, "mx", "mx", 225));
+                t.When("capS", false, s => s.MemPoly(new[] { -2.0, -2, 75, -2, 75, bt, -2, bt }, none, edge).Rect(0, bt, 50, 8, Sketch.Plate, true));
+                t.When("!capS", true, s => s.Tag(30, st, 80, st - 26, "tst", "ts")); t.When("capS", false, s => s.Tag(30, sb - 4, 80, sb + 40, "tst", "ts"));
+            }
+            else t.Tag(30, st, 80, st - 26, "tst", "ts");
+            t.DimH(50, 60, haunch ? 12 : 16, "tp", "tp", pt)
              .Tag(66, st - 4, 140, st - 12, "kff", "kf1").Tag(63, (st + sb) / 2, 110, (st + sb) / 2 + 20, "kfw", "kf2");
             var list = new List<(string, Sketch)> { ("On the plate", f), ("Side", t) };
             return list;

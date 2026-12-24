@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.BeamColumn
@@ -347,14 +348,51 @@ public static class CapSketches
         return new List<(string, Sketch)> { ("Side", s), endPlate[0] };
     }
     /// <summary>Tick "Cap plate on the column top" of the side joints.</summary>
-    public static (string, Sketch) DimsTop()
+    /// <summary>The cap plate of a side joint. rise: slope of the picked beam away from the column (+ up), the flush plate is drawn level or along it.</summary>
+    public static (string, Sketch) DimsTop(double rise = 0, bool rigid = false)
     {
-        const double l = 90, f = 190, y = 50; var k = MemberKind.ColumnI; var b = MemberKind.BeamI;
-        var s = Sketch.Plain().Mem(l, y + 12, f - l, 220 - y - 12, k).MemLine(l + 10, y + 12, l + 10, 220, k).MemLine(f - 10, y + 12, f - 10, 220, k)
-            .Mem(f + 14, 95, 330 - f - 14, 90, b).MemLine(f + 14, 103, 330, 103, b).MemLine(f + 14, 177, 330, 177, b)
-            .Rect(l - 18, y, f - l + 36, 12, P, true).Weld(l, y + 12, -6, 6).Weld(f, y + 12, 6, 6);
-        s.DimV(300, y + 12, 95, "capZ", "z", f + 18).DimV(45, y, y + 12, "capT", "tc", l - 18).DimH(f, f + 18, 30, "capO", "c", y).Tag(l - 3, y + 16, 40, 110, "capK", "kf");
+        string flush = rigid ? "capS" : "capF", thick = rigid ? "capST" : "capT", leg = rigid ? "capSK" : "capK"; var s = Sketch.Plain();
+        if (!rigid) s.When("!" + flush, true, Above); else s.When("!" + flush, false, q => Flush(q, false, false));
+        if (rigid) s.When(flush + "&!capI", true, q => Flush(q, false, true)); else s.When(flush + "&!capI", false, q => Flush(q, false, true));
+        s.When(flush + "&capI", false, q => Flush(q, true, true));
         return ("Cap plate", s);
+
+        // flush with the beam top, within the column section
+        void Flush(Sketch q, bool inclined, bool plate)
+        {
+            const double l = 90, f = 190, y = 60, tc = 12, h = 110; var k = MemberKind.ColumnI; var b = MemberKind.BeamI; var (bf, bl) = Sketch.MemberColors(b); var (cf, cl) = Sketch.MemberColors(k);
+            double m = Math.Abs(rise) < 0.5 ? 0 : -Math.Sign(rise) * 0.2, i = inclined ? m : 0;           // drawing: y grows downwards
+            double Beam(double x) => y + (x - f) * m; double Plate(double x) => y + (x - f) * i;
+            double t0 = plate ? tc : 0;
+            q.MemPoly(new[] { l, Plate(l) + t0, f, y + t0, f, 220, l, 220 }, cf, cl).MemLine(l + 10, Plate(l + 10) + t0, l + 10, 220, k).MemLine(f - 10, Plate(f - 10) + t0, f - 10, 220, k);
+            double x0 = f + 12;
+            q.MemPoly(new[] { x0, Beam(x0), 330, Beam(330), 330, Beam(330) + h, x0, Beam(x0) + h }, bf, bl).MemLine(x0, Beam(x0) + 8, 330, Beam(330) + 8, b).MemLine(x0, Beam(x0) + h - 8, 330, Beam(330) + h - 8, b);
+            if (!plate) return;
+            q.Poly(new[] { l, Plate(l), f, y, f, y + tc, l, Plate(l) + tc }, P).Weld(l + 10, Plate(l + 10) + tc, 6, 6).Weld(f - 10, Plate(f - 10) + tc, -6, 6);
+            q.DimV(32, Plate(l), Plate(l) + tc, thick, "tc", l).Tag(l + 13, Plate(l + 13) + tc + 3, 60, 150, leg, "kf");
+        }
+
+        void Above(Sketch q)
+        {
+            const double l = 90, f = 190, y = 50; var k = MemberKind.ColumnI; var b = MemberKind.BeamI;
+            q.Mem(l, y + 12, f - l, 220 - y - 12, k).MemLine(l + 10, y + 12, l + 10, 220, k).MemLine(f - 10, y + 12, f - 10, 220, k)
+                .Mem(f + 14, 95, 330 - f - 14, 90, b).MemLine(f + 14, 103, 330, 103, b).MemLine(f + 14, 177, 330, 177, b)
+                .Rect(l - 18, y, f - l + 36, 12, P, true).Weld(l, y + 12, -6, 6).Weld(f, y + 12, 6, 6);
+            q.DimV(300, y + 12, 95, "capZ", "z", f + 18).DimV(45, y, y + 12, "capT", "tc", l - 18).DimH(f, f + 18, 30, "capO", "c", y).Tag(l - 3, y + 16, 40, 110, "capK", "kf");
+        }
+    }
+
+    /// <summary>The side view of a pinned joint follows the ticks "Cap plate on the column top" and "Flush with the beam top": the column ends there (Pavel 2026-12-24).</summary>
+    public static IList<(string, Sketch)> Topped(string kind, IList<(string, Sketch)> views)
+    {
+        bool Is(string k) => kind.StartsWith("BeamColumn." + k, StringComparison.Ordinal);
+        string view = Is("FinPlate") || Is("AngleCleats") ? "Front" : "Side"; if (Is("SeatAngles")) return views;   // the leg of the top angle takes the height of the picture
+        var (l, r, beam, over) = view == "Front" ? (0.0, 45.0, 40.0, 16.0) : Is("EndPlateFull") ? (20, 50, 30, 6) : Is("EndPlateTube") ? (0, 50, 20, 4) : Is("EndPlate") ? (20, 50, 20, 4) : Is("BearingSeat") ? (0, 40, 30, 10) : (0.0, 40.0, 40.0, 8.0);
+        var s = views.FirstOrDefault(v => v.Item1 == view).Item2; if (s == null) return views;
+        void Clear(Sketch q, double y) => q.MemPoly(new[] { l - 2, -2, r + 1.5, -2, r + 1.5, y, l - 2, y }, Sketch.Background, Sketch.Background);
+        s.When("cap&!capF", false, q => { Clear(q, over); q.Rect(l == 0 ? 0 : l - 8, over, r + 8 - (l == 0 ? 0 : l - 8), 7, P, true); });
+        s.When("cap&capF", false, q => { Clear(q, beam); q.Rect(l, beam, r - l, 7, P, true); });
+        return views;
     }
 }
 }

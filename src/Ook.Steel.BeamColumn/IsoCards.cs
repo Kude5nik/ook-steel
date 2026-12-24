@@ -20,7 +20,9 @@ namespace Ook.Steel.BeamColumn
         public CommonView Common;
         /// <summary>T1–T3: the beam lies across the web of an I column.</summary>
         public bool Cross;
-        public override string ToString() => $"{Col}|{Channel}|{End}|{Cross}|{string.Join(",", Slopes.Select(Sign))}|{(Yaws == null ? "" : string.Join(",", Yaws.Select(y => Math.Round(y))))}|{Common}";
+        /// <summary>A joint at the side of a column that ends at the beam top (Pavel 2026-12-24); Level: its flush cap plate is level although the beam slopes.</summary>
+        public bool Top, Level;
+        public override string ToString() => $"{Col}|{Channel}|{End}|{Cross}|{Top}{Level}|{string.Join(",", Slopes.Select(Sign))}|{(Yaws == null ? "" : string.Join(",", Yaws.Select(y => Math.Round(y))))}|{Common}";
         public static int Sign(double s) => Math.Abs(s) < 0.5 ? 0 : s > 0 ? 1 : -1;
     }
 
@@ -73,13 +75,23 @@ namespace Ook.Steel.BeamColumn
         {
             public Iso S; public MemberKind Col; public bool Web, Channel, Cut; public double Slope, X;
             /// <summary>Near and far face of the beam web, middle of the beam width.</summary>
+            /// <summary>Top of the column; CapZ: underside of a cap plate that lies above the beam, or a bare top at another height than usual.</summary>
+            public ColumnEnd End; public double CapZ; public bool Level;
             public double Yn => Channel ? -40 : -Tw / 2; public double Yf => Channel ? -40 + Tw : Tw / 2; public double Mid => 0;
             public Side Column(double z0 = -390, double z1 = 390, double openLo = -290, double openHi = 290)
             {
-                S.At();
+                S.At(); double m = End == ColumnEnd.Flush && !Level ? Math.Tan(Slope * Math.PI / 180) : 0;
+                if (End != ColumnEnd.Runs) { z1 = End == ColumnEnd.Flush ? Top - Cap : End == ColumnEnd.Above ? CapZ : Math.Min(z1, CapZ > 0 ? CapZ : Top + 25); openHi = Math.Min(openHi, z1 - 25); }
+                if (End == ColumnEnd.Flush)
+                {
+                    S.ColumnI(Hc, Hc, Tfc, Twc, z0, z1, false, m == 0 ? null : (Func<double, double>)(x => (x - X) * m));
+                    S.At(X, 0, 0, 0, m == 0 ? 0 : Slope, true).Plate(-Hc, 0, -158, 158, Top - Cap, Top, Iso.End);
+                    return Joint();
+                }
                 if (Col == MemberKind.ColumnRoundTube) S.ColumnRound(2 * R, 9, z0, z1);
                 else if (Col == MemberKind.ColumnSquareTube) S.ColumnTube(Hc, 12, z0, z1, null, Cut ? new[] { -175.0, 175 } : null);
                 else S.ColumnI(Hc, Hc, Tfc, Twc, z0, z1, Web, null, Web ? new[] { openLo, openHi } : null);
+                if (End == ColumnEnd.Above) Lid(S, Col, z1);
                 return Joint();
             }
             /// <summary>Frame of the joint: x = 0 on the column face, along the beam.</summary>
@@ -117,7 +129,35 @@ namespace Ook.Steel.BeamColumn
         }
         static readonly double[] Three = { 70, 0, -70 };
 
-        static Side New(IsoView v, bool web = false, MemberKind? col = null)
+        /// <summary>How the column ends: it runs on; a cap plate flush with the beam top; a level one above the beam and the parts of the joint; without a plate.</summary>
+        enum ColumnEnd { Runs, Flush, Above, Bare }
+        const double Cap = 16;
+        /// <summary>The top of a column that ends at the beam, as the defaults of the subtype make it, and the height of a plate above the beam.</summary>
+        static (ColumnEnd end, double z) EndOf(string kind, bool web, MemberKind col)
+        {
+            bool Is(string k) => kind.StartsWith(k, StringComparison.Ordinal);
+            if (kind == "ExtendedEndPlate" || kind == "TwoSidedExtended") return (ColumnEnd.Flush, 0);
+            if (Is("SeatAngles")) return (ColumnEnd.Above, Top + 110);
+            if (Is("Seat")) return (ColumnEnd.Above, Top + 60);
+            if (Is("EndPlateFull")) return (ColumnEnd.Above, Top + 45);
+            if (!Is("FinPlate") && !Is("EndPlate") && !Is("AngleCleats") && !Is("BearingSeat") && kind != "K6") return (ColumnEnd.Bare, 0);
+            return web || col != MemberKind.ColumnI ? (ColumnEnd.Above, Top + 40) : (ColumnEnd.Flush, 0);
+        }
+        /// <summary>The subtype can close the column with a cap plate.</summary>
+        internal static bool HasCap(string kind) => EndOf(kind, false, MemberKind.ColumnI).end != ColumnEnd.Bare;
+        static void Lid(Iso s, MemberKind col, double z) { double o = (col == MemberKind.ColumnRoundTube ? R : Hc / 2) + 20; s.At().Plate(-o, o, -o, o, z, z + Cap, Iso.End); }
+        /// <summary>Top of the tube of a node with diaphragms or flange plates.</summary>
+        static double TubeTop(IsoView v) => v.Top ? Top + 25 : 390;
+
+        static Side New(IsoView v, bool web = false, MemberKind? col = null, string kind = null)
+        {
+            var c = New(v, web, col);
+            if (v.Top) (c.End, c.CapZ) = EndOf(kind, web, c.Col);
+            // the beam rises over the edge of the plate
+            if (c.End == ColumnEnd.Above && c.Slope > 0) c.CapZ += (web ? Hc / 2 + 20 : 20) * Math.Tan(c.Slope * Math.PI / 180);
+            c.Level = v.Level; return c;
+        }
+        static Side New(IsoView v, bool web, MemberKind? col)
         {
             var k = col ?? v.Col; int sg = IsoView.Sign(v.Slopes.FirstOrDefault());
             return new Side { S = new Iso(), Col = k, Web = web, Channel = v.Channel, Slope = sg * Show, X = web ? Twc / 2 : k == MemberKind.ColumnRoundTube ? R : Hc / 2 };
@@ -126,10 +166,11 @@ namespace Ook.Steel.BeamColumn
         static Sketch Draw(string kind, IsoView v)
         {
             const MemberKind sq = MemberKind.ColumnSquareTube, rd = MemberKind.ColumnRoundTube, ic = MemberKind.ColumnI;
+            Side New(IsoView w, bool web = false, MemberKind? col = null) => IsoCards.New(w, web, col, kind);
             switch (kind)
             {
                 case "K1": case "K2": case "K3": case "K4": case "K5": case "K5s": return IsoCommon.Card(kind, v.Common);
-                case "K6": return Fins(v.Common?.Round != false, Turned(v.Common?.Yaws, new[] { 0.0, -72, -144, 144, 72 }));
+                case "K6": return Fins(v.Common?.Round != false, Turned(v.Common?.Yaws, new[] { 0.0, -72, -144, 144, 72 }), v.Common?.Top == true);
                 case "FinPlate": return New(v).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();
                 case "FinPlateWeb": return New(v, true, ic).Column().Beam(160).Fin(268, 212, 115, 10, 0, Three).S.ToSketch();
                 case "FinPlateTube": return New(v, false, sq).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();
@@ -158,20 +199,20 @@ namespace Ook.Steel.BeamColumn
                 case "FlangePlatesWeb": return FlangePlates(New(v, true, ic), false);
                 case "FlangePlatesWelded": return FlangePlates(New(v, false, ic), true);
                 case "TwoSidedExtended": return TwoRigid(v);
-                case "TwoSidedWebEndPlates": return TwoWeb();
-                case "TubeExternalDiaphragms": case "TubeExternalDiaphragmsMulti": return External(false, Yaws(v, kind));
-                case "RoundExternalRing": case "RoundExternalRingMulti": return External(true, Yaws(v, kind));
-                case "TubeThroughDiaphragms": case "TubeThroughDiaphragmsMulti": return Through(false, false, Yaws(v, kind), 0);
-                case "RoundThroughDiaphragms": case "RoundThroughDiaphragmsMulti": return Through(true, false, Yaws(v, kind), 0);
-                case "TubeStubSplice": case "TubeStubSpliceMulti": return Through(false, true, Yaws(v, kind), IsoView.Sign(v.Slopes[0]) * Show);
-                case "RoundStubSplice": case "RoundStubSpliceMulti": return Through(true, true, Yaws(v, kind), IsoView.Sign(v.Slopes[0]) * Show);
+                case "TwoSidedWebEndPlates": return TwoWeb(v);
+                case "TubeExternalDiaphragms": case "TubeExternalDiaphragmsMulti": return External(false, Yaws(v, kind), TubeTop(v));
+                case "RoundExternalRing": case "RoundExternalRingMulti": return External(true, Yaws(v, kind), TubeTop(v));
+                case "TubeThroughDiaphragms": case "TubeThroughDiaphragmsMulti": return Through(false, false, Yaws(v, kind), 0, TubeTop(v));
+                case "RoundThroughDiaphragms": case "RoundThroughDiaphragmsMulti": return Through(true, false, Yaws(v, kind), 0, TubeTop(v));
+                case "TubeStubSplice": case "TubeStubSpliceMulti": return Through(false, true, Yaws(v, kind), IsoView.Sign(v.Slopes[0]) * Show, TubeTop(v));
+                case "RoundStubSplice": case "RoundStubSpliceMulti": return Through(true, true, Yaws(v, kind), IsoView.Sign(v.Slopes[0]) * Show, TubeTop(v));
                 case "CapThrough": return CapBolted(v.Col, false, false, v.Slopes, v.Channel, v.Cross);
                 case "CapEnd": return CapBolted(v.Col, false, true, v.Slopes, v.Channel, v.Cross);
                 case "CapRigid": return CapBolted(v.Col, true, v.End, v.Slopes);
                 case "CapTwoEnds": return CapTwo(v.Col, v.Slopes, false, v.Channel, v.Cross);
                 case "CapRidge": return CapTwo(v.Col, v.Slopes, true, false, v.Cross);
                 case "CapBearing": return CapBearing();
-                case "CapEaves": return v.Col == ic ? Haunched(New(v), true) : Through(v.Col == rd, false, new[] { 0.0 }, IsoView.Sign(v.Slopes[0]) * Show, true);
+                case "CapEaves": return v.Col == ic ? Haunched(New(v), true) : Through(v.Col == rd, false, new[] { 0.0 }, IsoView.Sign(v.Slopes[0]) * Show, 390, true);
                 default: return null;
             }
         }
@@ -239,14 +280,17 @@ namespace Ook.Steel.BeamColumn
         // ---------------- rigid, to a column flange ----------------
         static Sketch Rigid(Side c, double up, double dn, double[] zs)
         {
-            c.Column().Stiff(Top - Tf / 2, -Top + Tf / 2);
+            // cap plate flush with the beam top: it takes the place of the top stiffener, the end plate and its bolts stay below it
+            bool cap = c.End == ColumnEnd.Flush; if (cap) { up = Top; zs = zs.Where(z => z < Top).ToArray(); c.Column().Stiff(-Top + Tf / 2); } else c.Column().Stiff(Top - Tf / 2, -Top + Tf / 2);
             c.S.Plate(0, 20, -110, 110, -dn, up, Iso.End);
-            return c.Beam(20).ColBolts(20, 60, zs).TopWeld(20).WebWeld(20, -Top + Tf, Top - Tf).S.ToSketch();
+            c.Beam(20).ColBolts(20, 60, zs); if (!cap) c.TopWeld(20);
+            return c.WebWeld(20, -Top + Tf, Top - Tf).S.ToSketch();
         }
 
         static Sketch Haunched(Side c, bool eaves)
         {
             const double hh = 240, lh = 430, zh = -Top - hh, d = 5; double up = eaves ? Top + 6 : Top + 90;
+            if (!eaves && c.End != ColumnEnd.Runs) c.CapZ = Top + 110;   // the end plate needs the column up to its top
             c.Column(-620, eaves ? Top - 20 : 350); if (eaves) c.Stiff(zh + 7); else c.Stiff(Top - Tf / 2, zh + 7);
             if (eaves) c.S.At().Plate(-175, 150, -170, 170, Top - 20, Top, Iso.End).WeldY(150, Top - 20, 1, -1, -1, 1);
             c.Joint();
@@ -287,8 +331,14 @@ namespace Ook.Steel.BeamColumn
         {
             bool web = c.Web; double x0 = web ? 160 : 10, L = x0 + (welded ? 230 : 260), w = welded ? 75 : 95;
             c.Column(-390, 390, -260, 260).Stiff(Top + 6, -Top - 6);
-            c.S.Plate(0, L, -w, w, Top, Top + 12, Iso.Cover).Plate(0, L, -(welded ? 105 : w), welded ? 105 : w, -Top - 12, -Top, Iso.Cover)
-               .WeldY(0, Top + 12, 11, 11, -w, w).WeldY(0, -Top - 12, 11, -11, -w, w);
+            if (web)
+            {
+                // full width to the tips of the column flanges, then down to the width of the beam flange
+                double tip = Hc / 2 - Twc / 2; var form = new[] { new[] { 0.0, -131, tip, -131, tip, 131, 0, 131 }, new[] { tip, -131.0, L, -B / 2, L, B / 2, tip, 131 } }; w = 131;
+                c.S.PlateXY(Top, Top + 12, Iso.Cover, form).PlateXY(-Top - 12, -Top, Iso.Cover, form);
+            }
+            else c.S.Plate(0, L, -w, w, Top, Top + 12, Iso.Cover).Plate(0, L, -(welded ? 105 : w), welded ? 105 : w, -Top - 12, -Top, Iso.Cover);
+            c.S.WeldY(0, Top + 12, 11, 11, -w, w).WeldY(0, -Top - 12, 11, -11, -w, w);
             c.Beam(x0, L + 260).Fin(x0 + 105, x0 + 60, 90, 10, 0, 45, -45);
             if (welded)
                 c.S.WeldY(L, Top, 11, 11, -w, w).PlateXZ(-w - 11, -w, Iso.WeldInk, x0 + 60, Top, L, Top, L, Top + 11, x0 + 60, Top + 11).PlateXZ(-B / 2 - 11, -B / 2, Iso.WeldInk, x0 + 60, -Top, L, -Top, L, -Top + 11, x0 + 60, -Top + 11);
@@ -299,19 +349,28 @@ namespace Ook.Steel.BeamColumn
         // ---------------- two beams at a column ----------------
         static Sketch TwoRigid(IsoView v)
         {
-            var c = New(new IsoView(), false, MemberKind.ColumnI); c.Column().Stiff(Top - Tf / 2, -Top + Tf / 2);
+            // at the column top: one slope that runs through takes the cap plate along, else it is level
+            int s0 = IsoView.Sign(v.Slopes[0]), s1 = IsoView.Sign(v.Slopes[v.Slopes.Length > 1 ? 1 : 0]); bool through = v.Top && !v.Level && s0 * s1 < 0; double m = through ? s0 * Math.Tan(Show * Math.PI / 180) : 0;
+            var c = New(new IsoView(), false, MemberKind.ColumnI);
+            if (!v.Top) c.Column().Stiff(Top - Tf / 2, -Top + Tf / 2);
+            else
+            {
+                c.S.At().ColumnI(Hc, Hc, Tfc, Twc, -390, Top - Cap, false, through ? x => x * m : (Func<double, double>)null);
+                c.S.At(0, 0, 0, 0, through ? s0 * Show : 0, true).Plate(-Hc / 2, Hc / 2, -158, 158, Top - Cap, Top, Iso.End); c.Stiff(-Top + Tf / 2);
+            }
             for (int i = 0; i < 2; i++)
             {
                 int sg = IsoView.Sign(i < v.Slopes.Length ? v.Slopes[i] : v.Slopes[0]);
-                c.S.At(i == 0 ? Hc / 2 : -Hc / 2, 0, 0, i * 180, sg * Show, true).Plate(0, 20, -110, 110, -290, 290, Iso.End).BeamI(20, 420, Top, H, B, Tf, Tw);
-                foreach (var z in new[] { 245.0, 125, -125, -245 }) foreach (var y in new[] { -60.0, 60 }) c.S.Bolt('x', 0, y, z, 20, -Tfc, 22);
-                c.S.WeldY(20, Top, 12, 12, -B / 2, B / 2).WeldZ(20, i == 0 ? -Tw / 2 : Tw / 2, 9, i == 0 ? -9 : 9, -Top + Tf, Top - Tf);
+                c.S.At(i == 0 ? Hc / 2 : -Hc / 2, 0, (i == 0 ? 1 : -1) * m * Hc / 2, i * 180, sg * Show, true).Plate(0, 20, -110, 110, -290, v.Top ? Top : 290, Iso.End).BeamI(20, 420, Top, H, B, Tf, Tw);
+                foreach (var z in new[] { 245.0, 125, -125, -245 }.Where(q => !v.Top || q < Top)) foreach (var y in new[] { -60.0, 60 }) c.S.Bolt('x', 0, y, z, 20, -Tfc, 22);
+                if (!v.Top) c.S.WeldY(20, Top, 12, 12, -B / 2, B / 2);
+                c.S.WeldZ(20, i == 0 ? -Tw / 2 : Tw / 2, 9, i == 0 ? -9 : 9, -Top + Tf, Top - Tf);
             }
             return c.S.ToSketch();
         }
-        static Sketch TwoWeb()
+        static Sketch TwoWeb(IsoView v)
         {
-            var c = New(new IsoView(), true, MemberKind.ColumnI); c.Column();
+            var c = New(new IsoView(), true, MemberKind.ColumnI); if (v.Top) c.End = ColumnEnd.Bare; c.Column();
             for (int i = 0; i < 2; i++)
             {
                 c.S.At(i == 0 ? Twc / 2 : -Twc / 2, 0, 0, i * 180).Plate(0, 12, -85, 85, -115, 115, Iso.End).BeamI(12, 450, Top, H, B, Tf, Tw)
@@ -340,9 +399,9 @@ namespace Ook.Steel.BeamColumn
         static void Tube(Iso s, bool round, double z0, double z1) { s.At(); if (round) s.ColumnRound(2 * R, 9, z0, z1); else s.ColumnTube(Hc, 12, z0, z1); }
 
         /// <summary>K6: every beam round the tube on its own fin plate.</summary>
-        static Sketch Fins(bool round, double[] yaws)
+        static Sketch Fins(bool round, double[] yaws, bool top)
         {
-            var s = new Iso(); Tube(s, round, -390, 390); double f = round ? R : Hc / 2;
+            var s = new Iso(); Tube(s, round, -390, top ? Top + 40 : 390); if (top) Lid(s, round ? MemberKind.ColumnRoundTube : MemberKind.ColumnSquareTube, Top + 40); double f = round ? R : Hc / 2;
             foreach (var a in BackToFront(yaws))
             {
                 // beams at a sharp angle end where their flanges part
@@ -357,9 +416,9 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>S1, C1: rings round the tube bolted to the beam flanges.</summary>
-        static Sketch External(bool round, double[] yaws)
+        static Sketch External(bool round, double[] yaws, double zTop)
         {
-            var s = new Iso(); Tube(s, round, -390, 390); var ink = Iso.Rib;
+            var s = new Iso(); Tube(s, round, -390, zTop); var ink = Iso.Rib;
             double f = round ? R : Hc / 2, h = f + 75, w = round ? h * Math.Tan(Math.PI / 8) : f, la = f + 300, wa = 100;
             foreach (var (z0, z1) in new[] { (Top, Top + 14), (-Top - 14, -Top) })
             {
@@ -394,7 +453,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>S2, C2 (beams welded to through diaphragms), S3, C3 (stubs), T6 on a tube (cap: the upper diaphragm is the cap plate).</summary>
-        static Sketch Through(bool round, bool stub, double[] yaws, double slope, bool cap = false)
+        static Sketch Through(bool round, bool stub, double[] yaws, double slope, double zTop, bool cap = false)
         {
             const double t = 20, g = 8, zt = Top - Tf / 2, zb = -Top + Tf / 2;
             double f = round ? R : Hc / 2, o = f + (round ? 50 : 25), k = round ? 95 : 25;
@@ -402,7 +461,7 @@ namespace Ook.Steel.BeamColumn
             double near = yaws.SelectMany(p => yaws.Where(q => q != p).Select(q => { double d = Math.Abs(q - p) % 360; return d > 180 ? 360 - d : d; })).DefaultIfEmpty(180).Min() * Math.PI / 360;
             if (round) o = Math.Max(o, Math.Min(f + 150, (50 + B / 2 * Math.Cos(near)) / Math.Sin(near)));
             var s = new Iso();
-            Tube(s, round, stub ? -420 : -390, zb - t / 2); Tube(s, round, zb + t / 2, zt - t / 2); if (!cap) Tube(s, round, zt + t / 2, stub ? 420 : 390);
+            Tube(s, round, stub ? -420 : -390, zb - t / 2); Tube(s, round, zb + t / 2, zt - t / 2); if (!cap) Tube(s, round, zt + t / 2, stub && zTop > 300 ? 420 : zTop);
             s.At(); bool turned = round && yaws.Any(q => Math.Abs(q / 90 - Math.Round(q / 90)) > 0.02);
             foreach (var z in new[] { zb, zt })
             {

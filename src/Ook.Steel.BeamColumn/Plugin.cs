@@ -27,9 +27,13 @@ namespace Ook.Steel.BeamColumn
         /// <summary>What the isometric card shows of the picked members.</summary>
         static Sketch CardOf(string kind, object ctx, bool many)
         {
-            var v = new IsoView();
+            var v = new IsoView(); string node = kind.Substring(kind.IndexOf('.') + 1);
             MemberKind Col(BeamColumnCtx c) => c.Round ? MemberKind.ColumnRoundTube : c.Box ? MemberKind.ColumnSquareTube : MemberKind.ColumnI;
             double Rise(BeamColumnCtx c) => many ? 0 : -c.O.DotProduct(c.Up) > 0 ? c.SlopeDeg : -c.SlopeDeg;   // + = up from the column
+            var side = ctx as BeamColumnCtx ?? (ctx as TwoSidedCtx)?.C1 ?? (ctx as TubeMultiCtx)?.C[0];
+            if (side != null && !node.StartsWith("Cap", System.StringComparison.Ordinal))
+                try { (v.Top, v.Level) = Capped.Ends(side, IsoCards.HasCap(node)); }
+                catch (OokException) { }   // the card is only a picture: a column that cannot be read shows running on
             if (ctx is BeamColumnCtx b) { v.Col = Col(b); v.Channel = b.Channel; v.Slopes = new[] { Rise(b) }; }
             else if (ctx is CommonView k) v.Common = k;
             else if (ctx is TwoSidedCtx d) v.Slopes = new[] { Rise(d.C1), Rise(d.C2) };
@@ -40,7 +44,7 @@ namespace Ook.Steel.BeamColumn
                 v.Col = Col(t.C); v.Channel = t.C.Channel; v.Cross = t.Cross;
                 if (t.S.Count > 0) { v.Slopes = t.S.Select(x => many ? 0 : x.SlopeDeg).ToArray(); v.End = t.S.Count == 1 && !double.IsNaN(t.S[0].EndS); }
             }
-            return IsoCards.Card(kind.Substring(kind.IndexOf('.') + 1), v);
+            return IsoCards.Card(node, v);
         }
 
         /// <summary>From which beam depth on a failed check passes, everything else as it is: the lower flange is moved down step by step.</summary>

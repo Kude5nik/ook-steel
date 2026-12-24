@@ -20,7 +20,7 @@ namespace Ook.Steel.BeamColumn
         public Near Near;
     }
 
-    public abstract class TwoSided : IConnectionType, IDimViews, ISelfTestSetup, IAllMembers
+    public abstract class TwoSided : IConnectionType, IDimViews, IMemberViews, ISelfTestSetup, IAllMembers
     {
         protected abstract IConnectionType Inner { get; }
         public abstract string Kind { get; }
@@ -29,6 +29,9 @@ namespace Ook.Steel.BeamColumn
         public abstract Sketch Preview { get; }
         public IList<(string, BuiltInCategory)> MemberPrompts => Inner.MemberPrompts;
         public IList<(string name, Sketch sketch)> DimViews => (Inner as IDimViews)?.DimViews ?? new List<(string, Sketch)>();
+        public bool ChannelBeams => false;
+        public Sketch PreviewFor(object ctx) => Preview;
+        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => ctx is TwoSidedCtx t && Inner is IMemberViews v ? v.DimViewsFor(t.C1) : DimViews;
         /// <summary>D2: the bolts of side 1 pass through the column web and both end plates.</summary>
         protected virtual bool CommonBolts => false;
 

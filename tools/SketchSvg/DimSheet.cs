@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Ook.Steel.BeamColumn;
@@ -6,6 +7,18 @@ using Ook.Steel.Core.UI;
 /// <summary>Every picture of the dimensions window, for checking the labels.</summary>
 static class DimSheet
 {
+    /// <summary>The column ends at the beam: the views as the ticks of the dimensions window change them.</summary>
+    public static IEnumerable<(string node, string view, Sketch s)> Tops()
+    {
+        Func<string, int?> On(params string[] keys) => k => k == "below" || keys.Contains(k) ? 1 : k.StartsWith("cap") ? 0 : (int?)null;
+        foreach (var rise in new[] { 0.0, 5, -5 }) foreach (var rigid in new[] { false, true })
+            foreach (var on in new[] { new string[0], new[] { rigid ? "capS" : "capF" }, new[] { rigid ? "capS" : "capF", "capI" } })
+            { var (n, s) = CapSketches.DimsTop(rise, rigid); yield return ("cap plate " + rise + " " + string.Join(" ", on), n, s.WithCounts(On(on))); }
+        foreach (var (k, v) in new (string, Func<IList<(string name, Sketch sketch)>>)[] { ("FinPlate", () => DimSketches.FinPlate(false)), ("EndPlate", () => DimSketches.EndPlate(false, false)), ("EndPlateFull", () => DimSketches.EndPlate(false, true)), ("EndPlateTube", () => DimSketches.EndPlate(false, false, false, true)), ("Seat", () => DimSketches.Seat(false)), ("BearingSeat", () => DimSketches.BearingSeat()), ("AngleCleats", () => DimSketches.AngleCleats(false, false)) })
+            foreach (var on in new[] { new[] { "cap" }, new[] { "cap", "capF" } })
+                foreach (var (n, s) in CapSketches.Topped("BeamColumn." + k, v()).Where(x => x.Item1 == "Side" || x.Item1 == "Front")) yield return (k + " " + string.Join(" ", on), n, s.WithCounts(On(on)));
+        foreach (var on in new[] { new string[0], new[] { "capS" } }) foreach (var (n, s) in DimSketches.ExtendedEndPlate(false, false)) yield return ("R1 " + string.Join(" ", on), n, s.WithCounts(On(on)));
+    }
     public static IEnumerable<(string node, string view, Sketch s)> All()
     {
         var sets = new List<(string, IList<(string name, Sketch sketch)>)> {
@@ -23,7 +36,7 @@ static class DimSheet
             foreach (int n in new[] { 1, 2, 3, 5 }) sets.Add(($"T{n} {k}", CapSketches.Dims(n, k)));
         sets.Add(("T4", CapSketches.Dims(4, MemberKind.ColumnI)));
         foreach (var (n, set) in sets) foreach (var (v, s) in set) yield return (n, v, s);
-        var top = CapSketches.DimsTop(); yield return ("cap plate", top.Item1, top.Item2);
+        foreach (var top in Tops()) yield return top;
         foreach (var (c, t, s) in ChannelSheet.Dims) yield return (c, t, s);
     }
 }

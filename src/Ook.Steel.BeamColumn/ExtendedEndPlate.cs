@@ -14,7 +14,7 @@ namespace Ook.Steel.BeamColumn
     /// (flanges and web), bolted to the column flange with 2 bolts per row: one row outside and one inside each beam flange,
     /// optional middle rows. Column web stiffeners opposite the beam flanges (both sides of the column web).
     /// No strength calculation: proportions follow common practice (SCI P398 / EN 1993-1-8 detailing rules).</summary>
-    public class ExtendedEndPlate : IConnectionType, IDimViews
+    public class ExtendedEndPlate : IConnectionType, IDimViews, IMemberViews
     {
         /// <summary>R2 flush end plate: plate only slightly deeper than the beam, bolt rows only between the flanges.</summary>
         protected readonly bool Flush;
@@ -102,7 +102,7 @@ namespace Ook.Steel.BeamColumn
                 bool beside = c.Near != null && c.Near.Plates.Any(r => r.Cap && Math.Abs(r.Hi - top) < 30);   // the plate of the beam at the other flange
                 p["capST"] = U.F(tc); p.Set("capSK", Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT)));
                 p.Set("capS", beside || c.Near?.Capped != true && c.Near?.NoCap == null && c.Near?.NoStiff != true && Capped.AtColumnTop(doc, t));
-                p.Set("capOwn", !beside); p.Set("capI", FlushCap.Inclined(doc, c0));
+                p.Set("capOwn", !beside); p.Set("capI", beside ? c.Near.Plates.Any(r => r.Cap && Math.Abs(r.M) > 1e-4) : FlushCap.Inclined(doc, c0));
             }
             p["tp"] = U.F(tp);
             if (GetType() == typeof(ExtendedEndPlate) && InclinedRib.Suits(doc, (BeamColumnCtx)ctx)) p.Set("stI", true);
@@ -138,6 +138,7 @@ namespace Ook.Steel.BeamColumn
                 FieldDef.Size("Plate", "info_W", "Plate width", "", null, "e2", "g"),
                 CanCapTop(c) ? new FieldDef("Column top", "capS", "Cap plate instead of the top stiffener, flush with the beam", FieldKind.Bool) : null,
                 CanCapTop(c) ? new FieldDef("Column top", "capST", "Cap plate thickness", FieldKind.Choice) { Options = th, Needs = new[] { "capS" } } : null,
+                CanCapTop(c) && c.Near?.Plates.Any(r => r.Cap) != true && FlushCap.Inclined(doc, c) ? new FieldDef("Column top", "capI", FlushCap.InclinedName, FieldKind.Bool) { Needs = new[] { "capS" } } : null,
                 CanCapTop(c) ? new FieldDef("Column top", "capSK", "Weld leg, column to cap plate") { Needs = new[] { "capS", "welds" } } : null,
                 new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool),
                 new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
@@ -164,7 +165,15 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public virtual IList<(string name, Sketch sketch)> DimViews => DimSketches.WithSeat(DimSketches.ExtendedEndPlate(Flush, false));
+        public virtual IList<(string name, Sketch sketch)> DimViews => WithCap(0);
+        IList<(string name, Sketch sketch)> WithCap(double rise)
+        {
+            var L = DimSketches.WithSeat(DimSketches.ExtendedEndPlate(Flush, false));
+            return GetType() == typeof(ExtendedEndPlate) ? L.Concat(new[] { CapSketches.DimsTop(rise, true) }).ToList() : L;
+        }
+        public bool ChannelBeams => false;
+        public Sketch PreviewFor(object ctx) => Preview;
+        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => GetType() == typeof(ExtendedEndPlate) ? WithCap(Capped.Rise(ctx)) : DimViews;
 
         /// <summary>How the plate height follows from the other sizes (shown in the window).</summary>
         protected virtual string HeightRule => Flush ? "h + 2·ex" : "h + 2·(mx + ex)";

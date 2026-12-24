@@ -89,10 +89,11 @@ namespace Ook.Steel.BeamColumn
             if (k == 4)
             {
                 // flange plates = column stiffeners run out to the beam
-                double L = 380, w = 75; top &= v.Roof != 2;   // one slope through: the flange plate is level, under the sloped cap
+                double L = 380, w = 65; top &= v.Roof != 2;   // one slope through: the flange plate is level, under the sloped cap
                 double zt = top ? Top - Cap : zs, tt = top ? Cap : 12;
-                s.PlateXY(zt, zt + tt, top ? Iso.End : Iso.Cover, top ? new[] { new[] { 152.5, -w, L, -w, L, w, 152.5, w } } : new[] { new[] { 0.0, -131, 144.5, -131, 144.5, 131, 0, 131 }, new[] { 144.5, -w, L, -w, L, w, 144.5, w } });
-                s.Plate(144.5, L, -w, w, lower - 7, lower + 7, Iso.Rib);
+                // beyond the column they taper to the beam flange
+                s.PlateXY(zt, zt + tt, top ? Iso.End : Iso.Cover, top ? new[] { new[] { 152.5, -125, L, -w, L, w, 152.5, 125 } } : new[] { new[] { 0.0, -131, 144.5, -131, 144.5, 131, 0, 131 }, new[] { 144.5, -131, L, -w, L, w, 144.5, 131 } });
+                s.PlateXY(lower - 7, lower + 7, Iso.Rib, new[] { 144.5, -131, L, -w, L, w, 144.5, 131 });
                 double hx = 60; double r0 = lower + 7, r1 = zt;
                 s.PlateXZ(System.Math.Min(near, near + n * 10), System.Math.Max(near, near + n * 10), Iso.Cover, new[] { new[] { 0, r0, 135, r0, 158, mid - 85, 158, mid + 85, 135, r1, 0, r1 }, new[] { 158, mid - 85, 270, mid - 85, 270, mid + 85, 158, mid + 85 } });
                 s.WeldZ(0, near + n * 10, 9, n * 9, r0, r1); Member(165, 560);
