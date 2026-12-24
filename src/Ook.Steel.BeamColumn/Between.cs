@@ -317,6 +317,18 @@ namespace Ook.Steel.BeamColumn
                     var (l, h) = Takes(o.type, Each(o.ctx).First(), o.p);
                     if (own.Any(r => r.Lo < h && r.Hi > l)) return $"Its plates would meet the beam of {Registry.Code(o.type.Kind)}. Take one connection for all beams, or {fin} for this beam";
                 }
+            else
+            {
+                // two beams at a sharp angle: only a fin plate can hold its beam far enough from the tube
+                (double x, double y)[] Plan(BeamColumnCtx c, ParamSet q) { double w = Math.Max(U.Mm(c.Bm.B), Math.Max(q.D("B"), q.D("bs"))) / 2, m = BeamColumnAnalysis.WebCenterRight(c); return Quad(c, q.D("gap"), 2000, m - w, m + w); }
+                var mine = Plan(Each(ctx).First(), p);
+                foreach (var o in others.Where(o => !IsFin(o.type.Kind)))
+                    foreach (var c in Each(o.ctx))
+                    {
+                        var (l, h) = Takes(o.type, c, o.p);
+                        if (l < hi && h > lo && TubeMulti.Overlap(mine, Plan(c, o.p))) return $"The beam would meet the beam of {Registry.Code(o.type.Kind)}. Take {fin} for this beam";
+                    }
+            }
             foreach (var g in near.Plates.GroupBy(r => r.Code))
                 if (own.Count > 0 ? g.Min(r => r.Lo) < hi && g.Max(r => r.Hi) > lo : g.Any(r => r.Lo < hi && r.Hi > lo))
                     return own.Count > 0 ? $"Its diaphragms would meet those of {g.Key}. Take one connection for all beams, or {fin} for this beam" : $"The beam would run into the diaphragms of {g.Key}. Take {fin} for this beam";

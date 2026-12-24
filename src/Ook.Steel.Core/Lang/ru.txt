@@ -1508,3 +1508,4 @@ Take one connection for both beams (D2), or => Возьмите один узе�
 Another beam ends at the side of this column at the same height: the eaves knee T6 is for one beam. Take R5 for this beam => Сбоку к колонне на этой же высоте подходит другая балка: карнизный узел T6 рассчитан на одну балку. Возьмите для этой балки R5
 Its bolts through the column flange would meet the column stiffeners of => Его болты через полку колонны попали бы в рёбра колонны узла
 Its parts rise above the beam, into the cap plate of => Его детали выше балки и попадают в верхнюю плиту узла
+The beam would meet the beam of => Балка встретилась бы с балкой узла

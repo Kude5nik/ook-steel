@@ -1482,3 +1482,4 @@ Take one connection for both beams (D2), or => Einen Anschluss für beide Träge
 Another beam ends at the side of this column at the same height: the eaves knee T6 is for one beam. Take R5 for this beam => An der Seite dieser Stütze endet auf gleicher Höhe ein anderer Träger: die Traufecke T6 ist für einen Träger. Für diesen Träger R5 nehmen
 Its bolts through the column flange would meet the column stiffeners of => Seine Schrauben durch den Stützenflansch träfen auf die Stützensteifen von
 Its parts rise above the beam, into the cap plate of => Seine Teile ragen über den Träger in die Kopfplatte von
+The beam would meet the beam of => Der Träger träfe auf den Träger von
