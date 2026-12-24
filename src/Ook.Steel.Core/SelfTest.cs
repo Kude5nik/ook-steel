@@ -726,7 +726,9 @@ namespace Ook.Steel.Core
         static List<(Element col, Element beam)> PairVariants(Document doc, Action<string> Line, ref int fail)
         {
             var res = new List<(Element, Element)>(); var col0 = doc.GetElement(Ids.Make(Pair[0])); var beam0 = doc.GetElement(Ids.Make(Pair[1])); int n = 0;
-            foreach (var turn in new[] { false, true })
+            // a column that stands on levels has no line: its top moves by its offset, and a tube is not turned
+            var lines = col0.Location is LocationCurve;
+            foreach (var turn in lines ? new[] { false, true } : new[] { false })
                 foreach (var atTop in new[] { false, true })
                     foreach (int slope in new[] { 1, -1, 0 })
                         try
@@ -736,12 +738,16 @@ namespace Ook.Steel.Core
                                 Quiet(t); t.Start();
                                 var shift = new XYZ(U.Ft(30000 * n++), 0, U.Ft(100000));
                                 var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, col0.Id, shift).First()); var beam = doc.GetElement(ElementTransformUtils.CopyElement(doc, beam0.Id, shift).First());
-                                var cl = (LocationCurve)col.Location; XYZ c0 = cl.Curve.GetEndPoint(0), c1 = cl.Curve.GetEndPoint(1); if (c0.Z > c1.Z) (c0, c1) = (c1, c0);
+                                var cl = col.Location as LocationCurve; XYZ c0, c1;
+                                if (cl != null) { c0 = cl.Curve.GetEndPoint(0); c1 = cl.Curve.GetEndPoint(1); if (c0.Z > c1.Z) (c0, c1) = (c1, c0); }
+                                else { c0 = ((LocationPoint)col.Location).Point; c1 = new XYZ(c0.X, c0.Y, GeoUtil.Extents(col, XYZ.Zero, XYZ.BasisX, XYZ.BasisY, XYZ.BasisZ).max[2]); }
                                 var bl = (LocationCurve)beam.Location; XYZ q0 = bl.Curve.GetEndPoint(0), q1 = bl.Curve.GetEndPoint(1); double Off(XYZ q) => new XYZ(q.X - c0.X, q.Y - c0.Y, 0).GetLength();
                                 bool first = Off(q0) < Off(q1); var near = first ? q0 : q1; var far = first ? q1 : q0; double rise = Math.Max(Math.Abs(far.Z - near.Z), far.DistanceTo(near) * 0.08);
                                 var far1 = new XYZ(far.X, far.Y, near.Z + slope * rise); bl.Curve = first ? Autodesk.Revit.DB.Line.CreateBound(near, far1) : Autodesk.Revit.DB.Line.CreateBound(far1, near);
                                 doc.Regenerate(); double top = GeoUtil.Extents(beam, near, XYZ.BasisX, XYZ.BasisY, XYZ.BasisZ).max[2]; if (slope > 0) top -= rise;
-                                cl.Curve = Autodesk.Revit.DB.Line.CreateBound(c0, new XYZ(c1.X, c1.Y, atTop ? near.Z + top : Math.Max(c1.Z, near.Z + top + U.Ft(1000))));
+                                double end = atTop ? near.Z + top : Math.Max(c1.Z, near.Z + top + U.Ft(1000));
+                                if (cl != null) cl.Curve = Autodesk.Revit.DB.Line.CreateBound(c0, new XYZ(c1.X, c1.Y, end));
+                                else { var off = col.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM); off.Set(off.AsDouble() + end - c1.Z); }
                                 if (turn) { var rot = col.get_Parameter(BuiltInParameter.STRUCTURAL_BEND_DIR_ANGLE); rot.Set(rot.AsDouble() + Math.PI / 2); }
                                 if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the copy");
                                 Line($"  pair col {Ids.Value(col.Id)} beam {Ids.Value(beam.Id)}: column {(turn ? "turned" : "as drawn")}, {(atTop ? "ends at the beam top" : "goes on above")}, beam {(slope > 0 ? "rises" : slope < 0 ? "falls" : "level")}");
