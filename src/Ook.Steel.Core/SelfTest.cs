@@ -719,7 +719,7 @@ namespace Ook.Steel.Core
             var a = arg.Split(' '); bool flip = a.Contains("flip"), wide = a.Contains("wide"); var nodes = a.FirstOrDefault(x => x.StartsWith("nodes=", StringComparison.Ordinal))?.Substring(6).Split(',');
             Pair = a[0].Split(',').Select(x => long.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             Tweak = p => { if (flip && p.S("capI", null) != null) p.Set("capI", !p.B("capI")); if (wide && p.S("wide", null) != null) p.Set("wide", true); };
-            if (nodes != null) Nodes = new HashSet<string>(Registry.Types.Keys.Where(k => nodes.Contains(Registry.Code(k))));
+            if (nodes != null) Nodes = new HashSet<string>(Registry.Types.Keys.Where(k => nodes.Contains(Registry.Code(k))).Select(k => k.Substring(k.IndexOf('.') + 1)));
             try { Run(ui, false); } finally { Pair = null; Tweak = null; Nodes = null; }
         }
 
