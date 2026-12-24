@@ -972,6 +972,7 @@ namespace Ook.Steel.BeamColumn
         {
             var ribs = Between.Plates(c); if (ribs.Count == 0) return null;
             double z = Between.Z(c, c.Pc), lo = z + c.yBot, hi = z + c.yTop, from = lo; var best = (lo, lo);
+            if (!ribs.Any(r => r.Hi + Gap(r, p) > lo && r.Lo - Gap(r, p) < hi)) return null;   // all of them far above or below: the plate stays centred on its beam
             void Take(double a, double b) { if (b - a > best.Item2 - best.Item1) best = (a, b); }
             foreach (var r in ribs.OrderBy(r => r.Z)) { Take(from, Math.Min(hi, r.Lo - Gap(r, p))); from = Math.Max(from, r.Hi + Gap(r, p)); }
             Take(from, hi);
@@ -1158,7 +1159,7 @@ namespace Ook.Steel.BeamColumn
             var f = g.F;
             Log.Write($"Frame O={Log.P(f.O)} U={f.U} V={f.V} N={f.N} W={U.F(g.W)} H={U.F(g.H)} x0={U.F(g.X0)}");
 
-            var rib = p.B("ribs") && Web && c.SkewDeg < 0.5 ? InRigidJoint ? BetweenPlates(c, g) : InModel(doc, c, g, tp) : null;
+            var rib = p.B("ribs") && Web && c.SkewDeg < 0.5 ? InRigidJoint ? BetweenPlates(doc, c, g) : InModel(doc, c, g, tp) : null;
             var plate = rib != null ? Tall(doc, c, g, rib, tp, p, rec) : Place.Plate(doc, c.Beam, f, g.W, g.H, tp, g.Bolts[g.Bolts.Count / 2]);
             if (rib == null) rec.Parts.Add(plate.Id);
             doc.Regenerate();
@@ -1232,9 +1233,21 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>R4w: the web plate fills the height between its own two flange plates, which stand on the beam flanges.</summary>
-        static RibCtx BetweenPlates(BeamColumnCtx c, Geo g)
+        static RibCtx BetweenPlates(Document doc, BeamColumnCtx c, Geo g)
         {
-            double at = U.Mm((c.Pc - g.Pw).DotProduct(c.Up)); return new RibCtx { Up = true, Dn = true, Lo = at + c.yBot, Hi = at + c.yTop, Out = c.ColOutstand, Base = U.Mm((g.Low(g.X0, 0) - g.Pw).DotProduct(c.Up)) };
+            double at = U.Mm((c.Pc - g.Pw).DotProduct(c.Up)), reach = c.ColOutstand;
+            var r = new RibCtx { Up = true, Dn = true, Lo = at + c.yBot, Hi = at + c.yTop, Out = reach, Base = U.Mm((g.Low(g.X0, 0) - g.Pw).DotProduct(c.Up)) };
+            // a stiffener of the main beams that stands in for a flange plate lies a little inside of it: the web plate ends at that stiffener
+            const double Near = 60; double top = r.Hi, bot = r.Lo;
+            foreach (var (e, _) in Neighbours.Ribs(doc, c.Column.Id))
+            {
+                var (mn, mx) = GeoUtil.Extents(e, g.Pw, g.Ux, c.Up, g.Nv); if (mn[0] > mx[0]) continue;
+                double lo = U.Mm(mn[1]), hi = U.Mm(mx[1]);
+                if (hi - lo > 45 || U.Mm(mx[0]) < reach * 0.6 || U.Mm(mn[0]) > reach * 0.4 || U.Mm(mn[2]) > 0 || U.Mm(mx[2]) < 0) continue;   // upright, inclined or on the other side of the web
+                if (lo < r.Hi - 0.5 && hi > top - Near) { r.Hi = lo; Neighbours.Claim(e); }
+                else if (hi > r.Lo + 0.5 && lo < bot + Near) { r.Lo = hi; Neighbours.Claim(e); }
+            }
+            return r;
         }
 
         /// <summary>Finds the stiffeners (or the cap plate) of other connections above and below the plate; they are claimed, so that this connection is
