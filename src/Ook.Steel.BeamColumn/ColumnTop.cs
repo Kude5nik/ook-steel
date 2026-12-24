@@ -306,10 +306,15 @@ namespace Ook.Steel.BeamColumn
             double was = Height(c.Column, c.Up, c.ColAxisPt);
             if (hi - was > 5) Flow.Warnings.Add($"Column {Ids.Value(c.Column.Id)} lengthened along its axis to reach the cap plate: {U.F(hi - was)} mm");
             if (hi - lo < 0.02) { SetTop(doc, c, hi, rec); return; }
-            SetTop(doc, c, hi + 20, rec);
-            _stamp++;
-            if (planes.All(x => Place.CutByPlane(doc, c.Column, x.p, x.n, x.dir, x.half))) return;
-            // the cutters that did work must go too before the square cut
+            // Revit refuses a cut whose sharp end falls in the fillet of a flange (seen at 5° with tapered flanges); another length moves that end
+            foreach (double past in new[] { 20.0, 45, 10 })
+            {
+                int cutters = Place.WorkPlanes.Count;
+                SetTop(doc, c, hi + past, rec);
+                _stamp++;
+                if (planes.All(x => Place.CutByPlane(doc, c.Column, x.p, x.n, x.dir, x.half))) return;
+                Place.DropCutters(doc, cutters);   // those that did work must go too
+            }
             SetTop(doc, c, lo, rec);
             Flow.Warnings.Add("Revit could not cut the column top to the slope: it is cut square below the cap plate, cut it by hand.");
         }

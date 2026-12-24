@@ -208,11 +208,17 @@ namespace Ook.Steel.Core.Geometry
             try
             {
                 if (fi != null && fi.IsValidObject) doc.Delete(fi.Id);
-                while (WorkPlanes.Count > planes) { var id = WorkPlanes[WorkPlanes.Count - 1]; WorkPlanes.RemoveAt(WorkPlanes.Count - 1); if (doc.GetElement(id) != null) doc.Delete(id); }
-                doc.Regenerate();
+                DropCutters(doc, planes);
             }
             catch (Exception ex) { Log.Write("Plane cut clean-up: " + ex.Message); }
             return false;
+        }
+
+        /// <summary>Deletes the cutters and reference planes made since the list WorkPlanes held 'keep' elements.</summary>
+        public static void DropCutters(Document doc, int keep)
+        {
+            while (WorkPlanes.Count > keep) { var id = WorkPlanes[WorkPlanes.Count - 1]; WorkPlanes.RemoveAt(WorkPlanes.Count - 1); if (doc.GetElement(id) != null) doc.Delete(id); }
+            doc.Regenerate();
         }
 
         /// <summary>The cursor finds a void also where its detail level does not show it (Pavel 2026-12-24): in the open views it is hidden. It cuts all the same.</summary>

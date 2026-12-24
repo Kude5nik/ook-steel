@@ -43,8 +43,8 @@ namespace Ook.Steel.BeamColumn
                 foreach (var s in new[] { own, other }) { s.Z0 = z; s.B0 = t.Cx + t.Up * U.Ft(z); }
                 return new List<CapSide> { own, other };
             }
-            // the tops do not meet on the axis: along this beam only when the plate passes over the other one
-            double half = t.CD / 2; return sloped && other.Z0 + other.M * half < own.Z0 - own.M * half - 30 ? new List<CapSide> { own } : none;
+            // the tops do not meet on the axis: along this beam only when the other one, with its stiffeners across the column, lies below the whole plate
+            double half = t.CD / 2; return sloped && other.Z0 + other.M * half < own.Z0 - Math.Abs(own.M) * half - 30 ? new List<CapSide> { own } : none;
         }
 
         /// <summary>Height of the inclined plate top on the column axis; the same zero for all beams of a column.</summary>
