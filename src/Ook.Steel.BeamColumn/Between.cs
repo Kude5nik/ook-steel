@@ -22,11 +22,15 @@ namespace Ook.Steel.BeamColumn
         public bool Cap;
         /// <summary>The plate follows the slope of the beams: it rises by M per mm along this direction (Z: on the column axis).</summary>
         public XYZ Along; public double M;
-        public double At(BeamColumnCtx c) => Along == null ? Z : Z + M * U.Mm((c.Pc - c.ColAxisPt).DotProduct(Along));
+        /// <summary>The same on the other side of the axis, out from it: -M, one plane; another value: two plates that meet on the axis.</summary>
+        public double M2 { get => _m2 ?? -M; set => _m2 = value; } double? _m2;
+        public bool Leans => Along != null && (Math.Abs(M) > 1e-4 || Math.Abs(M2) > 1e-4);
+        public double At(BeamColumnCtx c) { if (Along == null) return Z; double d = U.Mm((c.Pc - c.ColAxisPt).DotProduct(Along)); return Z + (d < 0 ? -d * M2 : d * M); }
         public double Lo => Z - T / 2;
         public double Hi => Z + T / 2;
-        /// <summary>How much higher and lower than on the axis an inclined plate reaches at this distance from it.</summary>
-        public double Spread(double half) => Along == null ? 0 : Math.Abs(M) * half;
+        /// <summary>How much higher than on the axis an inclined plate reaches within this distance from it, and how much lower.</summary>
+        public double Up(double half) => Along == null ? 0 : Math.Max(0, Math.Max(M, M2)) * half;
+        public double Down(double half) => Along == null ? 0 : Math.Max(0, Math.Max(-M, -M2)) * half;
     }
 
     /// <summary>What other connections at the same column have between its flanges.</summary>
@@ -97,7 +101,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         static string Meets(Near near, List<ColumnPlate> own) => near == null ? null :
-            near.Beams.Where(b => own.Any(r => (r.Side == 0 || b.side == r.Side) && r.Hi + r.Spread(100) > b.lo + 0.5 && r.Lo - r.Spread(100) < b.hi - 0.5)).Select(b => b.code).FirstOrDefault();
+            near.Beams.Where(b => own.Any(r => (r.Side == 0 || b.side == r.Side) && r.Hi + r.Up(100) > b.lo + 0.5 && r.Lo - r.Down(100) < b.hi - 0.5)).Select(b => b.code).FirstOrDefault();
 
         static List<ColumnPlate> PlatesOf(IConnectionType t, object ctx, ParamSet p)
         {
@@ -280,8 +284,12 @@ namespace Ook.Steel.BeamColumn
                     if (cx is BeamColumnCtx fw && FinPlate.RibsAtWeb(t, fw, p, near.Plates.Where(r => !r.OfBeam && (r.Side == 0 || r.Side == Side(fw)))) is ValueTuple<double, double> rw) near.Beams.Add((rw.Item1, rw.Item2, Side(fw), Registry.Code(t.Kind)));
             if (IsFin(type.Kind)) { near.MinGap = GapFor(one, others); near.GoodGap = one.Round ? GoodGap(one, others) : 0; }
             double top = Z(one, one.Pc) + one.yTop;
+            bool Over(double hi, double level) => hi > level && hi < level + 600;
+            // P1w: its beam ends outside the column flanges, only its plate stands under the cap plate of the main beam (Pavel 2026-12-25)
+            bool flush = type is Capped && !one.Box && !one.Round && one.ToFlange; double under = flush ? FlushCap.Plate(one, new ParamSet { ["capI"] = "1" }, 12, 0).Lo + 0.5 : top + 10.5;
+            bool Above(IConnectionType t, object cx, ParamSet p) => t.Kind == "BeamColumn.FinPlateWeb" && cx is BeamColumnCtx fw ? Over(FinPlate.TakesAtWeb(t, fw, p).hi, under) : High(t, cx, p, top + 10.5);
             bool High(IConnectionType t, object cx, ParamSet p, double level) => Each(cx).Any(c => { double hi = Takes(t, c, p).hi; return hi > level && hi < level + 600; });
-            near.NoCap = others.Where(o => Registry.IsRigid(o.type) && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600) || High(o.type, o.ctx, o.p, top + 10.5)).Select(o => Registry.Code(o.type.Kind)).FirstOrDefault();
+            near.NoCap = others.Where(o => Registry.IsRigid(o.type) && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600) || Above(o.type, o.ctx, o.p)).Select(o => Registry.Code(o.type.Kind)).FirstOrDefault();
             if (Registry.IsRigid(type) && others.FirstOrDefault(o => o.p.B(Flow.InModel) && o.p.B("cap") && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600)) is var capped && capped.type != null)
                 return ($"Its plates rise above the beam, into the cap plate of {Registry.Code(capped.type.Kind)}. Switch the cap plate off there first (Edit Connection)", null);
             void Set(Near n) { if (ctx is TwoSidedCtx tc) tc.Near = tc.C1.Near = tc.C2.Near = n; else foreach (var c in Each(ctx)) c.Near = n; }
@@ -298,7 +306,7 @@ namespace Ook.Steel.BeamColumn
                 var sizes = type.Defaults(doc, ctx);
                 foreach (var o in caps)
                     // P1w: the beam ends outside the column, only its plate stands under the cap plate
-                    if (type.Kind == "BeamColumn.FinPlateWeb" && ctx is BeamColumnCtx fin ? Each(o.ctx).Any(c => { double hi = FinPlate.TakesAtWeb(type, fin, sizes).hi, level = Z(c, c.Pc) + c.Plumb(0).yTop - (o.p.B("capF") ? o.p.D("capT") : -o.p.D("capZ")); return hi > level && hi < level + 600; })
+                    if (type.Kind == "BeamColumn.FinPlateWeb" && ctx is BeamColumnCtx fin ? Each(o.ctx).Any(c => { double hi = FinPlate.TakesAtWeb(type, fin, sizes).hi, level = o.p.B("capF") && c.ToFlange ? FlushCap.Plate(c, o.p, o.p.D("capT"), 0).Lo : Z(c, c.Pc) + c.Plumb(0).yTop - (o.p.B("capF") ? o.p.D("capT") : -o.p.D("capZ")); return Over(hi, level); })
                         : Each(o.ctx).Any(c => High(type, ctx, sizes, Z(c, c.Pc) + c.Plumb(0).yTop + (o.p.B("capF") ? 0.5 : o.p.D("capZ")))))
                         return ($"Its parts rise above the beam, into the cap plate of {Registry.Code(o.type.Kind)}. Switch the cap plate off there first (Edit Connection)", null);
             }
@@ -319,7 +327,7 @@ namespace Ook.Steel.BeamColumn
             {
                 double wide = U.Mm(one.Bm.B) / 2;
                 foreach (var b in BeamsOf(type, ctx, def))
-                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == b.side) && r.Hi + r.Spread(wide) > b.lo + 0.5 && r.Lo - r.Spread(wide) < b.hi - 0.5) is ColumnPlate r1)
+                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == b.side) && r.Hi + r.Up(wide) > b.lo + 0.5 && r.Lo - r.Down(wide) < b.hi - 0.5) is ColumnPlate r1)
                         return (r1.Cap ? $"The beam would run between the column flanges into the cap plate of {r1.Code}. Take P1w, or a beam that lies lower" : $"The beam would run between the column flanges into the plates of {r1.Code}. Take P1w, or switch off the column stiffeners there", null);
                 return (null, null);
             }
@@ -328,8 +336,8 @@ namespace Ook.Steel.BeamColumn
             {
                 double wide = (one.ColFlangeInHi - one.ColFlangeInLo) / 2;
                 foreach (var a in own.Where(r => r.OfBeam))
-                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == a.Side) && r.Hi + r.Spread(wide) > a.Lo + 0.5 && r.Lo - r.Spread(wide) < a.Hi - 0.5) is ColumnPlate r1)
-                        return (r1.Along != null && Math.Abs(r1.M) > 1e-4 ? $"Its level flange plates would meet the inclined column stiffeners of {r1.Code}. Take P1w for this beam" : $"Its flange plates would meet the column stiffeners of {r1.Code}. Switch the stiffeners off there to use this type", null);
+                    if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == a.Side) && r.Hi + r.Up(wide) > a.Lo + 0.5 && r.Lo - r.Down(wide) < a.Hi - 0.5) is ColumnPlate r1)
+                        return (r1.Leans ? $"Its level flange plates would meet the inclined column stiffeners of {r1.Code}. Take P1w for this beam" : $"Its flange plates would meet the column stiffeners of {r1.Code}. Switch the stiffeners off there to use this type", null);
                 own = own.Where(r => !r.OfBeam).ToList();   // its stiffeners on the other side of the web
             }
             if (!(Meets(near, own) is string code)) return (null, null);

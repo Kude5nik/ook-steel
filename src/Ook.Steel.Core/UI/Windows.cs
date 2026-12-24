@@ -134,9 +134,10 @@ namespace Ook.Steel.Core.UI
         /// <param name="usedKind">Replacing a connection: the subtype it has now, shown with a label and not offered.</param>
         /// <param name="sameKind">Several beams at one column: the subtype of the previous beam, shown first.</param>
         /// <param name="notes">Subtypes that fit beside the other connections only with a change: a line on the card, never recommended.</param>
+        /// <param name="mixed">Mass placement: the beams of these places slope differently, the picture shows them level.</param>
         /// <param name="counts">Mass placement: how many places each subtype fits, shown under its picture.</param>
         public SubtypeWindow(string title, IEnumerable<IConnectionType> types, IDictionary<IConnectionType, string> reasons = null, IDictionary<IConnectionType, string> counts = null,
-            Func<IConnectionType, object> ctxOf = null, string usedKind = null, string sameKind = null, IDictionary<IConnectionType, string> notes = null, IList<ReadyCard> ready = null)
+            Func<IConnectionType, object> ctxOf = null, string usedKind = null, string sameKind = null, IDictionary<IConnectionType, string> notes = null, IList<ReadyCard> ready = null, Func<IConnectionType, bool> mixed = null)
         {
             Look.OwnByRevit(this);
             Title = Lang.T(title); FontFamily = Look.Font;
@@ -159,7 +160,7 @@ namespace Ook.Steel.Core.UI
                 bool used = usedKind != null && t.Kind == usedKind, isLast = !used && (sameKind != null ? t.Kind == sameKind : LastSubtype.Is(t.Kind));
                 string why = null; reasons?.TryGetValue(t, out why);
                 var sp = new StackPanel();
-                sp.Children.Add(Registry.Picture(t, why == null ? ctxOf?.Invoke(t) : null, counts != null).ToElement(240));
+                sp.Children.Add(Registry.Picture(t, why == null ? ctxOf?.Invoke(t) : null, mixed?.Invoke(t) == true).ToElement(240));
                 sp.Children.Add(new TextBlock { Text = (Registry.Code(t.Kind) is string code ? code + " · " : "") + Registry.TitleFor(t, why == null ? ctxOf?.Invoke(t) : null), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(Look.Joint(Registry.IsRigid(t)));
                 // the rest is in the tooltip (Pavel 2026-12-23); mass placement (counts): many beams, so only the slope limit

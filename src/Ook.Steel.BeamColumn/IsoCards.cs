@@ -22,7 +22,9 @@ namespace Ook.Steel.BeamColumn
         public bool Cross;
         /// <summary>A joint at the side of a column that ends at the beam top (Pavel 2026-12-24); Level: its flush cap plate is level although the beam slopes.</summary>
         public bool Top, Level;
-        public override string ToString() => $"{Col}|{Channel}|{End}|{Cross}|{Top}{Level}|{string.Join(",", Slopes.Select(Sign))}|{(Yaws == null ? "" : string.Join(",", Yaws.Select(y => Math.Round(y))))}|{Common}";
+        /// <summary>The cap plate is in two halves that meet on the column axis (ridge, valley): slope of the other one out from the column, + up. Null: one plane.</summary>
+        public int? Far;
+        public override string ToString() => $"{Col}|{Channel}|{End}|{Cross}|{Top}{Level}{Far}|{string.Join(",", Slopes.Select(Sign))}|{(Yaws == null ? "" : string.Join(",", Yaws.Select(y => Math.Round(y))))}|{Common}";
         public static int Sign(double s) => Math.Abs(s) < 0.5 ? 0 : s > 0 ? 1 : -1;
     }
 
@@ -76,12 +78,13 @@ namespace Ook.Steel.BeamColumn
             public Iso S; public MemberKind Col; public bool Web, Channel, Cut; public double Slope, X;
             /// <summary>Near and far face of the beam web, middle of the beam width.</summary>
             /// <summary>Top of the column; CapZ: underside of a cap plate that lies above the beam, or a bare top at another height than usual.</summary>
-            public ColumnEnd End; public double CapZ; public bool Level;
+            public ColumnEnd End; public double CapZ; public bool Level; public int? Far;
             public double Yn => Channel ? -40 : -Tw / 2; public double Yf => Channel ? -40 + Tw : Tw / 2; public double Mid => 0;
             public Side Column(double z0 = -390, double z1 = 390, double openLo = -290, double openHi = 290)
             {
                 S.At(); double m = End == ColumnEnd.Flush && !Level ? Math.Tan(Slope * Math.PI / 180) : 0;
                 if (End != ColumnEnd.Runs) { z1 = End == ColumnEnd.Flush ? Top - Cap : End == ColumnEnd.Above ? CapZ : Math.Min(z1, CapZ > 0 ? CapZ : Top + 25); openHi = Math.Min(openHi, z1 - 25); }
+                if (End == ColumnEnd.Flush && Far != null && !Level) { TwoTops(S, z0, Math.Sign(Slope), Far.Value); return Joint(); }
                 if (End == ColumnEnd.Flush)
                 {
                     S.ColumnI(Hc, Hc, Tfc, Twc, z0, z1, false, m == 0 ? null : (Func<double, double>)(x => (x - X) * m));
@@ -132,6 +135,16 @@ namespace Ook.Steel.BeamColumn
         /// <summary>How the column ends: it runs on; a cap plate flush with the beam top; a level one above the beam and the parts of the joint; without a plate.</summary>
         enum ColumnEnd { Runs, Flush, Above, Bare }
         const double Cap = 16;
+        /// <summary>An I column cut in two slopes under two cap plates that meet on its axis; the plate on the +x side ends at the beam top. s0, s1: + the
+        /// half on this side rises away from the axis. Returns the height of the other plate at its column face, from the beam top.</summary>
+        internal static double TwoTops(Iso s, double z0, int s0, int s1, double cap = Cap)
+        {
+            double m = Math.Tan(Show * Math.PI / 180), half = Hc / 2, z = -half * s0 * m;   // z: the axis above the beam top
+            s.At().ColumnI(Hc, Hc, Tfc, Twc, z0, Top - cap, false, x => z + Math.Abs(x) * m * (x >= 0 ? s0 : s1));
+            s.At(0, 0, z, 180, s1 * Show, true).Plate(0, half, -158, 158, Top - cap, Top, Iso.End);
+            s.At(0, 0, z, 0, s0 * Show, true).Plate(0, half, -158, 158, Top - cap, Top, Iso.End);
+            return z + half * s1 * m;
+        }
         /// <summary>The top of a column that ends at the beam, as the defaults of the subtype make it, and the height of a plate above the beam.</summary>
         static (ColumnEnd end, double z) EndOf(string kind, bool web, MemberKind col)
         {
@@ -155,7 +168,7 @@ namespace Ook.Steel.BeamColumn
             if (v.Top) (c.End, c.CapZ) = EndOf(kind, web, c.Col);
             // the beam rises over the edge of the plate
             if (c.End == ColumnEnd.Above && c.Slope > 0) c.CapZ += (web ? Hc / 2 + 20 : 20) * Math.Tan(c.Slope * Math.PI / 180);
-            c.Level = v.Level; return c;
+            c.Level = v.Level; c.Far = v.Far; return c;
         }
         static Side New(IsoView v, bool web, MemberKind? col)
         {
@@ -351,8 +364,10 @@ namespace Ook.Steel.BeamColumn
         {
             // at the column top: one slope that runs through takes the cap plate along, else it is level
             int s0 = IsoView.Sign(v.Slopes[0]), s1 = IsoView.Sign(v.Slopes[v.Slopes.Length > 1 ? 1 : 0]); bool through = v.Top && !v.Level && s0 * s1 < 0; double m = through ? s0 * Math.Tan(Show * Math.PI / 180) : 0;
+            bool two = v.Top && !v.Level && !through && (s0 != 0 || s1 != 0); double z2 = -m * Hc / 2;
             var c = New(new IsoView(), false, MemberKind.ColumnI);
             if (!v.Top) c.Column().Stiff(Top - Tf / 2, -Top + Tf / 2);
+            else if (two) { z2 = TwoTops(c.S, -390, s0, s1); c.Stiff(-Top + Tf / 2); }
             else
             {
                 c.S.At().ColumnI(Hc, Hc, Tfc, Twc, -390, Top - Cap, false, through ? x => x * m : (Func<double, double>)null);
@@ -361,7 +376,7 @@ namespace Ook.Steel.BeamColumn
             for (int i = 0; i < 2; i++)
             {
                 int sg = IsoView.Sign(i < v.Slopes.Length ? v.Slopes[i] : v.Slopes[0]);
-                c.S.At(i == 0 ? Hc / 2 : -Hc / 2, 0, (i == 0 ? 1 : -1) * m * Hc / 2, i * 180, sg * Show, true).Plate(0, 20, -110, 110, -290, v.Top ? Top : 290, Iso.End).BeamI(20, 420, Top, H, B, Tf, Tw);
+                c.S.At(i == 0 ? Hc / 2 : -Hc / 2, 0, i == 0 ? m * Hc / 2 : z2, i * 180, sg * Show, true).Plate(0, 20, -110, 110, -290, v.Top ? Top : 290, Iso.End).BeamI(20, 420, Top, H, B, Tf, Tw);
                 foreach (var z in new[] { 245.0, 125, -125, -245 }.Where(q => !v.Top || q < Top)) foreach (var y in new[] { -60.0, 60 }) c.S.Bolt('x', 0, y, z, 20, -Tfc, 22);
                 if (!v.Top) c.S.WeldY(20, Top, 12, 12, -B / 2, B / 2);
                 c.S.WeldZ(20, i == 0 ? -Tw / 2 : Tw / 2, 9, i == 0 ? -9 : 9, -Top + Tf, Top - Tf);

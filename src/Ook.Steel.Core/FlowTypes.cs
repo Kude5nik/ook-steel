@@ -27,7 +27,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>Cards of the types that are already in the project. ctxOf: geometry of the members for the picture, by connection type or by the code of a common node.</summary>
-        static List<ReadyCard> Cards(List<ReadyType> ready, Func<IConnectionType, string, object> ctxOf, int selected = 1) => ready?.Select(r =>
+        static List<ReadyCard> Cards(List<ReadyType> ready, Func<IConnectionType, string, object> ctxOf, int selected = 1, Func<IConnectionType, bool> mixed = null) => ready?.Select(r =>
         {
             var type = r.Type; var first = Registry.Types[type.Slots[0].Kind]; bool common = type.Slots.Count > 1;
             string kind = common ? Registry.Codes.FirstOrDefault(kv => kv.Value == type.Code).Key : null;
@@ -35,7 +35,7 @@ namespace Ook.Steel.Core
             {
                 if (common && kind != null)
                     try { if (Registry.Card?.Invoke(kind, ctxOf(null, type.Code), false) is Sketch s) return s; } catch (Exception ex) { Log.Write("Card " + type.Name + ": " + ex.Message); }
-                return Registry.Picture(first, common ? null : ctxOf(first, type.Code), selected > 1);
+                return Registry.Picture(first, common ? null : ctxOf(first, type.Code), mixed?.Invoke(first) == true);
             }
             var codes = type.Slots.Select(s => Registry.Code(s.Kind) ?? Lang.T(Registry.Types[s.Kind].Title)).ToList();
             return new ReadyCard

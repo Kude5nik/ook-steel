@@ -99,10 +99,10 @@ namespace Ook.Steel.BeamColumn
             if (CanCapTop(c))
             {
                 var c0 = (BeamColumnCtx)ctx; var t = CapCtx.Of(c0); double tc = Thick(Math.Max(12, Math.Max(c.tfTop, c.tfBot))), top = Between.Z(c0, c0.Pc) + c0.yTop;
-                bool beside = c.Near != null && c.Near.Plates.Any(r => r.Cap && Math.Abs(r.Hi - top) < 30);   // the plate of the beam at the other flange
+                bool beside = c.Near != null && c.Near.Plates.Any(r => r.Cap && Math.Abs(r.At(c0) + r.T / 2 - top) < 30);   // the plate of the beam at the other flange
                 p["capST"] = U.F(tc); p.Set("capSK", Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT)));
                 p.Set("capS", beside || c.Near?.Capped != true && c.Near?.NoCap == null && c.Near?.NoStiff != true && Capped.AtColumnTop(doc, t));
-                p.Set("capOwn", !beside); p.Set("capI", beside ? c.Near.Plates.Any(r => r.Cap && Math.Abs(r.M) > 1e-4) : FlushCap.Inclined(doc, c0));
+                p.Set("capOwn", !beside); p.Set("capI", beside ? c.Near.Plates.Any(r => r.Cap && r.Leans) : FlushCap.Inclined(doc, c0));
             }
             p["tp"] = U.F(tp);
             if (GetType() == typeof(ExtendedEndPlate) && InclinedRib.Suits(doc, (BeamColumnCtx)ctx)) p.Set("stI", true);
@@ -166,14 +166,14 @@ namespace Ook.Steel.BeamColumn
         }
 
         public virtual IList<(string name, Sketch sketch)> DimViews => WithCap(0);
-        IList<(string name, Sketch sketch)> WithCap(double rise)
+        IList<(string name, Sketch sketch)> WithCap(double rise, int? far = null)
         {
             var L = DimSketches.WithSeat(DimSketches.ExtendedEndPlate(Flush, false));
-            return GetType() == typeof(ExtendedEndPlate) ? L.Concat(new[] { CapSketches.DimsTop(rise, true) }).ToList() : L;
+            return GetType() == typeof(ExtendedEndPlate) ? L.Concat(new[] { CapSketches.DimsTop(rise, true, far) }).ToList() : L;
         }
         public bool ChannelBeams => false;
         public Sketch PreviewFor(object ctx) => Preview;
-        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => GetType() == typeof(ExtendedEndPlate) ? WithCap(Capped.Rise(ctx)) : DimViews;
+        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => GetType() == typeof(ExtendedEndPlate) ? WithCap(Capped.Rise(ctx), Capped.Far(ctx)) : DimViews;
 
         /// <summary>How the plate height follows from the other sizes (shown in the window).</summary>
         protected virtual string HeightRule => Flush ? "h + 2·ex" : "h + 2·(mx + ex)";
@@ -394,7 +394,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public virtual void Prepare(Document doc, ParamSet p) => Sloped.Prepare(doc, p);
+        public virtual void Prepare(Document doc, ParamSet p) { Sloped.Prepare(doc, p); if (p.B("capS") && p.B("capI")) CutterFamily.Ensure(doc); }
 
         public virtual Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {

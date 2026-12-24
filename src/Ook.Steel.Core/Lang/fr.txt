@@ -1828,3 +1828,7 @@ more than => plus de
 cut it by hand. => coupez-le à la main.
 Revit did not accept the schedules. => Revit n'a pas accepté les nomenclatures.
 Bolt family has no type for => La famille de boulons n'a pas de type pour
+Upper diaphragm on the end of the tube (the column ends under it) => Diaphragme supérieur sur le bout du tube (le poteau s'arrête dessous)
+Upper diaphragm on the end of the tube => Diaphragme supérieur sur le bout du tube
+The upper diaphragm closes the column top: a full plate on the end of the tube, welded from below => Le diaphragme supérieur ferme la tête du poteau : plat plein sur le bout du tube, soudé par dessous
+octagon, tube => octogone, tube

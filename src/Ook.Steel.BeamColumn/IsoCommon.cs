@@ -28,8 +28,10 @@ namespace Ook.Steel.BeamColumn
             var s = new Iso(); double zs = Top - v.Drop, zt = top ? Top - Cap : 390;   // the cap plate is flush with the beam tops: purlins and deck pass over it (Pavel 2026-12-24)
             if (k == 5) return Over(v);
             double m = v.Roof == 2 ? M : 0, deg = v.Roof == 2 ? Deg : 0;
-            s.At().ColumnI(Hc, Hc, Tfc, Twc, -400, zt, false, top && m > 0 ? x => x * m : null);
-            if (top) s.At(0, 0, 0, 0, deg, true).Plate(-150, 150, -158, 158, Top - Cap, Top, Iso.End);
+            // ridge: two cap plates that meet on the column axis (Pavel 2026-12-25); K4 with all beams at one height: its level flange plates close the column
+            bool two = top && v.Roof == 1 && (k != 4 || v.Drop > Cap); double lift = two ? Face * M : 0;
+            if (two) IsoCards.TwoTops(s, -400, -1, -1, Cap); else s.At().ColumnI(Hc, Hc, Tfc, Twc, -400, zt, false, top && m > 0 ? x => x * m : null);
+            if (top && !two) s.At(0, 0, 0, 0, deg, true).Plate(-150, 150, -158, 158, Top - Cap, Top, Iso.End);
             bool rigid = k >= 3; double lower = k == 4 ? zs - Hs - 6 : Bot + Tf / 2;
             if (rigid)
             {
@@ -37,7 +39,7 @@ namespace Ook.Steel.BeamColumn
                 if (k == 4) { Stiff(s, lower); }
             }
             for (int i = v.Mains - 1; i >= 0; i--) Main(s, k, top, i, v);
-            for (int i = v.Seconds - 1; i >= 0; i--) Second(s, k, top, i, zs, v, lower);
+            for (int i = v.Seconds - 1; i >= 0; i--) Second(s, k, top, i, zs, v, lower, lift);
             return s.ToSketch();
         }
 
@@ -65,7 +67,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var z in zs) foreach (var y in new[] { -1, 1 }) s.Bolt('x', 0, y * (k == 2 ? 50 : 60), z, t, -Tfc, 22);
         }
 
-        static void Second(Iso s, int k, bool top, int i, double zs, V v, double lower)
+        static void Second(Iso s, int k, bool top, int i, double zs, V v, double lower, double lift)
         {
             // seen from the free end: the plate is on the side of the web that looks to the viewer
             int n = i == 0 ? 1 : -1; double mid = zs - Hs / 2, xb = k == 2 ? Web : 165;
@@ -89,7 +91,7 @@ namespace Ook.Steel.BeamColumn
             if (k == 4)
             {
                 // flange plates = column stiffeners run out to the beam
-                double L = 380, w = 65; top &= v.Roof != 2;   // one slope through: the flange plate is level, under the sloped cap
+                double L = 380, w = 65; top &= v.Roof != 2 && v.Drop <= Cap;   // one slope through, or a lower beam: the flange plate is level, under the cap
                 double zt = top ? Top - Cap : zs, tt = top ? Cap : 12;
                 // beyond the column they taper to the beam flange
                 s.PlateXY(zt, zt + tt, top ? Iso.End : Iso.Cover, top ? new[] { new[] { 152.5, -125, L, -w, L, w, 152.5, 125 } } : new[] { new[] { 0.0, -131, 144.5, -131, 144.5, 131, 0, 131 }, new[] { 144.5, -131, L, -w, L, w, 144.5, 131 } });
@@ -105,7 +107,7 @@ namespace Ook.Steel.BeamColumn
             if (k == 3 || top)
             {
                 // the plate fills the space between the column stiffeners (cap plate above) and goes out past the flanges
-                double q = -System.Math.Tan(v.Sec * System.Math.PI / 180), hi = top ? Top - Cap : Top - Tf, lo = k == 3 ? Bot + Tf : b;
+                double q = -System.Math.Tan(v.Sec * System.Math.PI / 180), hi = top ? Top - Cap + lift : Top - Tf, lo = k == 3 ? Bot + Tf : b;
                 s.PlateXZ(y0, y1, Iso.Cover, new[] { Clean(0, lo, 135, lo, 158, b + 158 * q, 158, a + 158 * q, 135, hi, 0, hi), new[] { 158, b + 158 * q, 272, b + 272 * q, 272, a + 272 * q, 158, a + 158 * q } });
             }
             else
@@ -116,7 +118,7 @@ namespace Ook.Steel.BeamColumn
             }
             s.At(0, i == 0 ? -Web : Web, 0, i == 0 ? -90 : 90, -v.Sec, true); Member(165, 470); double yo = near + n * 10;
             s.At(0, i == 0 ? -Web : Web, 0, i == 0 ? -90 : 90);
-            s.WeldZ(0, yo, 9, n * 9, k == 3 ? Bot + Tf : b, k == 3 && !top ? Top - Tf : top ? Top - Cap : a);
+            s.WeldZ(0, yo, 9, n * 9, k == 3 ? Bot + Tf : b, k == 3 && !top ? Top - Tf : top ? Top - Cap + lift : a);
             s.At(0, i == 0 ? -Web : Web, 0, i == 0 ? -90 : 90, -v.Sec, true);
             foreach (var z in rows) s.Bolt('y', 217, 0, z, far, yo, 20);
         }

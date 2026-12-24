@@ -19,9 +19,9 @@ static class IsoSheet
         }
         foreach (var kind in Codes.Keys)
             foreach (var col in new[] { MemberKind.ColumnI, MemberKind.ColumnSquareTube, MemberKind.ColumnRoundTube })
-                foreach (var ch in tf) foreach (var end in kind == "CapRigid" ? tf : new[] { false }) foreach (var cross in kind.StartsWith("Cap") ? tf : new[] { false }) foreach (var top in kind.StartsWith("Cap") ? new[] { false } : tf) foreach (var level in top ? tf : new[] { false })
+                foreach (var ch in tf) foreach (var end in kind == "CapRigid" ? tf : new[] { false }) foreach (var cross in kind.StartsWith("Cap") ? tf : new[] { false }) foreach (var top in kind.StartsWith("Cap") ? new[] { false } : tf) foreach (var level in top ? tf : new[] { false }) foreach (var far in top && !level && col == MemberKind.ColumnI ? new int?[] { null, -1, 0, 1 } : new int?[] { null })
                     foreach (var sl in new[] { new[] { 0.0 }, new[] { 5.0 }, new[] { -5.0 }, new[] { 0.0, 5 }, new[] { -5.0, 0 }, new[] { 5.0, 5 }, new[] { -5.0, -5 }, new[] { 5.0, -5 }, new[] { -5.0, 5 } })
-                        Try(kind, new IsoView { Col = col, Channel = ch, End = end, Cross = cross, Top = top, Level = level, Slopes = sl });
+                        Try(kind, new IsoView { Col = col, Channel = ch, End = end, Cross = cross, Top = top, Level = level, Far = far, Slopes = sl });
         foreach (var kind in Codes.Keys.Where(x => x.EndsWith("Multi")))
             foreach (var y in new[] { new[] { 7.0 }, new[] { 0.0, 45 }, new[] { 13.0, 190 }, new[] { 0.0, 60, 120, 180, 240, 300 }, new[] { 10.0, 130, 250 }, new[] { 0.0, 90, 180 } })
                 foreach (var top in tf) foreach (var s in new[] { 0.0, 5, -5 }) Try(kind, new IsoView { Yaws = y, Top = top, Slopes = new[] { s } });
@@ -49,6 +49,8 @@ static class IsoSheet
             // the column ends at the beam top
             foreach (var k in Codes.Keys.Where(x => !x.StartsWith("Cap"))) foreach (var s in new[] { 0.0, 5, -5 }) Add(k, "верх колонны" + (s == 0 ? "" : s > 0 ? ", вверх" : ", вниз"), new IsoView { Top = true, Slopes = new[] { s, -s } });
             foreach (var k in new[] { "FinPlate", "ExtendedEndPlate", "TwoSidedExtended" }) Add(k, "верх ровный", new IsoView { Top = true, Level = true, Slopes = new[] { -5.0, -5 } });
+            foreach (var k in new[] { "FinPlate", "ExtendedEndPlate" }) foreach (var s in new[] { -5.0, 5 }) foreach (var f in new[] { -1, 0, 1 }) Add(k, "две пластины " + s + " / " + f, new IsoView { Top = true, Far = f, Slopes = new[] { s, s } });
+            foreach (var s in new[] { new[] { -5.0, -5 }, new[] { 5.0, 5 }, new[] { 0.0, -5 }, new[] { 5.0, 0 } }) Add("TwoSidedExtended", "две пластины " + s[0] + " / " + s[1], new IsoView { Top = true, Slopes = s });
             foreach (var r in new[] { true, false }) l.Add(("v", "K6 верх", IsoCards.Card("K6", new IsoView { Common = new CommonView { Top = true, Tube = true, Round = r } })));
             l.Add(("v", "K4", IsoCards.Card("K4", new IsoView { Common = new CommonView() }))); l.Add(("v", "K4 верх", IsoCards.Card("K4", new IsoView { Common = new CommonView { Top = true } })));
             l.Add(("v", "K4 скат", IsoCards.Card("K4", new IsoView { Common = new CommonView { Top = true, Roof = 2 } })));

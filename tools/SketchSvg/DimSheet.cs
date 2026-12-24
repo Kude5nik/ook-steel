@@ -13,11 +13,14 @@ static class DimSheet
         Func<string, int?> On(params string[] keys) => k => k == "below" || keys.Contains(k) ? 1 : k.StartsWith("cap") ? 0 : (int?)null;
         foreach (var rise in new[] { 0.0, 5, -5 }) foreach (var rigid in new[] { false, true })
             foreach (var on in new[] { new string[0], new[] { rigid ? "capS" : "capF" }, new[] { rigid ? "capS" : "capF", "capI" } })
-            { var (n, s) = CapSketches.DimsTop(rise, rigid); yield return ("cap plate " + rise + " " + string.Join(" ", on), n, s.WithCounts(On(on))); }
+                foreach (var far in on.Contains("capI") ? new int?[] { null, -1, 0, 1 } : new int?[] { null })
+                { var (n, s) = CapSketches.DimsTop(rise, rigid, far); yield return ("cap plate " + rise + " " + string.Join(" ", on) + (far == null ? "" : " / " + far), n, s.WithCounts(On(on))); }
         foreach (var (k, v) in new (string, Func<IList<(string name, Sketch sketch)>>)[] { ("FinPlate", () => DimSketches.FinPlate(false)), ("EndPlate", () => DimSketches.EndPlate(false, false)), ("EndPlateFull", () => DimSketches.EndPlate(false, true)), ("EndPlateTube", () => DimSketches.EndPlate(false, false, false, true)), ("Seat", () => DimSketches.Seat(false)), ("BearingSeat", () => DimSketches.BearingSeat()), ("AngleCleats", () => DimSketches.AngleCleats(false, false)) })
             foreach (var on in new[] { new[] { "cap" }, new[] { "cap", "capF" } })
                 foreach (var (n, s) in CapSketches.Topped("BeamColumn." + k, v()).Where(x => x.Item1 == "Side" || x.Item1 == "Front")) yield return (k + " " + string.Join(" ", on), n, s.WithCounts(On(on)));
         foreach (var on in new[] { new string[0], new[] { "capS" } }) foreach (var (n, s) in DimSketches.ExtendedEndPlate(false, false)) yield return ("R1 " + string.Join(" ", on), n, s.WithCounts(On(on)));
+        foreach (var (k, v) in new[] { ("S1", DimSketches.FlangePlates(false, false, true)), ("S2", DimSketches.Welded(true)), ("S3", DimSketches.StubSplice(true)), ("C1", DimSketches.FlangePlates(false, false, true, true)), ("C2", DimSketches.Welded(true, true)), ("C3", DimSketches.StubSplice(true, true)) })
+            foreach (var (n, s) in v.Where(x => x.Item1 != "On the plate" && !x.Item1.StartsWith("Web"))) yield return (k + " capD", n, s.WithCounts(On("capD")));
     }
     public static IEnumerable<(string node, string view, Sketch s)> All()
     {

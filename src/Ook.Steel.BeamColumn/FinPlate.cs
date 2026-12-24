@@ -975,7 +975,7 @@ namespace Ook.Steel.BeamColumn
             return (Math.Min(z0, z1), Math.Max(z0, z1) + g.He);
         }
         /// <summary>Gap that the plate needs to a column stiffener of a neighbouring connection: both welds.</summary>
-        static double Gap(ColumnPlate r, ParamSet p) => p.B("ribs") && !r.OfBeam ? 0 : r.Leg + (p.B("welds") ? p.D("kf") : 0) + 2;
+        static double Gap(ColumnPlate r, ParamSet p) => p.B("ribs") && !r.OfBeam ? 0 : r.Leg + (p.B("welds") ? p.D("kf") : 0) + 2 + (r.Leans ? Math.Ceiling(Math.Max(Math.Abs(r.M), Math.Abs(r.M2)) * (p.D("tp") + 5)) : 0);   // a leaning plate: the fin plate stands beside the axis
 
         /// <summary>P1w beside column stiffeners of another connection: the largest free height between them within the beam depth.</summary>
         static (double, double)? Room(BeamColumnCtx c, ParamSet p)

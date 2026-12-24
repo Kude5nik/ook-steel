@@ -1828,3 +1828,7 @@ more than => więcej niż
 cut it by hand. => przytnij ręcznie.
 Revit did not accept the schedules. => Revit nie przyjął zestawień.
 Bolt family has no type for => Rodzina śrub nie ma typu dla
+Upper diaphragm on the end of the tube (the column ends under it) => Górna przepona na końcu rury (słup kończy się pod nią)
+Upper diaphragm on the end of the tube => Górna przepona na końcu rury
+The upper diaphragm closes the column top: a full plate on the end of the tube, welded from below => Górna przepona zamyka głowicę słupa: pełna blacha na końcu rury, przyspawana od spodu
+octagon, tube => ośmiokąt, rura

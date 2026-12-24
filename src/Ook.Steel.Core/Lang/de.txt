@@ -1828,3 +1828,7 @@ more than => mehr als
 cut it by hand. => von Hand schneiden.
 Revit did not accept the schedules. => Revit hat die Bauteillisten nicht angenommen.
 Bolt family has no type for => Die Schraubenfamilie hat keinen Typ für
+Upper diaphragm on the end of the tube (the column ends under it) => Oberes Schott auf dem Rohrende (die Stütze endet darunter)
+Upper diaphragm on the end of the tube => Oberes Schott auf dem Rohrende
+The upper diaphragm closes the column top: a full plate on the end of the tube, welded from below => Das obere Schott schließt den Stützenkopf: volles Blech auf dem Rohrende, von unten angeschweißt
+octagon, tube => Achteck, Rohr

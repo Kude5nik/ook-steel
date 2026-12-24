@@ -309,9 +309,10 @@ namespace Ook.Steel.Core
             if (reasons.Count == list.Count)
                 throw new OokException("No connection type fits these members:\n\n" + Why(reasons));
             var known = NodeTypes.Suitable(doc, sets);
+            bool Mixed(IConnectionType t) => ctxs.TryGetValue(t, out var all) && Registry.Mixed(all.Values);
         choose:
             mark.Show(sets.SelectMany(m => m));
-            var win = new SubtypeWindow(title, list, reasons, counts, t => ctxs[t].Count > 0 ? ctxs[t][ctxs[t].Keys.Min()] : null, ready: Cards(known, (t, _) => t != null && ctxs.TryGetValue(t, out var fit) && fit.Count > 0 ? fit[fit.Keys.Min()] : null, sets.Count));
+            var win = new SubtypeWindow(title, list, reasons, counts, t => ctxs[t].Count > 0 ? ctxs[t][ctxs[t].Keys.Min()] : null, ready: Cards(known, (t, _) => t != null && ctxs.TryGetValue(t, out var fit) && fit.Count > 0 ? fit[fit.Keys.Min()] : null, sets.Count, Mixed), mixed: Mixed);
             if (win.ShowDialog() != true || win.Selected == null && win.Ready == null) return Result.Cancelled;
             if (win.Ready is ReadyType rt) { mark.Clear(); return PlaceReady(doc, rt, mark, sets); }
             var type = win.Selected;

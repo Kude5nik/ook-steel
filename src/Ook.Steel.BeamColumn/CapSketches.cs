@@ -348,8 +348,9 @@ public static class CapSketches
         return new List<(string, Sketch)> { ("Side", s), endPlate[0] };
     }
     /// <summary>Tick "Cap plate on the column top" of the side joints.</summary>
-    /// <summary>The cap plate of a side joint. rise: slope of the picked beam away from the column (+ up), the flush plate is drawn level or along it.</summary>
-    public static (string, Sketch) DimsTop(double rise = 0, bool rigid = false)
+    /// <summary>The cap plate of a side joint. rise: slope of the picked beam away from the column (+ up), the flush plate is drawn level or along it;
+    /// far: two plates meet on the column axis, slope of the other one out from the column.</summary>
+    public static (string, Sketch) DimsTop(double rise = 0, bool rigid = false, int? far = null)
     {
         string flush = rigid ? "capS" : "capF", thick = rigid ? "capST" : "capT", leg = rigid ? "capSK" : "capK"; var s = Sketch.Plain();
         if (!rigid) s.When("!" + flush, true, Above); else s.When("!" + flush, false, q => Flush(q, false, false));
@@ -362,13 +363,16 @@ public static class CapSketches
         {
             const double l = 90, f = 190, y = 60, tc = 12, h = 110; var k = MemberKind.ColumnI; var b = MemberKind.BeamI; var (bf, bl) = Sketch.MemberColors(b); var (cf, cl) = Sketch.MemberColors(k);
             double m = Math.Abs(rise) < 0.5 ? 0 : -Math.Sign(rise) * 0.2, i = inclined ? m : 0;           // drawing: y grows downwards
-            double Beam(double x) => y + (x - f) * m; double Plate(double x) => y + (x - f) * i;
+            double Beam(double x) => y + (x - f) * m; const double mid = (l + f) / 2; bool two = inclined && far != null;
+            double Plate(double x) => two && x < mid ? y + (mid - f) * i - (mid - x) * 0.2 * Math.Sign(far.Value) : y + (x - f) * i;
             double t0 = plate ? tc : 0;
-            q.MemPoly(new[] { l, Plate(l) + t0, f, y + t0, f, 220, l, 220 }, cf, cl).MemLine(l + 10, Plate(l + 10) + t0, l + 10, 220, k).MemLine(f - 10, Plate(f - 10) + t0, f - 10, 220, k);
+            q.MemPoly(two ? new[] { l, Plate(l) + t0, mid, Plate(mid) + t0, f, y + t0, f, 220, l, 220 } : new[] { l, Plate(l) + t0, f, y + t0, f, 220, l, 220 }, cf, cl).MemLine(l + 10, Plate(l + 10) + t0, l + 10, 220, k).MemLine(f - 10, Plate(f - 10) + t0, f - 10, 220, k);
             double x0 = f + 12;
             q.MemPoly(new[] { x0, Beam(x0), 330, Beam(330), 330, Beam(330) + h, x0, Beam(x0) + h }, bf, bl).MemLine(x0, Beam(x0) + 8, 330, Beam(330) + 8, b).MemLine(x0, Beam(x0) + h - 8, 330, Beam(330) + h - 8, b);
             if (!plate) return;
-            q.Poly(new[] { l, Plate(l), f, y, f, y + tc, l, Plate(l) + tc }, P).Weld(l + 10, Plate(l + 10) + tc, 6, 6).Weld(f - 10, Plate(f - 10) + tc, -6, 6);
+            if (two) q.Poly(new[] { l, Plate(l), mid, Plate(mid), mid, Plate(mid) + tc, l, Plate(l) + tc }, P).Poly(new[] { mid, Plate(mid), f, y, f, y + tc, mid, Plate(mid) + tc }, P);
+            else q.Poly(new[] { l, Plate(l), f, y, f, y + tc, l, Plate(l) + tc }, P);
+            q.Weld(l + 10, Plate(l + 10) + tc, 6, 6).Weld(f - 10, Plate(f - 10) + tc, -6, 6);
             q.DimV(32, Plate(l), Plate(l) + tc, thick, "tc", l).Tag(l + 13, Plate(l + 13) + tc + 3, 60, 150, leg, "kf");
         }
 

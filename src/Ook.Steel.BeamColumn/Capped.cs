@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core;
+using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Storage;
 using Sketch = Ook.Steel.Core.UI.Sketch;
 
@@ -22,9 +23,11 @@ namespace Ook.Steel.BeamColumn
         public IList<(string, BuiltInCategory)> MemberPrompts => Inner.MemberPrompts;
         public bool ChannelBeams => (Inner as IMemberViews)?.ChannelBeams ?? false;
         public Sketch PreviewFor(object ctx) => Inner is IMemberViews v ? v.PreviewFor(ctx) : Inner.Preview;
-        IList<(string, Sketch)> With(IList<(string, Sketch)> v, double rise = 0) => CapSketches.Topped(Kind, v ?? new List<(string, Sketch)>()).Concat(new[] { CapSketches.DimsTop(rise) }).ToList();
+        IList<(string, Sketch)> With(IList<(string, Sketch)> v, double rise = 0, int? far = null) => CapSketches.Topped(Kind, v ?? new List<(string, Sketch)>()).Concat(new[] { CapSketches.DimsTop(rise, false, far) }).ToList();
         public IList<(string name, Sketch sketch)> DimViews => With((Inner as IDimViews)?.DimViews);
-        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => With(Inner is IMemberViews v ? v.DimViewsFor(ctx) : (Inner as IDimViews)?.DimViews, Rise(ctx));
+        public IList<(string name, Sketch sketch)> DimViewsFor(object ctx) => With(Inner is IMemberViews v ? v.DimViewsFor(ctx) : (Inner as IDimViews)?.DimViews, Rise(ctx), Far(ctx));
+        /// <summary>The other half of the plate at a ridge or in a valley; null: one plane.</summary>
+        internal static int? Far(object ctx) => ctx is BeamColumnCtx c && c.ToFlange && !c.Box && !c.Round && c.Col != null ? FlushCap.Far(c) : null;
         /// <summary>Slope of the beam away from the column, degrees, + = up.</summary>
         internal static double Rise(object ctx) => ctx is BeamColumnCtx c ? -Math.Sign(c.O.DotProduct(c.Up)) * c.SlopeDeg : 0;
 
@@ -58,10 +61,10 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>What the pictures show of the column top: it ends at the beam; the flush plate is level although the beam slopes.
         /// A subtype without a cap plate changes nothing at the column, so there the column must end close above the beam as it is.</summary>
-        internal static (bool top, bool level) Ends(BeamColumnCtx c, bool plate) => Core.Geometry.Measure.Of(c.Column, "card top " + Ids.Value(c.Beam.Id) + plate, () =>
+        internal static (bool top, bool level, int? far) Ends(BeamColumnCtx c, bool plate) => Core.Geometry.Measure.Of(c.Column, "card top " + Ids.Value(c.Beam.Id) + plate, () =>
         {
             var doc = c.Beam.Document; var t = CapCtx.Of(c);
-            return (AtColumnTop(doc, t) && (plate || t.Top - BeamTop(t, 0) <= 60), c.SlopeDeg >= 0.5 && !FlushCap.Inclined(doc, c));
+            return (AtColumnTop(doc, t) && (plate || t.Top - BeamTop(t, 0) <= 60), c.SlopeDeg >= 0.5 && !FlushCap.Inclined(doc, c), c.ToFlange && !c.Box && !c.Round && c.Col != null ? FlushCap.Far(c) : null);
         });
 
         public virtual ParamSet Defaults(Document doc, object ctx)
@@ -71,7 +74,7 @@ namespace Ook.Steel.BeamColumn
             p["capT"] = U.F(tc); p.Set("capO", o); p.Set("capK", kf);
             p.Set("capZ", Math.Round(Math.Max(U.Ceil5(Above(p) + kf + 5), t.Top - tc - BeamTop(t, o)), 1));
             var c = (BeamColumnCtx)ctx;
-            p.Set("capF", CanFlush(c) && Above(p) < 0.5 && !Beside.AtWeb(Kind) && !WebBeamAt(c, tc)); p.Set("capI", FlushCap.Inclined(doc, c));
+            p.Set("capF", CanFlush(c) && Above(p) < 0.5 && !Beside.AtWeb(Kind) && !WebBeamAt(c, new ParamSet { ["capI"] = "1" }, tc)); p.Set("capI", FlushCap.Inclined(doc, c));
             p.Set("cap", ((BeamColumnCtx)ctx).Near?.Capped != true && ((BeamColumnCtx)ctx).Near?.NoCap == null && AtColumnTop(doc, t) && BeamTop(t, o) + p.D("capZ") - t.Top <= Pairs.ReachMm);
             return p;
         }
@@ -79,9 +82,9 @@ namespace Ook.Steel.BeamColumn
         /// <summary>I column: the plate can be flush with the beam top, as nothing has to pass over the edges of the section.</summary>
         static bool CanFlush(BeamColumnCtx c) => !c.Box && !c.Round && c.Col != null;
         /// <summary>A beam that runs up to the column web stands where the flush plate would be.</summary>
-        static bool WebBeamAt(BeamColumnCtx c, double tc)
+        static bool WebBeamAt(BeamColumnCtx c, ParamSet p, double tc)
         {
-            if (c.Near == null) return false; var r = FlushCap.Plate(c, new ParamSet(), tc, 0);
+            if (c.Near == null) return false; var r = FlushCap.Plate(c, p, tc, 0);
             return c.Near.Beams.Any(b => b.hi > r.Lo + 0.5 && b.lo < r.Hi);
         }
 
@@ -114,7 +117,7 @@ namespace Ook.Steel.BeamColumn
             if (p.B("capF"))
             {
                 L.Add(Check.Rule(Above(p) < 0.5, Severity.Error, $"Parts of the joint above the beam top {U.F(Above(p))} ≤ 0 (the cap plate is flush with it)"));
-                if (WebBeamAt((BeamColumnCtx)ctx, tc)) L.Add(new Check(Severity.Error, "Another beam runs up to the column web at the height of the cap plate: untick \"Flush with the beam top\""));
+                if (WebBeamAt((BeamColumnCtx)ctx, p, tc)) L.Add(new Check(Severity.Error, "Another beam runs up to the column web at the height of the cap plate: untick \"Flush with the beam top\""));
                 FlushCap.Evaluate(L, (BeamColumnCtx)ctx, p, tc, p.D("capK"));
                 return L;
             }
@@ -125,7 +128,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p) { Inner.Prepare(doc, p); if (p.B("cap") && p.B("capF") && p.B("capI")) CapParts.Prepare(doc, p); }
+        public void Prepare(Document doc, ParamSet p) { Inner.Prepare(doc, p); if (p.B("cap") && p.B("capF") && p.B("capI")) CutterFamily.Ensure(doc); }
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {

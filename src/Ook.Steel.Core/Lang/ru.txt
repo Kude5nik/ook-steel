@@ -1840,3 +1840,7 @@ more than => больше
 cut it by hand. => обрежьте вручную.
 Revit did not accept the schedules. => Revit не принял спецификации.
 Bolt family has no type for => В семействе болтов нет типа для
+Upper diaphragm on the end of the tube (the column ends under it) => Верхняя диафрагма на торце трубы (колонна кончается под ней)
+Upper diaphragm on the end of the tube => Верхняя диафрагма на торце трубы
+The upper diaphragm closes the column top: a full plate on the end of the tube, welded from below => Верхняя диафрагма закрывает верх колонны: сплошной лист на торце трубы, приваренный снизу
+octagon, tube => восьмиугольник, труба

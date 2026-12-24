@@ -164,8 +164,12 @@ namespace Ook.Steel.Core
         public static readonly HashSet<string> OnTop = new HashSet<string>();
         public static readonly Dictionary<string, string> Limits = new Dictionary<string, string>();
         /// <summary>Set by a category: isometric picture of a subtype. ctx: geometry context of the picked members (null: typical node);
-        /// many: mass placement, the slopes differ from place to place, so the beams are shown level.</summary>
+        /// many: the slopes differ from place to place, so the beams are shown level.</summary>
         public static System.Func<string, object, bool, UI.Sketch> Card;
+        /// <summary>Set by a category: how the beams of a geometry context slope, as the card shows it. Places that differ in it are drawn level.</summary>
+        public static System.Func<object, string> Slopes;
+        /// <summary>Several places selected, and their beams do not slope alike: the card shows them level.</summary>
+        internal static bool Mixed(IEnumerable<object> ctxs) => Slopes != null && System.Linq.Enumerable.Count(System.Linq.Enumerable.Distinct(System.Linq.Enumerable.Select(ctxs, c => Slopes(c)))) > 1;
         /// <summary>Picture of a subtype for its card; the flat preview when there is no isometric one.</summary>
         public static UI.Sketch Picture(IConnectionType t, object ctx = null, bool many = false)
         {

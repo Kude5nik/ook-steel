@@ -49,7 +49,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var g in new[] { main, web })
                 if (g.Count > 2 || g.Count == 2 && side[g[0]].N.DotProduct(side[g[1]].N) > 0) crowd = "Two beams stand at the same side of the column: only one beam per side.";
             string noMain = web.Count + main.Count < n ? "A beam lies on the column: take K5." : null;
-            var view = View(doc, side, main, web, on, on.Select(i => ctxs[i].Values.OfType<CapCtx>().Select(c => c.S[0].M).DefaultIfEmpty(0).First()).ToList());
+            var view = View(side, main, web, main.Count == 0); var lies = on.Count == 0 ? view : ViewOn(side, main, web, on, on.Select(i => ctxs[i].Values.OfType<CapCtx>().Select(c => c.S[0].M).DefaultIfEmpty(0).First()).ToList());   // K5: the beams on the column
             bool Has(int i, string kind) => ctxs[i].Keys.Any(t => t.Kind == "BeamColumn." + kind);
             CommonPlan New(CommonNode k, string why = null) => new CommonPlan { Node = k, View = view, Why = crowd ?? why };
             // adds the first type of the list that suits the beam
@@ -91,6 +91,7 @@ namespace Ook.Steel.BeamColumn
 
             var k5 = New(K5, on.Count == 0 ? "The main beams end at the side of the column: K5 needs a beam that lies on the column." : on.Count > 2 || on.Count + web.Count < n ? "Only one line of main beams can lie on the column."
                 : web.Select(i => Between.MeetsMain(ctxs[on[0]].Values.OfType<CapCtx>().First(), side[i], "K5")).FirstOrDefault(w => w != null));
+            k5.View = lies;
             if (k5.Why == null)
             {
                 if (on.Count == 1) Put(k5, on[0], null, "CapThrough", "CapEnd");
@@ -100,7 +101,7 @@ namespace Ook.Steel.BeamColumn
             }
             var res = new List<CommonPlan> { k1, k2, k3, k4, k5 }; if (on.Count != 2) return res;
             // two beams meet on the column (Pavel 2026-12-24, ridge): joined by end plates, or each on its half of the cap plate
-            k5.View = view.On(true); var k5s = New(K5s, on.Count + web.Count < n ? k5.Why : Pair(on, "CapTwoEnds") ? null : "The two main beams do not meet on the column: " + Why(doc, T("CapTwoEnds"), sets[on[0]])); k5s.View = view.On(false);
+            k5.View = lies.On(true); var k5s = New(K5s, on.Count + web.Count < n ? k5.Why : Pair(on, "CapTwoEnds") ? null : "The two main beams do not meet on the column: " + Why(doc, T("CapTwoEnds"), sets[on[0]])); k5s.View = lies.On(false);
             if (k5s.Why == null) { k5s.Add(on[0], T("CapTwoEnds")); foreach (int i in web) Put(k5s, i, null, "FinPlateWeb"); }
             res.Add(k5s); return res;
         }
@@ -154,15 +155,18 @@ namespace Ook.Steel.BeamColumn
             return set;
         }
 
-        static CommonView View(Document doc, BeamColumnCtx[] side, List<int> main, List<int> web, List<int> on, List<double> slopes)
+        /// <summary>K5: the picture shows a ridge when both beams fall from the column, no other slopes.</summary>
+        static CommonView ViewOn(BeamColumnCtx[] side, List<int> main, List<int> web, List<int> on, List<double> slopes)
         {
-            var v = new CommonView { Mains = main.Count + on.Count, Seconds = web.Count };
+            var v = View(side, new List<int>(), web, true); v.Mains = main.Count + on.Count; v.Lower = false;
+            v.Roof = on.Count == 2 && slopes.All(m => m < -0.008) ? 1 : 0; return v;
+        }
+
+        /// <summary>K1 to K4: main beams at the sides of the column, also when they could lie on it (Pavel 2026-12-25). onlyOn: they can only lie on it.</summary>
+        static CommonView View(BeamColumnCtx[] side, List<int> main, List<int> web, bool onlyOn)
+        {
+            var v = new CommonView { Mains = onlyOn ? 2 : main.Count, Seconds = web.Count, Top = onlyOn };
             var w = side[web[0]]; v.Channel = w.Channel; v.Falls = w.SlopeDeg < 0.5 ? 0 : w.O.DotProduct(w.Up) > 0 ? 1 : -1; double Top(BeamColumnCtx c) => Between.Z(c, c.Pc) + c.yTop;
-            if (on.Count > 0)
-            {
-                // on the column: a ridge when both beams fall from it (the picture shows no other slopes there)
-                v.Roof = on.Count == 2 && slopes.All(m => m < -0.008) ? 1 : 0; return v;
-            }
             var ms = main.Select(i => side[i]).ToList(); if (ms.Count == 0) return v;
             v.Lower = Top(w) < ms.Max(Top) - 30;
             var t = CapCtx.Of(ms[0]); v.Top = t.Top < U.Mm((ms[0].Pc - t.Cx).DotProduct(t.Up)) + ms[0].yTop + 100;
