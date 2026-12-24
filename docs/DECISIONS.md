@@ -512,7 +512,7 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - Up to 6 beams go through `CreateEach` (was 4).
 - Hidden edges in new node sections: where the project has solid hidden lines (test 27.rvt does) the view gets the pattern "Ook Hidden", 3 mm dash, 1.5 mm gap. NOT seen in Revit yet.
 
-## v123 (in work, 2026-12-24): common nodes of an I column
+## v123 (released 2026-12-24): common nodes of an I column
 Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, делаем", "Все остальное делаем", ridge card: "А, Б и В, советовать А").
 - P2w is recommended for one beam at a column web, P1w for beams on both sides. Beams at the flanges are always set before those at the web (`Registry.Turn`).
 - **K1–K5** (`CommonNodes.cs`, `Common.cs`): one choice for 2–4 beams. Not a connection of its own: each beam gets an ordinary one, all built in one step, each editable alone. K1 P1+P1w; K2 P2+P2w (D2 for two web beams); K3 R1/D1+P1w from stiffener to stiffener; K4 R1/D1+R4w, whose flange plates are the column stiffeners; K5 main beams on the column + P1w below. With two beams on the column K5 = joined (T7, recommended, ridge А), K5s = with a gap (T3, ridge Б). Ridge В = K1, K3, K4 with a level cap.
@@ -526,4 +526,5 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 - Side types and K1–K4 refuse beams that lie on the column; K5 and K5s take them.
 - **Windows** (Pavel 24 Dec 07:45 and 07:57): Section Colors has two schemes with a colour ribbon and one Apply; the ribbon button and window are now called Connection Manager and show only the actions that suit the picked line; the menu Add dimensions left it (ribbon button Dimensions). Export and import of templates have NO buttons: not tested; `Manager.Export/Import` stay in the code, maybe later.
 - All connection types: filter all / pinned / rigid, three cards in a row. Sizes window: larger sketch, labels keep off the plate edges. Node Views starts with the sides and scale used last (`last-node-views.txt`).
+- Results in Revit 2027: K1–K5 34 of 34 at the places of test 27, combinations 143 of 145 (the cause of the two, P1w under a cap plate already in the model, is fixed and rerun), RecommendTest 251 nodes without errors, slopes and ridge without errors. Not run in 2022–2026. Not tested: editing and deleting the new parts by hand, `ComboTest sizes` with K nodes.
 - Next: no new category (Pavel 24 Dec 08:07), fixes of the existing nodes go on in a new thread. Order of later categories: project memory, roadmap.
