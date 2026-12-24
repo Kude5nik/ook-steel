@@ -801,9 +801,25 @@ namespace Ook.Steel.BeamColumn
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); if (c.Near != null) p.Set("gap", Math.Max(p.D("gap"), c.Near.MinGap)); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", PlateLeg(tp, c.ColWallT)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
-            Fit(c, p);
+            if (CanJoinRibs(c)) { p.Set("ribs", true); Fit(c, p); if (Ribs(c, Geom(c, p)) == null) p.Set("ribs", false); }
+            if (!p.B("ribs")) Fit(c, p);
             Evaluate(ctx, p);
             return p;
+        }
+
+        // ---- P1w welded to column stiffeners that are already there (Pavel 2026-12-24: "пластина от ребра до ребра") ----
+        /// <summary>Column stiffeners of the other connections on this side of the web, the beam square to it.</summary>
+        bool CanJoinRibs(BeamColumnCtx c) => Web && !InRigidJoint && Tube == 0 && !c.Round && !c.Box && c.SkewDeg < 0.5 && Between.Plates(c).Any(q => !q.OfBeam);
+        /// <summary>Largest distance (mm) from the plate to a stiffener that it is run up to.</summary>
+        const double RibReach = 700;
+        /// <summary>The stiffeners next above and below the plate: underside of the upper, top of the lower one, mm along the column; NaN: none there. Null: none at all.</summary>
+        static (double lo, double hi, double leg)? Ribs(BeamColumnCtx c, Geo g)
+        {
+            var (lo, hi) = AtColumn(c, g); double mid = (lo + hi) / 2; var all = Between.Plates(c).Where(q => !q.OfBeam).ToList();
+            var up = all.Where(q => q.Z > mid && q.Lo - hi < RibReach).OrderBy(q => q.Z).FirstOrDefault();
+            var dn = all.Where(q => q.Z < mid && lo - q.Hi < RibReach).OrderByDescending(q => q.Z).FirstOrDefault();
+            if (up == null && dn == null) return null;
+            return (dn?.Hi ?? double.NaN, up?.Lo ?? double.NaN, Math.Max(up?.Leg ?? 0, dn?.Leg ?? 0));
         }
 
         public List<FieldDef> Fields(Document doc, object ctx)
@@ -825,6 +841,7 @@ namespace Ook.Steel.BeamColumn
                 c.Channel ? new FieldDef("Plate", "info_side", "Side of the web", FieldKind.Info) // always the flat back
                     : new FieldDef("Plate", "side", "Side of the web", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },
                 new FieldDef("Plate", "gap", "Gap to column") { Sym = "g" },
+                CanJoinRibs(c) ? new FieldDef("Plate", "ribs", "Plate up to the column stiffeners, welded to them", FieldKind.Bool) : null,
                 Tube == 2 ? new FieldDef("Plate", "pr", "Projection beyond the far wall") { Sym = "a" } : null,
                 FieldDef.Size("Plate", "info_H", "Plate height", "", "top", "rows", "p1", "e1"),
                 FieldDef.Size("Plate", "info_W", "Plate width", "", null, "e2", "eb"),
@@ -944,7 +961,7 @@ namespace Ook.Steel.BeamColumn
             return (Math.Min(z0, z1), Math.Max(z0, z1) + g.He);
         }
         /// <summary>Gap that the plate needs to a column stiffener of a neighbouring connection: both welds.</summary>
-        static double Gap(ColumnPlate r, ParamSet p) => r.Leg + (p.B("welds") ? p.D("kf") : 0) + 2;
+        static double Gap(ColumnPlate r, ParamSet p) => p.B("ribs") && !r.OfBeam ? 0 : r.Leg + (p.B("welds") ? p.D("kf") : 0) + 2;
 
         /// <summary>P1w beside column stiffeners of another connection: the largest free height between them within the beam depth.</summary>
         static (double, double)? Room(BeamColumnCtx c, ParamSet p)
@@ -1099,7 +1116,14 @@ namespace Ook.Steel.BeamColumn
             double z = g.FarX;
             if (InRigidJoint)
                 L.Add(new Check(Severity.Info, $"Bolt line from the weld z = {U.F(z)}: the beam flanges are connected, the plate only carries shear (the SCI P358 limit z ≤ tp / 0.15 for pinned fin plates does not apply)"));
-            else
+            if (Web && p.B("ribs") && !c.Round && !c.Box && ribs.Count > 0 && Ribs(c, g) is ValueTuple<double, double, double> rb)
+            {
+                // held by the stiffeners as far as the flange tips: only the part outside them can buckle
+                double free = z - c.ColOutstand;
+                L.Add(new Check(Severity.Info, double.IsNaN(rb.Item1) || double.IsNaN(rb.Item2) ? "Plate welded to one column stiffener" : $"Plate from stiffener to stiffener, {U.F(Math.Round(rb.Item2 - rb.Item1, 1))} high at the column web"));
+                L.Add(Check.Rule(free <= tp / 0.15 + 1e-9, Severity.Warning, $"Bolt line from the column stiffeners z = {U.F(free)} ≤ tp / 0.15 = {U.F(tp / 0.15)}; longer plates need a lateral-torsional buckling check (SCI P358)"));
+            }
+            else if (!InRigidJoint)
                 L.Add(Check.Rule(z <= tp / 0.15 + 1e-9, Severity.Warning, $"Bolt line from the weld z = {U.F(z)} ≤ tp / 0.15 = {U.F(tp / 0.15)}; longer plates need a lateral-torsional buckling check (SCI P358)"));
 
             if (p.B("welds"))
@@ -1111,7 +1135,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p) => Sloped.Prepare(doc, p);
+        public void Prepare(Document doc, ParamSet p) { Sloped.Prepare(doc, p); if (p.B("ribs")) CutterFamily.Ensure(doc); }
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
@@ -1126,10 +1150,11 @@ namespace Ook.Steel.BeamColumn
             var f = g.F;
             Log.Write($"Frame O={Log.P(f.O)} U={f.U} V={f.V} N={f.N} W={U.F(g.W)} H={U.F(g.H)} x0={U.F(g.X0)}");
 
-            var plate = Place.Plate(doc, c.Beam, f, g.W, g.H, tp, g.Bolts[g.Bolts.Count / 2]);
-            rec.Parts.Add(plate.Id);
+            var rib = p.B("ribs") && Web && c.SkewDeg < 0.5 ? InModel(doc, c, g) : null;
+            var plate = rib != null ? Tall(doc, c, g, rib, tp, p, rec) : Place.Plate(doc, c.Beam, f, g.W, g.H, tp, g.Bolts[g.Bolts.Count / 2]);
+            if (rib == null) rec.Parts.Add(plate.Id);
             doc.Regenerate();
-            Sloped.PlumbEdge(doc, plate, g.InCol, f.U, g.H, g.Tan);
+            if (rib == null) Sloped.PlumbEdge(doc, plate, g.InCol, f.U, g.H, g.Tan);
             if (Tube == 2 && !BeamColumnAnalysis.CutColumn(doc, c, plate, "through plate", false))
             {
                 // the column family cannot be cut (Pavel 2026-12-21): the plate passes through the walls, slots are shown on the drawing.
@@ -1152,6 +1177,7 @@ namespace Ook.Steel.BeamColumn
                     // not cut into the column); obtuse side - hosted on the column face at the plate end.
                     // sloped beam: the weld stops short where a plate edge turns away from it (the leg would stand past the edge)
                     double lo = Math.Max(0, kf * g.Tan), hi = Math.Max(0, -kf * g.Tan), wl = g.He - lo - hi; var Up = c.Up;
+                    if (rib != null) { lo = rib.Lo + rib.Snip(rib.Dn) - rib.Base; wl = rib.Hi - rib.Snip(rib.Up) - rib.Base - lo; RibWelds(doc, c, g, rib, plate, tp, kf, site, rec); }
                     foreach (var (z, n) in new[] { (0.0, -g.Nv), (tp, g.Nv) })
                     {
                         if (ButtWeb && z == 0) continue;
@@ -1183,6 +1209,72 @@ namespace Ook.Steel.BeamColumn
                 catch (Exception ex) { Log.Write("Welds: " + ex); Flow.Warnings.Add("Welds were not created: " + ex.Message); }
             }
             return plate;
+        }
+
+        /// <summary>The stiffeners as they stand in the model. Heights in mm above c.Pc along the column, distances from the column web.</summary>
+        sealed class RibCtx
+        {
+            public Element Up, Dn; public double Lo, Hi, Out;
+            /// <summary>Lower end of the plate edge at the web (what Geo.Low gives at x = X0), and the corner cut for the weld of a stiffener to the web.</summary>
+            public double Base; public double Snip(Element rib) => rib == null ? 0 : 20;
+        }
+
+        /// <summary>Finds the stiffeners (or the cap plate) of other connections above and below the plate; they are claimed, so that this connection is
+        /// rebuilt when they go. Null: none, the plate is built on its own.</summary>
+        static RibCtx InModel(Document doc, BeamColumnCtx c, Geo g)
+        {
+            var o = g.Pw; var r = new RibCtx { Out = c.ColOutstand };
+            double H(XYZ q) => U.Mm((q - o).DotProduct(c.Up));
+            double reach = c.ColOutstand, a0 = H(g.Low(g.X0, 0)), a1 = H(g.Low(g.X0 + reach, 0)), lo = Math.Min(a0, a1), hi = Math.Max(a0, a1) + g.He, mid = (lo + hi) / 2;
+            r.Base = a0; r.Lo = lo; r.Hi = hi;
+            foreach (var (e, _) in Neighbours.Ribs(doc, c.Column.Id))
+            {
+                var (mn, mx) = GeoUtil.Extents(e, o, g.Ux, c.Up, g.Nv);
+                if (mn[0] > mx[0] || U.Mm(mx[0]) < reach * 0.6 || U.Mm(mn[0]) > reach * 0.4 || U.Mm(mn[2]) > 0 || U.Mm(mx[2]) < 0) continue;   // other side of the web, or not across the plate
+                double b = U.Mm(mn[1]), t = U.Mm(mx[1]), z = (b + t) / 2; if (t - b > 80) continue;                                       // not a level plate
+                if (z > mid && b > hi - 1 && b - hi < RibReach && (r.Up == null || b < r.Hi)) { r.Up = e; r.Hi = b; r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
+                if (z < mid && t < lo + 1 && lo - t < RibReach && (r.Dn == null || t > r.Lo)) { r.Dn = e; r.Lo = t; r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
+            }
+            if (r.Up == null && r.Dn == null) return null;
+            Neighbours.Claim(r.Up); Neighbours.Claim(r.Dn);
+            return r;
+        }
+
+        /// <summary>The plate from stiffener to stiffener between the column flanges, cut back to the height of the bolted part outside them.</summary>
+        static FamilyInstance Tall(Document doc, BeamColumnCtx c, Geo g, RibCtx r, double tp, ParamSet p, ConnectionRecord rec)
+        {
+            double H = Math.Floor(r.Hi - r.Lo + 0.01), rest = (r.Hi - r.Lo - H) / 2, y0 = r.Lo + (r.Dn == null ? 2 * rest : r.Up == null ? 0 : rest);
+            XYZ At(double x, double y) => g.Pw + g.Ux * U.Ft(x) + c.Up * U.Ft(y);
+            double X(XYZ q) => U.Mm((q - g.Pw).DotProduct(g.Ux)); double Y(XYZ q) => U.Mm((q - g.Pw).DotProduct(c.Up));
+            var far = new[] { g.F.P(g.W, 0, 0), g.F.P(g.W, g.H, 0) }; double W = Math.Ceiling(far.Max(X) - g.X0 - 0.01);
+            // a sloped plate may leave the space between the stiffeners outside the flanges
+            double yLo = Math.Min(y0, Math.Floor(far.Min(Y))), yHi = Math.Max(y0 + H, Math.Ceiling(far.Max(Y)));
+            var f = new LocalFrame { O = At(g.X0, yLo), U = g.Ux, V = c.Up, N = g.Nv };
+            var plate = Place.Plate(doc, c.Beam, f, W, yHi - yLo, tp, g.Bolts[g.Bolts.Count / 2]);
+            rec.Parts.Add(plate.Id); doc.Regenerate();
+            double xN = Math.Min(r.Out, X(g.Pend) - 8);
+            // outside the flanges: parallel to the beam, at the height of the bolted part; inside: at the stiffeners
+            void Cut(XYZ q, XYZ n, XYZ dir, string what) { if (!Place.CutByPlane(doc, plate, q + g.Nv * U.Ft(tp / 2), n, dir, true)) Flow.Warnings.Add($"Fin plate: Revit did not cut the {what} outside the column flanges, cut it by hand."); }
+            var al = g.F.U; var up = g.F.V; double cs = al.DotProduct(g.Ux);
+            XYZ On(double v) { var q = g.F.P(0, v, 0); return q + al * U.Ft((xN - X(q)) / cs); }   // on the edge of the bolted part, above the notch
+            var top = On(g.H); var bot = On(0);
+            if (yHi - Math.Min(Y(top), Y(top + al * U.Ft((W + g.X0 - xN) / cs))) > 1) Cut(top, up, al, "upper corner");
+            if (Math.Max(Y(bot), Y(bot + al * U.Ft((W + g.X0 - xN) / cs))) - yLo > 1) Cut(bot, -up, al, "lower corner");
+            if (yHi > y0 + H + 0.5) Cut(At(xN, y0 + H), c.Up, -g.Ux, "part above the stiffener");
+            if (yLo < y0 - 0.5) Cut(At(xN, y0), -c.Up, -g.Ux, "part below the stiffener");
+            // corner cuts for the welds of the stiffeners to the web
+            if (r.Up != null && yHi <= y0 + H + 0.5) Place.Chamfer(doc, plate, At(g.X0, yHi), g.Ux, r.Snip(r.Up), r.Snip(r.Up));
+            if (r.Dn != null && yLo >= y0 - 0.5) Place.Chamfer(doc, plate, At(g.X0, yLo), g.Ux, r.Snip(r.Dn), r.Snip(r.Dn));
+            Log.Write($"Fin plate between stiffeners: {U.F(H)} high at the web, {U.F(W)} long, notch at {U.F(xN)}");
+            return plate;
+        }
+
+        static void RibWelds(Document doc, BeamColumnCtx c, Geo g, RibCtx r, FamilyInstance plate, double tp, int kf, bool site, ConnectionRecord rec)
+        {
+            double x0 = g.X0 + r.Snip(plate), len = Math.Min(r.Out, U.Mm((g.Pend - g.Pw).DotProduct(g.Ux)) - 8) - x0 - 2;
+            foreach (var (rib, y, side) in new[] { (r.Up, r.Hi, -c.Up), (r.Dn, r.Lo, c.Up) })
+                if (rib != null) foreach (var (z, n) in new[] { (0.0, -g.Nv), (tp, g.Nv) })
+                    rec.Parts.Add(Place.Weld(doc, plate, g.Pw + g.Ux * U.Ft(x0) + c.Up * U.Ft(y) + g.Nv * U.Ft(z), g.Ux, n, side, len, kf, site).Id);
         }
 
         public void Restore(Document doc, ConnectionRecord rec)

@@ -158,3 +158,9 @@ static class IColumnProposals
         ("var", "drop", Draw(3, false, new V { Drop = 90 })), ("var", "channel", Draw(3, false, new V { Channel = true })), ("var", "one", Draw(3, false, new V { Mains = 1 })), ("var", "four", Draw(3, false, new V { Seconds = 2 })),
     };
 }
+/// <summary>The cards of T1 as they are in the plugin: one beam that runs on over the column.</summary>
+static class OverSheet
+{
+    static Sketch C(MemberKind k, double s) => Ook.Steel.BeamColumn.IsoCards.Card("CapThrough", new Ook.Steel.BeamColumn.IsoView { Col = k, Slopes = new[] { s, s } });
+    public static (string, string, Sketch)[] All => new (string, string, Sketch)[] { ("t", "a", C(MemberKind.ColumnI, 0)), ("t", "b", C(MemberKind.ColumnSquareTube, 0)), ("t", "c", C(MemberKind.ColumnRoundTube, 0)), ("t", "d", C(MemberKind.ColumnI, 12)) };
+}
