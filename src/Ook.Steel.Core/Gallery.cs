@@ -4,15 +4,14 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
-using Ook.Steel.Core;
 using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.UI;
 
-namespace Ook.Steel.BeamColumn
+namespace Ook.Steel.Core
 {
     /// <summary>Developer command "Gallery" (Pavel 2026-12-24): every node type once with the beam at the middle of the column and once at its top, built beside the
     /// model on members of their own, the code of the node on the ground, a 3D view of its own. One undo step takes everything away.</summary>
-    static class Gallery
+    public static class Gallery
     {
         const string ViewName = "Ook node types";
         const double Length = 1800, StepX = 5500, StepY = 6000;   // mm
@@ -74,7 +73,7 @@ namespace Ook.Steel.BeamColumn
         static List<(string kind, Element col)> Columns(Document doc, ICollection<ElementId> busy)
         {
             var found = new Dictionary<string, (double off, Element col)>();
-            foreach (var e in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().Where(e => Pairs.IsColumn(e) && ColumnTop.Fixed(e) == null))
+            foreach (var e in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().Where(e => Pairs.IsColumn(e) && e.get_Parameter(BuiltInParameter.COLUMN_TOP_ATTACHED_PARAM)?.AsInteger() != 1))
             {
                 string kind; double size;
                 try { var s = Section.Read(e); if (s.Channel || s.Pair != null) continue; kind = s.Box ? "square tube" : "I-column"; size = Math.Abs(U.Mm(s.H) - (s.Box ? 300 : 400)) + Math.Abs(U.Mm(s.B) - (s.Box ? 300 : 400)); }
