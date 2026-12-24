@@ -236,6 +236,10 @@ namespace Ook.Steel.BeamColumn
                 if (p.B(Flow.InModel) && t.Kind == "BeamColumn.FinPlateWeb" && cx is BeamColumnCtx fc) { var (lo, hi) = FinPlate.TakesAtWeb(t, fc, p); near.Beams.Add((lo, hi, Side(fc), Registry.Code(t.Kind))); }
                 near.Beams.AddRange(plates.Where(r => r.OfBeam).Select(r => (r.Lo, r.Hi, r.Side, r.Code)));
             }
+            // a plate of P1w that runs from stiffener to stiffener takes the whole height between them
+            if (!one.Box && !one.Round)
+                foreach (var (t, cx, p) in others.Where(o => o.type.Kind == "BeamColumn.FinPlateWeb" && o.p.B("ribs")))
+                    if (cx is BeamColumnCtx fw && FinPlate.RibsAtWeb(t, fw, p, near.Plates.Where(r => !r.OfBeam && (r.Side == 0 || r.Side == Side(fw)))) is ValueTuple<double, double> rw) near.Beams.Add((rw.Item1, rw.Item2, Side(fw), Registry.Code(t.Kind)));
             if (IsFin(type.Kind)) near.MinGap = GapFor(one, others);
             double top = Z(one, one.Pc) + one.yTop;
             bool High(IConnectionType t, object cx, ParamSet p, double level) => Each(cx).Any(c => { double hi = Takes(t, c, p).hi; return hi > level && hi < level + 600; });

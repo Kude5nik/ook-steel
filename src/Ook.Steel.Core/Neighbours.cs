@@ -59,7 +59,7 @@ namespace Ook.Steel.Core
         public static bool UseShared(Document doc, ElementId column, XYZ centre, XYZ u, XYZ v, XYZ n, double lenMm, double widMm, double tMm, double legMm)
         {
             foreach (var r in _others.Where(r => r.Members.Count > 0 && r.Members[0] == column))
-                foreach (var e in r.Parts.Select(doc.GetElement).Where(IsRib))
+                foreach (var e in r.Parts.Select(doc.GetElement).Where(e => IsRib(e) || Probe.IsPlate(e) && r.Kind.EndsWith(".FlangePlatesWeb", StringComparison.Ordinal)))   // R4w: its flange plates are welded in between the column flanges
                 {
                     var (mn, mx) = GeoUtil.Extents(e, centre, u, v, n);
                     if (mn[0] > mx[0]) continue;

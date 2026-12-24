@@ -817,9 +817,9 @@ namespace Ook.Steel.BeamColumn
         /// <summary>The same with a stiffener on one side only: the main beams are at another level, a long plate would hold nothing.</summary>
         const double RibReachOne = 150;
         /// <summary>The stiffeners next above and below the plate: underside of the upper, top of the lower one, mm along the column; NaN: none there. Null: none at all.</summary>
-        static (double lo, double hi, double leg)? Ribs(BeamColumnCtx c, Geo g)
+        static (double lo, double hi, double leg)? Ribs(BeamColumnCtx c, Geo g, List<ColumnPlate> all = null)
         {
-            var (lo, hi) = AtColumn(c, g); double mid = (lo + hi) / 2; var all = Between.Plates(c).Where(q => !q.OfBeam).ToList();
+            var (lo, hi) = AtColumn(c, g); double mid = (lo + hi) / 2; all = all ?? Between.Plates(c).Where(q => !q.OfBeam).ToList();
             var up = all.Where(q => q.Z > mid && q.Lo - hi < RibReach).OrderBy(q => q.Z).FirstOrDefault();
             var dn = all.Where(q => q.Z < mid && lo - q.Hi < RibReach).OrderByDescending(q => q.Z).FirstOrDefault();
             if (up == null && dn == null || dn == null && up.Lo - hi > RibReachOne || up == null && lo - dn.Hi > RibReachOne) return null;
@@ -955,6 +955,14 @@ namespace Ook.Steel.BeamColumn
         {
             if (!((t is Capped k ? k.Inner : t) is FinPlate f)) return (0, 0);
             var (lo, hi) = AtColumn(c, f.Geom(c, p)); double w = (p.B("welds") ? p.D("kf") : 0) + 2; return (lo - w, hi + w);
+        }
+
+        /// <summary>P1w with "ribs" beside these stiffeners: the heights from one to the other. Null: the plate stands alone.</summary>
+        internal static (double lo, double hi)? RibsAtWeb(IConnectionType t, BeamColumnCtx c, ParamSet p, IEnumerable<ColumnPlate> plates)
+        {
+            if (!((t is Capped k ? k.Inner : t) is FinPlate f)) return null;
+            var g = f.Geom(c, p); var (lo, hi) = AtColumn(c, g);
+            return Ribs(c, g, plates.ToList()) is ValueTuple<double, double, double> r ? (double.IsNaN(r.Item1) ? lo : r.Item1, double.IsNaN(r.Item2) ? hi : r.Item2) : ((double, double)?)null;
         }
 
         /// <summary>P1w: lowest and highest point of the plate between the column flanges, mm along the column.</summary>
