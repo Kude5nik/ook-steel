@@ -814,13 +814,15 @@ namespace Ook.Steel.BeamColumn
         bool CanJoinRibs(BeamColumnCtx c) => Web && !InRigidJoint && Tube == 0 && !c.Round && !c.Box && c.SkewDeg < 0.5 && Between.Plates(c).Any(q => !q.OfBeam);
         /// <summary>Largest distance (mm) from the plate to a stiffener that it is run up to.</summary>
         const double RibReach = 700;
+        /// <summary>The same with a stiffener on one side only: the main beams are at another level, a long plate would hold nothing.</summary>
+        const double RibReachOne = 150;
         /// <summary>The stiffeners next above and below the plate: underside of the upper, top of the lower one, mm along the column; NaN: none there. Null: none at all.</summary>
         static (double lo, double hi, double leg)? Ribs(BeamColumnCtx c, Geo g)
         {
             var (lo, hi) = AtColumn(c, g); double mid = (lo + hi) / 2; var all = Between.Plates(c).Where(q => !q.OfBeam).ToList();
             var up = all.Where(q => q.Z > mid && q.Lo - hi < RibReach).OrderBy(q => q.Z).FirstOrDefault();
             var dn = all.Where(q => q.Z < mid && lo - q.Hi < RibReach).OrderByDescending(q => q.Z).FirstOrDefault();
-            if (up == null && dn == null) return null;
+            if (up == null && dn == null || dn == null && up.Lo - hi > RibReachOne || up == null && lo - dn.Hi > RibReachOne) return null;
             return (dn?.Hi ?? double.NaN, up?.Lo ?? double.NaN, Math.Max(up?.Leg ?? 0, dn?.Leg ?? 0));
         }
 
@@ -1263,7 +1265,7 @@ namespace Ook.Steel.BeamColumn
                 if (z > mid && b > hi - 1 && b - hi < RibReach && (up == null || b < r.Hi)) { up = e; r.Hi = b; r.Hi0 = bs[0]; r.Hi1 = bs[1]; r.UpFace = Math.Abs(bs[0] - bs[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(bs[0]), -bn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
                 if (z < mid && t < lo + 1 && lo - t < RibReach && (dn == null || t > r.Lo)) { dn = e; r.Lo = t; r.Lo0 = ts[0]; r.Lo1 = ts[1]; r.DnFace = Math.Abs(ts[0] - ts[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(ts[0]), -tn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
             }
-            r.Up = up != null; r.Dn = dn != null; if (!r.Up && !r.Dn) return null;
+            r.Up = up != null; r.Dn = dn != null; if (!r.Up && !r.Dn || !r.Dn && r.Hi - hi > RibReachOne || !r.Up && lo - r.Lo > RibReachOne) return null;
             Neighbours.Claim(up); Neighbours.Claim(dn);
             return r;
         }

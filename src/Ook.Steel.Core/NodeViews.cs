@@ -23,6 +23,33 @@ namespace Ook.Steel.Core
         public bool UseBox;                               // limits = section box of the open 3D view
     }
 
+    /// <summary>Sides, 3D view and scale chosen last in "Node Views": the next new node starts with them (Pavel 2026-12-24). One line: "Front,Right,Top,3D;10".</summary>
+    static class LastNodeViews
+    {
+        static string PathName => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "last-node-views.txt");
+        public static void Into(NodeViewOptions o)
+        {
+            try
+            {
+                if (!System.IO.File.Exists(PathName)) return;
+                var s = System.IO.File.ReadAllText(PathName).Trim().Split(';'); if (s.Length != 2) return;
+                var names = s[0].Split(','); var sides = NodeViews.AllSides.Where(names.Contains).ToList(); bool v3 = names.Contains("3D");
+                if (sides.Count == 0 && !v3 || !int.TryParse(s[1], out var scale) || scale < 1 || scale > 1000) return;
+                o.Sides = sides; o.View3D = v3; o.Scale = scale;
+            }
+            catch (Exception ex) { Log.Write("Last node views: " + ex.Message); }
+        }
+        public static void Set(NodeViewOptions o)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PathName));
+                System.IO.File.WriteAllText(PathName, string.Join(",", o.Sides.Concat(o.View3D ? new[] { "3D" } : new string[0])) + ";" + o.Scale);
+            }
+            catch (Exception ex) { Log.Write("Last node views: " + ex.Message); }
+        }
+    }
+
     /// <summary>
     /// "Node Views": sections of one node or of any selected objects from the sides of Revit's ViewCube (Pavel 2026-12-22: by the cube, not
     /// by the beam, because a node can have 2–4 beams) and a separate 3D view cropped to them. Views are named "&lt;name&gt; A, B, C…" and
@@ -620,6 +647,7 @@ namespace Ook.Steel.Core
                 o.Sides = AllSides.Where(s => set.Any(a => a.Side == s)).ToList(); o.View3D = set.Any(a => a.Side == Id3D);
                 return o;
             }
+            LastNodeViews.Into(o);
             var names = ViewNames(doc).Select(g => g.Key).ToList(); int n = 1; string stem = Lang.T("Node");
             while (names.Any(x => x.StartsWith(stem + " " + n + " ", StringComparison.CurrentCultureIgnoreCase))) n++;
             o.Name = stem + " " + n;
@@ -749,6 +777,7 @@ namespace Ook.Steel.Core
                     var w = new NodeViewsWindow(Initial(doc, src), b => Angle(doc, src, b), HasColumn(doc, src), NameCheck(doc, src),
                         n => before.Contains(n, StringComparer.CurrentCultureIgnoreCase), src.BoxView != null, src.FromBox);
                     if (w.ShowDialog() != true) return Result.Cancelled;
+                    LastNodeViews.Set(w.Options);
                     Outcome res;
                     Families.WeldLineFamily.Ensure(doc, w.Options.Scale); NodeAnnotations.Ensure(doc);
                     using (var t = new Transaction(doc, "Ook: node views " + w.Options.Name))

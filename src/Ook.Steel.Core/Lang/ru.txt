@@ -468,8 +468,7 @@ Already had a connection => Узел уже был
 New connections: => Новые узлы:
 Shown for the first place. Every place is checked before building; Auto values are taken from its own members. => Показано для первого места. Каждое место проверяется перед постройкой, значения «Авто» берутся по его элементам.
 Close => Закрыть
-Connection Manager => Шаблоны узлов
-Connection Templates => Шаблоны узлов
+Connection Manager => Менеджер узлов
 Export templates… => Экспорт шаблонов…
 Import templates… => Импорт шаблонов…
 Only connections selected in the model => Только узлы, выделенные в модели
@@ -1360,7 +1359,7 @@ Check all connections => Проверить все узлы
 Check all connections again => Проверить все узлы снова
 Colours them in the open view: green, yellow, red => Красит их на открытом виде: зелёный, жёлтый, красный
 Switch off the check colours => Убрать цвета проверки
-To remove the colours, open Connection Templates again. => Чтобы убрать цвета, снова откройте Connection Templates.
+To remove the colours, open Connection Manager again. => Чтобы убрать цвета, снова откройте Connection Manager.
 Terms of use => Условия использования
 The plugin checks only the detailing: edge distances, bolt spacing, weld legs. Verify the resistance of the connection by calculation. => Плагин проверяет только конструирование: отступы, шаг болтов, катеты швов. Несущую способность узла проверяйте расчётом.
 Ook Steel is made to make the work of a designer easier and faster. The plugin is free and may be used without limits, also in commercial projects. It may be sold or included in commercial products only with the author's permission. => Ook Steel создан, чтобы облегчить и ускорить работу проектировщика. Плагин распространяется бесплатно, им можно пользоваться без ограничений, в том числе в коммерческих проектах. Продавать его или включать в коммерческие продукты можно только с разрешения автора.
@@ -1424,7 +1423,7 @@ There is nothing to dimension in this view: no bolted plates or angles are seen 
 Dimensions are added to the open view. Open a view made with Node Views (not the 3D one) and press the button again. => Размеры ставятся на открытом виде. Откройте вид, созданный через Node Views (не 3D), и нажмите кнопку ещё раз.
 Dimensions: open a view, then press Dimensions on the ribbon. => Размеры: откройте вид, затем нажмите Dimensions на ленте.
 Dimension type => Тип размера
-The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Кнопка Dimensions дальше сразу ставит размеры этого типа. Сменить тип: стрелка под кнопкой. Убрать размеры: Connection Templates → «Добавить размеры».
+The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions, select them in the view and delete them. => Кнопка Dimensions дальше сразу ставит размеры этого типа. Сменить тип: стрелка под кнопкой. Убрать размеры: выделите их на виде и удалите.
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Размеры болтов этого узла поставить нельзя: он построен старой версией. Откройте узел через Edit Connection, нажмите ОК, затем добавьте размеры ещё раз.
 # ---- v121 ----
 Plate clears the column stiffeners beside it: free => Пластина не задевает рёбра колонны рядом: запас

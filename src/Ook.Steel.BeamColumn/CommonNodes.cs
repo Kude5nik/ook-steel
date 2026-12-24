@@ -97,7 +97,7 @@ namespace Ook.Steel.BeamColumn
             }
             var res = new List<CommonPlan> { k1, k2, k3, k4, k5 }; if (on.Count != 2) return res;
             // two beams meet on the column (Pavel 2026-12-24, ridge): joined by end plates, or each on its half of the cap plate
-            k5.View = view.On(true); var k5s = New(K5s, k5.Why != null && k5.Parts.Count == 0 && !Pair(on, "CapTwoEnds") ? k5.Why : null); k5s.View = view.On(false);
+            k5.View = view.On(true); var k5s = New(K5s, on.Count + web.Count < n ? k5.Why : Pair(on, "CapTwoEnds") ? null : "The two main beams do not meet on the column: " + Why(doc, T("CapTwoEnds"), sets[on[0]])); k5s.View = view.On(false);
             if (k5s.Why == null) { k5s.Add(on[0], T("CapTwoEnds")); foreach (int i in web) Put(k5s, i, null, "FinPlateWeb"); }
             res.Add(k5s); return res;
         }

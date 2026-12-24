@@ -457,8 +457,7 @@ Already had a connection => Węzeł już istniał
 New connections: => Nowe węzły:
 Shown for the first place. Every place is checked before building; Auto values are taken from its own members. => Pokazano dla pierwszego miejsca. Każde miejsce jest sprawdzane przed utworzeniem; wartości Auto pochodzą z jego własnych elementów.
 Close => Zamknij
-Connection Manager => Szablony węzłów
-Connection Templates => Szablony węzłów
+Connection Manager => Menedżer węzłów
 Export templates… => Eksportuj szablony…
 Import templates… => Importuj szablony…
 Only connections selected in the model => Tylko węzły zaznaczone w modelu
@@ -1344,7 +1343,7 @@ Check all connections => Sprawdź wszystkie węzły
 Check all connections again => Sprawdź ponownie wszystkie węzły
 Colours them in the open view: green, yellow, red => Koloruje je w otwartym widoku: zielony, żółty, czerwony
 Switch off the check colours => Wyłącz kolory sprawdzania
-To remove the colours, open Connection Templates again. => Aby usunąć kolory, otwórz ponownie Connection Templates.
+To remove the colours, open Connection Manager again. => Aby usunąć kolory, otwórz ponownie Connection Manager.
 Terms of use => Warunki użytkowania
 The plugin checks only the detailing: edge distances, bolt spacing, weld legs. Verify the resistance of the connection by calculation. => Wtyczka sprawdza tylko konstruowanie: odległości od krawędzi, rozstaw śrub, boki spoin. Nośność węzła sprawdź obliczeniowo.
 Ook Steel is made to make the work of a designer easier and faster. The plugin is free and may be used without limits, also in commercial projects. It may be sold or included in commercial products only with the author's permission. => Ook Steel powstał, aby ułatwić i przyspieszyć pracę projektanta. Wtyczka jest bezpłatna i można jej używać bez ograniczeń, także w projektach komercyjnych. Sprzedaż lub włączenie do produktów komercyjnych tylko za zgodą autora.
@@ -1408,7 +1407,7 @@ There is nothing to dimension in this view: no bolted plates or angles are seen 
 Dimensions are added to the open view. Open a view made with Node Views (not the 3D one) and press the button again. => Wymiary są dodawane w otwartym widoku. Otwórz widok utworzony przez Node Views (nie 3D) i naciśnij przycisk ponownie.
 Dimensions: open a view, then press Dimensions on the ribbon. => Wymiary: otwórz widok, potem naciśnij Dimensions na wstążce.
 Dimension type => Typ wymiaru
-The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Przycisk Dimensions będzie odtąd używał tego typu. Zmiana typu: strzałka pod przyciskiem. Usunięcie wymiarów: Connection Templates → „Dodaj wymiary”.
+The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions, select them in the view and delete them. => Przycisk Dimensions będzie odtąd używał tego typu. Zmiana typu: strzałka pod przyciskiem. Usunięcie wymiarów: zaznacz je w widoku i usuń.
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Śruby tego węzła pochodzą ze starszej wersji i nie można ich zwymiarować. Otwórz węzeł przez Edit Connection, naciśnij OK, a potem dodaj wymiary ponownie.
 # ---- v121 ----
 Plate clears the column stiffeners beside it: free => Blacha poza sąsiednimi żebrami słupa: zapas

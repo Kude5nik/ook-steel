@@ -314,6 +314,14 @@ namespace Ook.Steel.Core.UI
             // bolts and welds: better not covered
             var marks = _items.Where(i => !i.Member && (i.Kind == K.Dot || i.FillA >= 1 && i.Fill || i.Kind == K.Tri && i.FillA >= 1))
                 .Select(i => (x: (i.X1 - vx) * k, y: (i.Y1 - vy) * k, w: (i.X2 - i.X1) * k, h: (i.Y2 - i.Y1) * k)).ToList();
+            // plate outlines: a label across one hides the edge and is hard to read (Pavel 2026-12-24)
+            var edges = new List<(double x, double y, double w, double h)>();
+            foreach (var i in _items.Where(i => !i.Member && i.Sw >= 1.5 && (i.Kind == K.Rect || i.Kind == K.Line)))
+            {
+                double ax = (Math.Min(i.X1, i.X2) - vx) * k, ay = (Math.Min(i.Y1, i.Y2) - vy) * k, bx = (Math.Max(i.X1, i.X2) - vx) * k, by = (Math.Max(i.Y1, i.Y2) - vy) * k;
+                if (i.Kind == K.Rect) { edges.Add((ax, ay - 1, bx - ax, 2)); edges.Add((ax, by - 1, bx - ax, 2)); edges.Add((ax - 1, ay, 2, by - ay)); edges.Add((bx - 1, ay, 2, by - ay)); }
+                else if (bx - ax < 1 || by - ay < 1) edges.Add((ax - 1, ay - 1, bx - ax + 2, by - ay + 2));
+            }
             var all = new List<Tagged>(); var valued = new HashSet<string>();
             foreach (var d in _dims.Where(d => d.Key != ""))
             {
@@ -338,6 +346,7 @@ namespace Ook.Steel.Core.UI
             {
                 double c = 0;
                 foreach (var m in marks) c += 0.5 * Common(x, y, l.W, l.H, m.x, m.y, m.w, m.h);
+                foreach (var m in edges) c += 1.0 * Common(x, y, l.W, l.H, m.x, m.y, m.w, m.h);
                 foreach (var d in _dims)
                     if (d.Key != "") c += (d == l.D ? 0.8 : 1.2) * Common(x, y, l.W, l.H, Math.Min(d.X1, d.X2) - 0.5, Math.Min(d.Y1, d.Y2) - 0.5, Math.Abs(d.X2 - d.X1) + 1, Math.Abs(d.Y2 - d.Y1) + 1);
                 return c + 0.9 * Math.Sqrt((x - l.X0) * (x - l.X0) + (y - l.Y0) * (y - l.Y0));
@@ -346,9 +355,9 @@ namespace Ook.Steel.Core.UI
             {
                 Default(l); double best = double.MaxValue, bx = l.X0, by = l.Y0;
                 for (int i = -10; i <= 10; i++)
-                    for (int j = -8; j <= 8; j++)
+                    for (int j = -16; j <= 16; j++)
                     {
-                        double x = l.X0 + 5 * i, y = l.Y0 + 4 * j, c = 50 * Hard(l, x, y) + Soft(l, x, y);
+                        double x = l.X0 + 5 * i, y = l.Y0 + 2 * j, c = 50 * Hard(l, x, y) + Soft(l, x, y);
                         if (c < best - 1e-6) { best = c; bx = x; by = y; }
                     }
                 l.X = bx; l.Y = by;

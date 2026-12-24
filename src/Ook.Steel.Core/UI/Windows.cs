@@ -296,7 +296,7 @@ namespace Ook.Steel.Core.UI
                 Lang.T(replacing ? "Replace with:" : edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Lang.T(type.Title);
             if (host?.Step != null) Title = host.Step + " · " + Title;
             FontFamily = Look.Font; WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            var wa = SystemParameters.WorkArea; Width = Math.Min(1020, wa.Width - 16); Height = Math.Min(690, wa.Height - 16); MinWidth = 640; MinHeight = 420;
+            var wa = SystemParameters.WorkArea; Width = Math.Min(1180, wa.Width - 16); Height = Math.Min(740, wa.Height - 16); MinWidth = 640; MinHeight = 420;
 
             var root = new DockPanel { Margin = new Thickness(12) };
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
@@ -380,7 +380,7 @@ namespace Ook.Steel.Core.UI
             // left: dimension sketch (views with tabs) or the subtype picture
             // fixed width = the sketch: the tab row wraps instead of widening the left side (Pavel 2026-12-21: pictures on the left,
             // more room for the parameters)
-            double sw = Math.Max(300, Math.Min(520, Width - 470));
+            double sw = Math.Max(300, Math.Min(640, Width - 490));
             var left = new DockPanel { Margin = new Thickness(0, 0, 12, 0), Width = sw, HorizontalAlignment = HorizontalAlignment.Left };
             _views = (ctx != null && type is IMemberViews mv ? mv.DimViewsFor(ctx) : (type as IDimViews)?.DimViews) ?? new List<(string, Sketch)>();
             if (_views.Count > 0)

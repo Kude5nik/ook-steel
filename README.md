@@ -81,17 +81,17 @@ This button switches the welds of the open view on and off. In a 3D view it show
 
 This button colours columns, beams, plates, bolts and welds with view filters: by the role of each part (columns, beams, ribs, end plates and so on) or by section and thickness. You get the same colours in 3D views, plans and sections. Materials are not changed.
 
-## Connection Templates
+## Connection Manager
 
 **Check all connections** at the top of the window checks every connection again and colours its parts in the open view: green OK, yellow warnings, red errors. While the colours are shown, the window has a button to switch them off.
 
-You see every template with its connections. Here you can edit a template (all its connections are rebuilt), replace its connections with another type, select them, detach one from its template, rename or delete a template, and export or import templates to a file.
+You see every template with its connections. Here you can edit a template (all its connections are rebuilt), replace its connections with another type, select them, detach one from its template, rename or delete a template. The window shows only the actions that suit the selected line.
 
 **All connection types…** shows every connection type with its picture, one tab per category, without picking any members. Each card says how many such connections the model has.
 
 ## Schedules
 
-Press **Add schedule** at the top of **Connection Templates** and choose bolts, plates, angles (total length in metres, or every length) or welds. The menu shows which parts your own schedules already list, so nothing is counted twice; it looks at the content, so a renamed, edited or copied schedule is recognised too. The new schedules are ordinary Revit schedules in English: rename them, change columns, standards and names as you like.
+Press **Add schedule** at the top of **Connection Manager** and choose bolts, plates, angles (total length in metres, or every length) or welds. The menu shows which parts your own schedules already list, so nothing is counted twice; it looks at the content, so a renamed, edited or copied schedule is recognised too. The new schedules are ordinary Revit schedules in English: rename them, change columns, standards and names as you like.
 
 Plates, angles, bolts and welds share the same parameters, so they fit in ordinary Revit schedules:
 

@@ -697,7 +697,7 @@ namespace Ook.Steel.Core
                 MainInstruction = Lang.T("Connection status"),
                 MainContent = msg,
                 ExpandedContent = lines.Count == 0 ? Lang.T("No warnings.") : string.Join("\n", lines.Take(40)) + (lines.Count > 40 ? "\n…" : ""),
-                FooterText = (can ? Lang.T("To remove the colours, open Connection Templates again.") + " " : "") + Lang.T("Parameters") + ": " + ShopParams.StatusName + ", " + ShopParams.MarkName
+                FooterText = (can ? Lang.T("To remove the colours, open Connection Manager again.") + " " : "") + Lang.T("Parameters") + ": " + ShopParams.StatusName + ", " + ShopParams.MarkName
             };
             rep.Show();
             return Result.Succeeded;

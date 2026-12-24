@@ -26,8 +26,9 @@ namespace Ook.Steel.Core.UI
             Title = Lang.T("All connection types"); FontFamily = Look.Font; ResizeMode = ResizeMode.CanResize;
             var wa = SystemParameters.WorkArea;
             MinWidth = Math.Min(2 * CardW + 60, wa.Width - 16); MinHeight = 360;
-            Width = Math.Max(MinWidth, Math.Min(3 * CardW + 70, wa.Width - 16)); Height = Math.Max(MinHeight, Math.Min(800, wa.Height - 16));
+            Width = Math.Max(MinWidth, Math.Min(3 * CardW + 104, wa.Width - 16)); Height = Math.Max(MinHeight, Math.Min(800, wa.Height - 16));
             var tabs = new TabControl { Margin = new Thickness(8) };
+            var cards = new List<(IConnectionType t, Border card)>();
             foreach (var g in Registry.Types.Values.GroupBy(t => t.Kind.Split('.')[0]))
             {
                 var wrap = new WrapPanel { Margin = new Thickness(8) };
@@ -55,7 +56,8 @@ namespace Ook.Steel.Core.UI
                         row.Children.Add(sel);
                     }
                     sp.Children.Add(row);
-                    wrap.Children.Add(new Border { Child = sp, Margin = new Thickness(6), Padding = new Thickness(8), Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(0xc8, 0xcd, 0xd5)), BorderThickness = new Thickness(1) });
+                    var card = new Border { Child = sp, Margin = new Thickness(6), Padding = new Thickness(8), Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(0xc8, 0xcd, 0xd5)), BorderThickness = new Thickness(1) };
+                    cards.Add((t, card)); wrap.Children.Add(card);
                 }
                 int total = g.Sum(t => inModel.TryGetValue(t.Kind, out var c) ? c : 0);
                 tabs.Items.Add(new TabItem
@@ -66,7 +68,21 @@ namespace Ook.Steel.Core.UI
             }
             var root = new DockPanel();
             var close = new Button { Content = Lang.T("Close"), Padding = new Thickness(14, 4, 14, 4), IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(8, 0, 12, 10) };
-            DockPanel.SetDock(close, Dock.Bottom); root.Children.Add(close); root.Children.Add(tabs);
+            DockPanel.SetDock(close, Dock.Bottom); root.Children.Add(close);
+            // all, pinned or rigid, as on the cards of the beam (Pavel 2026-12-24)
+            var bar = new WrapPanel { Margin = new Thickness(16, 10, 12, 0) }; var filters = new List<System.Windows.Controls.Primitives.ToggleButton>();
+            foreach (var (text, value) in new[] { ("All types", (bool?)null), ("Pinned", false), ("Rigid", true) })
+            {
+                var tb = new System.Windows.Controls.Primitives.ToggleButton { Content = Lang.T(text) + " (" + cards.Count(c => value == null || Registry.IsRigid(c.t) == value) + ")", IsChecked = value == null,
+                    Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 0, 4, 0), Focusable = false };
+                tb.Click += (s, e) =>
+                {
+                    foreach (var o in filters) o.IsChecked = o == tb;
+                    foreach (var c in cards) c.card.Visibility = value == null || Registry.IsRigid(c.t) == value ? Visibility.Visible : Visibility.Collapsed;
+                };
+                filters.Add(tb); bar.Children.Add(tb);
+            }
+            DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar); root.Children.Add(tabs);
             Content = root;
         }
     }

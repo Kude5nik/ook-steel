@@ -35,7 +35,7 @@ namespace Ook.Steel.Core.UI
         {
             _load = load; _act = act; _selected = selectedInModel; int picked = _selected();
             Look.OwnByRevit(this);
-            Title = Lang.T("Connection Templates"); FontFamily = Look.Font; Width = 780; Height = 580;
+            Title = Lang.T("Connection Manager"); FontFamily = Look.Font; Width = 780; Height = 580;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var root = new DockPanel { Margin = new Thickness(12) };
@@ -169,15 +169,15 @@ namespace Ook.Steel.Core.UI
         {
             var r = (_tree.SelectedItem as TreeViewItem)?.Tag as MgrRow;
             bool any = r != null && r.Count > 0;
-            _btn["select"].IsEnabled = any;
-            _btn["edit"].IsEnabled = r != null && r.IsTemplate && r.Count > 0;
-            _btn["replace"].IsEnabled = any && !r.Orphans;
-            _btn["detach"].IsEnabled = any && r.IsTemplate;
-            _btn["rename"].IsEnabled = r != null && r.IsTemplate;
-            _btn["delete"].IsEnabled = r != null && r.IsTemplate && r.Count == 0;
-            _btn["remove"].IsEnabled = any || r == null && Only;   // no line picked: all connections selected in the model
-            foreach (var k in new[] { "select", "edit", "replace", "detach", "rename", "delete" })
-                _btn[k].Visibility = r != null && r.Orphans && k != "select" ? Visibility.Collapsed : Visibility.Visible;
+            // only the actions that suit the line are shown (Pavel 2026-12-24)
+            void Show(string key, bool on) => _btn[key].Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            Show("select", any);
+            Show("edit", any && r.IsTemplate);
+            Show("replace", any && !r.Orphans);
+            Show("detach", any && r.IsTemplate);
+            Show("rename", r != null && r.IsTemplate);
+            Show("delete", r != null && r.IsTemplate && r.Count == 0);
+            Show("remove", any || r == null && Only);   // no line picked: all connections selected in the model
             _info.Text = r == null && Only ? Lang.T("Select a line on the left, or delete all connections selected in the model.")
                 : r == null ? Lang.T("Select a line on the left.")
                 : r.Orphans ? Lang.T("A beam or column of these connections was deleted. Their plates, bolts and welds are still in the model.")

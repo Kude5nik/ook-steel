@@ -457,8 +457,7 @@ Already had a connection => Assemblage déjà présent
 New connections: => Nouveaux assemblages :
 Shown for the first place. Every place is checked before building; Auto values are taken from its own members. => Affiché pour le premier emplacement. Chaque emplacement est vérifié avant la création ; les valeurs Auto viennent de ses propres éléments.
 Close => Fermer
-Connection Manager => Modèles d'assemblage
-Connection Templates => Modèles d'assemblage
+Connection Manager => Gestionnaire d'assemblages
 Export templates… => Exporter les modèles…
 Import templates… => Importer des modèles…
 Only connections selected in the model => Uniquement les assemblages sélectionnés dans le modèle
@@ -1344,7 +1343,7 @@ Check all connections => Vérifier tous les assemblages
 Check all connections again => Vérifier à nouveau tous les assemblages
 Colours them in the open view: green, yellow, red => Les colore dans la vue ouverte : vert, jaune, rouge
 Switch off the check colours => Désactiver les couleurs de contrôle
-To remove the colours, open Connection Templates again. => Pour enlever les couleurs, rouvrez Connection Templates.
+To remove the colours, open Connection Manager again. => Pour enlever les couleurs, rouvrez Connection Manager.
 Terms of use => Conditions d'utilisation
 The plugin checks only the detailing: edge distances, bolt spacing, weld legs. Verify the resistance of the connection by calculation. => Le plugin ne vérifie que les dispositions constructives : pinces, entraxes des boulons, côtés des soudures. Vérifiez la résistance de l'assemblage par le calcul.
 Ook Steel is made to make the work of a designer easier and faster. The plugin is free and may be used without limits, also in commercial projects. It may be sold or included in commercial products only with the author's permission. => Ook Steel est conçu pour faciliter et accélérer le travail du projeteur. Le plugin est gratuit et utilisable sans limites, y compris dans des projets commerciaux. Sa vente ou son intégration dans des produits commerciaux n'est possible qu'avec l'autorisation de l'auteur.
@@ -1408,7 +1407,7 @@ There is nothing to dimension in this view: no bolted plates or angles are seen 
 Dimensions are added to the open view. Open a view made with Node Views (not the 3D one) and press the button again. => Les cotes sont ajoutées à la vue ouverte. Ouvrez une vue créée avec Node Views (pas la vue 3D) et appuyez de nouveau sur le bouton.
 Dimensions: open a view, then press Dimensions on the ribbon. => Cotes : ouvrez une vue, puis appuyez sur Dimensions dans le ruban.
 Dimension type => Type de cote
-The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Le bouton Dimensions utilisera désormais ce type. Pour le changer : la flèche sous le bouton. Pour enlever les cotes : Connection Templates → « Ajouter des cotes ».
+The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions, select them in the view and delete them. => Le bouton Dimensions utilisera désormais ce type. Pour le changer : la flèche sous le bouton. Pour enlever les cotes : sélectionnez-les dans la vue et supprimez-les.
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Les boulons de cet assemblage viennent d'une ancienne version et ne peuvent pas être cotés. Ouvrez l'assemblage avec Edit Connection, appuyez sur OK, puis ajoutez de nouveau les cotes.
 # ---- v121 ----
 Plate clears the column stiffeners beside it: free => Platine dégagée des raidisseurs de poteau voisins : marge

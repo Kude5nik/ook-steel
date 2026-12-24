@@ -457,8 +457,7 @@ Already had a connection => Anschluss war bereits vorhanden
 New connections: => Neue Anschlüsse:
 Shown for the first place. Every place is checked before building; Auto values are taken from its own members. => Für die erste Stelle angezeigt. Jede Stelle wird vor dem Erstellen geprüft; Auto-Werte kommen von ihren eigenen Bauteilen.
 Close => Schließen
-Connection Manager => Anschlussvorlagen
-Connection Templates => Anschlussvorlagen
+Connection Manager => Anschlussmanager
 Export templates… => Vorlagen exportieren…
 Import templates… => Vorlagen importieren…
 Only connections selected in the model => Nur im Modell gewählte Anschlüsse
@@ -1344,7 +1343,7 @@ Check all connections => Alle Anschlüsse prüfen
 Check all connections again => Alle Anschlüsse erneut prüfen
 Colours them in the open view: green, yellow, red => Färbt sie in der offenen Ansicht: grün, gelb, rot
 Switch off the check colours => Prüffarben ausschalten
-To remove the colours, open Connection Templates again. => Zum Entfernen der Farben Connection Templates erneut öffnen.
+To remove the colours, open Connection Manager again. => Zum Entfernen der Farben Connection Manager erneut öffnen.
 Terms of use => Nutzungsbedingungen
 The plugin checks only the detailing: edge distances, bolt spacing, weld legs. Verify the resistance of the connection by calculation. => Das Plugin prüft nur die Konstruktion: Randabstände, Schraubenabstände, Nahtschenkel. Die Tragfähigkeit des Anschlusses rechnerisch nachweisen.
 Ook Steel is made to make the work of a designer easier and faster. The plugin is free and may be used without limits, also in commercial projects. It may be sold or included in commercial products only with the author's permission. => Ook Steel soll die Arbeit des Planers erleichtern und beschleunigen. Das Plugin ist kostenlos und darf ohne Einschränkungen genutzt werden, auch in kommerziellen Projekten. Verkauf oder Aufnahme in kommerzielle Produkte nur mit Erlaubnis des Autors.
@@ -1408,7 +1407,7 @@ There is nothing to dimension in this view: no bolted plates or angles are seen 
 Dimensions are added to the open view. Open a view made with Node Views (not the 3D one) and press the button again. => Maße werden in der offenen Ansicht gesetzt. Eine mit Node Views erstellte Ansicht (nicht 3D) öffnen und die Schaltfläche erneut drücken.
 Dimensions: open a view, then press Dimensions on the ribbon. => Maße: Ansicht öffnen, dann Dimensions in der Multifunktionsleiste drücken.
 Dimension type => Bemaßungstyp
-The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions: Connection Templates → Add dimensions. => Die Schaltfläche Dimensions verwendet ab jetzt diesen Typ. Typ ändern: Pfeil unter der Schaltfläche. Maße entfernen: Connection Templates → „Maße hinzufügen“.
+The button Dimensions uses this type from now on. To change it: the arrow under the button. To remove the dimensions, select them in the view and delete them. => Die Schaltfläche Dimensions verwendet ab jetzt diesen Typ. Typ ändern: Pfeil unter der Schaltfläche. Maße entfernen: in der Ansicht auswählen und löschen.
 The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press OK, then add the dimensions again. => Die Schrauben dieses Knotens stammen aus einer älteren Version und können nicht bemaßt werden. Den Knoten mit Edit Connection öffnen, OK drücken und die Maße erneut hinzufügen.
 # ---- v121 ----
 Plate clears the column stiffeners beside it: free => Blech frei von den Stützensteifen daneben: Abstand
