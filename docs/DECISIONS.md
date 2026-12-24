@@ -5,7 +5,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Current state (2026-12-23 18:20 Kyiv; update this section first)
 - Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
-- v122 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-24 04:25 Kyiv) and published on GitHub, `/mnt/project-files/code/deploy/v122/` (see "v122"). Run in 2027 only.
+- v125 = NEWEST, installed on HOME-PC for Revit 2022–2027 and published on GitHub (2026-12-24 18:00 Kyiv, commit 5346d9d of `SemkoPaulo/OokSteel`), `/mnt/project-files/code/deploy/v125/` (see "v125"). Run in 2027 only; Pavel's PC has only 2022 and 2027.
+- v122, was installed on HOME-PC for Revit 2022–2027 (2026-12-24 04:25 Kyiv) and published on GitHub, `/mnt/project-files/code/deploy/v122/` (see "v122"). Run in 2027 only.
 - v121, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 23:25 Kyiv) and published on GitHub, `/mnt/project-files/code/deploy/v121/` (see "v121" and "v121, third part"). Run in 2027 only.
 - v120, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 20:05 Kyiv), `/mnt/project-files/code/deploy/v120/`: v119 + weld schedule widths and the arrow under Dimensions (see "v120"). Run in 2022 only.
 - v119, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 Kyiv evening), `/mnt/project-files/code/deploy/v119/`: v118 + schedules and the ribbon button Dimensions (see "v119"). Run in 2022 only.
@@ -529,7 +530,7 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 - Results in Revit 2027: K1–K5 34 of 34 at the places of test 27, combinations 143 of 145 (the cause of the two, P1w under a cap plate already in the model, is fixed and rerun), RecommendTest 251 nodes without errors, slopes and ridge without errors. Not run in 2022–2026. Not tested: editing and deleting the new parts by hand, `ComboTest sizes` with K nodes.
 - Next: no new category (Pavel 24 Dec 08:07), fixes of the existing nodes go on in a new thread. Order of later categories: project memory, roadmap.
 
-## v125 (2026-12-24, same thread): built, NOT run in Revit, not installed. Contains v124
+## v125 (2026-12-24, same thread): run in Revit 2027, installed, published. Contains v124
 Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:47 Kyiv ("Делаем все").
 - **Plain words** (`Plain.cs`): a failed check says what has happened ("The nuts are too close to the beam web") and the numbers ("Free distance: 12 mm, needed at least 18 mm"). Only the display: `Check.Text` stays the English rule, because AutoSize, Recommend, Remedy and the subtypes compare it. `Lang.T` does it for every text with "Not met: ". A new check needs a line in `Plain.Heads`, or its own words are used.
 - **Three kinds**: ✖ Cannot be built (error), § Norm not met (`Check.Norm`, or a warning that names a norm), ▲ Advice. Colours still follow the level (red, yellow).
