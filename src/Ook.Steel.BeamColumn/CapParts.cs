@@ -229,6 +229,13 @@ namespace Ook.Steel.BeamColumn
                 }
                 return;
             }
+            // tapered column flanges: thinner at the tips, the welds inside them run along the slope
+            double taper = BuiltUp.ColTaper(t.C), root = BuiltUp.ColRootMore(t.C), midW = taper > 0 ? t.C.Col.Pair.Mid : 0;
+            double Tf(double fromWeb) => t.Tf - taper * (Math.Abs(fromWeb) - midW);
+            void Inside(XYZ a, XYZ b, XYZ side, XYZ o)
+            {
+                var (dir, sd, len) = BuiltUp.Along(a, b, side); Weld(doc, cap, a + o, dir, n, sd, len, kf, site, rec, notes);
+            }
             if (t.Cross)
             {
                 // flanges parallel to the beam, the web across it under the beam axis
@@ -236,8 +243,12 @@ namespace Ook.Steel.BeamColumn
                 foreach (int e in new[] { -1, 1 })
                 {
                     if (!inside) Along(e * hw, e, -hd, hd);
-                    Along(e * inner, -e, -hd, -t.Tw / 2 - rt); Along(e * inner, -e, t.Tw / 2 + rt, hd);
-                    if (e * t.Tw / 2 >= lo - 1 && e * t.Tw / 2 <= hi + 1) Across(e * t.Tw / 2, e, -inner + rt, inner - rt, false);
+                    foreach (var (a, b) in new[] { (-hd, -t.Tw / 2 - rt), (t.Tw / 2 + rt, hd) })
+                    {
+                        double x1 = Math.Max(a, lo), x2 = Math.Min(b, hi); if (x2 <= x1) continue;
+                        if (taper == 0) Along(e * inner, -e, a, b); else Inside(Q(x1, e * (hw - Tf(x1))), Q(x2, e * (hw - Tf(x2))), s.R * -e, XYZ.Zero);
+                    }
+                    if (e * t.Tw / 2 >= lo - 1 && e * t.Tw / 2 <= hi + 1) Across(e * t.Tw / 2, e, -inner + rt + root, inner - rt - root, false);
                 }
                 return;
             }
@@ -248,12 +259,13 @@ namespace Ook.Steel.BeamColumn
                 if (!inside && (outer || e < 0)) Across(e * hd, e, -hw + c, hw - c, true);
                 if (t.C.Box) continue;
                 double q = t.Tw / 2 + Math.Max(t.Rr, kf + 1);
-                Across(e * (hd - t.Tf), -e, -hw, -q, false); Across(e * (hd - t.Tf), -e, q, hw, false);
+                if (taper == 0) { Across(e * (hd - t.Tf), -e, -hw, -q, false); Across(e * (hd - t.Tf), -e, q, hw, false); continue; }
+                foreach (int d in new[] { -1, 1 }) Inside(Q(e * (hd - Tf(q)), d * q), Q(e * (hd - Tf(hw)), d * hw), s.A * -e, s.A * U.Ft(-e * s.M < 0 ? -e * lean : 0));
             }
             foreach (int e in new[] { -1, 1 })
             {
                 if (t.C.Box) { Along(e * hw, e, -hd + c, hd - c); continue; }
-                double x = hd - t.Tf - Math.Max(t.Rr, kf + 1) - lean;
+                double x = hd - t.Tf - root - Math.Max(t.Rr, kf + 1) - lean;
                 if (rib > 0) { Along(e * t.Tw / 2, e, -x, -rib); Along(e * t.Tw / 2, e, rib, x); }
                 else Along(e * t.Tw / 2, e, -x, x);
             }

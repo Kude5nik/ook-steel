@@ -144,7 +144,7 @@ namespace Ook.Steel.BeamColumn
             if (welds)
             {
                 var (g, t) = Seam(tanA, tfH);
-                if (g >= 1) p[Core.Families.WeldButtFamily.SizesKey] = Core.Families.WeldButtFamily.Size(g, t);
+                if (g >= 1) p[Core.Families.WeldButtFamily.SizesKey] = Core.Families.WeldButtFamily.Size(g, t, true);
                 L.Add(new Check(Severity.Info, "Haunch flange to the end plate and to the beam flange: full penetration welds, check them by calculation"));
             }
             return L;
@@ -203,7 +203,7 @@ namespace Ook.Steel.BeamColumn
                 try
                 {
                     var side = Uv * U.Ft(-HalfL(c) - webC); var (g, t) = Seam(tanA, tfH);
-                    var seam = g < 1 ? null : Place.WeldButt(doc, plate, C + side, Uv, Nx, -Up, bH, g, t, site); if (seam != null) rec.Parts.Add(seam.Id);
+                    var seam = g < 1 ? null : Place.WeldButt(doc, plate, C + side, Uv, Nx, -Up, bH, g, t, site, true); if (seam != null) rec.Parts.Add(seam.Id);
                     // at the far end, on the beam flange; the haunch flange is not wider than it
                     rec.Parts.Add(Place.Weld(doc, c.Beam, B + side, Uv, Vd, Ub, bH, kff, site).Id);
                 }

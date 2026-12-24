@@ -22,15 +22,16 @@ namespace Ook.Steel.Core.Families
         public const string SizesKey = "butt";
 
         static string Num(double mm) => Math.Round(mm, 1).ToString("0.#", CultureInfo.InvariantCulture);
-        public static string Size(double g, double t) => Num(g) + "x" + Num(t);
+        /// <summary>wedge: a triangle, the gap opens from 0 at the start to g at t (a square plate end that leans on the other part).</summary>
+        public static string Size(double g, double t, bool wedge = false) => Num(g) + "x" + Num(t) + (wedge ? "w" : "");
         public static string Name(string size) => Prefix + " " + size;
         public static bool IsButt(string familyName) => familyName != null && familyName.StartsWith(Prefix, StringComparison.Ordinal);
         static string CachePath(string size) => Path.Combine(Path.GetDirectoryName(WeldFamily.CachePath), Name(size) + ".rfa");
 
         /// <summary>Type (Shop/Site) for a gap and thickness, or null if the family is not loaded.</summary>
-        public static FamilySymbol Type(Document doc, double g, double t, bool site)
+        public static FamilySymbol Type(Document doc, double g, double t, bool site, bool wedge = false)
         {
-            var f = FamilyService.Find(doc, new[] { Name(Size(g, t)) });
+            var f = FamilyService.Find(doc, new[] { Name(Size(g, t, wedge)) });
             if (f == null) return null;
             var s = FamilyService.Symbols(f).FirstOrDefault(x => x.Name == (site ? "Site" : "Shop")) ?? FamilyService.Symbols(f).First();
             if (!s.IsActive) s.Activate();
@@ -47,20 +48,20 @@ namespace Ook.Steel.Core.Families
         static void Ensure(Document doc, string size)
         {
             if (FamilyService.Find(doc, new[] { Name(size) }) != null) return;
-            var gt = size.Split('x');
+            bool wedge = size.EndsWith("w", StringComparison.Ordinal); var gt = size.TrimEnd('w').Split('x');
             if (gt.Length != 2 || !double.TryParse(gt[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var g)
                 || !double.TryParse(gt[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var t) || g < 1 || t < 1) return;
             try
             {
                 var path = CachePath(size);
-                FamilyService.LoadBuilt(doc, path, "Load butt weld family", () => FamilyService.Find(doc, new[] { Name(size) }), () => Build(doc.Application, path, g, t));
+                FamilyService.LoadBuilt(doc, path, "Load butt weld family", () => FamilyService.Find(doc, new[] { Name(size) }), () => Build(doc.Application, path, g, t, wedge));
             }
             catch (Exception ex) { Log.Write("Butt weld family " + Name(size) + ": " + ex); }
         }
 
-        static void Build(Application app, string path, double g, double th)
+        static void Build(Application app, string path, double g, double th, bool wedge)
         {
-            Log.Write($"Building butt weld family {U.F(g)} x {U.F(th)}");
+            Log.Write($"Building butt weld family {U.F(g)} x {U.F(th)}{(wedge ? ", wedge" : "")}");
             var fd = WeldFamily.NewDoc(app);
             try
             {
@@ -79,9 +80,9 @@ namespace Ook.Steel.Core.Families
                     var matId = WeldFamily.Metal(fd);
                     var sp = SketchPlane.Create(fd, Plane.CreateByNormalAndOrigin(XYZ.BasisX, XYZ.Zero));
                     double y = U.Ft(th), z = U.Ft(g);
-                    var q = new[] { XYZ.Zero, new XYZ(0, y, 0), new XYZ(0, y, z), new XYZ(0, 0, z) };
+                    var q = wedge ? new[] { XYZ.Zero, new XYZ(0, y, 0), new XYZ(0, y, z) } : new[] { XYZ.Zero, new XYZ(0, y, 0), new XYZ(0, y, z), new XYZ(0, 0, z) };
                     var loop = new CurveArray();
-                    for (int i = 0; i < 4; i++) loop.Append(Line.CreateBound(q[i], q[(i + 1) % 4]));
+                    for (int i = 0; i < q.Length; i++) loop.Append(Line.CreateBound(q[i], q[(i + 1) % q.Length]));
                     var prof = new CurveArrArray(); prof.Append(loop);
                     var ex1 = fd.FamilyCreate.NewExtrusion(true, prof, sp, U.Ft(100));
                     ex1.StartOffset = 0;

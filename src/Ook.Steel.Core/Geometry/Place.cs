@@ -537,9 +537,9 @@ namespace Ook.Steel.Core.Geometry
         /// <summary>Full penetration butt weld between the edge face of host (outward normal n) and a plate gMm away from it: a flat seam
         /// over the plate thickness tMm, from start (on the edge, at one plate face) along dir for lengthMm; side: from that plate face to
         /// the other one. Null when the family for this size is not loaded (see WeldButtFamily).</summary>
-        public static FamilyInstance WeldButt(Document doc, Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double lengthMm, double gMm, double tMm, bool site)
+        public static FamilyInstance WeldButt(Document doc, Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double lengthMm, double gMm, double tMm, bool site, bool wedge = false)
         {
-            var sym = WeldButtFamily.Type(doc, gMm, tMm, site);
+            var sym = WeldButtFamily.Type(doc, gMm, tMm, site, wedge);
             if (sym == null) return null;
             var mid = start + dir * Core.U.Ft(lengthMm / 2) + side * Core.U.Ft(tMm / 2);
             var face = GeoUtil.FaceAt(host, n, mid, Core.U.Ft(2)) ?? throw new OokException($"Host face for weld not found on element {Ids.Value(host.Id)}.");

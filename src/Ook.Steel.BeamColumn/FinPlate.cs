@@ -1249,14 +1249,15 @@ namespace Ook.Steel.BeamColumn
             double at = U.Mm((c.Pc - g.Pw).DotProduct(c.Up)), reach = c.ColOutstand;
             var r = new RibCtx { Up = true, Dn = true, Lo = at + c.yBot, Hi = at + c.yTop, Out = reach, Base = U.Mm((g.Low(g.X0, 0) - g.Pw).DotProduct(c.Up)) };
             // a stiffener of the main beams that stands in for a flange plate lies a little inside of it: the web plate ends at that stiffener
-            const double Near = 60; double top = r.Hi, bot = r.Lo;
+            const double Near = 60; double top = r.Hi, bot = r.Lo, low = Math.Max(U.Mm((g.Low(g.X0, 0) - g.Pw).DotProduct(c.Up)), U.Mm((g.Low(g.X0 + reach, 0) - g.Pw).DotProduct(c.Up))), high = low + g.He;
             foreach (var (e, _) in Neighbours.Ribs(doc, c.Column.Id))
             {
                 var (mn, mx) = GeoUtil.Extents(e, g.Pw, g.Ux, c.Up, g.Nv); if (mn[0] > mx[0]) continue;
                 double lo = U.Mm(mn[1]), hi = U.Mm(mx[1]);
                 if (hi - lo > 45 || U.Mm(mx[0]) < reach * 0.6 || U.Mm(mn[0]) > reach * 0.4 || U.Mm(mn[2]) > 0 || U.Mm(mx[2]) < 0) continue;   // upright, inclined or on the other side of the web
-                if (lo < r.Hi - 0.5 && hi > top - Near) { r.Hi = lo; Neighbours.Claim(e); }
-                else if (hi > r.Lo + 0.5 && lo < bot + Near) { r.Lo = hi; Neighbours.Claim(e); }
+                // also one further inside, when the main beams are shallower: above or below the bolted part (Pavel's model 2026-12-24)
+                if (lo < r.Hi - 0.5 && (hi > top - Near || lo > high - 1)) { r.Hi = lo; Neighbours.Claim(e); }
+                else if (hi > r.Lo + 0.5 && (lo < bot + Near || hi < low + 1)) { r.Lo = hi; Neighbours.Claim(e); }
             }
             return r;
         }
