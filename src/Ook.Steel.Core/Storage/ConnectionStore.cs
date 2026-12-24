@@ -97,7 +97,7 @@ namespace Ook.Steel.Core.Storage
         /// <summary>Writes the record: the main element and two spare ones get everything, other parts get the id.</summary>
         public static void Save(Document doc, ConnectionRecord r, Element main)
         {
-            var sc = GetSchema(); int spare = 0;
+            var sc = GetSchema(); int spare = 0; if (doc.Equals(_doc)) _dirty.UnionWith(r.Parts);
             var parts = r.Parts.Distinct().Where(id => doc.GetElement(id) != null).ToList();
             r.State[IdsKey] = Join(parts);
             foreach (var id in parts)
@@ -121,6 +121,7 @@ namespace Ook.Steel.Core.Storage
         static void Update(Document doc, ConnectionRecord r, string field, string value)
         {
             var sc = Schema.Lookup(SchemaGuid); if (sc == null) return;
+            if (doc.Equals(_doc)) _dirty.UnionWith(r.Parts);
             foreach (var id in r.Parts)
             {
                 var e = doc.GetElement(id); if (e == null) continue;
@@ -145,6 +146,47 @@ namespace Ook.Steel.Core.Storage
             return ent.IsValid() ? ent.Get<string>(FId) : null;
         }
 
+        // ---- what was read before: a model with many nodes has thousands of parts, and one build asks for the connections several times ----
+        sealed class Mark { public string Id, Role, Kind, Params, State, Members; }
+        static readonly Dictionary<ElementId, Mark> _read = new Dictionary<ElementId, Mark>();
+        /// <summary>Parts written by the plugin since they were read: a rolled back transaction tells nobody, so they are read again.</summary>
+        static readonly HashSet<ElementId> _dirty = new HashSet<ElementId>();
+        static Document _doc; static bool _watched;
+
+        /// <summary>Marks are kept between two calls only while the changes of the model are watched (EditWatch).</summary>
+        internal static void Watch(bool on) { _watched = on; _read.Clear(); _dirty.Clear(); _doc = null; }
+
+        /// <summary>The model has changed: what was read of the changed elements no longer counts.</summary>
+        internal static void Forget(Document doc, Autodesk.Revit.DB.Events.DocumentChangedEventArgs e)
+        {
+            if (_doc == null || !doc.Equals(_doc)) return;
+            if (e.Operation != Autodesk.Revit.DB.Events.UndoOperation.TransactionCommitted) { _read.Clear(); _dirty.Clear(); return; }
+            foreach (var id in e.GetModifiedElementIds().Concat(e.GetAddedElementIds()).Concat(e.GetDeletedElementIds())) _read.Remove(id);
+        }
+
+        static Mark MarkOf(Element e, Schema sc)
+        {
+            var ent = e.GetEntity(sc); if (!ent.IsValid()) return null;
+            var m = new Mark { Id = ent.Get<string>(FId), Role = ent.Get<string>(FRole), Kind = ent.Get<string>(FKind) };
+            if (Carries(m.Role)) { m.Params = ent.Get<string>(FParams); m.State = ent.Get<string>(FState); m.Members = ent.Get<string>(FMembers); }
+            return m;
+        }
+
+        static IEnumerable<(ElementId id, Mark mark)> Marks(Document doc, Schema sc)
+        {
+            bool keep = _watched && !doc.IsLinked;
+            if (keep && !doc.Equals(_doc)) { _read.Clear(); _dirty.Clear(); _doc = doc; }
+            // inside a transaction nothing is kept: it may be rolled back
+            bool store = keep && !doc.IsModifiable;
+            foreach (var id in new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).ToElementIds())
+            {
+                if (keep && !_dirty.Contains(id) && _read.TryGetValue(id, out var m)) { yield return (id, m); continue; }
+                m = MarkOf(doc.GetElement(id), sc); if (m == null) continue;
+                if (store) { _read[id] = m; _dirty.Remove(id); }
+                yield return (id, m);
+            }
+        }
+
         public static ConnectionRecord Load(Document doc, string connId) => Read(doc, connId).FirstOrDefault();
 
         /// <summary>Every connection in the model (from the main parts).</summary>
@@ -154,24 +196,23 @@ namespace Ook.Steel.Core.Storage
         {
             using var lap = Prof.Step(only == null ? "* all connections read" : "* one connection read");
             var sc = Schema.Lookup(SchemaGuid); var res = new List<ConnectionRecord>(); if (sc == null) return res;
-            var parts = new Dictionary<string, List<ElementId>>(); var heads = new Dictionary<string, List<(ElementId id, bool main, Entity ent)>>();
-            foreach (var e in new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).ToElements())
+            var parts = new Dictionary<string, List<ElementId>>(); var heads = new Dictionary<string, List<(ElementId id, bool main, Mark mark)>>();
+            foreach (var (part, mark) in Marks(doc, sc))
             {
-                var ent = e.GetEntity(sc); if (!ent.IsValid()) continue;
-                var id = ent.Get<string>(FId); if (only != null && id != only) continue;
-                if (!parts.TryGetValue(id, out var l)) { parts[id] = l = new List<ElementId>(); heads[id] = new List<(ElementId, bool, Entity)>(); }
-                l.Add(e.Id);
-                var role = ent.Get<string>(FRole); if (Carries(role)) heads[id].Add((e.Id, role == "main", ent));
+                var id = mark.Id; if (only != null && id != only) continue;
+                if (!parts.TryGetValue(id, out var l)) { parts[id] = l = new List<ElementId>(); heads[id] = new List<(ElementId, bool, Mark)>(); }
+                l.Add(part);
+                if (Carries(mark.Role)) heads[id].Add((part, mark.Role == "main", mark));
             }
             foreach (var kv in heads)
             {
                 // the original among copies: its own id is in its list. No list (older connections, ids changed by worksharing): every part belongs to it
                 ConnectionRecord best = null; List<ElementId> ids = null;
-                foreach (var (id, main, ent) in kv.Value.OrderByDescending(h => h.main))
+                foreach (var (id, main, mark) in kv.Value.OrderByDescending(h => h.main))
                 {
-                    var state = ParamSet.Parse(ent.Get<string>(FState)); var own = Split(state.S(IdsKey)); bool original = own.Contains(id);
+                    var state = ParamSet.Parse(mark.State); var own = Split(state.S(IdsKey)); bool original = own.Contains(id);
                     if (best != null && !original) continue;
-                    best = new ConnectionRecord { Id = kv.Key, Kind = ent.Get<string>(FKind), Params = ParamSet.Parse(ent.Get<string>(FParams)), State = state, Members = Split(ent.Get<string>(FMembers)), FromSpare = !main };
+                    best = new ConnectionRecord { Id = kv.Key, Kind = mark.Kind, Params = ParamSet.Parse(mark.Params), State = state, Members = Split(mark.Members), FromSpare = !main };
                     if (original) { ids = own; break; }
                 }
                 if (best == null) continue;
@@ -188,11 +229,8 @@ namespace Ook.Steel.Core.Storage
         {
             var sc = Schema.Lookup(SchemaGuid); var res = new List<string>();
             if (sc == null) return res;
-            foreach (var e in new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).ToElements())
-            {
-                var ent = e.GetEntity(sc);
-                if (ent.IsValid() && Carries(ent.Get<string>(FRole)) && Split(ent.Get<string>(FMembers)).Contains(member)) res.Add(ent.Get<string>(FId));
-            }
+            foreach (var (_, mark) in Marks(doc, sc))
+                if (Carries(mark.Role) && Split(mark.Members).Contains(member)) res.Add(mark.Id);
             return res.Distinct().ToList();
         }
     }

@@ -165,6 +165,7 @@ namespace Ook.Steel.Core
             var mark = new Highlight(uidoc);
             try
             {
+                Adopt.All(doc);
                 var list = types.ToList();
                 var prompts = list[0].MemberPrompts;
                 var members = new List<Element>();
@@ -199,7 +200,9 @@ namespace Ook.Steel.Core
                     got[slot] = e;
                     mark.Show(got.Where(g => g != null));
                 }
-                members.AddRange(got); CheckGroups(doc, members);
+                members.AddRange(got);
+                if (AskConnected(uidoc, members, mark) is Result answered) return answered;
+                CheckGroups(doc, members);
                 var ctxs = new Dictionary<IConnectionType, object>();
                 var reasons = new Dictionary<IConnectionType, string>();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -211,7 +214,7 @@ namespace Ook.Steel.Core
                     }
                 Log.Write($"Analysis: {list.Count} types, {clock.ElapsedMilliseconds} ms");
                 if (ctxs.Count == 0)
-                    throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
+                    throw new OokException("No connection type fits these members:\n\n" + Why(reasons));
                 mark.Show(members);
                 var built = Built(doc, members[0].Id); var notes = new Dictionary<IConnectionType, string>();
                 foreach (var t in ctxs.Keys.ToList()) TellBeside(doc, t, ctxs[t], built, reasons, notes);
@@ -243,6 +246,21 @@ namespace Ook.Steel.Core
             catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
             catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
             finally { mark.Dispose(); }
+        }
+
+        /// <summary>The members have a connection already: a second one would stand in the first (Pavel 2026-12-24). null: build another one all the same.</summary>
+        static Result? AskConnected(UIDocument uidoc, IList<Element> members, Highlight mark)
+        {
+            var doc = uidoc.Document; if (members.Count < 2) return null;
+            var old = ConnectionStore.All(doc).FirstOrDefault(r => r.Members.Count > 1 && r.Members[0] == members[0].Id && r.Members.Contains(members[1].Id)); if (old == null) return null;
+            mark.Show(old.Parts.Concat(old.Members).Select(doc.GetElement));
+            string name = old.Params.S(NodeTypes.TypeKey) is string t && t != "" ? t : Registry.Code(old.Kind) ?? old.Kind;
+            var td = new TaskDialog("Ook") { MainInstruction = Lang.T("These members already have a connection") + ": " + name, CommonButtons = TaskDialogCommonButtons.Cancel };
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Edit or replace it"));
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Build one more connection"), Lang.T("The first one stays: the parts of the two can overlap."));
+            var a = td.Show();
+            if (a == TaskDialogResult.CommandLink2) return null;
+            return a == TaskDialogResult.CommandLink1 ? Edit(uidoc, old, mark) : Result.Cancelled;
         }
 
         /// <summary>Mass placement: one subtype and one set of values (or a template) for many places. Values marked Auto are
@@ -289,7 +307,7 @@ namespace Ook.Steel.Core
                 }
             Log.Write($"Analysis: {sets.Count} places, {list.Count} types, {clock.ElapsedMilliseconds} ms");
             if (reasons.Count == list.Count)
-                throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons.Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
+                throw new OokException("No connection type fits these members:\n\n" + Why(reasons));
             var known = NodeTypes.Suitable(doc, sets);
         choose:
             mark.Show(sets.SelectMany(m => m));
@@ -355,7 +373,8 @@ namespace Ook.Steel.Core
             }
 
             mark.Clear();
-            int done = 0; var connected = new HashSet<string>(); var failed = new List<string>(); string rebuilt = null;
+            int done = 0; var connected = new HashSet<string>(); var failed = new List<string>(); string rebuilt = null; bool stopped = false;
+            using (var progress = ready.Count > 1 && !Quiet ? new ProgressWindow(ready.Count, "Building connections") : null)
             using (var tg = new TransactionGroup(doc, "Ook: " + type.Title + " ×" + ready.Count))
             {
                 tg.Start();
@@ -364,8 +383,11 @@ namespace Ook.Steel.Core
                 using (NodeTypes.Hold(doc))
                 try
                 {
-                    foreach (var (m, p, beams) in ready)
+                    for (int i = 0; i < ready.Count; i++)
                     {
+                        if (progress?.StopRequested == true) { stopped = true; break; }
+                        progress?.Report(i, i + " / " + ready.Count);
+                        var (m, p, beams) = ready[i];
                         try { Run(doc, type, m, p, null, type.Title); done++; connected.UnionWith(beams); }
                         catch (OokException ex) { failed.Add(Pairs.Where(m) + ": " + Lang.T(ex.Message)); }
                         catch (Exception ex) { Log.Write(ex.ToString()); failed.Add(Pairs.Where(m) + ": " + ex.Message); }
@@ -378,7 +400,7 @@ namespace Ook.Steel.Core
                 BatchNotes.Clear(); BatchNotes.AddRange(notes);
             }
 
-            var msg = (Registry.Code(type.Kind) is string code ? code + " · " : "") + Lang.T(type.Title) + "\n" + Lang.T("Connections built") + ": " + done + "\n" + Lang.T("Beams connected") + ": " + connected.Count + " / " + sets.Count;
+            var msg = (Registry.Code(type.Kind) is string code ? code + " · " : "") + Lang.T(type.Title) + "\n" + Lang.T("Connections built") + ": " + done + "\n" + Lang.T("Beams connected") + ": " + connected.Count + " / " + sets.Count + (stopped ? "\n" + Lang.T("Stopped by the user, the rest is unchanged.") : "");
             var lines = skipped.Concat(failed).ToList();
             if (lines.Count > 0) msg += "\n\n" + Lang.T("Skipped") + ":\n" + string.Join("\n", lines.Take(30)) + (lines.Count > 30 ? "\n…" : "");
             if (notFit.Count > 0) msg += "\n\n" + Lang.T("The subtype does not fit these beams, they stay as they were") + ":\n" + string.Join("\n", notFit.Take(15).Select(Pairs.Where)) + (notFit.Count > 15 ? "\n…" : "");
@@ -495,7 +517,7 @@ namespace Ook.Steel.Core
             }
             Log.Write($"Analysis: {n} beams at one column, {list.Count} types, {clock.ElapsedMilliseconds} ms");
             if (ctxs.All(x => x.Count == 0))
-                throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons[0].Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));
+                throw new OokException("No connection type fits these members:\n\n" + Why(reasons[0]));
 
             var built = Built(doc, sets[0][0].Id);
             if (!asked)
@@ -633,6 +655,10 @@ namespace Ook.Steel.Core
             return Result.Succeeded;
         }
 
+        /// <summary>Why no type fits: an equal reason is told once, with the types it holds for (Pavel 2026-12-24: 48 lines before).</summary>
+        static string Why(IDictionary<IConnectionType, string> reasons) => string.Join("\n", reasons.GroupBy(kv => kv.Value).OrderByDescending(g => g.Count()).Select(g =>
+            "• " + Lang.T(g.Key) + (g.Count() == reasons.Count ? "" : g.Count() == 1 ? " (" + (Registry.Code(g.First().Key.Kind) ?? Lang.T(g.First().Key.Title)) + ")" : " (" + string.Join(", ", g.Select(kv => Registry.Code(kv.Key.Kind) ?? Lang.T(kv.Key.Title)).Take(12)) + (g.Count() > 12 ? ", …" : "") + ")")));
+
         /// <summary>Builds the connections of CreateEach inside the open group. bad: position in the list → overlaps or the reason why it was not built.</summary>
         internal static (Dictionary<int, List<string>> bad, List<string> advice, int failed) BuildEach(Document doc, List<(IList<Element> m, Pick pick)> todo, string node = null)
         {
@@ -705,7 +731,7 @@ namespace Ook.Steel.Core
                     var keep = new ParamSet(rec.State); int notes = Warnings.Count; Element main;
                     using (var st = new SubTransaction(doc))
                     {
-                        st.Start(); using (Prof.Step("build parts")) main = type.Build(doc, ctx, p, rec); using (Prof.Step("regenerate")) doc.Regenerate();
+                        st.Start(); using (Prof.Step("build parts")) { Place.ForgetBolts(); main = type.Build(doc, ctx, p, rec); Place.SettleBolts(doc); } using (Prof.Step("regenerate")) doc.Regenerate();
                         double more; using (Prof.Step("column top")) more = Registry.TopShort?.Invoke(doc, ctx, rec) ?? 0;
                         if (more <= 0) st.Commit();
                         else
@@ -714,8 +740,8 @@ namespace Ook.Steel.Core
                             st.RollBack();
                             rec.State = keep; rec.Parts.Clear(); Warnings.RemoveRange(notes, Warnings.Count - notes); Place.WorkPlanes.Clear();
                             Registry.Lengthen(doc, ctx, rec, more);
-                            ctx = type.Analyze(doc, members); Neighbours.Begin(doc, rec);
-                            main = type.Build(doc, ctx, p, rec);
+                            ctx = type.Analyze(doc, members); Neighbours.Begin(doc, rec); Place.ForgetBolts();
+                            main = type.Build(doc, ctx, p, rec); Place.SettleBolts(doc);
                         }
                     }
                     Neighbours.End(rec);
@@ -847,13 +873,16 @@ namespace Ook.Steel.Core
             if (!Registry.Types.TryGetValue(t.Kind, out var type)) return null;
             var list = ConnectionStore.All(doc).Where(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name && r.Id != skipId).ToList();
             if (list.Count == 0) return null;
-            int done = 0; var skipped = new List<string>();
+            int done = 0, at = 0; bool stopped = false; var skipped = new List<string>();
             bool batch = Batch; Batch = true; BatchNotes.Clear();
+            using (var progress = list.Count > 1 && !Quiet ? new ProgressWindow(list.Count, "Rebuilding connections") : null)
             using (NodeTypes.Hold(doc))
             try
             {
                 foreach (var r in list)
                 {
+                    if (progress?.StopRequested == true) { stopped = true; break; }
+                    progress?.Report(at, at + " / " + list.Count); at++;
                     string where = string.Join(" / ", r.Members.Select(m => Ids.Value(m).ToString()));
                     try
                     {
@@ -874,7 +903,7 @@ namespace Ook.Steel.Core
             }
             finally { Batch = batch; }
             WeldSymbols.Refresh(doc, doc.ActiveView);
-            var msg = Lang.T("Template") + " " + t.Name + ": " + Lang.T("connections rebuilt") + " " + done + " / " + list.Count;
+            var msg = Lang.T("Template") + " " + t.Name + ": " + Lang.T("connections rebuilt") + " " + done + " / " + list.Count + (stopped ? "\n" + Lang.T("Stopped by the user, the rest is unchanged.") : "");
             if (skipped.Count > 0) msg += "\n\n" + Lang.T("Left unchanged (the checks fail with the new values)") + ":\n" + string.Join("\n", skipped.Take(30));
             if (BatchNotes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", BatchNotes.Distinct().Take(15)));
             Log.Write(msg);
@@ -894,7 +923,7 @@ namespace Ook.Steel.Core
         /// <summary>The connection of the selected element, or of one the user picks (any part, or a member with a single connection).</summary>
         public static ConnectionRecord PickConnection(UIDocument uidoc)
         {
-            var doc = uidoc.Document;
+            var doc = uidoc.Document; Adopt.All(doc);
             var part = uidoc.Selection.GetElementIds().FirstOrDefault(x => ConnectionStore.IdOf(doc.GetElement(x)) != null); string id = part == null ? null : ConnectionStore.IdOf(doc.GetElement(part));
             if (id == null)
             {
@@ -920,7 +949,19 @@ namespace Ook.Steel.Core
             var mark = new Highlight(uidoc);
             try
             {
-                var rec = PickConnection(uidoc); if (rec == null) return Result.Cancelled;   // a copy made with Revit
+                var rec = PickConnection(uidoc);
+                return rec == null ? Result.Cancelled : Edit(uidoc, rec, mark);   // null: a copy made with Revit
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
+            catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
+            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
+            finally { mark.Dispose(); }
+        }
+
+        static Result Edit(UIDocument uidoc, ConnectionRecord rec, Highlight mark)
+        {
+            var doc = uidoc.Document;
+            {
                 if (!Registry.Types.TryGetValue(rec.Kind, out var type)) throw new OokException($"The plugin for '{rec.Kind}' is not installed.");
                 var members = rec.Members.Select(doc.GetElement).ToList();
                 if (members.Any(m => m == null)) throw new OokException("A member of this connection was deleted.");
@@ -985,10 +1026,6 @@ namespace Ook.Steel.Core
                 }
                 return Result.Succeeded;
             }
-            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
-            catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
-            catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
-            finally { mark.Dispose(); }
         }
 
         /// <summary>The other connections equal to this one: same subtype, same member types in the same order, same values.</summary>

@@ -173,6 +173,21 @@ namespace Ook.Steel.Core
             catch (Exception ex) { Log.Write("Hand edits, stamp: " + ex); }   // without it only the notice of hand corrections is missing
         }
 
+        /// <summary>The stored places as they are for a copy of the connection that stands elsewhere.</summary>
+        internal static string MovedStamp(string stamp, Transform x, Func<ElementId, ElementId> other)
+        {
+            XYZ P(string t) { var a = t.Split(','); return new XYZ(D(a[0]), D(a[1]), D(a[2])); }
+            string V(XYZ v) => N(v.X) + "," + N(v.Y) + "," + N(v.Z);
+            return string.Join("|", stamp.Split('|').Select(part =>
+            {
+                var a = part.Split(':');
+                if (a[0] == "F") { a[1] = V(x.OfPoint(P(a[1]))); a[2] = V(x.OfVector(P(a[2]))); a[3] = V(x.OfVector(P(a[3]))); }
+                else if (a[0] == "B") a[1] = V(x.OfPoint(P(a[1])));
+                else if (a.Length > 4) { a[0] = Ids.Value(other(Ids.Make(long.Parse(a[0], CultureInfo.InvariantCulture)))).ToString(CultureInfo.InvariantCulture); a[2] = V(x.OfPoint(P(a[2]))); a[3] = V(x.OfVector(P(a[3]))); a[4] = V(x.OfVector(P(a[4]))); }
+                return string.Join(":", a);
+            }));
+        }
+
         static bool Read(ConnectionRecord rec, out Transform frame, out XYZ beam, out List<Pose> built)
         {
             frame = null; beam = null; built = new List<Pose>();

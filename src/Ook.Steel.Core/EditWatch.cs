@@ -40,9 +40,9 @@ namespace Ook.Steel.Core
                 try { (old[1] as Action)?.Invoke(); } catch (Exception ex) { Log.Write("Edit watch of the older build: " + ex.Message); }
             }
             var app = ui.Application; _event = ExternalEvent.Create(new Handler());
-            app.DocumentChanged += Changed; app.DocumentClosing += Closing; ui.ViewActivated += Activated;
+            ConnectionStore.Watch(true); app.DocumentChanged += Changed; app.DocumentClosing += Closing; ui.ViewActivated += Activated;
             // called later from a command of the newer build, where Revit allows it
-            dom.SetData(Key, new object[] { ver, (Action)(() => { app.DocumentChanged -= Changed; app.DocumentClosing -= Closing; ui.ViewActivated -= Activated; Close(); }) });
+            dom.SetData(Key, new object[] { ver, (Action)(() => { ConnectionStore.Watch(false); app.DocumentChanged -= Changed; app.DocumentClosing -= Closing; ui.ViewActivated -= Activated; Close(); }) });
             Log.Write("Edit watch started");
         }
 
@@ -57,6 +57,7 @@ namespace Ook.Steel.Core
             try
             {
                 var doc = e.GetDocument(); if (doc.IsFamilyDocument || doc.IsLinked) return;
+                ConnectionStore.Forget(doc, e);
                 var names = e.GetTransactionNames(); bool step = e.Operation == UndoOperation.TransactionUndone || e.Operation == UndoOperation.TransactionRedone;
                 bool own = Busy > 0 || !step && names.Any(n => n.StartsWith("Ook", StringComparison.Ordinal));
                 if (Id(doc) != _model) { if (own) return; Reset(Id(doc)); }

@@ -19,7 +19,7 @@ namespace Ook.Steel.Core
             var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document;
             try
             {
-                var sel = new HashSet<string>();
+                Adopt.All(doc); var sel = new HashSet<string>();
                 foreach (var id in uidoc.Selection.GetElementIds())
                 {
                     var e = doc.GetElement(id);

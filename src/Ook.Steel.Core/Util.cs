@@ -49,8 +49,23 @@ namespace Ook.Steel.Core
                 return _path;
             }
         }
+        /// <summary>Above this size the log starts anew; the one before it stays beside it as OokSteel.old.log.</summary>
+        const long MostBytes = 5 * 1024 * 1024;
+        static int _lines;
+        static void Turn()
+        {
+            if (_lines++ % 1000 != 0) return;
+            try
+            {
+                var f = new FileInfo(PathName); if (!f.Exists || f.Length < MostBytes) return;
+                var old = System.IO.Path.ChangeExtension(PathName, ".old.log"); if (File.Exists(old)) File.Delete(old);
+                File.Move(PathName, old);
+            }
+            catch { }   // another Revit is writing: next time
+        }
         public static void Write(string msg)
         {
+            Turn();
             try { File.AppendAllText(PathName, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + msg + Environment.NewLine); } catch { }
         }
         public static string P(XYZ p) => p == null ? "null" : $"({U.F(U.Mm(p.X))}, {U.F(U.Mm(p.Y))}, {U.F(U.Mm(p.Z))})";

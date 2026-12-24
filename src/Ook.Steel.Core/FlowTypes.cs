@@ -196,7 +196,9 @@ namespace Ook.Steel.Core
         /// <summary>Does it, as one undo step.</summary>
         internal static (string msg, List<string> failed) SettleByHand(Document doc, Node node, HandChoice choice)
         {
-            var pend = node.Recs.Where(r => HandEdits.Pending(doc, r)).ToList(); var failed = new List<string>(); int done = 1;
+            var pend = node.Recs.Where(r => HandEdits.Pending(doc, r)).ToList(); var failed = new List<string>(); int done = 1; bool stopped = false;
+            var follow = choice == HandChoice.All && node.Type != "" ? NodeTypes.Nodes(doc).Where(n => n.Type == node.Type && n.Id != node.Id).ToList() : new List<Node>();
+            using (var progress = follow.Count > 0 && !Quiet ? new ProgressWindow(follow.Count + 1, "Rebuilding connections") : null)
             using (var tg = new TransactionGroup(doc, "Ook: corrections " + node.Type))
             {
                 tg.Start(); Batch = true; BatchNotes.Clear();
@@ -209,8 +211,10 @@ namespace Ook.Steel.Core
                         {
                             using (var t = new Transaction(doc, "Ook: corrections")) { Begin(t); foreach (var r in pend) HandEdits.Accept(doc, r); Commit(t); }
                             foreach (var r in pend) NodeTypes.Touch(doc, r);
-                            if (choice == HandChoice.All && node.Type != "")
-                                foreach (var o in NodeTypes.Nodes(doc).Where(n => n.Type == node.Type && n.Id != node.Id).ToList())
+                            foreach (var o in follow)
+                                {
+                                    if (progress?.StopRequested == true) { stopped = true; break; }
+                                    progress?.Report(done + failed.Count, done + failed.Count + " / " + (follow.Count + 1));
                                     using (var one = new TransactionGroup(doc, "Ook: corrections"))
                                     {
                                         one.Start();
@@ -232,12 +236,13 @@ namespace Ook.Steel.Core
                                             one.RollBack(); failed.Add(string.Join(" / ", o.Recs[0].Members.Select(Ids.Value)) + ": " + Lang.T(ex.Message));
                                         }
                                     }
+                                }
                         }
                 }
                 finally { Batch = false; }
                 RefreshWelds(doc); tg.Assimilate();
             }
-            failed.AddRange(BatchNotes.Distinct().Select(n => Lang.T(n))); BatchNotes.Clear();
+            failed.AddRange(BatchNotes.Distinct().Select(n => Lang.T(n))); BatchNotes.Clear(); if (stopped) failed.Insert(0, Lang.T("Stopped by the user, the rest is unchanged."));
             string name = NodeTypes.Nodes(doc).FirstOrDefault(n => n.Id == node.Id)?.Type ?? "";
             string msg = choice == HandChoice.Back ? name + ": " + Lang.T("the changes made by hand are removed") : Lang.T("Node type") + " " + name + ": " + Lang.T("nodes with these changes") + " " + done;
             Log.Write(msg + (failed.Count > 0 ? "; " + string.Join("; ", failed) : "")); return (msg, failed);

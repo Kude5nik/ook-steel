@@ -266,6 +266,8 @@ namespace Ook.Steel.Core.Geometry
                 {
                     double d = hostN - mn[2];
                     off.Set(off.AsDouble() + d);
+                    // moved in its plane at the same time: one regeneration for both
+                    var side = f.U * (0 - mn[0]) + f.V * (0 - mn[1]); if (side.GetLength() > 1e-6) ElementTransformUtils.MoveElement(doc, fi.Id, side);
                     doc.Regenerate();
                     (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
                     if (Math.Abs(mn[2] - hostN) > Core.U.Ft(0.1)) // offset acts the other way
@@ -280,9 +282,11 @@ namespace Ook.Steel.Core.Geometry
                 if (Math.Abs(mn[2] - hostN) > Core.U.Ft(0.1)) throw new OokException("Plate could not be placed on the face (thickness side).");
             }
             var move = f.U * (0 - mn[0]) + f.V * (0 - mn[1]);
-            if (move.GetLength() > 1e-6) ElementTransformUtils.MoveElement(doc, fi.Id, move);
-            doc.Regenerate();
-            (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
+            if (move.GetLength() > 1e-6)
+            {
+                ElementTransformUtils.MoveElement(doc, fi.Id, move); doc.Regenerate();
+                (mn, mx) = GeoUtil.Extents(fi, f.O, f.U, f.V, f.N);
+            }
             Log.Write($"Plate {Ids.Value(fi.Id)} box u[{Core.U.F(Core.U.Mm(mn[0]))};{Core.U.F(Core.U.Mm(mx[0]))}] v[{Core.U.F(Core.U.Mm(mn[1]))};{Core.U.F(Core.U.Mm(mx[1]))}] n[{Core.U.F(Core.U.Mm(mn[2]))};{Core.U.F(Core.U.Mm(mx[2]))}]");
             if (DiagPlateCuts) { DiagPlateCuts = false; try { ProbeCuts(doc, fi); } catch (Exception ex) { Log.Write("PLATECUT failed: " + ex.Message); } }
             return fi.As(PartRole.Cover);
@@ -291,7 +295,8 @@ namespace Ook.Steel.Core.Geometry
         /// <summary>Bolt set hosted on a plate face with outward normal n at point p; shank goes into the face.
         /// Family FamilyService.BoltFamily: washer and nut sit on the host face, the second washer and the head at depth "Grip"
         /// (= clamped package thickness); "Bolt Length" is the real bolt length. The holes are cut after the build (BoltHoles).
-        /// blind: a bolt type without the nut; the host face is then the inner side of the tube wall, the normal n points into the tube.</summary>
+        /// blind: a bolt type without the nut; the host face is then the inner side of the tube wall, the normal n points into the tube.
+        /// The position is checked and corrected for all bolts of the connection together (SettleBolts): one regeneration instead of one per bolt.</summary>
         public static FamilyInstance Bolt(Document doc, Element plate, XYZ p, XYZ n, XYZ refDir, int dMm, double gripMm, double nominalMm, bool blind = false)
         {
             var sym = blind ? BlindBolt.Type(doc, dMm) : FamilyService.BoltType(doc, dMm, nominalMm);
@@ -306,28 +311,47 @@ namespace Ook.Steel.Core.Geometry
             double Ty(string s) => Core.U.Mm(FamilyService.TypeLength(sym, s) ?? 0);
             // bolt mass (kg) for schedules: head and shank, steel 7850 kg/m³
             ParamNames.Get(fi, ParamNames.BoltMass)?.Set((0.866 * Ty("s") * Ty("s") * Ty("k") + Math.PI / 4 * dMm * dMm * nominalMm) * 7.85e-6);
+            _bolts.Add(new Set { Bolt = fi, At = loc, N = n, U = refDir, Want = gripMm + Ty("h") + Ty("k") });   // washer and head beyond the far face
+            return fi;
+        }
+
+        sealed class Set { public FamilyInstance Bolt; public XYZ At, N, U; public double Want; public XYZ V => N.CrossProduct(U).Normalize(); }
+        static readonly List<Set> _bolts = new List<Set>();
+        /// <summary>Before a build: nothing is left of one that was broken off.</summary>
+        public static void ForgetBolts() => _bolts.Clear();
+
+        /// <summary>After all parts are placed: the bolts placed since the last call are turned to the right side and centred; throws when one does not fit.</summary>
+        public static void SettleBolts(Document doc)
+        {
+            var all = _bolts.Where(b => b.Bolt.IsValidObject).ToList(); _bolts.Clear(); if (all.Count == 0) return;
             doc.Regenerate();
-            var v = n.CrossProduct(refDir).Normalize();
-            var (mn, mx) = GeoUtil.Extents(fi, loc, refDir, v, n);
-            // shank must go into the plate: head at grip + k below the face (or, for other families, most of the bolt below the face)
-            double want = gripMm + Ty("h") + Ty("k");   // washer and head beyond the far face
-            bool wrongSide = Math.Abs(-Core.U.Mm(mn[2]) - want) > 1.0;
-            if (wrongSide && fi.CanFlipWorkPlane)
+            // the shank must go into the plate: the head at grip + k below the face
+            var ext = all.ToDictionary(b => b, b => GeoUtil.Extents(b.Bolt, b.At, b.U, b.V, b.N));
+            var wrong = all.Where(b => Math.Abs(-Core.U.Mm(ext[b].min[2]) - b.Want) > 1.0 && b.Bolt.CanFlipWorkPlane).ToList();
+            if (wrong.Count > 0)
             {
-                fi.IsWorkPlaneFlipped = !fi.IsWorkPlaneFlipped;
+                foreach (var b in wrong) b.Bolt.IsWorkPlaneFlipped = !b.Bolt.IsWorkPlaneFlipped;
                 doc.Regenerate();
-                (mn, mx) = GeoUtil.Extents(fi, loc, refDir, v, n);
-                Log.Write("Bolt: flipped work plane.");
+                foreach (var b in wrong) ext[b] = GeoUtil.Extents(b.Bolt, b.At, b.U, b.V, b.N);
+                Log.Write($"Bolts: {wrong.Count} of {all.Count} flipped");
             }
-            var move = refDir * -((mn[0] + mx[0]) / 2) + v * -((mn[1] + mx[1]) / 2);
-            if (move.GetLength() > Core.U.Ft(0.1)) ElementTransformUtils.MoveElement(doc, fi.Id, move);
-            double headEnd = -Core.U.Mm(mn[2]);
-            if (Math.Abs(headEnd - want) > 1.0)
-                throw new OokException($"Bolt head is not on the far face: bolt reaches {Core.U.F(headEnd)} mm below the plate face, expected {Core.U.F(want)} (grip + washer + head).");
+            foreach (var b in all)
+            {
+                var (mn, mx) = ext[b]; double headEnd = -Core.U.Mm(mn[2]);
+                if (Math.Abs(headEnd - b.Want) > 1.0)
+                    throw new OokException($"Bolt head is not on the far face: bolt reaches {Core.U.F(headEnd)} mm below the plate face, expected {Core.U.F(b.Want)} (grip + washer + head).");
+                var move = b.U * -((mn[0] + mx[0]) / 2) + b.V * -((mn[1] + mx[1]) / 2);
+                if (move.GetLength() > Core.U.Ft(0.1)) ElementTransformUtils.MoveElement(doc, b.Bolt.Id, move);
+            }
+            Describe(all[0]);
+        }
+
+        static void Describe(Set b)
+        {
+            var fi = b.Bolt; var loc = b.At; var n = b.N;
             if (!_boltLogged)
             {
                 _boltLogged = true;
-                doc.Regenerate();
                 try
                 {
                     var ps = new List<string>();
@@ -350,7 +374,6 @@ namespace Ook.Steel.Core.Geometry
                 }
                 catch (Exception ex) { Log.Write("Bolt diag: " + ex.Message); }
             }
-            return fi;
         }
 
         /// <summary>Level for parts that need one (line-based families): the reference level of the given member, else the

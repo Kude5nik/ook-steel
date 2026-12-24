@@ -51,7 +51,7 @@ namespace Ook.Steel.Core
                 p0 -= along * Extension(b, 0); p1 += along * Extension(b, 1);
                 foreach (var (end, other) in new[] { (p0, p1), (p1, p0) })
                 {
-                    Element best = null; double bestD = double.MaxValue;
+                    var near = new List<(Element c, BoundingBoxXYZ bb, double d)>();
                     // a beam lying on a column top (caps): its underside within ReachMm above the column (or the column end inside the beam)
                     bool OnTop(XYZ q) => cols.Any(x => InPlan(x.bb, q, tol) && Above(b, q, x.bb));
                     var dir = new XYZ(end.X - other.X, end.Y - other.Y, 0);
@@ -75,9 +75,10 @@ namespace Ook.Steel.Core
                         if ((end.Z < bb.Min.Z - ztol || end.Z > bb.Max.Z + ztol) && !OnTop(end) && !Beside(b, end, bb)) continue;
                         var mid = (bb.Min + bb.Max) / 2;
                         double d = Math.Sqrt((end.X - mid.X) * (end.X - mid.X) + (end.Y - mid.Y) * (end.Y - mid.Y));
-                        if (d < bestD) { bestD = d; best = c; }
+                        near.Add((c, bb, d));
                     }
-                    if (best == null) continue;
+                    if (near.Count == 0) continue;
+                    var best = Storey(b, end, near);
                     if (seen.Add(Key(best.Id, b.Id))) res.Add(new List<Element> { best, b });
                 }
             }
@@ -96,6 +97,19 @@ namespace Ook.Steel.Core
                 }
             }
             return res;
+        }
+
+        /// <summary>The nearest column in plan. Columns drawn storey by storey stand on each other and are equally near: the beam goes to the one that
+        /// holds more of its depth, at a tie to the lower one (Pavel 2026-12-24).</summary>
+        static Element Storey(Element beam, XYZ end, List<(Element c, BoundingBoxXYZ bb, double d)> near)
+        {
+            var first = near.OrderBy(x => x.d).First(); double slack = U.Ft(100);
+            bool Stacked(BoundingBoxXYZ a, BoundingBoxXYZ b) => a.Min.X < b.Max.X && b.Min.X < a.Max.X && a.Min.Y < b.Max.Y && b.Min.Y < a.Max.Y && (a.Max.Z <= b.Min.Z + slack || b.Max.Z <= a.Min.Z + slack);
+            var pile = near.Where(x => x.c == first.c || Stacked(x.bb, first.bb)).ToList();
+            if (pile.Count == 1 || !Depth(beam, out double lo, out double hi, out double k)) return first.c;
+            double z0 = end.Z + lo / k, z1 = end.Z + hi / k;
+            double Holds(BoundingBoxXYZ bb) => Math.Round(U.Mm(Math.Max(0, Math.Min(z1, bb.Max.Z) - Math.Max(z0, bb.Min.Z))));
+            return pile.OrderByDescending(x => Holds(x.bb)).ThenBy(x => x.bb.Min.Z).First().c;
         }
 
         static bool InPlan(BoundingBoxXYZ bb, XYZ q, double tol) => q.X >= bb.Min.X - tol && q.X <= bb.Max.X + tol && q.Y >= bb.Min.Y - tol && q.Y <= bb.Max.Y + tol;
