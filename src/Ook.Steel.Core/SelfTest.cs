@@ -784,7 +784,8 @@ namespace Ook.Steel.Core
                 if (!butt && g2 > 2.5) g2 = Math.Min(g2, Gap(-y, low, low, tip));
                 double g = Math.Max(g1, g2);
                 // a sloped haunch flange has a square end: the groove opens by up to t/2·sinα at half its thickness (α ≤ 35°)
-                double root = rec.Members.Any(m => tubes.Contains(m)) ? 4 : 2.5;      // a plate beside the axis of a round tube leaves a wedge at its far side
+                // a fillet is probed at a quarter of its leg: at a beam sloped by 30° the simple triangle opens by leg / 4 · tan 30° there (legs over 17 mm)
+                double root = Math.Max(rec.Members.Any(m => tubes.Contains(m)) ? 4 : 2.5, butt ? 0 : 0.58 * U.Mm(dz));      // a plate beside the axis of a round tube leaves a wedge at its far side
                 if (g1 <= root && g <= (butt ? Math.Max(2.5, 0.3 * U.Mm(2 * dy)) : root)) continue;
                 string msg = $"{stage}: {N(w)} (L {U.F(U.Mm(len))}) stands {(g > 900 ? "over 40" : U.F(g))} mm off the part it welds";
                 errs.Add(msg);
