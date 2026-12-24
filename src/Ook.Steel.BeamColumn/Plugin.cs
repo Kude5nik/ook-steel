@@ -37,7 +37,7 @@ namespace Ook.Steel.BeamColumn
                 v.Yaws = m.C.Select(c => System.Math.Atan2(-c.Oh.Y, -c.Oh.X) * 180 / System.Math.PI).ToArray();
             else if (ctx is CapCtx t)
             {
-                v.Col = Col(t.C);
+                v.Col = Col(t.C); v.Channel = t.C.Channel; v.Cross = t.Cross;
                 if (t.S.Count > 0) { v.Slopes = t.S.Select(x => many ? 0 : x.SlopeDeg).ToArray(); v.End = t.S.Count == 1 && !double.IsNaN(t.S[0].EndS); }
             }
             return IsoCards.Card(kind.Substring(kind.IndexOf('.') + 1), v);
