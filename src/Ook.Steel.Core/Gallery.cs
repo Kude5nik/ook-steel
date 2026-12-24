@@ -22,6 +22,7 @@ namespace Ook.Steel.Core
 
         public static void Run(UIApplication ui, string arg)
         {
+            if (arg?.Trim() == "views") { Views(ui); return; }
             var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; bool quiet = Flow.Quiet, batch = Flow.Batch; int done = 0; var failed = new List<string>(); ElementId view = null;
             var parts = Pairs.Parts(doc); var busy = new HashSet<ElementId>(Core.Storage.ConnectionStore.All(doc).SelectMany(r => r.Members));
             var beam = Symbol(doc, parts); var columns = Columns(doc, busy).Where(c => string.IsNullOrWhiteSpace(arg) || c.kind.StartsWith(arg.Trim(), StringComparison.OrdinalIgnoreCase)).ToList(); Log.Write("GALLERY columns: " + string.Join(", ", columns.Select(c => c.kind + " " + Ids.Value(c.col.Id)))); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
@@ -228,12 +229,53 @@ namespace Ook.Steel.Core
             var ds = DirectShape.CreateElement(doc, new ElementId(BuiltInCategory.OST_GenericModel)); ds.SetShape(L); ds.Name = "Ook " + text; return ds.Id;
         }
 
-        static ElementId Look(Document doc, List<ElementId> made)
+        /// <summary>"Gallery views": one 3D view with the nodes at the middle of a column only, one with the nodes at its top only.</summary>
+        static void Views(UIApplication ui)
+        {
+            var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; var recs = Storage.ConnectionStore.All(doc); var made = new List<(string name, ElementId id)>();
+            var cols = recs.Where(r => r.Members.Count > 1).GroupBy(r => r.Members[0]).Where(g => doc.GetElement(g.Key) != null).ToDictionary(g => g.Key, g => (at: Middle(doc.GetElement(g.Key), out _, out double hi), hi, beams: g.SelectMany(r => r.Members.Skip(1)).Distinct().ToList()));
+            var all = new FilteredElementCollector(doc).WhereElementIsNotElementType().Where(e => e.Category != null && e.ViewSpecific == false).Select(e => (e, bb: e.get_BoundingBox(null))).ToList();
+            var sets = new Dictionary<bool, List<Element>> { [false] = new List<Element>(), [true] = new List<Element>() }; var codes = new Dictionary<bool, List<string>> { [false] = new List<string>(), [true] = new List<string>() };
+            foreach (var (ds, bb) in all.Where(x => x.e is DirectShape && x.e.Name.StartsWith("Ook ", StringComparison.Ordinal) && x.bb != null).ToList())
+            {
+                var at = new XYZ((bb.Min.X + bb.Max.X) / 2, bb.Min.Y + U.Ft(2300), 0); var near = cols.OrderBy(c => c.Value.at.DistanceTo(at)).FirstOrDefault(); if (near.Key == null || near.Value.at.DistanceTo(at) > U.Ft(1000)) { Log.Write("GALLERY no column at " + ds.Name); continue; }
+                double z = near.Value.beams.Select(b => doc.GetElement(b)?.get_BoundingBox(null)?.Max.Z ?? double.MinValue).Max(); bool top = z > near.Value.hi - U.Ft(700); codes[top].Add(ds.Name.Substring(4));
+                var o = near.Value.at; double dx = U.Ft(StepX / 2), dy = U.Ft(StepY / 2);
+                sets[top].AddRange(all.Where(x => x.bb != null).Where(x => { var m = (x.bb.Min + x.bb.Max) / 2; return Math.Abs(m.X - o.X) < dx && Math.Abs(m.Y - o.Y) < dy && x.bb.Max.X - x.bb.Min.X < U.Ft(StepX) && x.bb.Max.Y - x.bb.Min.Y < U.Ft(StepY); }).Select(x => x.e));
+            }
+            if (sets.All(x => x.Value.Count == 0)) { Log.Write("GALLERY no nodes of the gallery found"); return; }
+            using (new Unattended(ui))
+            using (var tg = new TransactionGroup(doc, "Ook: views of the node types"))
+            {
+                tg.Start();
+                foreach (bool top in new[] { true, false })
+                {
+                    if (sets[top].Count == 0) continue;
+                    var id = Look(doc, sets[top].Select(e => e.Id).ToList(), top ? "Ook nodes TOP" : "Ook nodes MIDDLE"); made.Add((doc.GetElement(id).Name, id)); var keep = new HashSet<ElementId>(sets[top].Select(e => e.Id));
+                    using (var t = new Transaction(doc, "hide")) { SelfTest.Quiet(t); t.Start(); var v = (View)doc.GetElement(id); var off = all.Where(x => !keep.Contains(x.e.Id) && x.e.CanBeHidden(v)).Select(x => x.e.Id).ToList(); if (off.Count > 0) v.HideElements(off); t.Commit(); }
+                    Log.Write($"GALLERY view {(top ? "top" : "middle")}: {codes[top].Count} nodes, {keep.Count} elements: " + string.Join(" ", codes[top]));
+                }
+                tg.Assimilate();
+            }
+            foreach (var m in made)
+                try { uidoc.ActiveView = (View)doc.GetElement(m.id); uidoc.GetOpenUIViews().FirstOrDefault(u => u.ViewId == m.id)?.ZoomToFit(); } catch (Exception ex) { Log.Write("GALLERY view: " + ex.Message); }
+            foreach (var m in made)
+                try
+                {
+                    string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.PathName), "ui-shots");
+                    var o = new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = System.IO.Path.Combine(dir, "gallery"), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 6000, ImageResolution = ImageResolution.DPI_150 };
+                    o.SetViewsAndSheets(new List<ElementId> { m.id }); doc.ExportImage(o);
+                }
+                catch (Exception ex) { Log.Write("GALLERY picture: " + ex.Message); }
+            Log.Write("GALLERY views done");
+        }
+
+        static ElementId Look(Document doc, List<ElementId> made, string title = ViewName)
         {
             using (var t = new Transaction(doc, "view"))
             {
                 SelfTest.Quiet(t); t.Start();
-                var old = new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>().Select(v => v.Name).ToList(); string name = ViewName; for (int i = 2; old.Contains(name); i++) name = ViewName + " " + i;
+                var old = new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>().Select(v => v.Name).ToList(); string name = title; for (int i = 2; old.Contains(name); i++) name = title + " " + i;
                 var type = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(v => v.ViewFamily == ViewFamily.ThreeDimensional);
                 var view = View3D.CreateIsometric(doc, type.Id); view.ViewTemplateId = ElementId.InvalidElementId; view.Name = name; view.DetailLevel = ViewDetailLevel.Fine; view.DisplayStyle = DisplayStyle.ShadingWithEdges;
                 XYZ min = null, max = null;
