@@ -71,7 +71,7 @@ namespace Ook.Steel.BeamColumn
                 if (HeldFree(doc, col.Id, rec.Id)) rec.State[Freed] = end.ToString(); // the last of them gives the join back
                 return false;
             }
-            double cut = CutBack(c); if (cut <= 0) return false;
+            double cut = CutBack(c); if (cut <= 0) return Hold(c, col, end, rec);
             double was = EndLow(col, c.Up, c.ColAxisPt);
             StructuralFramingUtils.DisallowJoinAtEnd(col, end); doc.Regenerate();
             rec.State[Freed] = end.ToString(); _stamp++;
@@ -80,6 +80,18 @@ namespace Ook.Steel.BeamColumn
             if (back < cut - 5) throw new OokException($"Revit did not bring the column top back to where it was drawn ({U.F(cut - back)} mm short).");
             Flow.Warnings.Add($"Column {Ids.Value(col.Id)}: Revit had cut its top back by {U.F(Math.Round(cut))} mm, now it has the length it was drawn with. Connect the other beams at this top too");
             return true;
+        }
+
+        /// <summary>Not cut now, but the column ends at this beam: Revit may cut it as soon as the beam gets shorter (seen 2026-12-24 at a rebuilt R1 and R5,
+        /// beam sloped by 4.8°: 503 mm came off and the welds hung in the air). The join is switched off before that. True: the column end moved.</summary>
+        static bool Hold(BeamColumnCtx c, FamilyInstance col, int end, ConnectionRecord rec)
+        {
+            if (c.Over || c.Oh == null || c.V == null || Ext(col, end) == null || !(col.Location is LocationCurve lc) || !(lc.Curve is Line ln)) return false;
+            double drawn = U.Mm((ln.GetEndPoint(end) - c.ColAxisPt).DotProduct(c.Up)) + U.Mm(Ext(col, end).AsDouble()), beam = U.Mm((c.EndPt - c.ColAxisPt).DotProduct(c.Up)) + c.yTop;
+            if (Math.Abs(drawn - beam) > 2 * c.hb) return false;
+            double was = EndLow(col, c.Up, c.ColAxisPt); StructuralFramingUtils.DisallowJoinAtEnd(col, end); col.Document.Regenerate();
+            rec.State[Freed] = end.ToString(); _stamp++;
+            return Math.Abs(EndLow(col, c.Up, c.ColAxisPt) - was) > 0.1;
         }
 
         // ---------------- a column that ends too low for a side joint ----------------

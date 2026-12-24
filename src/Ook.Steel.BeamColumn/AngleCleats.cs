@@ -31,13 +31,14 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Two bolts at one level in the two legs of one angle: bolt X in leg X, wX from the heel, its nut (with washer and
         /// bolt end) on the inner side of leg X; bolt Y in leg Y, wY from the heel, its head on the inner side of leg Y. Both ends
         /// sit in the angle corner and must not meet: clear when either one stays out of the other's zone.</summary>
-        public static void CornerBolts(List<Check> L, BeamColumnCtx c, string what, double wX, double wY, double t, int d)
+        public static void CornerBolts(List<Check> L, BeamColumnCtx c, string what, double wX, double wY, double t, int d, bool nutY = false)
         {
             var dims = BeamColumnAnalysis.Dims(c, d);
             bool iso = FamilyService.Iso.TryGetValue(d, out var s);
             double k = iso ? s.k : 0.65 * d, washerR = (iso ? s.d2 : 1.85 * d) / 2;
             double nutZone = t + dims.h + dims.m + 2 * Detailing.ThreadPitch(d), headZone = t + dims.h + k;
-            double room = Math.Max(wX - washerR - headZone, wY - Math.Max(washerR, dims.e / 2) - nutZone);
+            if (nutY) headZone = nutZone;   // tapered column flange: the head is on the taper washer inside the column, the nut on the angle
+            double room = Math.Max(wX - Math.Max(washerR, nutY ? dims.e / 2 : 0) - headZone, wY - Math.Max(washerR, dims.e / 2) - nutZone);
             L.Add(Check.Rule(room >= 0, Severity.Error, $"{what}: bolt ends in the angle corner clear each other {U.F(room)} ≥ 0"));
         }
 
@@ -125,9 +126,17 @@ namespace Ook.Steel.BeamColumn
             int ntarget = (int)Math.Ceiling((BeamColumnAnalysis.WebPlateDepth * c.hb - 2 * e1) / pitch - 1e-9) + 1;
             int n = Math.Max(2, Math.Min(nmax, ntarget));
             double H = 2 * e1 + (n - 1) * pitch;
-            double w = AngleFamily.Gauge(a.A);
+            double w = AngleFamily.Gauge(a.A), wb = w;
+            if (BuiltUp.ColWash(c) > 0)
+            {
+                // nuts of both bolts in the angle corner: the beam bolts go further from the heel, in a wider angle where they need it
+                double Room(double x) { var L = new List<Check>(); AngleRules.CornerBolts(L, c, "", x, w, a.T, d, true); return L.Any(k => k.Level == Severity.Error) ? -1 : 1; }
+                while (Room(wb) < 0 && wb < 200) wb += 5;
+                if (a.A - wb < 1.2 * Detailing.D0(d)) a = AngleFamily.Equal.Where(s => s.A > a.A && s.T >= a.T && s.A - wb >= 1.2 * Detailing.D0(d) && Fits(s)).OrderBy(s => s.A).ThenBy(s => s.T).FirstOrDefault() ?? a;
+                while (Room(wb) < 0 && wb < 200) wb += 5;   // the wider angle may be thicker
+            }
             p["bolt"] = "M" + d; p["angle"] = a.Name; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e1);
-            p.Set("top", Math.Round((c.hb - H) / 2)); p.Set("gap", 10); p.Set("wb", w); p.Set("wc", w);
+            p.Set("top", Math.Round((c.hb - H) / 2)); p.Set("gap", 10); p.Set("wb", wb); p.Set("wc", w);
             p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(a.T, c.ColFaceTf)); p["weldType"] = "Shop";
             Evaluate(ctx, p);
             return p;
@@ -194,7 +203,7 @@ namespace Ook.Steel.BeamColumn
             if (!Tube)
             {
                 AngleRules.LegBolt(L, "Leg on the column", b, wc, a, d, nut);
-                AngleRules.CornerBolts(L, c, "Beam and column bolts", wb, wc, t, d);
+                AngleRules.CornerBolts(L, c, "Beam and column bolts", wb, wc, t, d, BuiltUp.ColWash(c) > 0);
                 Detailing.Pitch(L, "Column bolts cross centres", c.tw + 2 * wc, d, true, Math.Min(t, c.ColFaceTf), dbnMax: false);
             }
 

@@ -136,14 +136,14 @@ namespace Ook.Steel.BeamColumn
             if (!Tube)
             {
                 AngleRules.LegBolt(L, "Seat angle, leg on the column", sa.A, wsv, sa, d, nut);
-                AngleRules.CornerBolts(L, c, "Seat angle", ws, wsv, sa.T, d);
+                AngleRules.CornerBolts(L, c, "Seat angle", ws, wsv, sa.T, d, BuiltUp.ColWash(c) > 0);
                 Detailing.Pitch(L, "Gauge of the column bolts", gc, d, true, Math.Min(sa.T, c.ColFaceTf));
             }
             // top angle: thin, so the joint stays pinned
             if (top)
             {
                 AngleRules.LegBolt(L, "Top angle, leg on the beam", ta.B, wt, ta, d, nut);
-                if (!Tube) { AngleRules.LegBolt(L, "Top angle, leg on the column", ta.A, wtv, ta, d, nut); AngleRules.CornerBolts(L, c, "Top angle", wt, wtv, ta.T, d); }
+                if (!Tube) { AngleRules.LegBolt(L, "Top angle, leg on the column", ta.A, wtv, ta, d, nut); AngleRules.CornerBolts(L, c, "Top angle", wt, wtv, ta.T, d, BuiltUp.ColWash(c) > 0); }
                 L.Add(Check.Rule(ta.T <= 8 + 1e-6, Severity.Warning, $"Top angle t = {U.F(ta.T)} ≤ 8 (a thick top angle makes the joint semi-rigid, EN 1993-1-8 5.2.2)"));
                 L.Add(Check.Rule(ta.T < sa.T, Severity.Warning, $"Top angle t = {U.F(ta.T)} < seat angle t = {U.F(sa.T)} (the top angle only restrains the beam)"));
             }
