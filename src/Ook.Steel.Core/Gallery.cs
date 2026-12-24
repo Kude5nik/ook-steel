@@ -25,7 +25,7 @@ namespace Ook.Steel.Core
             if (arg?.Trim() == "views") { Views(ui); return; }
             var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; bool quiet = Flow.Quiet, batch = Flow.Batch; int done = 0; var failed = new List<string>(); ElementId view = null;
             var parts = Pairs.Parts(doc); var busy = new HashSet<ElementId>(Core.Storage.ConnectionStore.All(doc).SelectMany(r => r.Members));
-            var beam = Symbol(doc, parts); var columns = Columns(doc, busy).Where(c => string.IsNullOrWhiteSpace(arg) || c.kind.StartsWith(arg.Trim(), StringComparison.OrdinalIgnoreCase)).ToList(); Log.Write("GALLERY columns: " + string.Join(", ", columns.Select(c => c.kind + " " + Ids.Value(c.col.Id)))); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
+            var beam = Symbol(doc, parts); var columns = Columns(doc, busy).Where(c => string.IsNullOrWhiteSpace(arg) || c.kind.StartsWith(arg.Trim(), StringComparison.OrdinalIgnoreCase)).ToList(); Log.Write($"GALLERY model: {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().GetElementCount()} columns, {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().GetElementCount()} framing"); Log.Write("GALLERY columns: " + string.Join(", ", columns.Select(c => c.kind + " " + Ids.Value(c.col.Id)))); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
             using (new Unattended(ui))
             using (var tg = new TransactionGroup(doc, "Ook: all node types"))
             {
@@ -52,7 +52,7 @@ namespace Ook.Steel.Core
                             line += 2 * ((codes.Count + PerLine - 1) / PerLine);
                             using (var t = new Transaction(doc, "samples")) { SelfTest.Quiet(t); t.Start(); foreach (var id in configs.SelectMany(c => c.M).Select(e => e.Id).ToList()) if (doc.GetElement(id) != null) doc.Delete(id); t.Commit(); }
                         }
-                    if (made.Count > 0) view = Look(doc, made);
+                    if (made.Count > 0 && string.IsNullOrWhiteSpace(arg)) view = Look(doc, made);
                     if (done > 0) tg.Assimilate(); else tg.RollBack();
                 }
                 catch (Exception ex) { Log.Write("GALLERY " + ex); if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack(); }
@@ -243,7 +243,7 @@ namespace Ook.Steel.Core
                 var o = near.Value.at; double dx = U.Ft(StepX / 2), dy = U.Ft(StepY / 2);
                 sets[top].AddRange(all.Where(x => x.bb != null).Where(x => { var m = (x.bb.Min + x.bb.Max) / 2; return Math.Abs(m.X - o.X) < dx && Math.Abs(m.Y - o.Y) < dy && x.bb.Max.X - x.bb.Min.X < U.Ft(StepX) && x.bb.Max.Y - x.bb.Min.Y < U.Ft(StepY); }).Select(x => x.e));
             }
-            if (sets.All(x => x.Value.Count == 0)) { Log.Write("GALLERY no nodes of the gallery found"); return; }
+            Log.Write($"GALLERY {cols.Count} columns with nodes, {all.Count(x => x.e is DirectShape)} codes in the model"); if (sets.All(x => x.Value.Count == 0)) { Log.Write("GALLERY no nodes of the gallery found"); return; }
             using (new Unattended(ui))
             using (var tg = new TransactionGroup(doc, "Ook: views of the node types"))
             {
@@ -252,7 +252,7 @@ namespace Ook.Steel.Core
                 {
                     if (sets[top].Count == 0) continue;
                     var id = Look(doc, sets[top].Select(e => e.Id).ToList(), top ? "Ook nodes TOP" : "Ook nodes MIDDLE"); made.Add((doc.GetElement(id).Name, id)); var keep = new HashSet<ElementId>(sets[top].Select(e => e.Id));
-                    using (var t = new Transaction(doc, "hide")) { SelfTest.Quiet(t); t.Start(); var v = (View)doc.GetElement(id); var off = all.Where(x => !keep.Contains(x.e.Id) && x.e.CanBeHidden(v)).Select(x => x.e.Id).ToList(); if (off.Count > 0) v.HideElements(off); t.Commit(); }
+                    using (var t = new Transaction(doc, "hide")) { SelfTest.Quiet(t); t.Start(); var v = (View)doc.GetElement(id); var on = sets[top].Where(e => e.IsHidden(v)).Select(e => e.Id).ToList(); if (on.Count > 0) v.UnhideElements(on); var off = all.Where(x => !keep.Contains(x.e.Id) && !(x.e is View) && x.bb != null && x.e.CanBeHidden(v) && !x.e.IsHidden(v)).Select(x => x.e.Id).ToList(); if (off.Count > 0) v.HideElements(off); t.Commit(); }
                     Log.Write($"GALLERY view {(top ? "top" : "middle")}: {codes[top].Count} nodes, {keep.Count} elements: " + string.Join(" ", codes[top]));
                 }
                 tg.Assimilate();
@@ -275,9 +275,9 @@ namespace Ook.Steel.Core
             using (var t = new Transaction(doc, "view"))
             {
                 SelfTest.Quiet(t); t.Start();
-                var old = new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>().Select(v => v.Name).ToList(); string name = title; for (int i = 2; old.Contains(name); i++) name = title + " " + i;
+                var old = new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>().Select(v => v.Name).ToList(); string name = title; var again = title == ViewName ? null : new FilteredElementCollector(doc).OfClass(typeof(View3D)).Cast<View3D>().FirstOrDefault(v => !v.IsTemplate && v.Name == title); for (int i = 2; old.Contains(name); i++) name = title + " " + i;
                 var type = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(v => v.ViewFamily == ViewFamily.ThreeDimensional);
-                var view = View3D.CreateIsometric(doc, type.Id); view.ViewTemplateId = ElementId.InvalidElementId; view.Name = name; view.DetailLevel = ViewDetailLevel.Fine; view.DisplayStyle = DisplayStyle.ShadingWithEdges;
+                var view = again ?? View3D.CreateIsometric(doc, type.Id); view.ViewTemplateId = ElementId.InvalidElementId; if (again == null) view.Name = name; view.DetailLevel = ViewDetailLevel.Fine; view.DisplayStyle = DisplayStyle.ShadingWithEdges;
                 XYZ min = null, max = null;
                 foreach (var bb in made.Select(doc.GetElement).Where(e => e != null).Select(e => e.get_BoundingBox(null)).Where(b => b != null))
                 {
