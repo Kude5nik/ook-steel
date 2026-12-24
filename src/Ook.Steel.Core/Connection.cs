@@ -175,6 +175,8 @@ namespace Ook.Steel.Core
         public static bool IsRigid(IConnectionType t) => t.Description.StartsWith("Rigid", System.StringComparison.Ordinal);
         /// <summary>Set by a category: subtypes to recommend among those that fit (ctxOf: their geometry), with the reason.</summary>
         public static System.Func<IEnumerable<IConnectionType>, System.Func<IConnectionType, object>, Dictionary<string, string>> Recommend;
+        /// <summary>Set by a category: which of several beams at one column is set first (smaller = earlier), from the geometry of the types that fit it.</summary>
+        public static System.Func<IEnumerable<object>, int> Turn;
         /// <summary>Set by a category: subtypes that are less usual in Europe (a grey line on the card, listed after the usual ones).</summary>
         public static readonly HashSet<string> Rare = new HashSet<string>();
         /// <summary>Set by a category: what to do when a connection (first) overlaps a neighbouring one; pairs: "part / part" of the two.</summary>

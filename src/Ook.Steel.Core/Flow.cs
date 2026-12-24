@@ -460,6 +460,12 @@ namespace Ook.Steel.Core
                         try { ctxs[k][t] = t.Analyze(doc, sets[k]); }
                         catch (OokException ex) { reasons[k][t] = ex.Message; }
                         catch (Exception ex) { Log.Write(ex.ToString()); reasons[k][t] = ex.Message; }
+            // the beams whose parts the others have to respect come first (Pavel 2026-12-24: joints to the column flanges, then those to the web)
+            if (Registry.Turn != null)
+            {
+                var o = Enumerable.Range(0, n).OrderBy(k => Registry.Turn(ctxs[k].Values)).ToList();
+                sets = o.Select(k => sets[k]).ToList(); keys = o.Select(k => keys[k]).ToList(); ctxs = o.Select(k => ctxs[k]).ToList(); reasons = o.Select(k => reasons[k]).ToList();
+            }
             Log.Write($"Analysis: {n} beams at one column, {list.Count} types, {clock.ElapsedMilliseconds} ms");
             if (ctxs.All(x => x.Count == 0))
                 throw new OokException("No connection type fits these members:\n\n" + string.Join("\n", reasons[0].Select(kv => "• " + kv.Key.Title + ": " + kv.Value)));

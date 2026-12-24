@@ -221,6 +221,8 @@ namespace Ook.Steel.Core.UI
         /// <summary>Plate with any convex outline in the x–z plane, between y0 and y1; points counter-clockwise seen from the viewer.</summary>
         public Iso PlateXZ(double y0, double y1, Ink3 c, params double[] pts) =>
             Extrude(new P3(0, y1, 0), Ux, Uz, y1 - y0, new[] { pts }, c, LineOf(c), 1.2);
+        /// <summary>The same from several convex pieces (a side with the same points in two pieces is not drawn).</summary>
+        public Iso PlateXZ(double y0, double y1, Ink3 c, double[][] cells) => Extrude(new P3(0, y1, 0), Ux, Uz, y1 - y0, cells, c, LineOf(c), 1.2);
         /// <summary>Level plate from convex pieces in plan (counter-clockwise from above; a side with the same points in two pieces is not drawn).</summary>
         public Iso PlateXY(double z0, double z1, Ink3 c, params double[][] cells) => Extrude(new P3(0, 0, z0), Ux, Uy, z1 - z0, cells, c, LineOf(c), 1.2);
         Iso Box(double x0, double x1, double y0, double y1, double z0, double z1, Ink3 f, Ink3 l, double sw) =>

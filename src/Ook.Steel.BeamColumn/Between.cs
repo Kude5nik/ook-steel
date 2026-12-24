@@ -50,6 +50,9 @@ namespace Ook.Steel.BeamColumn
         internal static double Z(BeamColumnCtx c, XYZ q) => U.Mm((q - c.ColAxisPt).DotProduct(c.Up));
         internal static int Side(BeamColumnCtx c) => c.N.DotProduct(c.Col.W) > 0 ? 1 : -1;
 
+        /// <summary>Registry.Turn: beams at the column flanges before those at the web, whose joints see the stiffeners of the first ones.</summary>
+        internal static int Turn(IEnumerable<object> ctxs) => ctxs.OfType<BeamColumnCtx>().Any(c => !c.Over && !c.ToFlange) ? 1 : 0;
+
         /// <summary>A plate centred on a beam flange (yFace: its outer face, tf: its thickness, n: outward). tf = -t: a plate on the outer face.</summary>
         internal static ColumnPlate Plate(BeamColumnCtx c, double yFace, double tf, XYZ n, double t, double leg, int side = 0, bool ofBeam = false) => new ColumnPlate
         { Z = Z(c, c.Pc) + yFace - Math.Sign(n.DotProduct(c.V)) * tf / 2, T = t, Leg = leg, Side = side, OfBeam = ofBeam };
@@ -291,10 +294,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Another beam ends at the side of the column with its top above 'under' (mm from the point 'zero').</summary>
         static bool SideBeam(Document doc, BeamColumnCtx me, ElementId[] mine, XYZ zero, double under)
         {
-            var bb = me.Column.get_BoundingBox(null); if (bb == null) return false;
-            double pad = U.Ft(Pairs.ReachMm + 50), top = bb.Max.Z + U.Ft(1000);
-            var box = new Outline(new XYZ(bb.Min.X - pad, bb.Min.Y - pad, bb.Min.Z), new XYZ(bb.Max.X + pad, bb.Max.Y + pad, top));
-            foreach (var b in new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().WherePasses(new BoundingBoxIntersectsFilter(box)).Where(e => !mine.Contains(e.Id) && e.Id != me.Column.Id))
+            foreach (var b in Around(doc, me.Column, mine))
             {
                 BeamColumnCtx c;
                 try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b }); }
@@ -302,6 +302,29 @@ namespace Ook.Steel.BeamColumn
                 if (U.Mm((c.Pc - zero).DotProduct(me.Up)) + c.yTop > under) return true;
             }
             return false;
+        }
+
+        /// <summary>A beam at the other side of the column web at the same height: end plates on both sides would share their bolts.</summary>
+        internal static bool Opposite(Document doc, BeamColumnCtx me)
+        {
+            double zero = Z(me, me.Pc);
+            foreach (var b in Around(doc, me.Column, me.Beam.Id))
+            {
+                BeamColumnCtx c;
+                try { c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b }); }
+                catch (Exception) { continue; }
+                double d = Z(me, c.Pc) - zero;
+                if (c.N.DotProduct(me.N) < -0.5 && d + c.yTop > me.yBot && d + c.yBot < me.yTop) return true;
+            }
+            return false;
+        }
+        /// <summary>Framing members near a column, without the given ones.</summary>
+        static IEnumerable<Element> Around(Document doc, Element column, params ElementId[] mine)
+        {
+            var bb = column.get_BoundingBox(null); if (bb == null) return Enumerable.Empty<Element>();
+            double pad = U.Ft(Pairs.ReachMm + 50), top = bb.Max.Z + U.Ft(1000);
+            var box = new Outline(new XYZ(bb.Min.X - pad, bb.Min.Y - pad, bb.Min.Z), new XYZ(bb.Max.X + pad, bb.Max.Y + pad, top));
+            return new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().WherePasses(new BoundingBoxIntersectsFilter(box)).Where(e => !mine.Contains(e.Id) && e.Id != column.Id);
         }
 
         /// <summary>Tube columns: diaphragms project all round, so nothing else can end at the tube at their level.</summary>

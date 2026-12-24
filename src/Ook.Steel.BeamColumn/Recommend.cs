@@ -58,6 +58,8 @@ namespace Ook.Steel.BeamColumn
                 ("FinPlate", true, "one plate and one line of bolts, the easiest to erect"),
                 ("EndPlate", true, bolted),
                 ("EndPlateFullWeb", (C("EndPlateFullWeb")?.hb ?? 0) > FinDepth, deep),
+                // one beam at the web: the end plate has the shorter lever arm and needs no stiffening (SCI P358; Pavel 2026-12-24); beams on both sides would share bolts
+                ("EndPlateWeb", C("EndPlateWeb") is BeamColumnCtx w && !Between.Opposite(w.Column.Document, w), bolted),
                 ("FinPlateWeb", true, "the bolts are outside the column flanges and easy to reach"),
                 ("FinPlateThrough", slim > 35, $"the tube wall is slender (b0/t0 = {U.F(slim)} > 35), the plate passes through both walls"),
                 ("FinPlateTube", true, tube),
