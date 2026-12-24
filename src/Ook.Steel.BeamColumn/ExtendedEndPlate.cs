@@ -224,6 +224,8 @@ namespace Ook.Steel.BeamColumn
             if (BottomFlangeStiffener && !p.B("skipBot")) l.Add((c.yBot, c.tfBot, -c.V));
             return l;
         }
+        /// <summary>Inclined column stiffeners and cap plate: how much nearer to the bolts they are behind the column flange, at the bolt heads, than the beam flange is at the plate.</summary>
+        double InnerLean(BeamColumnCtx c, double tp) => (tp + c.ColFaceTf + 15) * Math.Tan(c.SlopeDeg * Math.PI / 180);
         /// <summary>The column stiffeners that Build makes, for the connections beside this one.</summary>
         internal virtual List<ColumnPlate> ColumnPlates(BeamColumnCtx ctx, ParamSet p)
         {
@@ -366,7 +368,7 @@ namespace Ook.Steel.BeamColumn
                 if (p.B("capOwn")) FlushCap.Evaluate(L, (BeamColumnCtx)ctx, p, tc, p.D("capSK"));
                 if (c.Near?.Capped == true && p.B("capOwn")) L.Add(new Check(Severity.Error, "Another connection already has a cap plate on this column."));
                 L.Add(Check.Rule(tc >= c.tfTop - 1e-6, Severity.Warning, $"Cap plate t = {U.F(tc)} ≥ beam flange t = {U.F(c.tfTop)} (it takes the flange force)"));
-                double room = c.tfTop + mx - tc - kc - Math.Tan(((BeamColumnCtx)ctx).SlopeDeg * Math.PI / 180) * 30 * (p.B("capI") ? 1 : 0);
+                double room = c.tfTop + mx - tc - kc - (p.B("capI") ? InnerLean((BeamColumnCtx)ctx, tp) : 0);
                 if (!p.B("capLow")) L.Add(Check.Rule(room >= nut - 1e-6, Severity.Error, $"Top bolts inside the column clear the cap plate{(welds ? " weld" : "")}: {U.F(room)} ≥ {U.F(nut)} (increase mx)"));
                 L.Add(new Check(Severity.Info, "End plate flush with the beam top: no bolt row above the beam, the outer weld of the top flange is a butt weld (not modelled); check the smaller lever arm by calculation"));
             }
@@ -374,7 +376,7 @@ namespace Ook.Steel.BeamColumn
             else if (stiff)
             {
                 L.Add(Check.Rule(tst >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tst)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
-                double headGap = mx + Math.Min(c.tfTop, c.tfBot) / 2 - tst / 2 - (welds ? kfw : 0) - nut - (p.B("stI") ? 30 * Math.Tan(((BeamColumnCtx)ctx).SlopeDeg * Math.PI / 180) : 0);
+                double headGap = mx + Math.Min(c.tfTop, c.tfBot) / 2 - tst / 2 - (welds ? kfw : 0) - nut - (p.B("stI") ? InnerLean((BeamColumnCtx)ctx, tp) + tst / 2 * (1 / Math.Cos(((BeamColumnCtx)ctx).SlopeDeg * Math.PI / 180) - 1) : 0);
                 if (BoltsToColumn) L.Add(Check.Rule(headGap >= 2, Severity.Warning, $"Bolt heads inside the column clear the stiffeners{(welds ? " and their welds" : "")}: {U.F(headGap)} ≥ 2"));
                 double outst = U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin));
                 L.Add(Check.Rule(outst - c.ColR >= 30, Severity.Error, $"Column flange outstand {U.F(outst)} leaves room for a stiffener"));

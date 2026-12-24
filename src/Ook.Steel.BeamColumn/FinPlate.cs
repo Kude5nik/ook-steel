@@ -956,7 +956,7 @@ namespace Ook.Steel.BeamColumn
         internal static (double lo, double hi) TakesAtWeb(IConnectionType t, BeamColumnCtx c, ParamSet p)
         {
             if (!((t is Capped k ? k.Inner : t) is FinPlate f)) return (0, 0);
-            var (lo, hi) = AtColumn(c, f.Geom(c, p)); double w = (p.B("welds") ? p.D("kf") : 0) + 2; return (lo - w, hi + w);
+            var (lo, hi) = AtColumn(c, f.Geom(c, p)); double w = p.B("ribs") ? 0 : (p.B("welds") ? p.D("kf") : 0) + 2; return (lo - w, hi + w);   // with "ribs" it is welded to the stiffeners themselves
         }
 
         /// <summary>P1w with "ribs" beside these stiffeners: the heights from one to the other. Null: the plate stands alone.</summary>

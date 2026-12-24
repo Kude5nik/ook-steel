@@ -11,7 +11,7 @@ namespace Ook.Steel.Core
     /// <summary>
     /// Developer command "ComboTest [mode] [ids=1,2] [min=20] [sizes]" (Pavel 2026-12-23: go through every combination at the places of the model with 2 or more
     /// beams). Types are set beam after beam exactly as CreateEach does it, with the same greying and the same recommendations, and built together.
-    /// Modes: places (the list only); roof: the common nodes at column tops made for the test (level, ridge, one slope, beams on the column); common: only the common nodes K1–K6; edit: the common nodes, then every connection of them is changed (other bolts), replaced with another type and deleted, as the windows do it; best: every combination of recommended types in both orders of the beams, also built one by one as single
+    /// Modes: places (the list only); roof: the common nodes at column tops made for the test (level, ridge, one slope, beams on the column); common: only the common nodes K1–K6; edit: the common nodes, then every connection of them is changed (other bolts); flip: common nodes with the other column top (level instead of inclined), replaced with another type and deleted, as the windows do it; best: every combination of recommended types in both orders of the beams, also built one by one as single
     /// connections; all: any type that is not greyed, until every pair of types beside each other has been built. sizes: the same with other
     /// sections of the columns and beams (from=8: starts with the 8th set). Same places (sections, angles, slopes, heights) are tried once. Every run is rolled back; the results go to "combo.log" beside the log.
     /// </summary>
@@ -43,13 +43,13 @@ namespace Ook.Steel.Core
 
         public static void Run(UIApplication ui, string arg)
         {
-            var doc = ui.ActiveUIDocument.Document; var a = arg.Split(' ').Where(x => x != "").ToList(); string mode = a.FirstOrDefault(x => !x.Contains("=") && x != "sizes") ?? "best"; bool sizes = a.Contains("sizes");
+            var doc = ui.ActiveUIDocument.Document; var a = arg.Split(' ').Where(x => x != "").ToList(); string mode = a.FirstOrDefault(x => !x.Contains("=") && x != "sizes" && x != "flip") ?? "best"; bool sizes = a.Contains("sizes");
             string Opt(string k) => a.FirstOrDefault(x => x.StartsWith(k + "=", StringComparison.Ordinal))?.Substring(k.Length + 1);
             double limit = double.TryParse(Opt("min"), out var lm) ? lm : 20; var ids = Opt("ids")?.Split(',');
             var file = Path.Combine(Path.GetDirectoryName(Log.PathName), "combo.log"); var stop = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-stop.txt"); if (File.Exists(stop)) File.Delete(stop);
             void Say(string s) => File.AppendAllText(file, DateTime.Now.ToString("HH:mm:ss ") + s + Environment.NewLine);
             var time = System.Diagnostics.Stopwatch.StartNew(); int pass = 0, fail = 0; bool quiet = Flow.Quiet; Flow.Quiet = true; SelfTest.IgnoreSelection = true; SelfTest.RunNo++;
-            Say("=== ComboTest " + arg);
+            Say("=== ComboTest " + arg); if (a.Contains("flip")) Flow.Adjust = p => { if (p.S("capI", null) != null) p.Set("capI", !p.B("capI")); };
             using (new Unattended(ui))
             using (var win = new UI.ProgressWindow((int)(limit * 60), "Ook self test"))
                 try
@@ -106,7 +106,7 @@ namespace Ook.Steel.Core
                         }
                 }
                 catch (Exception ex) { Say("BROKEN: " + ex); }
-                finally { Flow.Quiet = quiet; SelfTest.IgnoreSelection = false; Flow.Warnings.Clear(); Flow.BatchNotes.Clear(); }
+                finally { Flow.Quiet = quiet; Flow.Adjust = null; SelfTest.IgnoreSelection = false; Flow.Warnings.Clear(); Flow.BatchNotes.Clear(); }
             Say($"=== DONE ComboTest {arg}: {pass} pass, {fail} fail, {time.Elapsed.TotalMinutes:0.0} min"); Log.Write($"ComboTest {arg}: {pass} pass, {fail} fail");
         }
 
@@ -229,6 +229,7 @@ namespace Ook.Steel.Core
                         {
                             tg.Start(); Flow.Warnings.Clear(); var was = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); Log.Write("Combo: " + head + what);
                             var (wrong, _, _) = Flow.BuildEach(doc, Enumerable.Range(0, ks.Count).Where(i => picks[i] != null).Select(i => (ks[i], picks[i])).ToList());
+                            if (picks.Where(p => p != null).Select(p => string.Join(" ", new[] { "cap", "capF", "capS", "capD", "capI" }.Where(k => p.P.B(k))) is string top && top != "" ? Code(p.Type) + " " + top : null).Where(x => x != null).ToList() is var tops && tops.Count > 0) say("    column top: " + string.Join("; ", tops));
                             foreach (var w in Flow.BatchNotes.Distinct()) say("    note: " + w.Replace("\n", " "));
                             var text = Judge(doc, was, wrong.Values.SelectMany(x => x).ToList(), true, out bool good); Tell(good, what, text);
                             if (mode == "edit") foreach (var (step, fine, note) in Changes(doc, was, ks, state)) Tell(fine, what + ", " + step, note);

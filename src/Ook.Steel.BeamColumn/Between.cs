@@ -78,7 +78,7 @@ namespace Ook.Steel.BeamColumn
         {
             var ys = rows.ToList(); if (c.Near == null || c.Near.Plates.Count == 0 || ys.Count == 0) return;
             double z = Z(c, c.Pc);
-            var (free, r) = c.Near.Plates.Select(q => (ys.Min(y => Math.Abs(z + y - q.At(c))) - q.T / 2 - nut - q.Leg, q)).OrderBy(x => x.Item1).First();
+            var (free, r) = c.Near.Plates.Select(q => (ys.Min(y => Math.Abs(z + y - q.At(c))) - q.T / 2 - nut - q.Leg - (q.Leans ? (c.ColFaceTf + 15) * Math.Max(Math.Abs(q.M), Math.Abs(q.M2)) : 0), q)).OrderBy(x => x.Item1).First();
             L.Add(Check.Rule(free >= 2 - 1e-6, free + r.Leg < 0 ? Severity.Error : Severity.Warning, $"Bolt heads clear the column stiffeners of the other beam and their welds: {U.F(Math.Round(free, 1))} ≥ 2"));
         }
 

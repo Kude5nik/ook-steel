@@ -46,11 +46,14 @@ namespace Ook.Steel.Core
 
     public static partial class Flow
     {
+        /// <summary>Set by a test: changes the values of every connection of a common node.</summary>
+        internal static Action<ParamSet> Adjust;
         /// <summary>A connection with automatic sizes for one beam.</summary>
         internal static Pick AutoPick(Document doc, IConnectionType type, object ctx, IList<Element> m, ParamSet set = null)
         {
             var p = AutoSize.Defaults(type, doc, ctx); p.Remove(Templates.Key);
             var rule = new ConnTemplate { Kind = type.Kind, Name = "", Values = new ParamSet(p), Auto = new HashSet<string>(type.Fields(doc, ctx).Where(f => f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice).Select(f => f.Key)) };
+            if (Adjust != null) { Adjust(p); Adjust(rule.Values); }
             if (set != null) foreach (var kv in set) { p[kv.Key] = kv.Value; rule.Values[kv.Key] = kv.Value; rule.Auto.Remove(kv.Key); }
             return new Pick { Type = type, P = p, Set = true, Rule = rule, Fixed = set, Beams = BeamsOf(type, ctx, m).ToList() };
         }

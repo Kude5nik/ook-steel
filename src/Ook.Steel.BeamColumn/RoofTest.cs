@@ -24,6 +24,8 @@ namespace Ook.Steel.BeamColumn
             yield return new Case { On = true, A = 10, B = -10 };
             foreach (var a in new[] { -5.0, -12, -25 }) yield return new Case { A = a, B = a, Drop = a < -20 ? 60 : 0 };
             foreach (var a in new[] { 5.0, 12, 25 }) yield return new Case { A = a, B = -a, Drop = a > 6 ? 120 : 0, Channel = a == 12 };
+            // valley, one level beam, two slopes of one direction that differ: two cap plates (Pavel 2026-12-25)
+            yield return new Case { A = 10, B = 10, Drop = 120 }; yield return new Case { A = -12, Drop = 90 }; yield return new Case { B = -12, Drop = 90 }; yield return new Case { A = 15, B = -6, Drop = 120 };
             foreach (var d in new[] { 0.0, 28, 140 }) yield return new Case { Drop = d };
             yield return new Case { Sec = -8 }; yield return new Case { Sec = 8 }; yield return new Case { Sec = -8, Drop = 100, Channel = true };
         }
