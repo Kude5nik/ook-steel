@@ -33,7 +33,7 @@ namespace Ook.Steel.BeamColumn
         public BeamColumnCtx C1 => C[0];
     }
 
-    /// <summary>Rigid joints of 2–4 beams at one level of a round or square tube column (S1m–S3m, C1m–C3m): ONE connection
+    /// <summary>Rigid joints of 2–4 beams at one level of a round or square tube column (S1m–S3m, C1m–C3m; 2–6 beams in C2m and C3m): ONE connection
     /// per column and level holding all the beams, so the diaphragms are made once and never overlap. Each beam gets the parts of
     /// its one-sided subtype (fin plate, flange plates / arms, stub, welds to the diaphragms) built by that subtype; the shared
     /// parts are made here: through diaphragms (one plate per level, corners cut clear of the beam flanges), or the
@@ -51,6 +51,9 @@ namespace Ook.Steel.BeamColumn
         protected abstract bool External { get; }
         /// <summary>Stub on the diaphragms (S3m, C3m): the stub webs touch the tube between the diaphragms.</summary>
         protected virtual bool Stub => false;
+        /// <summary>Through diaphragms round a round tube have eight edges (four sides, four cut corners) and take up to 6 beams (Pavel 2026-12-24);
+        /// the ring of C1m needs 90° between its arms, a square tube has four sides.</summary>
+        protected virtual int MaxBeams => 4;
         public IList<(string, BuiltInCategory)> MemberPrompts => Inner.MemberPrompts;
         public IList<(string name, Sketch sketch)> DimViews => (Inner as IDimViews)?.DimViews ?? new List<(string, Sketch)>();
 
@@ -94,7 +97,8 @@ namespace Ook.Steel.BeamColumn
                     if (first.Id != t.Beams[0].Id) throw new OokException("Built together with beam " + Ids.Value(first.Id) + " (one connection for all beams at this level).");
                 }
             }
-            if (t.Beams.Count > 4) throw new OokException("More than 4 beams at this level of the tube.");
+            if (t.Beams.Count > MaxBeams)
+                throw new OokException(MaxBeams > 4 ? "More than 6 beams at this level of the tube." : c1.Round ? "More than 4 beams at this level of the tube: take C2m or C3m, they hold up to 6 beams." : "More than 4 beams at this level of the tube.");
             t.Wall = t.C.Select(cj => TubeDiaphragm.WallOf(c1, cj)).ToArray();
             for (int j = 1; j < t.C.Count; j++)
             {
@@ -117,6 +121,12 @@ namespace Ook.Steel.BeamColumn
             var clash = PlanClash(t, j => (35, 400, TubeDiaphragm.Flange(t.C[j])));
             if (clash != null) throw new OokException(clash);
             foreach (var cj in t.C) cj.Node = new TubeNode();
+            if (c1.Round && !External && t.C.Count > 4)
+            {
+                // no edge long enough for every beam, also with a much larger diaphragm: another type is needed, not other sizes
+                Defaults(doc, t);
+                if (t.Lay?.Error != null) throw new OokException(t.Lay.Error);
+            }
             return t;
         }
 
@@ -358,6 +368,17 @@ namespace Ook.Steel.BeamColumn
                 for (double f = f0; f <= f0 + 300; f += 5) if (Clear(f)) { p.Set("feb", f); break; }
             }
             Evaluate(ctx, p);
+            if (!External && t.C1.Round && t.Lay?.Error != null)
+            {
+                // many beams: the edges of the diaphragm are long enough only farther from the tube
+                double pr0 = p.D("pr"); var wide = new ParamSet(p);
+                for (double pr = Math.Ceiling((pr0 + 1) / 5) * 5; pr <= pr0 + 150; pr += 5)
+                {
+                    wide.Set("pr", pr); Inner.Evaluate(t.C1, wide); PlanRound(t, wide);
+                    if (t.Lay.Error == null) { p.Set("pr", pr); if (Stub && p.ContainsKey("Ls")) p.Set("Ls", p.D("Ls") + pr - pr0); break; }
+                }
+                Evaluate(ctx, p);
+            }
             return p;
         }
 
@@ -881,8 +902,9 @@ namespace Ook.Steel.BeamColumn
         static readonly WeldedBeamRound _inner = new WeldedBeamRound();
         protected override IConnectionType Inner => _inner;
         protected override bool External => false;
+        protected override int MaxBeams => 6;
         public override string Kind => "BeamColumn.RoundThroughDiaphragmsMulti";
-        public override string Title => "Beams on 2–4 sides, welded to through diaphragms (round tube)";
+        public override string Title => "Beams on 2–6 sides, welded to through diaphragms (round tube)";
         public override string Description => "Rigid. One connection for all beams at the level: one diaphragm per level through the tube; beam flanges welded to it, webs bolted to fin plates.";
         public override Sketch Preview => MultiSketch.Plan(true, MultiSketch.Kind.Through);
     }
@@ -893,9 +915,10 @@ namespace Ook.Steel.BeamColumn
         static readonly StubSpliceRound _inner = new StubSpliceRound { MaxSlope = 0.5 };
         protected override IConnectionType Inner => _inner;
         protected override bool External => false;
+        protected override int MaxBeams => 6;
         protected override bool Stub => true;
         public override string Kind => "BeamColumn.RoundStubSpliceMulti";
-        public override string Title => "Beams on 2–4 sides, stubs on through diaphragms, end plate splices (round tube)";
+        public override string Title => "Beams on 2–6 sides, stubs on through diaphragms, end plate splices (round tube)";
         public override string Description => "Rigid. One connection for all beams at the level: one diaphragm per level through the tube, a stub on every side welded in the shop; beams bolted to the stubs on site.";
         public override Sketch Preview => MultiSketch.Plan(true, MultiSketch.Kind.Stub);
     }

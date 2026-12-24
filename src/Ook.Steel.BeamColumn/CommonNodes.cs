@@ -18,8 +18,9 @@ namespace Ook.Steel.BeamColumn
             K3 = Node("K3", "Rigid main beams, secondary beams on a stiffened fin plate", "Rigid for the main beams (extended end plates), pinned for the secondary ones: their fin plate runs from column stiffener to column stiffener and is welded to them and to the web."),
             K4 = Node("K4", "Rigid in both directions", "Rigid for all beams. Main beams with extended end plates; the flange plates of the secondary beams are the column stiffeners of the main ones, their web plate runs between them."),
             K5 = Node("K5", "Main beam on the column, secondary beams below", "Pinned on the column. The main beam lies on its cap plate (two beams are joined there by end plates), the secondary beams end at the column web below it on fin plates."),
-            K5s = Node("K5s", "Two main beams with a gap on the column, secondary beams below", "Pinned. The main beams end on the column with a gap, each on its half of the cap plate, the secondary beams end at the column web below it on fin plates.");
-        internal static readonly CommonNode[] All = { K1, K2, K3, K4, K5, K5s };
+            K5s = Node("K5s", "Two main beams with a gap on the column, secondary beams below", "Pinned. The main beams end on the column with a gap, each on its half of the cap plate, the secondary beams end at the column web below it on fin plates."),
+            K6 = Node("K6", "Fin plates for all beams (tube column)", "Pinned. 2 to 6 beams round a tube, each on its own fin plate welded to the tube in the shop. The beams may differ in depth and level.");
+        internal static readonly CommonNode[] All = { K1, K2, K3, K4, K5, K5s, K6 };
 
         static IConnectionType T(string kind) => Registry.Types["BeamColumn." + kind];
 
@@ -35,7 +36,8 @@ namespace Ook.Steel.BeamColumn
                 if (side[i] == null && !over[i]) return none;
             }
             var any = side.FirstOrDefault(c => c != null) ?? ctxs.SelectMany(c => c.Values).OfType<CapCtx>().Select(c => c.C).FirstOrDefault();
-            if (any == null || any.Round || any.Box) return none;
+            if (any == null) return none;
+            if (any.Round || any.Box) return side.All(c => c != null) ? new List<CommonPlan> { OnTube(doc, sets, ctxs, side) } : none;
             var web = Enumerable.Range(0, n).Where(i => side[i] != null && !side[i].ToFlange).ToList();
             var main = Enumerable.Range(0, n).Where(i => side[i] != null && side[i].ToFlange).ToList();
             // the highest main beam comes first: its connection gets the cap plate
@@ -87,7 +89,8 @@ namespace Ook.Steel.BeamColumn
                 if (k4.Why != null && web.Any(i => side[i].SlopeDeg > 0.5)) k4.Why += " Take K3: its fin plate also holds a sloped beam.";
             }
 
-            var k5 = New(K5, on.Count == 0 ? "The main beams end at the side of the column: K5 needs a beam that lies on the column." : on.Count > 2 || on.Count + web.Count < n ? "Only one line of main beams can lie on the column." : null);
+            var k5 = New(K5, on.Count == 0 ? "The main beams end at the side of the column: K5 needs a beam that lies on the column." : on.Count > 2 || on.Count + web.Count < n ? "Only one line of main beams can lie on the column."
+                : web.Select(i => Between.MeetsMain(ctxs[on[0]].Values.OfType<CapCtx>().First(), side[i], "K5")).FirstOrDefault(w => w != null));
             if (k5.Why == null)
             {
                 if (on.Count == 1) Put(k5, on[0], null, "CapThrough", "CapEnd");
@@ -100,6 +103,26 @@ namespace Ook.Steel.BeamColumn
             k5.View = view.On(true); var k5s = New(K5s, on.Count + web.Count < n ? k5.Why : Pair(on, "CapTwoEnds") ? null : "The two main beams do not meet on the column: " + Why(doc, T("CapTwoEnds"), sets[on[0]])); k5s.View = view.On(false);
             if (k5s.Why == null) { k5s.Add(on[0], T("CapTwoEnds")); foreach (int i in web) Put(k5s, i, null, "FinPlateWeb"); }
             res.Add(k5s); return res;
+        }
+
+        /// <summary>K6 (Pavel 2026-12-24): a fin plate for every beam round a tube, one step for all.</summary>
+        static CommonPlan OnTube(Document doc, IList<IList<Element>> sets, IList<Dictionary<IConnectionType, object>> ctxs, BeamColumnCtx[] side)
+        {
+            var c0 = side[0]; var v = new CommonView { Tube = true, Round = c0.Round, Yaws = side.Select(c => Math.Atan2(-c.Oh.Y, -c.Oh.X) * 180 / Math.PI).ToArray() };
+            var plan = new CommonPlan { Node = K6, View = v }; var t = T(c0.Round ? "FinPlate" : "FinPlateTube");
+            for (int i = 0; i < side.Length; i++)
+            {
+                if (ctxs[i].ContainsKey(t)) plan.Add(i, t);
+                else if (plan.Why == null) plan.Why = $"{Registry.Code(t.Kind)} does not suit beam {Ids.Value(sets[i][1].Id)}: {Why(doc, t, sets[i])}";
+                for (int j = 0; j < i; j++)
+                {
+                    BeamColumnCtx a = side[i], b = side[j]; double za = Between.Z(a, a.Pc), zb = Between.Z(b, b.Pc);
+                    if (za + a.yBot > zb + b.yTop || zb + b.yBot > za + a.yTop) continue;   // one above the other
+                    if (a.N.DotProduct(b.N) > (a.Round ? 0.9 : 0.7) && plan.Why == null)    // round: less than about 25° between them
+                        plan.Why = $"Beams {Ids.Value(sets[j][1].Id)}, {Ids.Value(sets[i][1].Id)}: " + (a.Round ? "too close to each other in plan." : "both at one side of the tube at the same height.");
+                }
+            }
+            return plan;
         }
 
         static string Why(Document doc, IConnectionType t, IList<Element> m)

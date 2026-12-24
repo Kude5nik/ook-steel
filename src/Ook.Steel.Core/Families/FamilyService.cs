@@ -13,8 +13,9 @@ namespace Ook.Steel.Core.Families
         /// <summary>All plate families the plugin knows: its own, the one of builds before v105 (Russian parameter names, nodes already built keep it),
         /// Pavel's own family.</summary>
         public static readonly string[] PlateNames = { PlateFamily, "Лист прокатный (EN 10029)", "Лист прокатный (ДСТУ 8540-2015)", "Plate" };
-        /// <summary>Standard written to the plate types when the plugin loads its own plate family
-        /// (Pavel 2026-12-22: European standards by default). A plate family already in the project is left as it is.</summary>
+        /// <summary>Standard written to the plate types when the plugin loads its own plate family (Pavel 2026-12-22: European standards by default).
+        /// New nodes always take this family, also when the project has another plate family (Pavel 2026-12-24); types already there keep the
+        /// standard the user has typed.</summary>
         public const string PlateStandard = "EN 10029";
         /// <summary>The bolt family placed by the plugin: Pavel's "398" (2026-12-22) with sizes and names by EN ISO, see docs/DECISIONS.md.</summary>
         public const string BoltFamily = "Bolt EN ISO 4014";
@@ -95,7 +96,7 @@ namespace Ook.Steel.Core.Families
         /// <summary>Must be called inside a transaction.</summary>
         public static Family EnsurePlate(Document doc)
         {
-            var f = Find(doc, PlateNames.Where(x => x != PlateNames[1]));
+            var f = Find(doc, new[] { PlateFamily });
             if (f != null) return f;
             var p = ExtractResource("Plate.rfa", PlateFamily + ".rfa");
             if (!doc.LoadFamily(p, out f)) throw new OokException("Could not load the plate family.");

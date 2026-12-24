@@ -11,7 +11,7 @@ namespace Ook.Steel.Core
     /// <summary>
     /// Developer command "ComboTest [mode] [ids=1,2] [min=20] [sizes]" (Pavel 2026-12-23: go through every combination at the places of the model with 2 or more
     /// beams). Types are set beam after beam exactly as CreateEach does it, with the same greying and the same recommendations, and built together.
-    /// Modes: places (the list only); roof: the common nodes at column tops made for the test (level, ridge, one slope, beams on the column); common: only the common nodes K1–K5; best: every combination of recommended types in both orders of the beams, also built one by one as single
+    /// Modes: places (the list only); roof: the common nodes at column tops made for the test (level, ridge, one slope, beams on the column); common: only the common nodes K1–K6; edit: the common nodes, then every connection of them is changed (other bolts), replaced with another type and deleted, as the windows do it; best: every combination of recommended types in both orders of the beams, also built one by one as single
     /// connections; all: any type that is not greyed, until every pair of types beside each other has been built. sizes: the same with other
     /// sections of the columns and beams (from=8: starts with the 8th set). Same places (sections, angles, slopes, heights) are tried once. Every run is rolled back; the results go to "combo.log" beside the log.
     /// </summary>
@@ -172,7 +172,7 @@ namespace Ook.Steel.Core
                 if (!turned) for (int i = 0; i < sets.Count; i++) say($"  {head}beam {Ids.Value(sets[i][1].Id)}: {ctxs[i].Count} type(s) {string.Join(" ", ctxs[i].Keys.Select(Code))}");
                 // set together: walks the tree of choices; a branch with nothing new in it is left out
                 int idle = 0; var full = new HashSet<string>(); int leaves = 0;
-                while (mode != "common" && !over() && idle < 3 && leaves < 400)
+                while (mode != "common" && mode != "edit" && !over() && idle < 3 && leaves < 400)
                 {
                     var picks = new Flow.Pick[sets.Count]; var names = new List<string>(); bool stuck = false; int fresh = 0; var set = new List<(int, string)>();
                     for (int i = 0; i < sets.Count; i++)
@@ -218,6 +218,7 @@ namespace Ook.Steel.Core
                 {
                     // the common nodes, beams in the order of CreateEach
                     var o = Enumerable.Range(0, sets.Count).OrderBy(i => Registry.Turn?.Invoke(ctxs[i].Values) ?? 0).ToList(); var ks = o.Select(i => sets[i]).ToList(); var cs = o.Select(i => ctxs[i]).ToList();
+                    var state = ks.SelectMany(m => m).GroupBy(e => e.Id).ToDictionary(x => x.Key, x => SelfTest.MemberState(x.First()));
                     foreach (var plan in Registry.Common(doc, ks, cs))
                     {
                         if (over()) break;
@@ -229,10 +230,12 @@ namespace Ook.Steel.Core
                             tg.Start(); Flow.Warnings.Clear(); var was = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); Log.Write("Combo: " + head + what);
                             var (wrong, _, _) = Flow.BuildEach(doc, Enumerable.Range(0, ks.Count).Where(i => picks[i] != null).Select(i => (ks[i], picks[i])).ToList());
                             foreach (var w in Flow.BatchNotes.Distinct()) say("    note: " + w.Replace("\n", " "));
-                            var text = Judge(doc, was, wrong.Values.SelectMany(x => x).ToList(), true, out bool good); Tell(good, what, text); tg.RollBack();
+                            var text = Judge(doc, was, wrong.Values.SelectMany(x => x).ToList(), true, out bool good); Tell(good, what, text);
+                            if (mode == "edit") foreach (var (step, fine, note) in Changes(doc, was, ks, state)) Tell(fine, what + ", " + step, note);
+                            tg.RollBack();
                         }
                     }
-                    if (mode == "common") break;
+                    if (mode == "common" || mode == "edit") break;
                 }
                 // one by one, as single connections: the next beam sees what is built (trimmed beams, holes, shared stiffeners)
                 foreach (bool rigid in new[] { false, true })
@@ -257,6 +260,76 @@ namespace Ook.Steel.Core
 
         /// <summary>What is wrong after a build: overlaps, connections not built, red checks (recommended types only: other types tell before the build),
         /// and the geometry checks of the Self Test.</summary>
+        /// <summary>Mode "edit" (Pavel 2026-12-24: never tried by hand): every connection of a common node is changed, replaced and deleted, one after another,
+        /// through the same calls as the windows. After each step the other connections have to be whole; at the end the members are as before.</summary>
+        static IEnumerable<(string step, bool good, string note)> Changes(Document doc, HashSet<string> was, List<IList<Element>> sets, Dictionary<ElementId, string> state)
+        {
+            List<ConnectionRecord> Mine() => ConnectionStore.All(doc).Where(r => !was.Contains(r.Id)).ToList();
+            (string, bool, string) Look(string step, List<string> errs) { var text = Judge(doc, was, errs, false, out bool good); return (step, good, text); }
+            string Gone(List<ElementId> parts, ConnectionRecord now) => parts.Any(id => doc.GetElement(id) != null && now?.Parts.Contains(id) != true) ? "parts of the old connection are left" : null;
+            foreach (var id in Mine().Select(r => r.Id).ToList())
+            {
+                // changed: other bolts, everything else follows
+                var r = ConnectionStore.Load(doc, id); if (r == null) { yield return ("change", false, " => the connection is lost: " + id); continue; }
+                var type = Registry.Types[r.Kind]; string code = Code(type); int count = Mine().Count; var errs = new List<string>(); string did = "";
+                var old = r.Parts.ToList(); Flow.Warnings.Clear();
+                try
+                {
+                    var members = r.Members.Select(doc.GetElement).ToList(); var ctx = Flow.AnalyzeBeside(doc, type, members, id); var fields = type.Fields(doc, ctx);
+                    var bolt = fields.FirstOrDefault(f => f.Kind == FieldKind.Choice && f.Options.Count > 1 && f.Options.All(o => o.StartsWith("M", StringComparison.Ordinal)));
+                    var rule = new ConnTemplate { Kind = type.Kind, Name = "", Values = new ParamSet(r.Params), Auto = new HashSet<string>(fields.Where(f => f.Kind == FieldKind.Number).Select(f => f.Key)) };
+                    ParamSet p = null;
+                    if (bolt != null)
+                    {
+                        int at = bolt.Options.IndexOf(r.Params.S(bolt.Key));
+                        foreach (int k in new[] { at - 1, at + 1 }.Where(k => k >= 0 && k < bolt.Options.Count))
+                        {
+                            rule.Values[bolt.Key] = bolt.Options[k]; var q = AutoSize.Resolve(rule, type, doc, ctx);
+                            if (Check.Blocking(type.Evaluate(ctx, q), q) == null) { p = q; did = $"{r.Params.S(bolt.Key)} → {bolt.Options[k]}"; break; }
+                        }
+                    }
+                    if (p == null) { p = new ParamSet(r.Params); did = "rebuilt with the same sizes"; }
+                    var now = Flow.Run(doc, type, members, p, r, type.Title); Neighbours.Refresh(doc);
+                    if (now.Id != id) errs.Add("the connection has got another id"); if (Gone(old, now) is string g) errs.Add(g);
+                    if (Mine().Count != count) errs.Add($"{Mine().Count} connections instead of {count}");
+                }
+                catch (Exception ex) { errs.Add(ex.Message); Log.Write("Combo edit: " + ex); }
+                yield return Look($"{code} changed ({did})", errs);
+            }
+            foreach (var id in Mine().Select(r => r.Id).ToList())
+            {
+                // replaced: with the first other type that suits
+                var r = ConnectionStore.Load(doc, id); if (r == null) { yield return ("replace", false, " => the connection is lost: " + id); continue; }
+                string code = Code(Registry.Types[r.Kind]); var errs = new List<string>(); string did = "no other type suits"; int count = Mine().Count; var old = r.Parts.ToList();
+                try
+                {
+                    var fits = Flow.Instead(doc, r, r.Members.Select(doc.GetElement).ToList()).fits; Flow.Warnings.Clear();
+                    foreach (var t in fits.Keys)
+                    {
+                        var p = AutoSize.Defaults(t, doc, fits[t]); if (Check.Blocking(t.Evaluate(fits[t], p), p) != null) continue;
+                        var (done, skipped, _) = Manager.ReplaceRecords(doc, new List<ConnectionRecord> { r }, t, null);
+                        if (done != 1) { errs.Add("not replaced with " + Code(t) + ": " + string.Join("; ", skipped)); did = Code(t); break; }
+                        did = "→ " + Code(t); if (Gone(old, null) is string g) errs.Add(g); if (Mine().Count != count) errs.Add($"{Mine().Count} connections instead of {count}"); break;
+                    }
+                }
+                catch (Exception ex) { errs.Add(ex.Message); Log.Write("Combo replace: " + ex); }
+                yield return Look($"{code} replaced ({did})", errs);
+            }
+            while (Mine().FirstOrDefault() is ConnectionRecord last)
+            {
+                string code = Code(Registry.Types[last.Kind]); var errs = new List<string>(); int count = Mine().Count; var old = last.Parts.ToList();
+                try
+                {
+                    errs.AddRange(Manager.RemoveRecords(doc, new List<ConnectionRecord> { last }).failed); if (Gone(old, null) is string g) errs.Add(g);
+                    if (Mine().Count != count - 1) errs.Add($"{Mine().Count} connections instead of {count - 1}");
+                }
+                catch (Exception ex) { errs.Add(ex.Message); Log.Write("Combo delete: " + ex); }
+                bool stuck = Mine().Any(r => r.Id == last.Id); yield return Look(code + " deleted", errs); if (stuck) yield break;
+            }
+            var changed = sets.SelectMany(m => m).Select(e => e.Id).Distinct().Where(id => !SelfTest.SameState(state[id], SelfTest.MemberState(doc.GetElement(id)))).ToList();
+            yield return ("all deleted, members as before", changed.Count == 0, changed.Count == 0 ? "" : " => " + string.Join("; ", changed.Select(id => $"{Ids.Value(id)}: {state[id]} became {SelfTest.MemberState(doc.GetElement(id))}")));
+        }
+
         static string Judge(Document doc, HashSet<string> was, List<string> wrong, bool best, out bool good)
         {
             var recs = ConnectionStore.All(doc).Where(r => !was.Contains(r.Id)).ToList(); var errs = new List<string>(wrong); var red = new List<string>();

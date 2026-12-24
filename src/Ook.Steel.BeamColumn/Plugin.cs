@@ -43,6 +43,22 @@ namespace Ook.Steel.BeamColumn
             return IsoCards.Card(kind.Substring(kind.IndexOf('.') + 1), v);
         }
 
+        /// <summary>From which beam depth on a failed check passes, everything else as it is: the lower flange is moved down step by step.</summary>
+        static double? Deeper(Autodesk.Revit.DB.Document doc, IConnectionType type, object ctx, Check check)
+        {
+            if (!(ctx is BeamColumnCtx c) || c.Over || Registry.IsRigid(type)) return null;
+            string rule = AutoSize.Rule(check); var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (double h = System.Math.Ceiling((c.hb + 1) / 20) * 20; h <= System.Math.Max(2 * c.hb, 400) && clock.ElapsedMilliseconds < 3000; h += 20)
+                try
+                {
+                    var deep = c.WithBottom(c.yBot - (h - c.hb), c.tfBot);
+                    var bad = type.Evaluate(deep, AutoSize.Defaults(type, doc, deep)).Where(k => k.Level >= Severity.Warning).ToList();
+                    if (!bad.Any(k => k.Level == Severity.Error || AutoSize.Rule(k) == rule)) return h;
+                }
+                catch (OokException) { return null; }
+            return null;
+        }
+
         public static readonly IConnectionType[] Types = { new Capped(new FinPlateToFlange()), new Capped(new FinPlateToWeb()), new Capped(new EndPlateToFlange()), new Capped(new EndPlateToWeb()), new Capped(new EndPlateFullDepth()), new Capped(new EndPlateFullDepthToWeb()), new Capped(new SeatToFlange()), new Capped(new SeatToWeb()), new Capped(new BearingSeat()), new Capped(new FinPlateToTube()), new Capped(new FinPlateThroughTube()), new Capped(new SeatToTube()), new Capped(new AngleCleatsToFlange()), new Capped(new AngleCleatsToWeb()), new Capped(new AngleCleatsToTube()), new Capped(new SeatAnglesToFlange()), new Capped(new SeatAnglesToWeb()), new Capped(new SeatAnglesToTube()), new Capped(new EndPlateToTube()), new CapThrough(), new CapEnd(), new CapTwoEnds(), new CapRidge(), new CapBearing(), new CapRigid(), new CapEaves(), new ExtendedEndPlate(), new FlushEndPlate(), new HaunchedEndPlate(), new StubSplice(), new TwoSidedExtended(), new TwoSidedWebEndPlates(), new WeldedBeam(), new FlangePlates(), new FlangePlatesToWeb(), new FlangePlatesWelded(), new ExternalDiaphragms(), new WeldedBeamTube(), new StubSpliceTube(), new ExternalRingRound(), new WeldedBeamRound(), new StubSpliceRound(), new ExternalDiaphragmsMulti(), new WeldedBeamTubeMulti(), new StubSpliceTubeMulti(), new ExternalRingRoundMulti(), new WeldedBeamRoundMulti(), new StubSpliceRoundMulti() };
         public void Register()
         {
@@ -55,8 +71,8 @@ namespace Ook.Steel.BeamColumn
                 ("TubeThroughDiaphragmsMulti", "One beam per side of the tube, tops at one level. Beams of different depth are allowed."),
                 ("TubeStubSpliceMulti", "One beam per side of the tube, tops at one level. Beams of different depth are allowed."),
                 ("RoundExternalRingMulti", "Beams at least 90° apart in plan: closer ones make the ring too wide. Tops at one level, all beams of one depth."),
-                ("RoundThroughDiaphragmsMulti", "Any angle in plan, at least 45° between beams. Tops at one level, beams of different depth are allowed."),
-                ("RoundStubSpliceMulti", "Any angle in plan, at least 45° between beams. Tops at one level, beams of different depth are allowed.") })
+                ("RoundThroughDiaphragmsMulti", "Up to 6 beams at any angle in plan, at least 45° between beams. Tops at one level, beams of different depth are allowed."),
+                ("RoundStubSpliceMulti", "Up to 6 beams at any angle in plan, at least 45° between beams. Tops at one level, beams of different depth are allowed.") })
                 Registry.Limits["BeamColumn." + k] = text;
             SelfTest.Extra.Clear();
             SelfTest.Extra.AddRange(new IConnectionType[] { new CappedTest(new FinPlateToFlange()), new CappedTest(new EndPlateFullDepth()), new CappedTest(new FinPlateToTube()),
@@ -85,7 +101,7 @@ namespace Ook.Steel.BeamColumn
             Registry.Lengthen = (doc, ctx, rec, mm) => ColumnTop.Lengthen(doc, One(ctx), rec, mm);
             Registry.OnTop.UnionWith(new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid", "CapRidge" }.Select(k => "BeamColumn." + k));
             Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Recommend = Recommend.Of;
-            Registry.Join = Beside.Join; Registry.Advice = Beside.Advice; Registry.Beside = Between.Tell; Registry.Turn = Between.Turn; Registry.Common = CommonNodes.Of;
+            Registry.Join = Beside.Join; Registry.Advice = Beside.Advice; Registry.Beside = Between.Tell; Registry.Turn = Between.Turn; Registry.Common = CommonNodes.Of; Registry.Deeper = Deeper;
             foreach (var k in CommonNodes.All) Registry.Codes[k.Kind] = k.Kind.Substring(k.Kind.IndexOf('.') + 1);
             // seats, site welding and flange plates are more usual in the US, rings and through diaphragms in Japan (docs/DECISIONS.md, v108)
             foreach (var k in new[] { "Seat", "SeatWeb", "SeatTube", "SeatAngles", "SeatAnglesWeb", "SeatAnglesTube", "FlangePlates", "FlangePlatesWelded", "Welded",

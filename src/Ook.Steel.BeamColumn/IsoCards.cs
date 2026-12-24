@@ -41,8 +41,10 @@ namespace Ook.Steel.BeamColumn
         public bool Ends;
         /// <summary>Secondary beams: 1 they fall away from the column, -1 they rise.</summary>
         public int Falls;
+        /// <summary>K6: a round or square tube with beams in these plan directions, degrees.</summary>
+        public bool Tube, Round; public double[] Yaws;
         public CommonView On(bool joined) { var v = (CommonView)MemberwiseClone(); v.Ends = true; v.Joined = joined; return v; }
-        public override string ToString() => $"{Mains}{Seconds}{Top}{Channel}{Lower}{Roof}{Joined}{Ends}{Falls}";
+        public override string ToString() => $"{Mains}{Seconds}{Top}{Channel}{Lower}{Roof}{Joined}{Ends}{Falls}" + (Tube ? $"{Round}{string.Join(",", (Yaws ?? new double[0]).Select(y => Math.Round(y)))}" : "");
     }
 
     /// <summary>Isometric cards of all beam-column subtypes (style and colours approved by Pavel 2026-12-23): one viewpoint, colours by part role.
@@ -127,6 +129,7 @@ namespace Ook.Steel.BeamColumn
             switch (kind)
             {
                 case "K1": case "K2": case "K3": case "K4": case "K5": case "K5s": return IsoCommon.Card(kind, v.Common);
+                case "K6": return Fins(v.Common?.Round != false, Turned(v.Common?.Yaws, new[] { 0.0, -72, -144, 144, 72 }));
                 case "FinPlate": return New(v).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();
                 case "FinPlateWeb": return New(v, true, ic).Column().Beam(160).Fin(268, 212, 115, 10, 0, Three).S.ToSketch();
                 case "FinPlateTube": return New(v, false, sq).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();
@@ -322,7 +325,11 @@ namespace Ook.Steel.BeamColumn
         static double[] Yaws(IsoView v, string kind)
         {
             if (!kind.EndsWith("Multi", StringComparison.Ordinal)) return new[] { 0.0 };
-            var y = v.Yaws; if (y == null || y.Length < 2) return new[] { 0.0, -90, 180 };
+            return Turned(v.Yaws, new[] { 0.0, -90, 180 });
+        }
+        static double[] Turned(double[] y, double[] usual)
+        {
+            if (y == null || y.Length < 2) return usual;
             double N(double a) { a %= 360; if (a > 180.01) a -= 360; if (a <= -180 + 0.01) a += 360; return a; }
             return y.Select(r => y.Select(a => N(a - r)).ToArray())
                 .OrderByDescending(s => s.Count(a => a < 1 && a > -100)).ThenByDescending(s => s.Count(a => a < 1)).First();
@@ -330,6 +337,23 @@ namespace Ook.Steel.BeamColumn
         static IEnumerable<double> BackToFront(double[] yaws) => yaws.OrderByDescending(a => a);
 
         static void Tube(Iso s, bool round, double z0, double z1) { s.At(); if (round) s.ColumnRound(2 * R, 9, z0, z1); else s.ColumnTube(Hc, 12, z0, z1); }
+
+        /// <summary>K6: every beam round the tube on its own fin plate.</summary>
+        static Sketch Fins(bool round, double[] yaws)
+        {
+            var s = new Iso(); Tube(s, round, -390, 390); double f = round ? R : Hc / 2;
+            foreach (var a in BackToFront(yaws))
+            {
+                // beams at a sharp angle end where their flanges part
+                double near = yaws.Where(q => q != a).Select(q => { double d = Math.Abs(q - a) % 360; return d > 180 ? 360 - d : d; }).DefaultIfEmpty(180).Min();
+                double x0 = Math.Max(f + 10, near < 89 ? (B / 2 + 4) / Math.Tan(near * Math.PI / 360) : 0), r = a * Math.PI / 180;
+                int n = -Math.Sin(r) - Math.Cos(r) > 0 ? 1 : -1;   // the plate is on the side of the web that looks to the viewer
+                double yo = n * (Tw / 2 + 10);
+                s.At(0, 0, 0, a).BeamI(x0, x0 + 400, Top, H, B, Tf, Tw).Plate(f - (round ? 2 : 0), x0 + 105, Math.Min(yo, n * Tw / 2), Math.Max(yo, n * Tw / 2), -115, 115, Iso.Cover).WeldZ(f, yo, 9, n * 9, -115, 115);
+                foreach (var z in Three) s.Bolt('y', x0 + 50, 0, z, -n * Tw / 2, yo, 22);
+            }
+            return s.ToSketch();
+        }
 
         /// <summary>S1, C1: rings round the tube bolted to the beam flanges.</summary>
         static Sketch External(bool round, double[] yaws)

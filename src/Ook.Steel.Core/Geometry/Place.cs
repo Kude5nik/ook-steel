@@ -121,16 +121,64 @@ namespace Ook.Steel.Core.Geometry
 
         /// <summary>Cuts a member by a plane: everything on the side n of the plane through p goes (family OOK_Cutter, a box void on its
         /// own reference plane). dir: a direction in the plane; half: only the part from p on toward dir is cut (two planes that meet on
-        /// a column axis). The result is measured; false (nothing left behind) if Revit did not cut this member. The cutter is deleted
-        /// with the connection, the member is whole again then.</summary>
+        /// a column axis). The void is little larger than the part it takes away; when that leaves something behind, the largest one is tried.
+        /// The result is measured; false (nothing left behind) if Revit did not cut this member. The cutter is deleted with the connection,
+        /// the member is whole again then.</summary>
         public static bool CutByPlane(Document doc, Element member, XYZ p, XYZ n, XYZ dir, bool half)
+        {
+            var across = n.CrossProduct(dir).Normalize(); var part = Beyond(member, p, n, dir, across, half);
+            CutterFamily.Box box = null;
+            try { box = CutterFamily.Pick(part.a1 - (half ? 0 : part.a0), part.b1 - part.b0, part.h); }
+            catch (Exception ex) { Log.Write("Cutter size: " + ex.Message); }
+            if (box != null && CutBy(doc, member, p, n, dir, half, box, part)) return true;
+            return CutBy(doc, member, p, n, dir, half, null, part);
+        }
+
+        /// <summary>The part of a member beyond a plane: its reach along dir (a0–a1) and across (b0–b1) from p, and above the plane (h), mm.</summary>
+        static (double a0, double a1, double b0, double b1, double h) Beyond(Element member, XYZ p, XYZ n, XYZ dir, XYZ across, bool half)
+        {
+            double a0 = 0, a1 = 0, b0 = 0, b1 = 0, h = 0; bool any = false;
+            void Take(XYZ q)
+            {
+                var d = q - p; double a = Core.U.Mm(d.DotProduct(dir)), b = Core.U.Mm(d.DotProduct(across)), z = Core.U.Mm(d.DotProduct(n));
+                if (!any) { a0 = a1 = a; b0 = b1 = b; any = true; }
+                a0 = Math.Min(a0, a); a1 = Math.Max(a1, a); b0 = Math.Min(b0, b); b1 = Math.Max(b1, b); h = Math.Max(h, z);
+            }
+            // a polygon without what lies on the lower side of a plane
+            List<XYZ> Clip(List<XYZ> poly, XYZ normal)
+            {
+                var res = new List<XYZ>();
+                for (int i = 0; i < poly.Count; i++)
+                {
+                    XYZ u = poly[i], v = poly[(i + 1) % poly.Count]; double du = (u - p).DotProduct(normal), dv = (v - p).DotProduct(normal);
+                    if (du >= 0) res.Add(u);
+                    if (du >= 0 != dv >= 0) res.Add(u + (v - u) * (du / (du - dv)));
+                }
+                return res;
+            }
+            foreach (var so in GeoUtil.Solids(member)) foreach (Face f in so.Faces)
+            {
+                var mesh = f.Triangulate(); if (mesh == null) continue;
+                for (int i = 0; i < mesh.NumTriangles; i++)
+                {
+                    var t = mesh.get_Triangle(i); var poly = Clip(new List<XYZ> { t.get_Vertex(0), t.get_Vertex(1), t.get_Vertex(2) }, n);
+                    if (half) poly = Clip(poly, dir);
+                    foreach (var q in poly) Take(q);
+                }
+            }
+            return (a0, a1, b0, b1, h);
+        }
+
+        static bool CutBy(Document doc, Element member, XYZ p, XYZ n, XYZ dir, bool half, CutterFamily.Box box, (double a0, double a1, double b0, double b1, double h) part)
         {
             int planes = WorkPlanes.Count; FamilyInstance fi = null; string why;
             try
             {
-                var sym = CutterFamily.Type(doc);
-                var o = half ? p : p - dir * Core.U.Ft(CutterFamily.Length / 2);
-                var rp = NewWorkPlane(doc, o, dir, n.CrossProduct(dir).Normalize());
+                var sym = CutterFamily.Type(doc, box); var across = n.CrossProduct(dir).Normalize();
+                XYZ o;
+                if (box == null) o = half ? p : p - dir * Core.U.Ft(CutterFamily.Length / 2);
+                else o = p + across * Core.U.Ft((part.b0 + part.b1) / 2) + (half ? XYZ.Zero : dir * Core.U.Ft((part.a0 + part.a1 - box.L) / 2));
+                var rp = NewWorkPlane(doc, o, dir, across);
                 doc.Regenerate();
                 fi = doc.Create.NewFamilyInstance(rp.GetReference(), o, dir, sym);
                 doc.Regenerate();
@@ -144,7 +192,7 @@ namespace Ook.Steel.Core.Geometry
                 double left = 0; int pts = 0;
                 foreach (var so in GeoUtil.Solids(member)) foreach (Edge e in so.Edges) foreach (var q in e.Tessellate())
                 { pts++; if (!half || (q - p).DotProduct(dir) > Core.U.Ft(1)) left = Math.Max(left, Core.U.Mm((q - p).DotProduct(n))); }
-                Log.Write($"Plane cut of {Ids.Value(member.Id)}: {Core.U.F(left)} mm left beyond the plane");
+                Log.Write($"Plane cut of {Ids.Value(member.Id)} with {sym.FamilyName}: {Core.U.F(left)} mm left beyond the plane");
                 if (pts > 0 && left < 0.5) { WorkPlanes.Add(fi.Id); return true; }
                 why = "the member was not cut";
             }

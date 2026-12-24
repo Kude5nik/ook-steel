@@ -480,7 +480,7 @@ namespace Ook.Steel.BeamColumn
         static void OtherBeams(List<Check> L, BeamColumnCtx c)
         {
             if (c.Node != null || c.SameLevel.Count == 0) return;
-            L.Add(new Check(Severity.Warning, $"Other beams frame into the tube at this level ({string.Join(", ", c.SameLevel.Select(Ids.Value))}): use the subtype for beams on 2–4 sides (one connection for all beams), otherwise the diaphragms clash"));
+            L.Add(new Check(Severity.Warning, $"Other beams frame into the tube at this level ({string.Join(", ", c.SameLevel.Select(Ids.Value))}): use the subtype for beams on several sides (one connection for all beams), otherwise the diaphragms clash"));
         }
 
         /// <summary>Through diaphragms: proportions and fit of the beam (or stub) flange. tf: flange thickness at the diaphragm.</summary>

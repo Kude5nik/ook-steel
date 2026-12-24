@@ -429,7 +429,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>A column end that Revit trims by itself is trimmed anew after the delete, up to 1 mm elsewhere: that is no difference.</summary>
-        static bool SameState(string a, string b)
+        internal static bool SameState(string a, string b)
         {
             if (a == b) return true;
             const string top = @"top (-?[\d.,]+)";
@@ -440,7 +440,7 @@ namespace Ook.Steel.Core
             return Rest(a) == Rest(b) && x.Length == y.Length && x.Zip(y, (p, q) => Math.Abs(p - q)).All(d => d <= 1.01);
         }
 
-        static string MemberState(Element beam)
+        internal static string MemberState(Element beam)
         {
             var fi = beam as FamilyInstance; var lc = beam.Location as LocationCurve;
             string ext(BuiltInParameter b) => U.F(U.Mm(fi?.get_Parameter(b)?.AsDouble() ?? 0));

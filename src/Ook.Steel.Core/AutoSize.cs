@@ -281,6 +281,6 @@ namespace Ook.Steel.Core
             var (lo, w1) = Go(-1); var (hi, w2) = Go(1);
             return (lo, hi, w1, w2);
         }
-        static string Rule(Check c) => new string(c.Text.Where(ch => !char.IsDigit(ch) && ch != '.' && ch != '-').ToArray());
+        public static string Rule(Check c) => new string(c.Text.Where(ch => !char.IsDigit(ch) && ch != '.' && ch != '-').ToArray());
     }
 }

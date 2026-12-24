@@ -111,8 +111,8 @@ static class Previews { public static (string,string,Sketch)[] All => new (strin
   ("WeldedBeamTubeMulti","Beams on 2–4 sides, welded to through diaphragms (square tube)",MultiSketch.Plan(false, MultiSketch.Kind.Through)),
   ("StubSpliceTubeMulti","Beams on 2–4 sides, stubs on through diaphragms, end plate splices (square tube)",MultiSketch.Plan(false, MultiSketch.Kind.Stub)),
   ("ExternalRingRoundMulti","Beams on 2–4 sides, external ring, bolted flange plates (round tube)",MultiSketch.Plan(true, MultiSketch.Kind.External)),
-  ("WeldedBeamRoundMulti","Beams on 2–4 sides, welded to through diaphragms (round tube)",MultiSketch.Plan(true, MultiSketch.Kind.Through)),
-  ("StubSpliceRoundMulti","Beams on 2–4 sides, stubs on through diaphragms, end plate splices (round tube)",MultiSketch.Plan(true, MultiSketch.Kind.Stub)),
+  ("WeldedBeamRoundMulti","Beams on 2–6 sides, welded to through diaphragms (round tube)",MultiSketch.Plan(true, MultiSketch.Kind.Through)),
+  ("StubSpliceRoundMulti","Beams on 2–6 sides, stubs on through diaphragms, end plate splices (round tube)",MultiSketch.Plan(true, MultiSketch.Kind.Stub)),
   ("TwoSidedExtended","Two beams, extended end plates on both column flanges",Sketch.BeamColumnBeam(false, 10, 10)
             .Solid(120, 40, 10, 140, Sketch.Plate).Solid(200, 40, 10, 140, Sketch.Plate)
             .Line(139, 73, 191, 73, Sketch.Plate, 4).Line(139, 147, 191, 147, Sketch.Plate, 4)

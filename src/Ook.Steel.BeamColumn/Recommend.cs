@@ -58,6 +58,12 @@ namespace Ook.Steel.BeamColumn
                 ["K3"] = "the usual frame: rigid main beams, pinned secondary ones", ["K4"] = "rigid in both directions" };
             foreach (var k in new[] { common, stiff }) if (k != null) res[all[k].Kind] = texts[k];
             if (common != null || stiff != null) return res;
+            if (all.TryGetValue("K6", out var k6))
+            {
+                res[k6.Kind] = tube;
+                First(("TubeStubSpliceMulti", true, many), ("RoundStubSpliceMulti", true, many));
+                return res;
+            }
             double depth = C("FinPlate")?.hb ?? 0; bool round = C("FinPlate")?.Round == true;
             var box = C("FinPlateTube") ?? C("FinPlateThrough"); double slim = box == null ? 0 : box.ColFaceB / box.ColFaceTf;
             First(   // pinned

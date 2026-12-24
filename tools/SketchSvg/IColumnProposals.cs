@@ -10,6 +10,10 @@ static class IColumnProposals
     /// <summary>Sloped secondary beams: bolts, plate and beam have to lean together.</summary>
     public static (string, string, Sketch)[] Sloped => (from k in new[] { "K1", "K3" } from top in new[] { false, true } from ch in new[] { false, true } from f in new[] { -1, 0, 1 }
         select ("sec", $"{k} {(top ? "top" : "mid")} {(ch ? "channel " : "")}{(f < 0 ? "rises" : f > 0 ? "falls" : "level")}", C(k, new CommonView { Top = top, Channel = ch, Falls = f, Seconds = 1 }))).ToArray();
+    /// <summary>Tubes with 2 to 6 beams: K6 and the rigid nodes C2m, C3m.</summary>
+    public static (string, string, Sketch)[] Tubes => (from y in new[] { new[] { 0.0, 180 }, new[] { 0.0, 120, 240 }, new[] { 0.0, 90, 180, 270 }, new[] { 0.0, 72, 144, 216, 288 }, new[] { 0.0, 60, 120, 180, 240, 300 }, new[] { 0.0, 45, 90, 180, 270 } }
+        from k in new[] { "K6", "K6s", "RoundThroughDiaphragmsMulti", "RoundStubSpliceMulti" } where k != "K6s" || y.All(a => a % 90 == 0)
+        select ("tube", k + " " + y.Length, IsoCards.Card(k.TrimEnd('s'), new IsoView { Yaws = y, Common = new CommonView { Tube = true, Round = k != "K6s", Yaws = y } }))).ToArray();
     public static (string, string, Sketch)[] All =>
         Codes.Take(4).Select(k => ("mid", k, C(k))).Concat(Codes.Select(k => ("top", k + "t", C(k, new CommonView { Top = true }))))
         .Concat(new[] { 1, 2 }.SelectMany(r => Codes.Select(k => ("roof", k + "r" + r, C(k, new CommonView { Top = true, Roof = r })))))

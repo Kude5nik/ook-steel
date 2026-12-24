@@ -233,6 +233,9 @@ namespace Ook.Steel.Core.UI
         // several beams at one column, set one after another (Flow.CreateEach)
         public ConnTemplate Start;                    // values and Auto ticks of the previous beam with the same type; no name = no template
         public string Step, OkText;                   // "Beam 2 of 3" before the title; text of the main button
+        // "What can be done" (Remedy); null: not offered here
+        public Func<Check, List<(IConnectionType type, string why)>> Others;   // types that pass where this one does not
+        public Func<Check, double?> Deeper;           // beam depth from which on the check would pass
     }
 
     /// <summary>Step 2: dimensions with defaults and live detailing checks; template list on top, "Auto" tick per value.</summary>
@@ -282,12 +285,17 @@ namespace Ook.Steel.Core.UI
         public ParamSet Values { get; private set; }
         public HashSet<string> AutoKeys => new HashSet<string>(_auto.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key));
         public ParamResult Result { get; private set; } = ParamResult.Cancel;
+        /// <summary>With Result = Back: the type chosen in "What can be done"; its sizes window comes next.</summary>
+        public IConnectionType Go { get; private set; }
+        /// <summary>Failed checks that no sizes can meet: "What can be done" stands in the place of "Fix".</summary>
+        readonly HashSet<string> _stuck = new HashSet<string>();
+        readonly bool _rigid;
         const string NoTemplate = "(no template)";
 
         public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null, int same = 0, bool replacing = false, object ctx = null, bool back = false)
         {
             _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0; _edit = edit; _tplEdit = templateNote != null;
-            _size = new AutoSize(fields, evaluate);
+            _size = new AutoSize(fields, evaluate); _rigid = Registry.IsRigid(type);
             _limiting.Tick += (s, e) => { _limiting.Stop(); ShowLimits(); };
             Closed += (s, e) => _limiting.Stop();
             Look.OwnByRevit(this);
@@ -662,6 +670,13 @@ namespace Ook.Steel.Core.UI
             if (changed.Count == 0)
             {
                 _fixNote.Foreground = Look.For(Severity.Warning); _fixNote.Text = Lang.T("Sizes alone cannot fix this: change the option it names or the subtype.");
+                Check bad = null; try { bad = _evaluate(new ParamSet(Values)).FirstOrDefault(c => c.Text == text); } catch (Exception ex) { Log.Write("Fix: " + ex.Message); }
+                if (bad != null && !_tplEdit)
+                {
+                    _stuck.Add(AutoSize.Rule(bad)); Refresh(); _fixNote.Visibility = Visibility.Visible;
+                    if (Remedy.Ask(this, bad, _host, _rigid) is IConnectionType go) { Go = go; Result = _edit ? ParamResult.Replace : ParamResult.Back; DialogResult = true; }
+                    return;
+                }
             }
             else
             {
@@ -858,8 +873,9 @@ namespace Ook.Steel.Core.UI
                     var line = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
                     if (_host != null && c.Level >= Severity.Warning)
                     {
-                        var fix = new Button { Content = Lang.T("Fix"), Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Top, FontSize = 11, Focusable = false,
-                            ToolTip = Lang.T("Finds the nearest sizes that meet this requirement, also changes values typed by hand") };
+                        bool stuck = _stuck.Contains(AutoSize.Rule(c));
+                        var fix = new Button { Content = Lang.T(stuck ? "What can be done" : "Fix"), Padding = new Thickness(8, 0, 8, 0), Margin = new Thickness(8, 0, 4, 0), VerticalAlignment = VerticalAlignment.Top, FontSize = 11, Focusable = false,
+                            ToolTip = Lang.T(stuck ? "No sizes meet this requirement: other types, or what to verify" : "Finds the nearest sizes that meet this requirement, also changes values typed by hand") };
                         string text = c.Text; fix.Click += (s, e) => Fix(text);
                         DockPanel.SetDock(fix, Dock.Right); line.Children.Add(fix);
                     }

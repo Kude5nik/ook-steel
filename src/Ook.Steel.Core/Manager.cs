@@ -281,7 +281,7 @@ namespace Ook.Steel.Core
                                 using (var t = new Transaction(doc, "Ook: remove old connection"))
                                 { Flow.Begin(t); oldType.Restore(doc, r); Flow.DeleteParts(doc, r); Flow.Commit(t); }
                                 if (members.Count > 2 && !(type is IAllMembers)) throw new OokException("The connection joins several beams, this subtype joins only one.");
-                                var ctx = type.Analyze(doc, members);
+                                var ctx = Flow.AnalyzeBeside(doc, type, members, r.Id);
                                 var p = tpl != null ? AutoSize.Resolve(tpl, type, doc, ctx) : AutoSize.Defaults(type, doc, ctx);
                                 if (force) p.Set(Check.ForceKey, true);
                                 var err = Check.Blocking(type.Evaluate(ctx, p), p);

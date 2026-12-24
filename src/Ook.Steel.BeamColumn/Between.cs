@@ -140,7 +140,7 @@ namespace Ook.Steel.BeamColumn
             double z = Z(c, c.Pc), k = Math.Max(0.1, Math.Cos(c.SlopeDeg * Math.PI / 180)), rise = c.O.DotProduct(c.Up) / k;
             // heights of this beam over the first 300 mm from the column
             double lo = z + c.yBot / k + Math.Min(0, -rise * 300), hi = z + c.yTop / k + Math.Max(0, -rise * 300);
-            var zones = new List<(double x, double y)[]>();
+            var zones = new List<(double x, double y)[]>(); double least = 10;
             foreach (var (t, cx, p) in others)
             {
                 foreach (var o in Each(cx).Where(o => !o.Over))
@@ -148,7 +148,10 @@ namespace Ook.Steel.BeamColumn
                     double ko = Math.Max(0.1, Math.Cos(o.SlopeDeg * Math.PI / 180)), zo = Z(o, o.Pc);
                     if (zo + o.yBot / ko > hi || zo + o.yTop / ko < lo) continue;
                     double half = Math.Max(U.Mm(o.Bm.B), IsFin(t.Kind) ? 0 : p.D("B")) / 2 + 5, mid = BeamColumnAnalysis.WebCenterRight(o);
-                    zones.Add(Quad(o, IsFin(t.Kind) ? p.D("gap") : 0, 2000, mid - half, mid + half));
+                    // a fin plate that is only set makes room too: both beams end where their flanges part
+                    double from = !IsFin(t.Kind) ? 0 : p.B(Flow.InModel) ? p.D("gap") : Math.Max(p.D("gap"), Parted(o, c));
+                    if (IsFin(t.Kind) && !p.B(Flow.InModel)) least = Math.Max(least, U.Ceil5(Parted(c, o)));
+                    zones.Add(Quad(o, from, 2000, mid - half, mid + half));
                 }
                 if (!(c.Box || c.Round)) continue;
                 var first = Each(cx).FirstOrDefault(); if (first == null) continue;
@@ -159,9 +162,17 @@ namespace Ook.Steel.BeamColumn
                 }
             }
             double w = U.Mm(c.Bm.B) / 2, m = BeamColumnAnalysis.WebCenterRight(c);
-            for (double g = 10; g <= 400; g += 5)
+            for (double g = least; g <= 400; g += 5)
                 if (!zones.Any(q => TubeMulti.Overlap(q, Quad(c, g, 2000, m - w, m + w)))) return g > 10 ? g : 0;
             return 0;   // no gap helps: the message after the build tells
+        }
+
+        /// <summary>Two beams at a sharp angle in plan: how far from the column face the first one has to end so that both can end alike, clear of each other.</summary>
+        static double Parted(BeamColumnCtx a, BeamColumnCtx b)
+        {
+            double cos = a.Oh.DotProduct(b.Oh), sin = Math.Sqrt(Math.Max(0, 1 - cos * cos)); if (cos < 0.05 || sin < 0.17) return 0;
+            double ha = U.Mm(a.Bm.B) / 2 + 5, hb = U.Mm(b.Bm.B) / 2 + 5;
+            return Math.Max(0, (hb + ha * cos) / sin - U.Mm((a.Pc - a.ColAxisPt).DotProduct(-a.Oh)));
         }
 
         /// <summary>Heights that beams running up to the column web take, with a seat below them.</summary>
@@ -218,9 +229,13 @@ namespace Ook.Steel.BeamColumn
             var near = new Near { Capped = others.Any(o => o.p.B("cap") || o.p.B("capS") || Registry.OnTop.Contains(o.type.Kind) || o.type is CapEaves) };
             if (near.Capped && Registry.OnTop.Contains(type.Kind)) return ("Another connection already has a cap plate on this column.", null);
             if (ctx is CapCtx cap && AtSide(doc, cap) is string side) return (side, null);
+            if (ctx is CapCtx lies)
+                foreach (var o in others) foreach (var b in Each(o.ctx).Where(b => !b.Over))
+                    if (AboveEnd(lies, b)) return ($"The beam of {Registry.Code(o.type.Kind)} ends at the side of the column at the height of this beam: the column cannot be cut down under this beam", null);
             if (type is CapEaves && ctx is BeamColumnCtx knee && AtKnee(doc, knee) is string other) return (other, null);
             var one = Each(ctx).FirstOrDefault();
             if (one == null || one.Over) return (null, null);
+            foreach (var o in others) if (o.ctx is CapCtx on && MeetsMain(on, one, Registry.Code(o.type.Kind)) is string main) return (main, null);
             others = others.Where(o => Each(o.ctx).All(c => !c.Over)).ToList();
             foreach (var (t, cx, p) in others)
             {
@@ -303,6 +318,19 @@ namespace Ook.Steel.BeamColumn
         /// underside of the beam. Null: free.</summary>
         static string AtSide(Document doc, CapCtx t) => t.S.Count > 0 && SideBeam(doc, t.C, new[] { t.C.Beam.Id, t.Beam2?.Id }, t.Cx, t.S.Min(s => s.Z0) - 40, true)
             ? "Another beam ends at the side of this column at the same height: the column cannot be cut down under this beam" : null;
+
+        /// <summary>The beam at the side of the column reaches above the column end under the beam that lies on it.</summary>
+        static bool AboveEnd(CapCtx on, BeamColumnCtx side) => on.S.Count > 0 && U.Mm((side.Pc - on.Cx).DotProduct(side.Up)) + side.yTop > on.S.Min(s => s.Z0) - 40;
+
+        /// <summary>Why a beam cannot stand at the side of a column on which another beam lies: the column ends under that beam, so this one meets the
+        /// main beam (Pavel 2026-12-24, column drawn as a beam). Null: it ends at the column below.</summary>
+        internal static string MeetsMain(CapCtx on, BeamColumnCtx side, string code)
+        {
+            if (!AboveEnd(on, side)) return null;
+            return U.Mm((side.Pc - on.Cx).DotProduct(side.Up)) + side.yBot >= on.S.Min(s => s.Z0) - 40
+                ? $"The column ends under the main beam ({code}): this beam meets the web of the main beam, not the column. That is a beam-to-beam joint, a category that is not made yet"
+                : $"The column ends under the main beam ({code}), and this beam reaches above that end. It fits when its top is at least 40 mm below the underside of the main beam";
+        }
 
         /// <summary>T6 takes the whole column top at the height of its beam: no room for a second beam there.</summary>
         static string AtKnee(Document doc, BeamColumnCtx c) => SideBeam(doc, c, new[] { c.Beam.Id }, c.Pc, c.Plumb(0).yBot)

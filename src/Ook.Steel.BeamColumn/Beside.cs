@@ -27,7 +27,7 @@ namespace Ook.Steel.BeamColumn
             }
         }
 
-        /// <summary>Connections beside the new one that one subtype for all their beams can replace. Tubes: 2–4 beams, on a round tube at
+        /// <summary>Connections beside the new one that one subtype for all their beams can replace. Tubes: 2–4 beams (C2m, C3m: up to 6), on a round tube at
         /// any angle (three at 120°); I columns: two opposite beams.</summary>
         public static (IConnectionType type, List<ConnectionRecord> others, List<Element> members)? Join(Document doc, IConnectionType type, IList<Element> members)
         {
@@ -69,7 +69,7 @@ namespace Ook.Steel.BeamColumn
             bool ribs = parts.Any(p => p.Contains("stiffener"));
             if (Diaphragms(a) || Diaphragms(b))
                 res.Add((a + b).Contains("Round")
-                    ? "Delete the separate connections at this level and build one for all beams: C1m, C2m or C3m (2 to 4 beams at any angle in plan, for example three beams at 120°)."
+                    ? "Delete the separate connections at this level and build one for all beams: C1m, C2m or C3m (beams at any angle in plan, up to 6 with C2m and C3m)."
                     : "Delete the separate connections at this level and build one for all beams: S1m, S2m or S3m (2 to 4 beams, one on each side of the tube).");
             if (a == "FinPlateThrough" || b == "FinPlateThrough")
                 res.Add("Take H1 instead of H2: its plate is welded to the face of the tube and does not pass through it.");
