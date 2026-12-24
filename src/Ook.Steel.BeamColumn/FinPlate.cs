@@ -697,14 +697,18 @@ namespace Ook.Steel.BeamColumn
 
         public static int DefaultBolt(double hb, List<int> avail, double clearMm = double.MaxValue) => DefaultBolt(hb, avail, _ => clearMm);
         /// <summary>room: plate depth available for a bolt size.</summary>
-        public static int DefaultBolt(double hb, List<int> avail, Func<int, double> room)
+        /// <summary>tight: two rows of the size count as fitting at the smallest usual spacing (the type then draws its rows together), so that a
+        /// shallow beam does not fall to a much weaker bolt (Pavel 2026-12-21: M20 from h = 200).</summary>
+        public static int DefaultBolt(double hb, List<int> avail, Func<int, double> room, bool tight = false)
         {
             int d = hb <= 160 ? 12 : hb <= 500 ? 20 : 24;
             var steps = new[] { 24, 20, 16, 12 };
-            while (d > 12 && 2 * Detailing.DefaultEdge(d) + Detailing.DefaultPitch(d) > room(d) + 1e-6) d = steps[Array.IndexOf(steps, d) + 1];
+            while (d > 12 && (tight ? 2 * TightEdge(d) + TightPitch(d) : 2 * Detailing.DefaultEdge(d) + Detailing.DefaultPitch(d)) > room(d) + 1e-6) d = steps[Array.IndexOf(steps, d) + 1];
             if (avail.Count == 0 || avail.Contains(d)) return d;
             return avail.OrderBy(x => Math.Abs(x - d)).First();
         }
+        public static double TightEdge(int d) => U.Ceil5(1.5 * Detailing.D0(d));
+        public static double TightPitch(int d) => U.Ceil5(2.5 * Detailing.D0(d));
         /// <summary>Free web depth between the beam flange root radii (mm).</summary>
         public static double ClearWeb(BeamColumnCtx c) => c.hb - c.tfTop - c.tfBot - 2 * c.r;
         /// <summary>Largest depth of a plate on the beam web with its edge e beyond the outer bolts. On the flat back of a channel only the
@@ -774,10 +778,13 @@ namespace Ook.Steel.BeamColumn
             return c;
         }
 
+        /// <summary>The weld is stronger than the plate, so that the plate yields first (SCI P358: leg 0.8·tp on both sides), as far as the column part allows it.</summary>
+        static double PlateLeg(double tp, double wall) => Math.Max(Detailing.DefaultLeg(tp, wall), Math.Min(Math.Ceiling(0.8 * tp - 1e-9), Math.Floor(1.2 * Math.Min(tp, wall) + 1e-9)));
+
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = (BeamColumnCtx)ctx; var p = new ParamSet();
-            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => BeamColumnAnalysis.WebPlateRoom(c, x, Detailing.DefaultEdge(x)));
+            int d = BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, x => BeamColumnAnalysis.WebPlateRoom(c, x, BeamColumnAnalysis.TightEdge(x)), true);
             double d0 = d + BeamColumnAnalysis.HoleClearance(d);
             double tp = BeamColumnAnalysis.Thicknesses.Where(t => t <= 0.5 * d + 1e-9).DefaultIfEmpty(6).Max();
             double e = Detailing.DefaultEdge(d), pitch = Detailing.DefaultPitch(d, Math.Min(tp, c.tw));
@@ -785,11 +792,14 @@ namespace Ook.Steel.BeamColumn
             int nmax = (int)Math.Floor((clear - 2 * e) / pitch) + 1;
             int ntarget = (int)Math.Ceiling((BeamColumnAnalysis.WebPlateDepth * c.hb - 2 * e) / pitch - 1e-9) + 1;
             int n = Math.Max(2, Math.Min(nmax, ntarget));
-            double H = 2 * e + (n - 1) * pitch;
-            p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e); p.Set("eb", Detailing.DefaultEdge(d, c.tw));
+            double e1 = e;   // shallow beam: the rows closer together until the plate fits
+            while (n == 2 && 2 * e1 + pitch > (c.Channel ? BeamColumnAnalysis.WebPlateRoom(c, d, e1) : clear) + 1e-6)
+                if (pitch - 5 >= BeamColumnAnalysis.TightPitch(d)) pitch -= 5; else if (e1 - 5 >= BeamColumnAnalysis.TightEdge(d)) e1 -= 5; else break;
+            double H = 2 * e1 + (n - 1) * pitch;
+            p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e1); p.Set("eb", Detailing.DefaultEdge(d, c.tw));
             p.Set("e2", Math.Max(e, Math.Min(100 - 10 - e, Math.Floor(Detailing.MaxEdge(d, tp) / 5) * 5)));   // plate at least 100 wide (gap 10 + eb + e2) while the edge distance stays within its upper limit
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); if (c.Near != null) p.Set("gap", Math.Max(p.D("gap"), c.Near.MinGap)); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
-            p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(tp, c.ColWallT)); p["weldType"] = "Shop";
+            p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", PlateLeg(tp, c.ColWallT)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
             Fit(c, p);
             Evaluate(ctx, p);

@@ -92,7 +92,7 @@ namespace Ook.Steel.BeamColumn
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = ((BeamColumnCtx)ctx).Plumb(10); var p = new ParamSet();
-            int d = Tube ? DefaultBlind(c) : BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, BeamColumnAnalysis.ClearWeb(c));
+            int d = Tube ? DefaultBlind(c) : BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, _ => BeamColumnAnalysis.ClearWeb(c), true);
             double d0 = Hole(d);
             var dims = Dims(c, d);
             double tp = BeamColumnAnalysis.Thicknesses.Where(t => t <= 0.5 * d + 1e-9).DefaultIfEmpty(6).Max();
@@ -336,7 +336,7 @@ namespace Ook.Steel.BeamColumn
                             if (Math.Abs(sUp) > 0.9 && sUp * tanS > 0) start += side * U.Ft(kf * Math.Abs(tanS));
                             return Place.Weld(doc, plate, start, dir ?? Uv, N, side, len, kf, site);
                         }
-                        double uL = B / 2 - (U.Mm(c.Bm.Outer(-c.Right)) + ctr), uR = B / 2 + (U.Mm(c.Bm.Outer(c.Right)) - ctr);
+                        double uL = Math.Max(0, B / 2 - (U.Mm(c.Bm.Outer(-c.Right)) + ctr)), uR = Math.Min(B, B / 2 + (U.Mm(c.Bm.Outer(c.Right)) - ctr)); // a plate narrower than the beam: welds on the plate only
                         // flanges: outer faces full width, inner faces from the tips to the root radius
                         rec.Parts.Add(FW(f.P(uL, hT, tp), c.V, uR - uL).Id);
                         rec.Parts.Add(FW(f.P(uL, vB, tp), -c.V, uR - uL).Id);
