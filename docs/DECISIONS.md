@@ -569,3 +569,16 @@ Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:4
   - The full record is now also on two spare parts, so a deleted main plate no longer loses the connection. `ids` in State lists the parts, so copies made with Revit are told apart (`ConnectionRecord.Copies`); picking one explains it and offers to delete the copies.
   - Ribbon button "Select Node"; `startup.py` in the shipped extension starts the watch with Revit. Needs one pyRevit Reload.
   - **To run in Revit**: `TypesTest` first (builds, moves, copies, deletes parts, rolls back; "TYPES PASS / FAIL" in the log), then by hand on ONE node: the panel, the three choices, the row, Select Node, rename in Connection Manager. No Revit groups are used.
+
+### v125 in Revit 2022 (2026-12-24 18:17–18:27, final DLL, model of Pavel)
+- TypesTest 55 of 55; RecommendTest 105 connections, 99 clean; ComboTest edit 103 pass, 24 fail; UiShots good; no Revit error windows. All 6 + 24 failures are at column 3531484: its beams already have saved connections (D1, P1w) and these two tests do not skip them. To do: the tests skip connected beams.
+- New developer command `MassTest [n=60] [min=6] [kind=…] | storeys` (mass.log) with step times (`Prof`). Not in the installed v125.
+- Times, 60 equal nodes: P1 0.31 s each, R1 1.05 s each (first 15: 1.02, last 15: 1.20). R1: parts 0.54, status 0.32, reading all connections 4 times 0.08, grows with the model. Rebuild 1.8 s each R1; check all 0.5 s each. The same nodes with their members copied by Revit: P1 0.05 s, R1 0.21 s each, all cuts and holes kept (volumes equal).
+- FOUND, not fixed, waits for Pavel's word:
+  1. Columns drawn storey by storey: a beam at the joint of two columns goes to the column that comes first in the selection, also to the upper one (`Pairs.ColumnBeam`, equal distance in plan). Reproduced on 4 sections.
+  2. Exactly one column and one beam selected that already have a connection: a second one is built over the first (`Flow.Create` checks this only for box selections); the overlap is told afterwards.
+  3. Mass placement (`CreateManyInner`), `RebuildTemplate` and `SettleByHand` have no progress window and no Stop.
+  4. `ConnectionStore.Read` goes through the whole model for every single connection: 4 to 5 times per node; `EditWatch` up to 25 times after one change by hand (0.12 s each with 60 R1).
+  5. One Regenerate per bolt and up to four per plate (`Place`).
+  6. OokSteel.log is never cut (18 MB on HOME-PC).
+- Proposal: nodes copied with Revit together with their members (Copy, Array) are taken over as real connections.

@@ -152,6 +152,7 @@ namespace Ook.Steel.Core.Storage
 
         static List<ConnectionRecord> Read(Document doc, string only)
         {
+            using var lap = Prof.Step(only == null ? "* all connections read" : "* one connection read");
             var sc = Schema.Lookup(SchemaGuid); var res = new List<ConnectionRecord>(); if (sc == null) return res;
             var parts = new Dictionary<string, List<ElementId>>(); var heads = new Dictionary<string, List<(ElementId id, bool main, Entity ent)>>();
             foreach (var e in new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).ToElements())

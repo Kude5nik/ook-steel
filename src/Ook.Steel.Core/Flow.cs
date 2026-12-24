@@ -686,25 +686,27 @@ namespace Ook.Steel.Core
             using (var tg = new TransactionGroup(doc, "Ook: " + type.Title))
             {
                 tg.Start();
+                using (Prof.Step("prepare families")) {
                 Families.WeldRingFamily.PrepareFor(doc, members, p.B("welds")); // round tubes: ring weld family (own transactions)
                 Families.WeldButtFamily.PrepareFor(doc, p);             // butt welds: one family per seam size (own transactions)
                 type.Prepare(doc, p); // may load families in its own transactions
                 ShopParams.Ensure(doc); // Ook Ship Mark / Ook Status (own transaction the first time)
+                }
                 using (var t = new Transaction(doc, "Ook: " + type.Title))
                 {
                     Begin(t);
-                    if (old != null) { type.Restore(doc, old); DeleteParts(doc, old); doc.Regenerate(); }
-                    var ctx = type.Analyze(doc, members);
+                    if (old != null) using (Prof.Step("old removed")) { type.Restore(doc, old); DeleteParts(doc, old); doc.Regenerate(); }
+                    object ctx; using (Prof.Step("analyze")) ctx = type.Analyze(doc, members);
                     var rec = new ConnectionRecord { Id = old?.Id ?? Guid.NewGuid().ToString("N"), Kind = type.Kind, Params = p, Members = members.Select(m => m.Id).ToList() };
                     if (old != null) rec.State = old.State; // keep original member state from the first build
                     Place.WorkPlanes.Clear();
-                    Neighbours.Begin(doc, rec);
+                    using (Prof.Step("neighbours read")) Neighbours.Begin(doc, rec);
                     if (Registry.BeforeBuild?.Invoke(doc, ctx, rec) == true) ctx = type.Analyze(doc, members); // a member changed
                     var keep = new ParamSet(rec.State); int notes = Warnings.Count; Element main;
                     using (var st = new SubTransaction(doc))
                     {
-                        st.Start(); main = type.Build(doc, ctx, p, rec); doc.Regenerate();
-                        double more = Registry.TopShort?.Invoke(doc, ctx, rec) ?? 0;
+                        st.Start(); using (Prof.Step("build parts")) main = type.Build(doc, ctx, p, rec); using (Prof.Step("regenerate")) doc.Regenerate();
+                        double more; using (Prof.Step("column top")) more = Registry.TopShort?.Invoke(doc, ctx, rec) ?? 0;
                         if (more <= 0) st.Commit();
                         else
                         {
@@ -719,11 +721,11 @@ namespace Ook.Steel.Core
                     Neighbours.End(rec);
                     if (Place.WorkPlanes.Count > 0) rec.State[WorkPlanesKey] = string.Join(",", Place.WorkPlanes.Select(Ids.Value));
                     else rec.State.Remove(WorkPlanesKey);
-                    try { Warnings.AddRange(BoltHoles.Cut(doc, rec)); } catch (Exception ex) { Log.Write("Bolt holes: " + ex); Warnings.Add("Bolt holes were not made: " + ex.Message); }
-                    Status.AfterBuild(doc, type, ctx, p, rec, Flow.Warnings.ToList()); // erection checks, ship marks, status
+                    using (Prof.Step("bolt holes")) try { Warnings.AddRange(BoltHoles.Cut(doc, rec)); } catch (Exception ex) { Log.Write("Bolt holes: " + ex); Warnings.Add("Bolt holes were not made: " + ex.Message); }
+                    using (Prof.Step("status")) Status.AfterBuild(doc, type, ctx, p, rec, Flow.Warnings.ToList()); // erection checks, ship marks, status
                     try { p[NodeTypes.InfoKey] = string.Join(",", type.Fields(doc, ctx).Where(f => f.Kind == FieldKind.Info).Select(f => f.Key)); } catch (Exception ex) { Log.Write("Info fields: " + ex.Message); }
-                    HandEdits.Stamp(doc, rec);
-                    ConnectionStore.Save(doc, rec, main);
+                    using (Prof.Step("stamp")) HandEdits.Stamp(doc, rec);
+                    using (Prof.Step("save")) ConnectionStore.Save(doc, rec, main);
                     if (byHand?.Any == true)
                     {
                         var parts = rec.Parts.ToList(); var state = new ParamSet(rec.State);
@@ -739,20 +741,21 @@ namespace Ook.Steel.Core
                             }
                         }
                     }
-                    Commit(t);
+                    using (Prof.Step("commit")) Commit(t);
                     result = rec;
                 }
-                Families.DetailLevels.Update(doc); // families loaded by an older build: bolts at Medium, no welds at Coarse
-                if (!Quiet && AfterBuild != null)
+                using (Prof.Step("detail levels")) Families.DetailLevels.Update(doc); // families loaded by an older build: bolts at Medium, no welds at Coarse
+                using (Prof.Step("section colours")) if (!Quiet && AfterBuild != null)
                     foreach (Action<Document, ConnectionRecord> h in AfterBuild.GetInvocationList())
                     {
                         // a failure here must never undo the connection itself
                         try { h(doc, result); } catch (Exception ex) { Log.Write("AfterBuild: " + ex); }
                     }
                 if (!Quiet)
-                    try { Status.Recolor(doc, result); } catch (Exception ex) { Log.Write("Status colours: " + ex); }
+                    using (Prof.Step("status colours")) try { Status.Recolor(doc, result); } catch (Exception ex) { Log.Write("Status colours: " + ex); }
                 if (!Quiet)
-                    try { NodeViews.RefreshWelds(doc, result.Id); } catch (Exception ex) { Log.Write("Node views: " + ex); }
+                    using (Prof.Step("node views")) try { NodeViews.RefreshWelds(doc, result.Id); } catch (Exception ex) { Log.Write("Node views: " + ex); }
+                using (Prof.Step("node type"))
                 using (NodeTypes.Hold(doc))
                 {
                     NodeTypes.Touch(doc, result);
@@ -760,7 +763,7 @@ namespace Ook.Steel.Core
                 }
                 if (!Batch && !NodeTypes.Off && ConnectionStore.Load(doc, result.Id) is ConnectionRecord named) NodeTypes.Carry(named.Params, result.Params);
                 if (!Quiet && !Batch) WeldSymbols.Refresh(doc, doc.ActiveView);
-                tg.Assimilate();
+                using (Prof.Step("assimilate")) tg.Assimilate();
             }
             ShowWarnings(type, old != null, result.Params.S(NodeTypes.TypeKey));
             return result;
