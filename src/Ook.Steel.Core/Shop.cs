@@ -352,6 +352,14 @@ namespace Ook.Steel.Core
             return res;
         }
 
+        /// <summary>Another beam that still runs into the column of this connection: nothing is built at its end yet, its own connection will cut it.</summary>
+        internal static bool Unfinished(Document doc, ConnectionRecord rec, Element e)
+        {
+            if (e.Category == null || Ids.Value(e.Category.Id) != (long)BuiltInCategory.OST_StructuralFraming || rec.Members.Count == 0 || rec.Members.Contains(e.Id)) return false;
+            var column = rec.Members[0]; var col = doc.GetElement(column);
+            return col != null && !ConnectionStore.All(doc).Any(r => r.Members.Count > 1 && r.Members[0] == column && r.Members.Contains(e.Id)) && new ElementIntersectsElementFilter(col).PassesFilter(e);
+        }
+
         static void CheckBolt(Document doc, ConnectionRecord rec, FamilyInstance fi, Action<Severity, string> add)
         {
             var sym = fi.Symbol;
@@ -389,12 +397,12 @@ namespace Ook.Steel.Core
                 if (ext <= 1.0) continue;
                 var a = z * dir;
                 var p0 = loc + a * U.Ft(z0);
-                var clash = Probe.Hits(doc, Probe.Cylinder(p0, a, rClash - 0.5, ext - 1.0), exclude);
+                var clash = Probe.Hits(doc, Probe.Cylinder(p0, a, rClash - 0.5, ext - 1.0), exclude).Where(h => !Unfinished(doc, rec, h)).ToList();
                 foreach (var h in clash)
                     add(Severity.Error, $"Erection: bolt {end} clashes with {Name(doc, rec, h)} ({bolt}");
                 if (end == "end") continue;
                 var room = Probe.Hits(doc, Probe.Cylinder(p0, a, Math.Max(c, rClash + 3), ext - 1.0 + WrenchDepth(d)), exclude)
-                    .Where(h => !clash.Any(x => x.Id == h.Id));
+                    .Where(h => !clash.Any(x => x.Id == h.Id) && !Unfinished(doc, rec, h));
                 foreach (var h in room)
                     add(Severity.Warning, $"Erection: no room for the socket wrench at the bolt {end}: {Name(doc, rec, h)} is closer than {U.F(Math.Max(c, rClash + 3))} mm to the bolt axis ({bolt}");
             }
