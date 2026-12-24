@@ -186,9 +186,14 @@ namespace Ook.Steel.Core
             var a = td.Show();
             if (a != TaskDialogResult.CommandLink1 && a != TaskDialogResult.CommandLink2 && a != TaskDialogResult.CommandLink3) return Result.Cancelled;
             mark?.Clear();
-            var (msg, failed) = SettleByHand(doc, node, a == TaskDialogResult.CommandLink3 ? HandChoice.Back : a == TaskDialogResult.CommandLink2 ? HandChoice.New : HandChoice.All);
-            if (failed.Count > 0) Msg.Info(msg + "\n\n" + Lang.T("Left unchanged") + ":\n" + string.Join("\n", failed.Take(30))); else Msg.Toast(msg + ". " + Lang.T("Undo: Ctrl+Z"));
+            Settled(doc, node, a == TaskDialogResult.CommandLink3 ? HandChoice.Back : a == TaskDialogResult.CommandLink2 ? HandChoice.New : HandChoice.All);
             return Result.Succeeded;
+        }
+
+        static void Settled(Document doc, Node node, HandChoice choice)
+        {
+            var (msg, failed) = SettleByHand(doc, node, choice);
+            if (failed.Count > 0) Msg.Info(msg + "\n\n" + Lang.T("Left unchanged") + ":\n" + string.Join("\n", failed.Take(30))); else Msg.Toast(msg + ". " + Lang.T("Undo: Ctrl+Z"));
         }
 
         internal enum HandChoice { All, New, Back }
@@ -209,7 +214,7 @@ namespace Ook.Steel.Core
                             foreach (var r in pend) Run(doc, Registry.Types[r.Kind], r.Members.Select(doc.GetElement).ToList(), new ParamSet(r.Params), r, Registry.Types[r.Kind].Title, HandMode.Accepted);
                         else
                         {
-                            using (var t = new Transaction(doc, "Ook: corrections")) { Begin(t); foreach (var r in pend) HandEdits.Accept(doc, r); Commit(t); }
+                            using (var t = new Transaction(doc, "Ook: corrections")) { Begin(t); foreach (var r in pend) { HandEdits.DropLooseWelds(doc, r); HandEdits.Accept(doc, r); } Commit(t); }
                             foreach (var r in pend) NodeTypes.Touch(doc, r);
                             foreach (var o in follow)
                                 {
@@ -248,11 +253,11 @@ namespace Ook.Steel.Core
             Log.Write(msg + (failed.Count > 0 ? "; " + string.Join("; ", failed) : "")); return (msg, failed);
         }
 
-        /// <summary>The button of the panel "changed by hand": one question for every node with changes that were not settled yet.</summary>
-        internal static Result FinishByHand(UIApplication ui, IEnumerable<string> connections)
+        /// <summary>A button of the panel "changed by hand": the choice holds for every node with changes that were not settled yet.</summary>
+        internal static Result FinishByHand(UIApplication ui, IEnumerable<string> connections, HandChoice choice)
         {
             var uidoc = ui.ActiveUIDocument; if (uidoc == null) return Result.Cancelled; var doc = uidoc.Document; var seen = new HashSet<string>();
-            var mark = new Highlight(uidoc); bool all = true;
+            var mark = new Highlight(uidoc);
             try
             {
                 foreach (var id in connections.ToList())
@@ -260,10 +265,9 @@ namespace Ook.Steel.Core
                     if (!(ConnectionStore.Load(doc, id) is ConnectionRecord rec)) continue;
                     var node = NodeTypes.Of(doc, rec); if (!seen.Add(node.Id == "" ? id : node.Id) || !node.Recs.Any(r => HandEdits.Pending(doc, r))) continue;
                     if (node.Recs.SelectMany(r => r.Members).Any(m => doc.GetElement(m) == null)) continue;
-                    mark.Show(node.Recs.SelectMany(r => r.Parts).Select(doc.GetElement));
-                    if (AskByHand(doc, node, mark) != Result.Succeeded) all = false;
+                    Settled(doc, node, choice);
                 }
-                return all ? Result.Succeeded : Result.Cancelled;
+                return Result.Succeeded;
             }
             catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
             finally { mark.Dispose(); }

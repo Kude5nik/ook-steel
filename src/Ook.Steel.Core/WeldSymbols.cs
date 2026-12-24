@@ -344,7 +344,7 @@ namespace Ook.Steel.Core
         /// scale of the view, pressed again removes them together with the welds.</summary>
         public static Result Command(UIApplication ui)
         {
-            var doc = ui.ActiveUIDocument.Document; var v = doc.ActiveView; bool in3d = v is View3D && !v.IsTemplate;
+            var doc = ui.ActiveUIDocument.Document; var v = Views.Open(doc); bool in3d = v is View3D && !v.IsTemplate;
             if (!in3d && !Supports(v)) { Msg.Info(Lang.T("Welds are switched on and off in 3D views, plans, sections, elevations and detail views. Open one of them and press the button again.")); return Result.Cancelled; }
             if (AllWelds(doc, e => true).Count == 0) { Msg.Info(Lang.T("There are no welds of Ook connections in the model.")); return Result.Cancelled; }
             string note = Toggle(doc, v);

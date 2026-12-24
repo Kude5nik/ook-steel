@@ -136,10 +136,10 @@ namespace Ook.Steel.Colors
                         || (w.ToSections && (vt == ViewType.Section || vt == ViewType.Elevation || vt == ViewType.Detail)))
                         Add(v);
                 }
-                if (w.ToActive && ColorService.CanColor(doc.ActiveView)) Add(doc.ActiveView);
+                if (w.ToActive && ColorService.CanColor(Views.Open(doc))) Add(Views.Open(doc));
                 foreach (var h in coloured) holders[Ids.Value(h.Id)] = h;
                 foreach (var h in holders.Values) { ColorService.ApplyTo(doc, h, map.Values, true); views++; }
-                if (w.ToActive && ColorService.CanColor(doc.ActiveView)) ColorService.ShowColorsIn(doc.ActiveView);
+                if (w.ToActive && ColorService.CanColor(Views.Open(doc))) ColorService.ShowColorsIn(Views.Open(doc));
                 t.Commit();
             }
             Log.Write($"Colors window: {created} new, {changed} changed, {removed} removed, {views} views/templates updated");

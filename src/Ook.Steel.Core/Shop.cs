@@ -423,7 +423,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>The element a shop weld joins to its host: probed just behind the weld's upright leg.</summary>
-        static ElementId Other(Document doc, FamilyInstance w, ICollection<ElementId> candidates)
+        internal static ElementId Other(Document doc, FamilyInstance w, ICollection<ElementId> candidates)
         {
             var tr = w.GetTransform();
             double len = U.Mm(w.LookupParameter("Length")?.AsDouble() ?? 0);
@@ -681,7 +681,7 @@ namespace Ook.Steel.Core
         /// <summary>After a build: recolour the connection if the active view shows status colours (own transaction).</summary>
         public static void Recolor(Document doc, ConnectionRecord rec)
         {
-            var v = doc.ActiveView;
+            var v = Views.Open(doc);
             if (!Shown(doc, v, ConnectionStore.All(doc).Where(r => r.Id != rec.Id))) return;
             using (var t = new Transaction(doc, "Ook: status colours")) { t.Start(); Paint(doc, v, rec, false); t.Commit(); }
         }
@@ -689,7 +689,7 @@ namespace Ook.Steel.Core
         /// <summary>Removes the status colours from the active view.</summary>
         public static void Clear(Document doc)
         {
-            var view = doc.ActiveView; if (!CanColor(view)) return;
+            var view = Views.Open(doc); if (!CanColor(view)) return;
             using (var t = new Transaction(doc, "Ook: clear status colours")) { t.Start(); foreach (var r in ConnectionStore.All(doc)) Paint(doc, view, r, true); t.Commit(); }
         }
 
@@ -697,7 +697,7 @@ namespace Ook.Steel.Core
         /// view and lists the connections with errors and warnings.</summary>
         public static Result Command(UIDocument uidoc)
         {
-            var doc = uidoc.Document; var view = doc.ActiveView;
+            var doc = uidoc.Document; var view = Views.Open(doc);
             var recs = ConnectionStore.All(doc);
             if (recs.Count == 0) { Msg.Info(Lang.T("There are no Ook connections in the model yet. Create one with Beam to Column first.")); return Result.Cancelled; }
             bool can = CanColor(view);

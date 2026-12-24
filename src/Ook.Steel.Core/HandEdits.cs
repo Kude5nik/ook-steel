@@ -296,6 +296,27 @@ namespace Ook.Steel.Core
             catch (Exception ex) { Log.Write("Hand edits: " + ex.Message); return false; }
         }
 
+        /// <summary>A plate was deleted by hand: its welds go with it (Pavel 2026-12-24). A weld belongs to it when it stands at the deleted plate and
+        /// no longer joins two parts.</summary>
+        internal static void DropLooseWelds(Document doc, ConnectionRecord rec)
+        {
+            if (!Read(rec, out _, out _, out var built)) return;
+            double Size(Pose p) { var l = p.Values.Values.Where(v => v > U.Ft(20)).OrderByDescending(v => v).Take(2).ToList(); return l.Count == 0 ? U.Ft(200) : Math.Sqrt(l.Sum(v => v * v)); }
+            var names = Accepted(rec).Edits.Where(e => e.Deleted).Select(e => e.K).ToList();   // deleted earlier, settled then
+            var gone = built.Where((p, k) => doc.GetElement(p.Id) == null && !names.Contains(k) && (!(doc.GetElement(Ids.Make(p.Type)) is FamilySymbol s) || !WeldName(s))).ToList();
+            if (gone.Count == 0) return;
+            var left = rec.Members.Concat(rec.Parts).Select(doc.GetElement).Where(e => e != null && !Probe.IsBolt(e) && !Probe.IsWeld(e)).Select(e => e.Id).Distinct().ToList(); var drop = new List<ElementId>();
+            foreach (var w in rec.Parts.Select(doc.GetElement).Where(e => e != null && Probe.IsWeld(e)).OfType<FamilyInstance>())
+            {
+                var o = w.GetTransform().Origin; if (!gone.Any(p => p.O.DistanceTo(o) < Size(p) + U.Ft(30))) continue;
+                bool host = w.Host != null && left.Contains(w.Host.Id);
+                if (!host || Marks.Other(doc, w, left.Where(i => i != w.Host.Id).ToList()) == null) drop.Add(w.Id);
+            }
+            if (drop.Count == 0) return;
+            doc.Delete(drop); rec.Parts = rec.Parts.Where(id => !drop.Contains(id)).ToList(); Log.Write($"Hand edits: {drop.Count} weld(s) of deleted plates removed");
+        }
+        static bool WeldName(FamilySymbol s) => s.FamilyName.IndexOf("Weld", StringComparison.OrdinalIgnoreCase) >= 0 || s.FamilyName.IndexOf("Bolt", StringComparison.OrdinalIgnoreCase) >= 0;
+
         /// <summary>Takes the present state of the parts as wanted (inside a transaction).</summary>
         internal static void Accept(Document doc, ConnectionRecord rec)
         {

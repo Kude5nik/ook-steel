@@ -17,7 +17,7 @@ namespace Ook.Steel.Core.UI
         readonly TextBox _own = new TextBox { Width = 50, Padding = new Thickness(2), VerticalContentAlignment = VerticalAlignment.Center };
         readonly List<RadioButton> _scales = new List<RadioButton>();
         readonly Dictionary<string, CheckBox> _sides = new Dictionary<string, CheckBox>();
-        readonly CheckBox _v3d, _rot, _box;
+        readonly CheckBox _v3d, _rot, _box, _hidden;
         readonly TextBlock _rotText = new TextBlock { TextWrapping = TextWrapping.Wrap };
         readonly Func<bool, double> _angle; readonly bool _hasColumn;
         readonly TextBlock _msg = new TextBlock { TextWrapping = TextWrapping.Wrap, MinHeight = 34, Margin = new Thickness(0, 10, 0, 0) };
@@ -71,6 +71,8 @@ namespace Ook.Steel.Core.UI
             _rot = new CheckBox { IsChecked = o.Rotate, Margin = new Thickness(0, 8, 0, 0), Content = _rotText };
             _rot.Checked += (s, e) => Check(); _rot.Unchecked += (s, e) => Check();
             root.Children.Add(_rot);
+            _hidden = new CheckBox { IsChecked = o.Hidden, Margin = new Thickness(0, 8, 0, 0), Content = Lang.T("Show hidden lines (edges behind other parts, dashed)") };
+            root.Children.Add(_hidden);
 
             root.Children.Add(Head("View scale"));
             var sc = new WrapPanel();
@@ -108,7 +110,7 @@ namespace Ook.Steel.Core.UI
         {
             if (!_ready) return false;
             Options.Name = _name.Text.Trim(); Options.Scale = ScaleValue(); Options.View3D = _v3d.IsChecked == true;
-            Options.UseBox = _box.Visibility == Visibility.Visible && _box.IsChecked == true;
+            Options.Hidden = _hidden.IsChecked == true; Options.UseBox = _box.Visibility == Visibility.Visible && _box.IsChecked == true;
             double a = _angle(Options.UseBox);
             _rot.Visibility = Math.Abs(a) < 0.1 ? Visibility.Collapsed : Visibility.Visible;
             Options.Rotate = _rot.Visibility == Visibility.Visible && _rot.IsChecked == true;

@@ -14,7 +14,7 @@ namespace Ook.Steel.Core
 {
     /// <summary>
     /// Notices that the user changes parts of a connection by hand (Pavel 2026-12-24). After the first change a small panel appears that blocks nothing:
-    /// work on, and at the end press its button; then the three choices come (Flow.AskByHand). No question comes while the user works.
+    /// work on, and at the end press one of its three buttons (apply to all the same, new type, put back). No question comes while the user works.
     /// </summary>
     public static class EditWatch
     {
@@ -28,7 +28,7 @@ namespace Ook.Steel.Core
         static ExternalEvent _event; static string _model;
         static readonly List<string> _found = new List<string>(); static readonly HashSet<string> _muted = new HashSet<string>();
         static readonly Dictionary<ElementId, string> _parts = new Dictionary<ElementId, string>(); static bool _stale = true;
-        static Window _panel; static TextBlock _text;
+        static Window _panel; static TextBlock _text, _all; static Flow.HandChoice _choice;
 
         /// <summary>Starts watching, once per Revit session; a newer build of this DLL takes the place of an older one.</summary>
         public static void Ensure(UIApplication ui)
@@ -103,6 +103,10 @@ namespace Ook.Steel.Core
             string head = Lang.T("You are changing a node by hand") + ": " + string.Join(", ", names);
             if (_panel == null) Open();
             _text.Text = head;
+            // how many nodes the first button changes
+            var types = open.Select(c => ConnectionStore.Load(doc, c)?.Params.S(NodeTypes.TypeKey)).Where(t => !string.IsNullOrEmpty(t)).Distinct().ToList();
+            int same = types.Count == 0 ? 0 : NodeTypes.Nodes(doc).Count(n => types.Contains(n.Type));
+            _all.Text = same > 1 ? Lang.T("Apply to all the same") + " (" + same + ")" : Lang.T("Keep the changes in the type");
         }
 
         static void Open()
@@ -117,10 +121,19 @@ namespace Ook.Steel.Core
             x.Click += (s, e) => { _muted.UnionWith(_found); Close(); };
             DockPanel.SetDock(x, Dock.Right); top.Children.Add(x);
             _text = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 0) }; top.Children.Add(_text); all.Children.Add(top);
-            all.Children.Add(new TextBlock { Text = Lang.T("Work on, nothing is asked. When everything is ready, press the button: apply the changes to all the same nodes, save them as a new type, or put the node back as it was."), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10) });
-            var b = new Button { Content = Lang.T("Ready, what to do with the changes"), Padding = new Thickness(14, 5, 14, 5), HorizontalAlignment = HorizontalAlignment.Left, Background = blue, Foreground = Brushes.White, BorderThickness = new Thickness(0), FontWeight = FontWeights.SemiBold, Focusable = false };
-            b.Click += (s, e) => { var r = _event?.Raise(); if (r != ExternalEventRequest.Accepted) Log.Write("Edit watch button: " + r); };
-            all.Children.Add(b); w.Content = all;
+            all.Children.Add(new TextBlock { Text = Lang.T("Finish your changes, then choose what to do with them:"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10) });
+            _all = new TextBlock();
+            Button Choice(object content, string tip, Flow.HandChoice what, bool main)
+            {
+                var b = new Button { Content = content, ToolTip = Lang.T(tip), Padding = new Thickness(14, 5, 14, 5), Margin = new Thickness(0, 0, 0, 6), HorizontalContentAlignment = HorizontalAlignment.Left, Background = main ? blue : Brushes.White, Foreground = main ? Brushes.White : blue, BorderBrush = blue, BorderThickness = new Thickness(1), FontWeight = FontWeights.SemiBold, Focusable = false };
+                b.Click += (s, e) => { _choice = what; var r = _event?.Raise(); if (r != ExternalEventRequest.Accepted) Log.Write("Edit watch button: " + r); };
+                all.Children.Add(b); return b;
+            }
+            Choice(_all, "The same corrections are made in the other nodes of this type.", Flow.HandChoice.All, true);
+            Choice(Lang.T("Save as a new type"), "Only this node has the changes. The type can be placed at other columns and beams of the same sections and angles.", Flow.HandChoice.New, false);
+            Choice(Lang.T("Put it back as it was"), "The changes made by hand are removed.", Flow.HandChoice.Back, false);
+            all.Children.Add(new TextBlock { Text = Lang.T("The plugin does not check sizes that were changed by hand: look at bolts, edges and welds yourself."), FontSize = 11.5, Foreground = Brushes.Gray, TextWrapping = TextWrapping.Wrap });
+            w.Content = all;
             void Place() { var a = SystemParameters.WorkArea; w.Left = a.Right - w.ActualWidth - 24; w.Top = a.Bottom - w.ActualHeight - 48; }
             w.Loaded += (s, e) => Place(); w.SizeChanged += (s, e) => Place();
             w.Closed += (s, e) => { if (_panel == w) _panel = null; };
@@ -136,7 +149,7 @@ namespace Ook.Steel.Core
             {
                 var doc = ui.ActiveUIDocument?.Document; if (doc == null || Id(doc) != _model) return;
                 Close(); Busy++;
-                try { Flow.FinishByHand(ui, _found.ToList()); }
+                try { Flow.FinishByHand(ui, _found.ToList(), _choice); }
                 catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); }
                 finally { Busy--; }
                 // cancelled: the panel comes back, the changes are still open

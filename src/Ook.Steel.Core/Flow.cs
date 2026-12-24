@@ -395,7 +395,7 @@ namespace Ook.Steel.Core
                 }
                 finally { Batch = false; }
                 var notes = BatchNotes.Distinct().ToList();
-                WeldSymbols.Refresh(doc, doc.ActiveView);
+                WeldSymbols.Refresh(doc, Views.Open(doc));
                 tg.Assimilate();
                 BatchNotes.Clear(); BatchNotes.AddRange(notes);
             }
@@ -643,7 +643,7 @@ namespace Ook.Steel.Core
                     if (a1 != TaskDialogResult.CommandLink3) return Result.Cancelled;
                 }
                 var notes = BatchNotes.Distinct().ToList();
-                WeldSymbols.Refresh(doc, doc.ActiveView);
+                WeldSymbols.Refresh(doc, Views.Open(doc));
                 tg.Assimilate(); BatchNotes.Clear();
                 var missed = Enumerable.Range(0, n).Where(k => !Taken(k)).Select(k => Pairs.Where(sets[k])).ToList();
                 msg = Lang.T("Connections built") + ": " + (order.Count - failed) + " (" + string.Join(", ", order.Select(k => Registry.Code(picks[k].Type.Kind) ?? Lang.T(picks[k].Type.Title))) + ")" + (named.Count > 0 ? ". " + Lang.T("Node type") + ": " + string.Join(", ", named) : "");
@@ -788,7 +788,7 @@ namespace Ook.Steel.Core
                     if (old != null) Neighbours.Refresh(doc); // connections that used its stiffeners
                 }
                 if (!Batch && !NodeTypes.Off && ConnectionStore.Load(doc, result.Id) is ConnectionRecord named) NodeTypes.Carry(named.Params, result.Params);
-                if (!Quiet && !Batch) WeldSymbols.Refresh(doc, doc.ActiveView);
+                if (!Quiet && !Batch) WeldSymbols.Refresh(doc, Views.Open(doc));
                 using (Prof.Step("assimilate")) tg.Assimilate();
             }
             ShowWarnings(type, old != null, result.Params.S(NodeTypes.TypeKey));
@@ -902,7 +902,7 @@ namespace Ook.Steel.Core
                 }
             }
             finally { Batch = batch; }
-            WeldSymbols.Refresh(doc, doc.ActiveView);
+            WeldSymbols.Refresh(doc, Views.Open(doc));
             var msg = Lang.T("Template") + " " + t.Name + ": " + Lang.T("connections rebuilt") + " " + done + " / " + list.Count + (stopped ? "\n" + Lang.T("Stopped by the user, the rest is unchanged.") : "");
             if (skipped.Count > 0) msg += "\n\n" + Lang.T("Left unchanged (the checks fail with the new values)") + ":\n" + string.Join("\n", skipped.Take(30));
             if (BatchNotes.Count > 0) msg += "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", BatchNotes.Distinct().Take(15)));
@@ -1080,7 +1080,7 @@ namespace Ook.Steel.Core
         /// <summary>Weld symbols of the active view after many connections were built (inside the caller's undo group).</summary>
         public static void RefreshWelds(Document doc)
         {
-            if (!Quiet) WeldSymbols.Refresh(doc, doc.ActiveView);
+            if (!Quiet) WeldSymbols.Refresh(doc, Views.Open(doc));
         }
 
         /// <summary>Report after work on many connections: result, places left as they were, notes.</summary>

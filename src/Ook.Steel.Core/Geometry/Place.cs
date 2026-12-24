@@ -106,9 +106,9 @@ namespace Ook.Steel.Core.Geometry
         {
             bool Ok(View v) => v != null && !v.IsTemplate && (v.ViewType == ViewType.ThreeD || v.ViewType == ViewType.FloorPlan || v.ViewType == ViewType.CeilingPlan || v.ViewType == ViewType.EngineeringPlan || v.ViewType == ViewType.Section || v.ViewType == ViewType.Elevation);
             // a 3D view takes a reference plane of any direction; plans and sections only as a fallback
-            if (Ok(doc.ActiveView) && doc.ActiveView.ViewType == ViewType.ThreeD) return doc.ActiveView;
+            if (Ok(Views.Open(doc)) && Views.Open(doc).ViewType == ViewType.ThreeD) return Views.Open(doc);
             var views = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Where(Ok).ToList();
-            return views.FirstOrDefault(v => v.ViewType == ViewType.ThreeD) ?? (Ok(doc.ActiveView) ? doc.ActiveView : views.FirstOrDefault()) ?? doc.ActiveView;
+            return views.FirstOrDefault(v => v.ViewType == ViewType.ThreeD) ?? (Ok(Views.Open(doc)) ? Views.Open(doc) : views.FirstOrDefault()) ?? Views.Open(doc);
         }
         /// <summary>Reference plane through p, containing the directions u and v; deleted with the connection.</summary>
         static ReferencePlane NewWorkPlane(Document doc, XYZ p, XYZ u, XYZ v)

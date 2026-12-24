@@ -18,12 +18,13 @@ namespace Ook.Steel.Core
         public int Scale = 10;
         public List<string> Sides = new List<string>();   // Front, Right, Back, Left, Top, Bottom (order of NodeViews.AllSides)
         public bool View3D = true;
+        public bool Hidden;                               // edges behind other parts as dashed lines; off by default (Pavel 2026-12-24)
         public bool Rotate;                               // sides turned to the nearest column (object) face
         public bool Dims; public ElementId DimType;       // dimensions at once (pictures for tests); the user adds them per view in Connection Templates
         public bool UseBox;                               // limits = section box of the open 3D view
     }
 
-    /// <summary>Sides, 3D view and scale chosen last in "Node Views": the next new node starts with them (Pavel 2026-12-24). One line: "Front,Right,Top,3D;10".</summary>
+    /// <summary>Sides, 3D view and scale chosen last in "Node Views": the next new node starts with them (Pavel 2026-12-24). One line: "Front,Right,Top,3D;10;0", the last number: hidden lines.</summary>
     static class LastNodeViews
     {
         static string PathName => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "last-node-views.txt");
@@ -32,10 +33,10 @@ namespace Ook.Steel.Core
             try
             {
                 if (!System.IO.File.Exists(PathName)) return;
-                var s = System.IO.File.ReadAllText(PathName).Trim().Split(';'); if (s.Length != 2) return;
+                var s = System.IO.File.ReadAllText(PathName).Trim().Split(';'); if (s.Length < 2) return;
                 var names = s[0].Split(','); var sides = NodeViews.AllSides.Where(names.Contains).ToList(); bool v3 = names.Contains("3D");
                 if (sides.Count == 0 && !v3 || !int.TryParse(s[1], out var scale) || scale < 1 || scale > 1000) return;
-                o.Sides = sides; o.View3D = v3; o.Scale = scale;
+                o.Sides = sides; o.View3D = v3; o.Scale = scale; o.Hidden = s.Length > 2 && s[2] == "1";
             }
             catch (Exception ex) { Log.Write("Last node views: " + ex.Message); }
         }
@@ -44,7 +45,7 @@ namespace Ook.Steel.Core
             try
             {
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(PathName));
-                System.IO.File.WriteAllText(PathName, string.Join(",", o.Sides.Concat(o.View3D ? new[] { "3D" } : new string[0])) + ";" + o.Scale);
+                System.IO.File.WriteAllText(PathName, string.Join(",", o.Sides.Concat(o.View3D ? new[] { "3D" } : new string[0])) + ";" + o.Scale + ";" + (o.Hidden ? "1" : "0"));
             }
             catch (Exception ex) { Log.Write("Last node views: " + ex.Message); }
         }
@@ -389,7 +390,7 @@ namespace Ook.Steel.Core
             var v = View3D.CreateIsometric(doc, type.Id);
             v.ViewTemplateId = ElementId.InvalidElementId;
             v.DisplayStyle = DisplayStyle.ShadingWithEdges;
-            if ((TestFrom ?? doc.ActiveView) is View3D a && !a.IsTemplate && !a.IsPerspective) Graphics(doc, a, v);
+            if ((TestFrom ?? Views.Open(doc)) is View3D a && !a.IsTemplate && !a.IsPerspective) Graphics(doc, a, v);
             return v;
         }
 
@@ -408,11 +409,15 @@ namespace Ook.Steel.Core
                 catch (Exception ex) { Log.Write("Node views: graphics of the open view not taken: " + ex.Message); if (st.HasStarted() && !st.HasEnded()) st.RollBack(); }
         }
 
-        /// <summary>Edges behind other parts as dashed lines (Pavel 2026-12-23). Only for new views: later the user decides in the view properties.</summary>
-        static void HiddenLines(View v)
+        static bool ShowsHidden(View v) { try { using (var m = v.GetViewDisplayModel()) return m.ShowHiddenLines == ShowHiddenLinesValues.All; } catch { return false; } }
+
+        /// <summary>Edges behind other parts as dashed lines (Pavel 2026-12-23), by the tick in the window; off by default: they make many nodes hard to read
+        /// (Pavel 2026-12-24).</summary>
+        static void HiddenLines(View v, bool on)
         {
-            try { using (var m = v.GetViewDisplayModel()) { m.ShowHiddenLines = ShowHiddenLinesValues.All; v.SetViewDisplayModel(m); } }
+            try { using (var m = v.GetViewDisplayModel()) { m.ShowHiddenLines = on ? ShowHiddenLinesValues.All : ShowHiddenLinesValues.None; v.SetViewDisplayModel(m); } }
             catch (Exception ex) { Log.Write("Node views: hidden lines: " + ex.Message); }
+            if (!on) return;
             // a project where hidden lines are solid in Object Styles: in this view they are dashed, or nobody can tell them from the visible edges
             var doc = v.Document; ElementId dash = null;
             foreach (var bic in new[] { BuiltInCategory.OST_HiddenStructuralFramingLines, BuiltInCategory.OST_HiddenStructuralColumnLines, BuiltInCategory.OST_ColumnsHiddenLines, BuiltInCategory.OST_StructConnectionHiddenLines, BuiltInCategory.OST_GenericModelHiddenLines })
@@ -556,11 +561,14 @@ namespace Ook.Steel.Core
         /// <summary>The open view, when it is a section made by the tool (also one that the user renamed).</summary>
         static Made Opened(Document doc)
         {
-            var sc = Schema.Lookup(SchemaGuid); return doc.ActiveView is ViewSection v && sc != null ? Read(v, sc) : null;
+            var sc = Schema.Lookup(SchemaGuid); return Views.Open(doc) is ViewSection v && sc != null ? Read(v, sc) : null;
         }
         static Made Open(Document doc)
         {
-            return Opened(doc) ?? throw new OokException("Dimensions are added to the open view. Open a view made with Node Views (not the 3D one) and press the button again.");
+            if (Opened(doc) is Made m) return m;
+            var v = Views.Open(doc); Log.Write($"Dimensions refused: open view '{v?.Name}' {v?.ViewType}, Document.ActiveView '{doc.ActiveView?.Name}' {doc.ActiveView?.ViewType}");
+            throw new OokException(Lang.T("The open view is") + " \"" + v?.Name + "\". " + Lang.T(v is View3D ? "Dimensions are not added to 3D views." : "It was not made with Node Views, so the plugin cannot dimension it.") + "\n\n"
+                + Lang.T("Select a part of the node and press Node Views: open one of the views it makes (a section, not the 3D one) and press Dimensions again."));
         }
 
         /// <summary>Menu "Add dimensions" in Connection Templates (Pavel 2026-12-23): the dimension types of the project, the present one first.</summary>
@@ -645,6 +653,7 @@ namespace Ook.Steel.Core
                 o.Name = set[0].Name; o.Scale = set[0].Scale; o.Rotate = set[0].Rotate;
                 if (src.BoxView != null) o.UseBox = set[0].UseBox || o.UseBox;
                 o.Sides = AllSides.Where(s => set.Any(a => a.Side == s)).ToList(); o.View3D = set.Any(a => a.Side == Id3D);
+                o.Hidden = set.Any(a => a.Side != Id3D && ShowsHidden(a.View));
                 return o;
             }
             LastNodeViews.Into(o);
@@ -717,9 +726,10 @@ namespace Ook.Steel.Core
                     v = NewSection(doc, type, box, side);
                     v.ViewTemplateId = ElementId.InvalidElementId; // before the display style: a template would lock it
                     v.Name = name + " " + letter;
-                    v.DisplayStyle = DisplayStyle.HLR; HiddenLines(v);
+                    v.DisplayStyle = DisplayStyle.HLR;
                     res.Created.Add(v.Id);
                 }
+                if (res.Created.Contains(v.Id) || ShowsHidden(v) != o.Hidden) HiddenLines(v, o.Hidden);
                 Dress(v, o.Scale);
                 v.CropBoxActive = true; v.CropBoxVisible = false;
                 Remember(v, side, letter);
@@ -745,7 +755,7 @@ namespace Ook.Steel.Core
         /// (a part of an Ook connection stands for its node, a member with one connection too).</summary>
         static Source Pick(UIDocument uidoc)
         {
-            var doc = uidoc.Document; var bv = BoxView(doc.ActiveView);
+            var doc = uidoc.Document; var bv = BoxView(Views.Open(doc));
             var sel = Physical(doc, uidoc.Selection.GetElementIds().Select(doc.GetElement));
             if (sel.Count == 0 && bv != null && BoxIsClose(new Source { BoxView = bv }))
             {

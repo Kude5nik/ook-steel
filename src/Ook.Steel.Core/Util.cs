@@ -29,6 +29,17 @@ namespace Ook.Steel.Core
 #endif
     }
 
+    public static class Views
+    {
+        /// <summary>The view the user works in. Document.ActiveView can also be the Project Browser: after a click there the commands took it for the
+        /// open view (Pavel 2026-12-24).</summary>
+        public static View Open(Document doc)
+        {
+            try { if (new Autodesk.Revit.UI.UIDocument(doc).ActiveGraphicalView is View v) return v; } catch (Exception ex) { Log.Write("Open view: " + ex.Message); }
+            return doc.ActiveView;
+        }
+    }
+
     /// <summary>Simple log next to the add-in, used during testing.</summary>
     public static class Log
     {
