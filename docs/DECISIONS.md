@@ -5,7 +5,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Current state (2026-12-23 18:20 Kyiv; update this section first)
 - Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
-- v121 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-23 23:25 Kyiv) and published on GitHub, `/mnt/project-files/code/deploy/v121/` (see "v121" and "v121, third part"). Run in 2027 only.
+- v122 = NEWEST, installed on HOME-PC for Revit 2022–2027 (2026-12-24 04:25 Kyiv) and published on GitHub, `/mnt/project-files/code/deploy/v122/` (see "v122"). Run in 2027 only.
+- v121, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 23:25 Kyiv) and published on GitHub, `/mnt/project-files/code/deploy/v121/` (see "v121" and "v121, third part"). Run in 2027 only.
 - v120, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 20:05 Kyiv), `/mnt/project-files/code/deploy/v120/`: v119 + weld schedule widths and the arrow under Dimensions (see "v120"). Run in 2022 only.
 - v119, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 Kyiv evening), `/mnt/project-files/code/deploy/v119/`: v118 + schedules and the ribbon button Dimensions (see "v119"). Run in 2022 only.
 - v118, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 19:15 Kyiv), `/mnt/project-files/code/deploy/v118/`: v117 + dimensions per view (see "v118"). Run in 2022 only.
@@ -479,6 +480,14 @@ Several connections at one place (asked by Pavel 10:57, analysis, approved 11:10
 - Cap plate: once per column, none by default beside a rigid connection.
 - D1: defaults from the larger beam, whichever was picked first; "Middle bolt rows" is for the deeper beam, the other one takes fewer. Inner rows more than 300 apart are a warning now.
 - Test: `EachTest` or `EachTest <column ids>`, storey by storey, 4 ways each.
+
+## v122: every type beside every other one, a careful look at the recommendations (Pavel 2026-12-23 21:42 and 2026-12-24 02:19 Kyiv)
+- `ComboTest all` (every type that is not greyed beside each other, all 20 places of test 27.rvt) found these, all fixed in `Between.cs` and rerun with 0 failures: bolts of two connections through one column web (greyed, advice D2 or P1w); seats and seat angles under a beam and deep end plates against rings, diaphragms and stiffeners (`Takes`); bolts through the column flange against the stiffeners of the opposite connection (`FlangeRows`); parts above the beam against the cap plate of a neighbour; sloped beams between the column flanges; T6 is only for a column top with one beam (R5 otherwise); two beams at a sharp angle on a tube, both on seats.
+- Recommendations (`Recommend.Remarks`): a type is recommended only when its fitted default sizes pass the checks for these members; else the next one in the list, else the one with the fewest remarks. Never recommended: errors, a plate wider than the column flange or tube, diaphragms where other beams stand. Before, D1 was recommended for a 600 beam opposite a 160 one or on a column narrower than the beam. Deep beams (over 615) at a column web: P7w when it fits. No rigid recommendation: 5 beams at a round tube (C3m takes 4), sloped beams at a column web, channels on tubes.
+- Default sizes: fin and end plates keep M20 (or M16) in shallow heavy beams (HEB 180–240 fell to M12), rows drawn together down to 1.5 d0 and 2.5 d0; fin plate weld leg 0.8 tp as far as the wall allows (SCI P358).
+- Developer command `RecommendTest [min=]` -> `recommend.log`: 598 recommended connections over many sections, sides and slopes, sizes with every remark, each one built: 0 errors. Then `ComboTest best`: 202 of 202.
+- Remarks that stay on recommended types: P1w bolts far from the web (z > tp/0.15, SCI P358: lateral-torsional check); D1 with beams whose depths differ by about 100 mm (stiffeners 93 mm apart); C3m with haunches (little room for a socket wrench); tubes with d0/t0 over 50.
+- OPEN for Pavel: recommend P2w (end plate, bolts through the web) instead of P1w for a single beam at a column web. Small flaw: 1–2 mm dashes beyond the break lines in some node views (`Inset` 2 mm).
 
 ## Release on GitHub (Pavel 2026-12-23 20:04 Kyiv: "начинай делать на гитхаб, что б была возможность поставить через него")
 - Public repository `SemkoPaulo/OokSteel`, default branch `main`, the ready extension at its root (pyRevit clones the default branch into `OokSteel.extension`; its window has no field for a branch). Filled by `./build.sh` and `./release.sh <clone>`; the first commit is kept in `/mnt/project-files/code/release/OokSteel-public.bundle`. Published 2026-12-23 20:12 Kyiv, v0.120. Sessions cannot create repositories or GitHub Releases: the ZIP link is the one GitHub makes from `main`.
