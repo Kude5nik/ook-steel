@@ -37,6 +37,8 @@ namespace Ook.Steel.BeamColumn
             if (any == null || any.Round || any.Box) return none;
             var web = Enumerable.Range(0, n).Where(i => side[i] != null && !side[i].ToFlange).ToList();
             var main = Enumerable.Range(0, n).Where(i => side[i] != null && side[i].ToFlange).ToList();
+            // the highest main beam comes first: its connection gets the cap plate
+            main = main.OrderByDescending(i => Math.Round(Between.Z(side[i], side[i].Pc) + side[i].yTop)).ToList();
             var on = Enumerable.Range(0, n).Where(i => over[i] && !web.Contains(i)).ToList();
             if (web.Count == 0 || main.Count + on.Count == 0) return none;
 

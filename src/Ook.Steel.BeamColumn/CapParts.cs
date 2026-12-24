@@ -185,9 +185,10 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Fillet welds of the column to the underside of a cap plate (t below the plane of the side), for the part of the column
         /// between s = lo and hi. outer: weld the outer face at +CD/2 (false: the plate ends flush there). gusset: half width of a gap at
         /// r = gr in the outer welds (a gusset stands there); rib: half width of a gap at s = 0 in the web weld (cap ribs).
+        /// inside: the plate ends flush with the column all round, only the welds between the flanges.
         /// On a slope the walls lean toward the plate on one side: the weld there starts leg·tan further out.</summary>
         public static void ColumnWelds(Document doc, CapCtx t, CapSide s, double tc, Element cap, double lo, double hi, int kf, bool site, ConnectionRecord rec, List<string> notes,
-            bool outer = true, double gr = 0, double gusset = 0, double rib = 0)
+            bool outer = true, double gr = 0, double gusset = 0, double rib = 0, bool inside = false)
         {
             var n = -s.Vb; double lean = kf * Math.Abs(s.M), hd = t.CD / 2, hw = t.CW / 2;
             XYZ Q(double x, double r) => s.P(s.Us(x, tc), r, -tc);
@@ -230,7 +231,7 @@ namespace Ook.Steel.BeamColumn
             foreach (int e in new[] { -1, 1 })
             {
                 if (e * hd < lo - 1 || e * hd > hi + 1) continue;
-                if (outer || e < 0) Across(e * hd, e, -hw + c, hw - c, true);
+                if (!inside && (outer || e < 0)) Across(e * hd, e, -hw + c, hw - c, true);
                 if (t.C.Box) continue;
                 double q = t.Tw / 2 + Math.Max(t.Rr, kf + 1);
                 Across(e * (hd - t.Tf), -e, -hw, -q, false); Across(e * (hd - t.Tf), -e, q, hw, false);

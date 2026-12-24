@@ -107,7 +107,8 @@ namespace Ook.Steel.BeamColumn
             var q = Copy(p);
             q["webRf"] = "None";
             if (CommonBolts) { q.Set("noBolts", true); q.Set("gripAdd", 0); }
-            else if (p.B("stiff"))
+            Cap(t, p, q, 2);
+            if (!CommonBolts && p.B("stiff"))
             {
                 // column stiffeners: one for both beams where their flanges lie at one level
                 var (dTop, dBot) = Apart(t, p); double tst = p.D("tst");
@@ -127,7 +128,18 @@ namespace Ook.Steel.BeamColumn
         protected virtual ParamSet Side1(TwoSidedCtx t, ParamSet p)
         {
             if (CommonBolts) p.Set("gripAdd", p.D("tp"));
+            Cap(t, p, p, 1);
             return p;
+        }
+
+        /// <summary>Cap plate instead of the top stiffener (D1): made with the higher beam; a lower one keeps its stiffener, and also its bolt row above
+        /// the beam where the plate leaves room for it.</summary>
+        static void Cap(TwoSidedCtx t, ParamSet p, ParamSet side, int no)
+        {
+            if (!p.B("capS")) return;
+            var a = t.C1.Plumb(p.D("tp")); var b = t.C2.Plumb(p.D("tp")); double lower = U.Mm((b.Pc - a.Pc).DotProduct(a.Up)) + b.yTop - a.yTop; if (no == 2) lower = -lower;   // of this side
+            bool level = Math.Abs(lower) <= 5; side.Set("capOwn", level ? no == 1 : lower < 0);
+            side.Set("capLow", !level && lower > 0); side.Set("capOff", !level && lower > p.D("mx") + p.D("ex") + p.D("capST") + 20);
         }
 
         public ParamSet Defaults(Document doc, object ctx)
@@ -197,6 +209,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var kv in rec.State.Where(kv => kv.Key.StartsWith("b2.", StringComparison.Ordinal))) rec2.State[kv.Key.Substring(3)] = kv.Value; // rebuild: original state of beam 2
             Inner.Build(doc, t.C2, q, rec2);
             rec.Parts.AddRange(rec2.Parts);
+            foreach (var k in rec2.State.Keys.Where(k => k.StartsWith("col.", StringComparison.Ordinal)).ToList()) { rec.State[k] = rec2.State[k]; rec2.State.Remove(k); }   // one column top, whichever side has the cap plate
             foreach (var kv in rec2.State) rec.State["b2." + kv.Key] = kv.Value;
             if (!rec.Members.Contains(t.Beam2.Id)) rec.Members.Add(t.Beam2.Id);
             return main;

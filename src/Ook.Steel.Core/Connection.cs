@@ -72,6 +72,7 @@ namespace Ook.Steel.Core
             IEnumerable<string> keys = Needs ?? new string[0];
             if (Parents.TryGetValue(Key, out var own)) keys = System.Linq.Enumerable.Concat(keys, own);
             else if (Key.StartsWith("kf", System.StringComparison.Ordinal) || Key.StartsWith("weldType", System.StringComparison.Ordinal)) keys = System.Linq.Enumerable.Concat(keys, new[] { "welds" });
+            if ((Key == "capZ" || Key == "capO") && p.B("capF")) return false;   // the flush cap plate has neither
             foreach (var k in keys)
                 foreach (var f in fields)
                     if (f.Key == k && (f.Kind == FieldKind.Bool && !p.B(k) || f.Kind == FieldKind.Choice && p.S(k) == "None")) return false;

@@ -18,6 +18,8 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Flange plate of a beam at the column web, not a stiffener.</summary>
         public bool OfBeam;
         public string Code = "D1";
+        /// <summary>Cap plate flush with the beam tops.</summary>
+        public bool Cap;
         public double Lo => Z - T / 2;
         public double Hi => Z + T / 2;
     }
@@ -102,6 +104,7 @@ namespace Ook.Steel.BeamColumn
                 else if (t is WeldedBeam || t is StubSpliceTube) l = Pair(c, c.tfTop, c.tfBot, p.D("td"), leg, p.D("pr"));
             }
             else if (c?.Col != null) l = t is ExtendedEndPlate e ? e.ColumnPlates(c, p) : t is FlangePlates f ? f.ColumnPlates(c, p) : t is WeldedBeam w ? w.ColumnPlates(c, p) : l;
+            if (t is Capped && c?.Col != null && !c.Box && !c.Round && p.B("cap") && p.B("capF")) l.Add(FlushCap.Plate(c, p, p.D("capT"), p.B("welds") ? p.D("capK") : 0));
             foreach (var r in l) r.Code = Registry.Code(t.Kind);
             return l;
         }
@@ -206,7 +209,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Registry.Beside: hands the neighbours to the geometry of a type and says whether it can stand beside them.</summary>
         public static (string hard, string soft) Tell(Document doc, IConnectionType type, object ctx, IList<(IConnectionType type, object ctx, ParamSet p)> others)
         {
-            var near = new Near { Capped = others.Any(o => o.p.B("cap") || Registry.OnTop.Contains(o.type.Kind) || o.type is CapEaves) };
+            var near = new Near { Capped = others.Any(o => o.p.B("cap") || o.p.B("capS") || Registry.OnTop.Contains(o.type.Kind) || o.type is CapEaves) };
             if (near.Capped && Registry.OnTop.Contains(type.Kind)) return ("Another connection already has a cap plate on this column.", null);
             if (ctx is CapCtx cap && AtSide(doc, cap) is string side) return (side, null);
             if (type is CapEaves && ctx is BeamColumnCtx knee && AtKnee(doc, knee) is string other) return (other, null);
@@ -246,7 +249,7 @@ namespace Ook.Steel.BeamColumn
             {
                 var sizes = type.Defaults(doc, ctx);
                 foreach (var o in caps)
-                    if (Each(o.ctx).Any(c => High(type, ctx, sizes, Z(c, c.Pc) + c.Plumb(0).yTop + o.p.D("capZ"))))
+                    if (Each(o.ctx).Any(c => High(type, ctx, sizes, Z(c, c.Pc) + c.Plumb(0).yTop + (o.p.B("capF") ? 0.5 : o.p.D("capZ")))))
                         return ($"Its parts rise above the beam, into the cap plate of {Registry.Code(o.type.Kind)}. Switch the cap plate off there first (Edit Connection)", null);
             }
             if (one.Box || one.Round) return (IsFin(type.Kind) ? null : OnTube(type, ctx, type.Defaults(doc, ctx), near, others), null);
@@ -266,7 +269,7 @@ namespace Ook.Steel.BeamColumn
             {
                 foreach (var b in BeamsOf(type, ctx, def))
                     if (near.Plates.FirstOrDefault(r => (r.Side == 0 || r.Side == b.side) && r.Hi > b.lo + 0.5 && r.Lo < b.hi - 0.5) is ColumnPlate r1)
-                        return ($"The beam would run between the column flanges into the plates of {r1.Code}. Take P1w, or switch off the column stiffeners there", null);
+                        return (r1.Cap ? $"The beam would run between the column flanges into the cap plate of {r1.Code}. Take P1w, or a beam that lies lower" : $"The beam would run between the column flanges into the plates of {r1.Code}. Take P1w, or switch off the column stiffeners there", null);
                 return (null, null);
             }
             var own = PlatesOf(type, ctx, def);
@@ -317,6 +320,19 @@ namespace Ook.Steel.BeamColumn
                 if (c.N.DotProduct(me.N) < -0.5 && d + c.yTop > me.yBot && d + c.yBot < me.yTop) return true;
             }
             return false;
+        }
+        /// <summary>Beams at the opposite flange of the column at about the same height.</summary>
+        internal static List<BeamColumnCtx> AcrossFlange(Document doc, BeamColumnCtx me)
+        {
+            var l = new List<BeamColumnCtx>(); double zero = Z(me, me.Pc);
+            foreach (var b in Around(doc, me.Column, me.Beam.Id))
+                try
+                {
+                    var c = BeamColumnAnalysis.Analyze(doc, new List<Element> { me.Column, b });
+                    if (c.N.DotProduct(me.N) < -0.9 && Math.Abs(Z(me, c.Pc) + c.yTop - zero - me.yTop) < 300) l.Add(c);
+                }
+                catch (Exception) { }
+            return l;
         }
         /// <summary>Framing members near a column, without the given ones.</summary>
         static IEnumerable<Element> Around(Document doc, Element column, params ElementId[] mine)

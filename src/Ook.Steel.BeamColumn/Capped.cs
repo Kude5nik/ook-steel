@@ -36,7 +36,7 @@ namespace Ook.Steel.BeamColumn
             return U.Mm((c.Pc - t.Cx).DotProduct(t.Up)) + c.yTop / k + Math.Max(0, m) * range;
         }
         /// <summary>Parts of the joint above the beam top (full depth end plate, top angle, top plate with its bolts).</summary>
-        static double Above(ParamSet p)
+        internal static double Above(ParamSet p)
         {
             double a = p.D("ov");
             if (p.B("top") && p.ContainsKey("topAngle")) a = Math.Max(a, AngleRules.Size(p, "topAngle")?.A ?? 100);
@@ -46,7 +46,7 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>The beam is at the top of the column (Pavel 2026-12-22: then the cap plate is ticked by default): the column ends
         /// at most Pairs.ReachMm above the beam top, its top can be set, and no other column stands on it.</summary>
-        static bool AtColumnTop(Document doc, CapCtx t)
+        internal static bool AtColumnTop(Document doc, CapCtx t)
         {
             double up = t.Top - BeamTop(t, 0);
             if (up > Pairs.ReachMm || up < -Pairs.ReachMm || ColumnTop.Fixed(t.C.Column) != null || ColumnTop.Taken(doc, t.C.Column, t.C.Beam)) return false;
@@ -60,8 +60,19 @@ namespace Ook.Steel.BeamColumn
             double tc = 12, kf = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT)), o = Math.Max(15, kf + 5);
             p["capT"] = U.F(tc); p.Set("capO", o); p.Set("capK", kf);
             p.Set("capZ", Math.Round(Math.Max(U.Ceil5(Above(p) + kf + 5), t.Top - tc - BeamTop(t, o)), 1));
+            var c = (BeamColumnCtx)ctx;
+            p.Set("capF", CanFlush(c) && Above(p) < 0.5 && !Beside.AtWeb(Kind) && !WebBeamAt(c, tc)); p.Set("capI", FlushCap.Inclined(doc, c));
             p.Set("cap", ((BeamColumnCtx)ctx).Near?.Capped != true && ((BeamColumnCtx)ctx).Near?.NoCap == null && AtColumnTop(doc, t) && BeamTop(t, o) + p.D("capZ") - t.Top <= Pairs.ReachMm);
             return p;
+        }
+
+        /// <summary>I column: the plate can be flush with the beam top, as nothing has to pass over the edges of the section.</summary>
+        static bool CanFlush(BeamColumnCtx c) => !c.Box && !c.Round && c.Col != null;
+        /// <summary>A beam that runs up to the column web stands where the flush plate would be.</summary>
+        static bool WebBeamAt(BeamColumnCtx c, double tc)
+        {
+            if (c.Near == null) return false; var r = FlushCap.Plate(c, new ParamSet(), tc, 0);
+            return c.Near.Beams.Any(b => b.hi > r.Lo + 0.5 && b.lo < r.Hi);
         }
 
         public List<FieldDef> Fields(Document doc, object ctx)
@@ -70,11 +81,12 @@ namespace Ook.Steel.BeamColumn
             L.InsertRange(i, new[]
             {
                 new FieldDef("Column top", "cap", "Cap plate on the column top", FieldKind.Bool),
+                CanFlush((BeamColumnCtx)ctx) && !Beside.AtWeb(Kind) ? new FieldDef("Column top", "capF", "Flush with the beam top (room for purlins)", FieldKind.Bool) { Needs = new[] { "cap" } } : null,
                 new FieldDef("Column top", "capT", "Cap plate thickness", FieldKind.Choice) { Options = CapParts.ThicknessOptions, Sym = "tc" },
                 new FieldDef("Column top", "capZ", "Cap plate above the beam top") { Sym = "z" },
                 new FieldDef("Column top", "capO", "Cap plate beyond the column") { Sym = "c" },
                 new FieldDef("Column top", "capK", "Weld leg, column to cap plate") { Sym = "kf" },
-            });
+            }.Where(f => f != null));
             return L;
         }
 
@@ -88,6 +100,13 @@ namespace Ook.Steel.BeamColumn
             var near = ((BeamColumnCtx)ctx).Near;
             if (near?.Capped == true) L.Add(new Check(Severity.Error, "Another connection already has a cap plate on this column."));
             else if (near?.NoCap != null) L.Add(new Check(Severity.Warning, $"The cap plate may meet the plates of {near.NoCap}, which rise above the beam: switch it off here"));
+            if (p.B("capF"))
+            {
+                L.Add(Check.Rule(Above(p) < 0.5, Severity.Error, $"Parts of the joint above the beam top {U.F(Above(p))} ≤ 0 (the cap plate is flush with it)"));
+                if (WebBeamAt((BeamColumnCtx)ctx, tc)) L.Add(new Check(Severity.Error, "Another beam runs up to the column web at the height of the cap plate: untick \"Flush with the beam top\""));
+                FlushCap.Evaluate(L, (BeamColumnCtx)ctx, p, tc, p.D("capK"));
+                return L;
+            }
             L.Add(Check.Rule(p.D("capZ") >= need - 1e-6, Severity.Error, $"Cap plate {U.F(p.D("capZ"))} above the beam top ≥ {U.F(need)} (clear of the beam and the joint)"));
             L.Add(Check.Rule(o >= k + 3 - 1e-6, Severity.Error, $"Cap plate beyond the column {U.F(o)} ≥ weld leg + 3 = {U.F(k + 3)}"));
             CapParts.ColumnLength(L, t.C, BeamTop(t, o) + p.D("capZ") - t.Top);
@@ -95,11 +114,20 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p) => Inner.Prepare(doc, p);
+        public void Prepare(Document doc, ParamSet p) { Inner.Prepare(doc, p); if (p.B("cap") && p.B("capF") && p.B("capI")) CapParts.Prepare(doc, p); }
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
             if (!p.B("cap")) return Inner.Build(doc, ctx, p, rec);
+            if (p.B("capF"))
+            {
+                double tf = p.D("capT"); var said = new List<string>();
+                FlushCap.FitColumn(doc, (BeamColumnCtx)ctx, p, tf, rec);
+                var part = Inner.Build(doc, ctx, p, rec);
+                FlushCap.Build(doc, (BeamColumnCtx)ctx, p, tf, p.I("capK"), rec, said);
+                if (said.Count > 0) Flow.Warnings.Add("Some parts were not created: " + said.First());
+                return part;
+            }
             var t = CapCtx.Of((BeamColumnCtx)ctx); double tc = p.D("capT"), o = p.D("capO");
             var lv = t.Level(BeamTop(t, o) + p.D("capZ") + tc); var notes = new List<string>();
             CapParts.FitColumn(doc, t, new[] { lv }, tc, rec);

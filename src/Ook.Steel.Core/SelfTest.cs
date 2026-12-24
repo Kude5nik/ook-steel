@@ -745,7 +745,9 @@ namespace Ook.Steel.Core
             }
             // every weld must touch two parts: a line from inside the weld through each of its two faces runs into the part welded there
             // (v92: the haunch of S2m stood 25 mm off its diaphragm and no check saw it)
-            var solidParts = all.Where(q => !IsBolt(q) && !Probe.IsWeld(q) && !Families.WeldRingFamily.IsRing((q as FamilyInstance)?.Symbol.FamilyName)).ToList();
+            // stiffeners of the connections beside it count: P1w is welded to them
+            var beside = rec.Members.Count == 0 ? new List<Element>() : ConnectionStore.All(doc).Where(r => r.Id != rec.Id && r.Members.Count > 0 && r.Members[0] == rec.Members[0]).SelectMany(r => r.Parts.Select(doc.GetElement)).Where(Neighbours.Holds).ToList();
+            var solidParts = all.Concat(beside).Where(q => !IsBolt(q) && !Probe.IsWeld(q) && !Families.WeldRingFamily.IsRing((q as FamilyInstance)?.Symbol.FamilyName)).ToList();
             var tubes = members.Where(m => { try { return GeoUtil.Cylinders(m, Section.AxisOf(m, out _, out _)).Count(x => x.r > U.Ft(40)) > 1; } catch { return false; } }).Select(m => m.Id).ToList();
             foreach (var w in parts.OfType<FamilyInstance>().Where(Probe.IsWeld))
             {

@@ -98,6 +98,7 @@ namespace Ook.Steel.BeamColumn
                 p.Set("fLw", U.Ceil5(Math.Max(150, bf)));                  // weld length along the beam ≥ plate width
                 p["weldTypeB"] = "Site";                                   // plates shop-welded to the column, beam welded on site
             }
+            if (Web) p.Set("ribs", true);
             p.Set("stiff", !TubeCol && c.Near?.NoStiff != true); p["tst"] = U.F(Thick(tf));
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
             if (TubeCol) p.Set("hr", TubeDiaphragm.DefaultRing(c));
@@ -150,6 +151,7 @@ namespace Ook.Steel.BeamColumn
             if (!TubeCol)
             {
                 L.Add(new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool));
+                if (Web) L.Insert(L.FindIndex(f => f.Group == "Web fin plate"), new FieldDef("Web fin plate", "ribs", "Web plate up to the flange plates, welded to them", FieldKind.Bool));
                 L.Add(new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" });
             }
             if (!Web && !TubeCol)
@@ -251,7 +253,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p) => FamilyService.PrepareStandard(doc, p.B("welds"));
+        public void Prepare(Document doc, ParamSet p) { FamilyService.PrepareStandard(doc, p.B("welds")); if (p.B("ribs")) CutterFamily.Ensure(doc); }
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {

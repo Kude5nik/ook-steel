@@ -96,6 +96,14 @@ namespace Ook.Steel.BeamColumn
             if (Flush) ex = U.Ceil5(kff); // plate just deep enough for the outer flange welds
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("mx", mx); p.Set("ex", ex); p.Set("e2", e2); p.Set("mid", mid);
             if (CanDropLower) p.Set("below", true);
+            if (CanCapTop(c))
+            {
+                var c0 = (BeamColumnCtx)ctx; var t = CapCtx.Of(c0); double tc = Thick(Math.Max(12, Math.Max(c.tfTop, c.tfBot))), top = Between.Z(c0, c0.Pc) + c0.yTop;
+                bool beside = c.Near != null && c.Near.Plates.Any(r => r.Cap && Math.Abs(r.Hi - top) < 30);   // the plate of the beam at the other flange
+                p["capST"] = U.F(tc); p.Set("capSK", Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT)));
+                p.Set("capS", beside || c.Near?.Capped != true && c.Near?.NoCap == null && c.Near?.NoStiff != true && Capped.AtColumnTop(doc, t));
+                p.Set("capOwn", !beside); p.Set("capI", FlushCap.Inclined(doc, c0));
+            }
             p["tp"] = U.F(tp);
             p.Set("stiff", c.Near?.NoStiff != true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("welds", true); p.Set("kff", kff); p.Set("kfw", kfw); p["weldType"] = "Shop";
@@ -127,6 +135,9 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Plate", "tp", "End plate thickness", FieldKind.Choice) { Options = th, Sym = "tp" },
                 FieldDef.Size("Plate", "info_H", "Plate height", "", null, "ex", "mx"),
                 FieldDef.Size("Plate", "info_W", "Plate width", "", null, "e2", "g"),
+                CanCapTop(c) ? new FieldDef("Column top", "capS", "Cap plate instead of the top stiffener, flush with the beam", FieldKind.Bool) : null,
+                CanCapTop(c) ? new FieldDef("Column top", "capST", "Cap plate thickness", FieldKind.Choice) { Options = th, Needs = new[] { "capS" } } : null,
+                CanCapTop(c) ? new FieldDef("Column top", "capSK", "Weld leg, column to cap plate") { Needs = new[] { "capS", "welds" } } : null,
                 new FieldDef("Column", "stiff", "Column stiffeners opposite the beam flanges", FieldKind.Bool),
                 new FieldDef("Column", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
                 new FieldDef("Column", "webRf", "Column web reinforcement", FieldKind.Choice) { Options = ColumnWeb.Options },
@@ -136,6 +147,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Welds", "kfw", "Weld leg, beam web and stiffeners") { Sym = "kf2" },
                 new FieldDef("Welds", "weldType", "Weld type", FieldKind.Choice) { Options = new List<string> { "Shop", "Site" } },
             };
+            L.RemoveAll(f => f == null);
             if (CanDropLower) L.Insert(L.FindIndex(f => f.Key == "mid") + 1, new FieldDef("Bolts", "below", "Bolt row below the beam (plate extended at the bottom)", FieldKind.Bool));
             if (CanSeat)
             {
@@ -171,12 +183,24 @@ namespace Ook.Steel.BeamColumn
         protected virtual Element PlateHost(BeamColumnCtx c) => c.Round ? null : c.Column;   // round tube (stub end): no flat face
         /// <summary>Cuts the end of a sloped beam parallel to the column face, tp from it.</summary>
         protected virtual void CutPlumb(Document doc, BeamColumnCtx c0, double tp, ConnectionRecord rec) => BeamColumnAnalysis.TrimBeamPlumb(doc, c0, tp, rec);
+        /// <summary>The same where the column ends at the beam top: coping by the column would leave the top flange uncut.</summary>
+        protected static void CutPlumbFree(Document doc, BeamColumnCtx c0, double tp, ConnectionRecord rec)
+        {
+            BeamColumnAnalysis.TrimBeam(doc, c0, -(c0.hb * Math.Tan(c0.SlopeDeg * Math.PI / 180) + 20), rec);
+            if (!Place.CutByPlane(doc, c0.Beam, c0.Pc + c0.N * U.Ft(tp), -c0.N, c0.Up, false))
+                throw new OokException("Revit could not cut the end of the sloped beam parallel to the column face.");
+        }
         /// <summary>The beam as the column web sees it (compression flange level), for web reinforcement.</summary>
         protected virtual BeamColumnCtx ForColumnWeb(BeamColumnCtx c, ParamSet p) => c;
         /// <summary>Extra parts after the end plate, bolts and welds (inside the same transaction).</summary>
         protected virtual void BuildExtra(Document doc, BeamColumnCtx c, BeamColumnCtx c0, ParamSet p, ConnectionRecord rec, FamilyInstance plate, List<string> notes) { }
         /// <summary>false: the end plate is bolted to another plate, not to the column (R6 stub splice); column-side bolt checks are skipped.</summary>
         protected virtual bool BoltsToColumn => true;
+        /// <summary>The tick "Cap plate instead of the top stiffener" (Pavel 2026-12-24), column that ends at the beam top: the plate is flush with the beam top,
+        /// so there is no bolt row above the beam and the end plate runs on below it. R1 and D1.
+        /// capOwn: this side builds the plate; capLow: the beam lies lower and keeps its stiffener; capOff: so much lower that nothing changes (D1).</summary>
+        bool CanCapTop(BeamColumnCtx c) => GetType() == typeof(ExtendedEndPlate) && BoltsToColumn && c.Col != null && !c.Box && !c.Round;
+        internal static bool TopFlush(ParamSet p) => p.B("capS") && !p.B("capOff");
         /// <summary>Clamped thickness of the bolts (mm).</summary>
         /// <summary>Thickness of the part the end plate is bolted to: the column flange, or the other plate of a splice.</summary>
         protected virtual double OtherT(BeamColumnCtx c, double tp) => c.ColFaceTf;
@@ -186,16 +210,19 @@ namespace Ook.Steel.BeamColumn
         IList<(double, double, XYZ)> StiffLevels(BeamColumnCtx c, ParamSet p)
         {
             var l = new List<(double, double, XYZ)>();
-            if (!p.B("skipTop")) l.Add((c.yTop, c.tfTop, c.V));
+            if (!p.B("skipTop") && (!TopFlush(p) || p.B("capLow"))) l.Add((c.yTop, c.tfTop, c.V));
             if (BottomFlangeStiffener && !p.B("skipBot")) l.Add((c.yBot, c.tfBot, -c.V));
             return l;
         }
         /// <summary>The column stiffeners that Build makes, for the connections beside this one.</summary>
         internal virtual List<ColumnPlate> ColumnPlates(BeamColumnCtx ctx, ParamSet p)
         {
-            if (!ColumnStiffening || !p.B("stiff") || !TopFlangeStiffener) return new List<ColumnPlate>();
+            var res = new List<ColumnPlate>(); if (!ColumnStiffening || !TopFlangeStiffener) return res;
+            if (TopFlush(p) && p.B("capOwn")) res.Add(FlushCap.Plate(ctx, p, p.D("capST"), p.B("welds") ? p.D("capSK") : 0));
+            if (!p.B("stiff")) return res;
             var c = AtColumn(View(ctx, p.D("tp")));
-            return StiffLevels(c, p).Select(l => Between.Plate(c, l.Item1, l.Item2, l.Item3, p.D("tst"), p.B("welds") ? p.D("kfw") : 0)).ToList();
+            res.AddRange(StiffLevels(c, p).Select(l => Between.Plate(c, l.Item1, l.Item2, l.Item3, p.D("tst"), p.B("welds") ? p.D("kfw") : 0)));
+            return res;
         }
         /// <summary>The beam as the end plate sees it (R6: the face moved out to the stub end).</summary>
         protected virtual BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) => c;
@@ -243,6 +270,7 @@ namespace Ook.Steel.BeamColumn
             rows.Add(r3); rows.Add(c.yBot - mx);
             if (p.B("flush")) { rows.RemoveAt(rows.Count - 1); rows.RemoveAt(0); rows.Insert(0, double.NaN); rows.Add(double.NaN); }
             else if (!Lower(p)) rows[rows.Count - 1] = double.NaN;
+            if (TopFlush(p)) rows[0] = double.NaN;
             return rows;
         }
 
@@ -257,7 +285,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("flush", Flush);
             double ext = Flush ? ex : mx + ex, B = g + 2 * e2;
             p.Set("ext", ext);
-            double H = Math.Ceiling(c.yTop + ext - PlateBottom(c, p) - 0.01); // whole mm: the top edge takes the rounding
+            double H = Math.Ceiling(c.yTop + (TopFlush(p) ? 0 : ext) - PlateBottom(c, p) - 0.01); // whole mm: the top edge takes the rounding
             var dims = BeamColumnAnalysis.Dims(c, d); double nut = dims.e / 2;
             double grip = Grip(c, p), boltL = BeamColumnAnalysis.BoltLength(c, d, grip);
             p["info_members"] = $"{BeamColumnAnalysis.Members(c)}\nbeam h={U.F(c.hb)}, b={U.F(HalfL(c) + HalfR(c))}, tf={U.F(c.tfTop)}, tw={U.F(c.tw)}";
@@ -320,6 +348,16 @@ namespace Ook.Steel.BeamColumn
 
             if (BoltsToColumn && !(c.Box || c.Round)) Between.Bolts(L, c, BoltRows(c, p).Where(y => !double.IsNaN(y)), nut);
             if (ColumnStiffening) Between.Stiffeners(L, c, ColumnPlates((BeamColumnCtx)ctx, p));
+            if (TopFlush(p))
+            {
+                double tc = p.D("capST"), kc = welds ? p.D("capSK") : 0;
+                if (p.B("capOwn")) FlushCap.Evaluate(L, (BeamColumnCtx)ctx, p, tc, p.D("capSK"));
+                if (c.Near?.Capped == true && p.B("capOwn")) L.Add(new Check(Severity.Error, "Another connection already has a cap plate on this column."));
+                L.Add(Check.Rule(tc >= c.tfTop - 1e-6, Severity.Warning, $"Cap plate t = {U.F(tc)} ≥ beam flange t = {U.F(c.tfTop)} (it takes the flange force)"));
+                double room = c.tfTop + mx - tc - kc - Math.Tan(((BeamColumnCtx)ctx).SlopeDeg * Math.PI / 180) * 30 * (p.B("capI") ? 1 : 0);
+                if (!p.B("capLow")) L.Add(Check.Rule(room >= nut - 1e-6, Severity.Error, $"Top bolts inside the column clear the cap plate{(welds ? " weld" : "")}: {U.F(room)} ≥ {U.F(nut)} (increase mx)"));
+                L.Add(new Check(Severity.Info, "End plate flush with the beam top: no bolt row above the beam, the outer weld of the top flange is a butt weld (not modelled); check the smaller lever arm by calculation"));
+            }
             if (!ColumnStiffening) { }
             else if (stiff)
             {
@@ -356,7 +394,10 @@ namespace Ook.Steel.BeamColumn
             int kff = p.I("kff"), kfw = p.I("kfw");
 
             var cp = AtPlate(c, p);
-            if (c.PlumbCut) CutPlumb(doc, (BeamColumnCtx)ctx, tp, rec);
+            // the column is cut first: a sloped cut may change the references of its faces
+            if (TopFlush(p) && p.B("capOwn")) FlushCap.FitColumn(doc, (BeamColumnCtx)ctx, p, p.D("capST"), rec);
+            if (c.PlumbCut && TopFlush(p)) CutPlumbFree(doc, (BeamColumnCtx)ctx, tp, rec);
+            else if (c.PlumbCut) CutPlumb(doc, (BeamColumnCtx)ctx, tp, rec);
             else BeamColumnAnalysis.TrimBeam(doc, cp, tp, rec);
 
             var N = -c.O; var Uv = c.Right; var Up = c.V;
@@ -365,9 +406,9 @@ namespace Ook.Steel.BeamColumn
             var c0 = (BeamColumnCtx)ctx;
             double tanS = c.PlumbCut ? Math.Tan(c0.SlopeDeg * Math.PI / 180) * Math.Sign((-c0.O).DotProduct(c0.Up)) : 0;
             double webC = BeamColumnAnalysis.WebCenterRight(c);
-            double yPB = PlateBottom(c, p);
+            double yPB = TopFlush(p) ? c.yTop - H : PlateBottom(c, p);
             var f = new LocalFrame { O = cp.Pc + Up * U.Ft(yPB) + Uv * U.Ft(webC - B / 2), U = Uv, V = Up, N = N };
-            var plate = Place.Plate(doc, PlateHost(c), f, B, H, tp, f.P(B / 2, H / 2, 0)).As(PartRole.End);
+            var plate = Place.Plate(doc, TopFlush(p) && p.B("capI") ? null : PlateHost(c), f, B, H, tp, f.P(B / 2, H / 2, 0)).As(PartRole.End);
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
 
@@ -379,6 +420,7 @@ namespace Ook.Steel.BeamColumn
             if (welds) PlateWelds(doc, c, p, plate, f, B, yPB, UnderFlangeGap(c, p), tanS, rec, notes);
 
             if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) { var cc = AtColumn(c); Stiffeners(doc, cc, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, StiffLevels(cc, p), cc.PlumbCut && !c.PlumbCut); }
+            if (TopFlush(p) && p.B("capOwn")) FlushCap.Build(doc, c0, p, p.D("capST"), p.I("capSK"), rec, notes);
             BuildExtra(doc, c, c0, p, rec, plate, notes);
             if (CanSeat && p.B("seat")) ShearSeat.Build(doc, c, f.P(B / 2, 0, 0), Uv, Up, N, p.D("seB"), p.D("seH"), p.D("seT"), welds, p.I("seK"), site, rec, notes);
             if (ColumnStiffening) ColumnWeb.Build(doc, ForColumnWeb(c, p), p, welds, kfw, site, rec, notes);
@@ -409,7 +451,7 @@ namespace Ook.Steel.BeamColumn
             double vTop = c.yTop - yPB, vBot = c.yBot - yPB;
 
             // flanges: outside full width, inside from the tips to the root radius
-            Weld(plate, f.P(uL, vTop, tp), Uv, N, Up, uR - uL, kff);
+            if (!TopFlush(p)) Weld(plate, f.P(uL, vTop, tp), Uv, N, Up, uR - uL, kff);   // plate flush with the beam top: butt weld, not modelled
             if (gap <= 0) Weld(plate, f.P(uL, vBot, tp), Uv, N, -Up, uR - uL, kff);
             else { Weld(plate, f.P(uL, vBot, tp), Uv, N, -Up, B / 2 - gap - uL, kff); Weld(plate, f.P(B / 2 + gap, vBot, tp), Uv, N, -Up, uR - B / 2 - gap, kff); }
             Weld(plate, f.P(uL, vTop - c.tfTop, tp), Uv, N, -Up, wL - c.r - uL, kff);
@@ -495,7 +537,7 @@ namespace Ook.Steel.BeamColumn
             }
         }
 
-        public virtual void Restore(Document doc, ConnectionRecord rec) => BeamColumnAnalysis.RestoreBeam(doc, rec);
+        public virtual void Restore(Document doc, ConnectionRecord rec) { BeamColumnAnalysis.RestoreBeam(doc, rec); ColumnTop.Restore(doc, rec); }
     }
 
     /// <summary>R2: flush end plate (rigid / semi-rigid). As R1, but the plate is only slightly deeper than the beam (room for the

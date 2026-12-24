@@ -68,13 +68,7 @@ namespace Ook.Steel.BeamColumn
         protected override List<double> BoltRows(BeamColumnCtx c, ParamSet p) { var r = base.BoltRows(c, p); r.Add(c.yBot - p.D("mx")); return r; }
         // the column top is cut before the end plate is placed: a sloped cut may change the references of its faces
         protected override Element PlateHost(BeamColumnCtx c) => c.PlumbCut ? null : base.PlateHost(c);
-        protected override void CutPlumb(Document doc, BeamColumnCtx c0, double tp, ConnectionRecord rec)
-        {
-            // the column ends at the beam: coping by the column would leave the top flange uncut
-            BeamColumnAnalysis.TrimBeam(doc, c0, -(c0.hb * Math.Tan(c0.SlopeDeg * Math.PI / 180) + 20), rec);
-            if (!Place.CutByPlane(doc, c0.Beam, c0.Pc + c0.N * U.Ft(tp), -c0.N, c0.Up, false))
-                throw new OokException("Revit could not cut the end of the sloped beam parallel to the column face.");
-        }
+        protected override void CutPlumb(Document doc, BeamColumnCtx c0, double tp, ConnectionRecord rec) => CutPlumbFree(doc, c0, tp, rec);
 
         public override ParamSet Defaults(Document doc, object ctx)
         {
