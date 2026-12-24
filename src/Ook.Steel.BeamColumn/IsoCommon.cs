@@ -75,7 +75,6 @@ namespace Ook.Steel.BeamColumn
             {
                 if (!v.Channel) { s.BeamI(x0, x1, zs, Hs, Bs, Tfs, Tws); return; }
                 // the back of the channel looks to the viewer
-                s.At(n * 0, 0); s.At(n > 0 ? 0 : 0, i == 0 ? -Web : Web, 0, i == 0 ? -90 : 90);
                 s.PlateXZ(near - Tws, near, Iso.Beam, x0, zs - Hs, x1, zs - Hs, x1, zs, x0, zs);
                 s.Plate(x0, x1, near - 85, near - Tws, zs - Tfs, zs, Iso.Beam).Plate(x0, x1, near - 85, near - Tws, zs - Hs, zs - Hs + Tfs, Iso.Beam);
             }
@@ -108,7 +107,12 @@ namespace Ook.Steel.BeamColumn
                 double q = -System.Math.Tan(v.Sec * System.Math.PI / 180), hi = top ? Top - Cap : Top - Tf, lo = k == 3 ? Bot + Tf : b;
                 s.PlateXZ(y0, y1, Iso.Cover, new[] { Clean(0, lo, 135, lo, 158, b + 158 * q, 158, a + 158 * q, 135, hi, 0, hi), new[] { 158, b + 158 * q, 272, b + 272 * q, 272, a + 272 * q, 158, a + 158 * q } });
             }
-            else s.Plate(0, 272, y0, y1, b, a, Iso.Cover);
+            else
+            {
+                // plumb at the column, then along the beam: the plate leans with the slope
+                double q = -System.Math.Tan(v.Sec * System.Math.PI / 180);
+                s.PlateXZ(y0, y1, Iso.Cover, 0, b, 272, b + 272 * q, 272, a + 272 * q, 0, a);
+            }
             s.At(0, i == 0 ? -Web : Web, 0, i == 0 ? -90 : 90, -v.Sec, true); Member(165, 470); double yo = near + n * 10;
             s.At(0, i == 0 ? -Web : Web, 0, i == 0 ? -90 : 90);
             s.WeldZ(0, yo, 9, n * 9, k == 3 ? Bot + Tf : b, k == 3 && !top ? Top - Tf : top ? Top - Cap : a);

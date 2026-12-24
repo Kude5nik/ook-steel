@@ -528,3 +528,6 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 - All connection types: filter all / pinned / rigid, three cards in a row. Sizes window: larger sketch, labels keep off the plate edges. Node Views starts with the sides and scale used last (`last-node-views.txt`).
 - Results in Revit 2027: K1–K5 34 of 34 at the places of test 27, combinations 143 of 145 (the cause of the two, P1w under a cap plate already in the model, is fixed and rerun), RecommendTest 251 nodes without errors, slopes and ridge without errors. Not run in 2022–2026. Not tested: editing and deleting the new parts by hand, `ComboTest sizes` with K nodes.
 - Next: no new category (Pavel 24 Dec 08:07), fixes of the existing nodes go on in a new thread. Order of later categories: project memory, roadmap.
+
+## After v123 (thread "Исправить существующие узлы балка-колонна"), not built or installed yet
+- Card K1 with a sloped secondary beam (Pavel 24 Dec 09:41, bolt on the plate edge): the picture kept the plate level while beam and bolts leaned. The plate leans now; a sloped channel leans too (K1 and K3, it was drawn level). Only the pictures were wrong: `FinPlate.cs` builds the plate parallel to the beam. Check sheet: `tools/SketchSvg`, mode `isecs`.

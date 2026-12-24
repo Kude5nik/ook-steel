@@ -61,6 +61,7 @@ else if (args.Length > 1 && args[1] == "iso") Add(IsoSheet.All);
 else if (args.Length > 1 && args[1] == "isov") Add(IsoSheet.Variants);
 else if (args.Length > 1 && args[1] == "over") Add(OverSheet.All);
 else if (args.Length > 1 && args[1] == "icolumn") Add(IColumnProposals.All);
+else if (args.Length > 1 && args[1] == "isecs") Add(IColumnProposals.Sloped);
 else if (args.Length > 1 && args[1] == "slopes") Add(SlopeProposals.All);
 else if (args.Length > 1 && args[1] == "extra2") Add(TubeProposals.Extra2);
 else if (args.Length > 1 && args[1] == "extra") Add(TubeProposals.Extra);

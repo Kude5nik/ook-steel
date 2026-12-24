@@ -7,6 +7,9 @@ static class IColumnProposals
 {
     static Sketch C(string k, CommonView v = null) => IsoCards.Card(k, new IsoView { Common = v });
     static readonly string[] Codes = { "K1", "K2", "K3", "K4", "K5" };
+    /// <summary>Sloped secondary beams: bolts, plate and beam have to lean together.</summary>
+    public static (string, string, Sketch)[] Sloped => (from k in new[] { "K1", "K3" } from top in new[] { false, true } from ch in new[] { false, true } from f in new[] { -1, 0, 1 }
+        select ("sec", $"{k} {(top ? "top" : "mid")} {(ch ? "channel " : "")}{(f < 0 ? "rises" : f > 0 ? "falls" : "level")}", C(k, new CommonView { Top = top, Channel = ch, Falls = f, Seconds = 1 }))).ToArray();
     public static (string, string, Sketch)[] All =>
         Codes.Take(4).Select(k => ("mid", k, C(k))).Concat(Codes.Select(k => ("top", k + "t", C(k, new CommonView { Top = true }))))
         .Concat(new[] { 1, 2 }.SelectMany(r => Codes.Select(k => ("roof", k + "r" + r, C(k, new CommonView { Top = true, Roof = r })))))
