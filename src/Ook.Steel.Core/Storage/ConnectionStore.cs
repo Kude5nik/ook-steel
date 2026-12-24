@@ -50,6 +50,10 @@ namespace Ook.Steel.Core.Storage
         public List<ElementId> Copies = new List<ElementId>();
         /// <summary>Its main part was deleted by hand: the data was read from one of the spare parts.</summary>
         public bool FromSpare;
+        /// <summary>Restore takes the state apart (the kept column top goes). Where the document is rolled back afterwards or a build can fail, it gets a
+        /// copy: the caller's record would lose what belongs to the model (found by ComboTest edit, 2026-12-24: a column stayed 12 mm short).</summary>
+        public ConnectionRecord Copy() => new ConnectionRecord { Id = Id, Kind = Kind, Params = new ParamSet(Params), State = new ParamSet(State),
+            Members = Members.ToList(), Parts = Parts.ToList(), Copies = Copies.ToList(), FromSpare = FromSpare };
     }
 
     /// <summary>Extensible storage: every created element carries the connection id; the main part carries the full record.</summary>

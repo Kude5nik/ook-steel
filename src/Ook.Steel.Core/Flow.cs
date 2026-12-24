@@ -677,6 +677,7 @@ namespace Ook.Steel.Core
             if (!Quiet) Warnings.Clear();
             CheckGroups(doc, members); NodeTypes.Mark(p, old, type.Kind);
             // corrections made by hand are never lost without a word: they are repeated on the new parts
+            old = old?.Copy();   // a build that fails is rolled back, the caller's record stays as the model has it
             HandEdits.Set byHand = null;
             if (old != null && hand != HandMode.Drop)
                 try { byHand = hand == HandMode.Accepted ? HandEdits.Accepted(old) : HandEdits.Diff(doc, old); } catch (Exception ex) { Log.Write("Hand edits: " + ex); }
@@ -1066,7 +1067,7 @@ namespace Ook.Steel.Core
                 {
                     using (var t = new Transaction(doc, "Ook: check subtypes"))
                     {
-                        Begin(t); Registry.Types[rec.Kind].Restore(doc, rec); DeleteParts(doc, rec); Commit(t);
+                        Begin(t); Registry.Types[rec.Kind].Restore(doc, rec.Copy()); DeleteParts(doc, rec); Commit(t);
                     }
                     foreach (var ty in list)
                         try
