@@ -248,7 +248,7 @@ namespace Ook.Steel.BeamColumn
         {
             const double hh = 240, lh = 430, zh = -Top - hh, d = 5; double up = eaves ? Top + 6 : Top + 90;
             c.Column(-620, eaves ? Top - 20 : 350); if (eaves) c.Stiff(zh + 7); else c.Stiff(Top - Tf / 2, zh + 7);
-            if (eaves) c.S.At().Plate(-175, 150, -170, 170, Top - 20, Top, Iso.Rib).WeldY(150, Top - 20, 1, -1, -1, 1);
+            if (eaves) c.S.At().Plate(-175, 150, -170, 170, Top - 20, Top, Iso.End).WeldY(150, Top - 20, 1, -1, -1, 1);
             c.Joint();
             c.S.Plate(0, 20, -110, 110, zh - 35, up, Iso.End);
             double q = 14 * Math.Sqrt(1 + hh * hh / (lh * lh));       // haunch flange thickness measured upright
@@ -258,18 +258,19 @@ namespace Ook.Steel.BeamColumn
             return c.S.ToSketch();
         }
 
+        /// <summary>Beam flanges butt welded to the column: the welds are drawn wide, they are all that tells this card from P1.</summary>
         static Sketch Welded(Side c)
         {
             c.Column().Stiff(Top - Tf / 2, -Top + Tf / 2);
-            foreach (var z in new[] { Top - Tf, -Top }) c.S.Butt(0, 6, -B / 2, B / 2, z, z + Tf);
-            return c.Beam(6).Fin(110, 65, 130, 10, 0, 80, 0, -80).S.ToSketch();
+            foreach (var z in new[] { Top - Tf, -Top }) c.S.Butt(0, 26, -B / 2 - 2, B / 2 + 2, z - 4, z + Tf + 4);
+            return c.Beam(26).Fin(110, 65, 130, 10, 0, 80, 0, -80).S.ToSketch();
         }
 
         static Sketch Stub(Side c)
         {
             c.Column().Stiff(Top - Tf / 2, -Top + Tf / 2);
-            foreach (var z in new[] { Top - Tf, -Top }) c.S.Butt(0, 6, -B / 2, B / 2, z, z + Tf);
-            c.S.BeamI(6, 260, Top, H, B, Tf, Tw, Iso.Extension).WeldZ(0, -Tw / 2, 9, -9, -150, 150);
+            foreach (var z in new[] { Top - Tf, -Top }) c.S.Butt(0, 26, -B / 2 - 2, B / 2 + 2, z - 4, z + Tf + 4);
+            c.S.BeamI(26, 260, Top, H, B, Tf, Tw, Iso.Extension).WeldZ(0, -Tw / 2, 9, -9, -150, 150);
             Splice(c.S, 260);
             c.Beam(300, 700);
             return c.S.ToSketch();
@@ -382,6 +383,7 @@ namespace Ook.Steel.BeamColumn
                 }
             }
             if (!round) { s.At(); foreach (var q in new[] { 0.0, -90 }) s.At(0, 0, 0, q).WeldY(f, Top + 14, 11, 11, -f, f).WeldY(f, -Top - 14, 11, -11, -f, f); }
+            else { s.At().WeldRing(f, Top + 14, 12, 12).WeldRing(f, -Top - 14, 12, -12); }
             foreach (var a in BackToFront(yaws))
             {
                 s.At(0, 0, 0, a).BeamI(f + 10, la + 200, Top, H, B, Tf, Tw).Plate(f - (round ? 2 : 0), f + 110, -Tw / 2 - 10, -Tw / 2, -90, 90, Iso.Cover).WeldZ(f, -Tw / 2 - 10, 9, -9, -90, 90);
@@ -404,9 +406,11 @@ namespace Ook.Steel.BeamColumn
             s.At(); bool turned = round && yaws.Any(q => Math.Abs(q / 90 - Math.Round(q / 90)) > 0.02);
             foreach (var z in new[] { zb, zt })
             {
-                if (turned) { const int N = 24; s.PlateXY(z - t / 2, z + t / 2, Iso.Rib, Enumerable.Range(0, N).SelectMany(i => { double q = 2 * Math.PI * i / N; return new[] { o * Math.Cos(q), o * Math.Sin(q) }; }).ToArray()); }
-                else s.PlateXY(z - t / 2, z + t / 2, Iso.Rib, new[] { o, -o + k, o, o - k, o - k, o, -o + k, o, -o, o - k, -o, -o + k, -o + k, -o, o - k, -o });
-                if (!round)
+                var ink = cap && z == zt ? Iso.End : Iso.Rib;
+                if (turned) { const int N = 24; s.PlateXY(z - t / 2, z + t / 2, ink, Enumerable.Range(0, N).SelectMany(i => { double q = 2 * Math.PI * i / N; return new[] { o * Math.Cos(q), o * Math.Sin(q) }; }).ToArray()); }
+                else s.PlateXY(z - t / 2, z + t / 2, ink, new[] { o, -o + k, o, o - k, o - k, o, -o + k, o, -o, o - k, -o, -o + k, -o + k, -o, o - k, -o });
+                if (round) { if (!(cap && z == zt)) s.WeldRing(f, z + t / 2, 12, 12); s.WeldRing(f, z - t / 2, 12, -12); }
+                else
                     foreach (var q in new[] { 0.0, -90 })
                     {
                         s.At(0, 0, 0, q); if (!(cap && z == zt)) s.WeldY(f, z + t / 2, 10, 10, -f, f); s.WeldY(f, z - t / 2, 10, -10, -f, f); s.At();

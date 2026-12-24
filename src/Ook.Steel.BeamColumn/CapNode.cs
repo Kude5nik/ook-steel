@@ -340,7 +340,7 @@ namespace Ook.Steel.BeamColumn
                 {
                     double tg = p.D("tg"), free = g / 2 - tg / 2 - (welds ? kfs : 0);
                     L.Add(Check.Rule(free >= nut - 1e-6, Severity.Error, $"Nuts clear the gusset{(welds ? " weld" : "")}: {U.F(free)} ≥ {U.F(nut)}"));
-                    L.Add(Check.Rule(p.D("hg") >= 0.8 * ox, Severity.Warning, $"Gusset height {U.F(p.D("hg"))} ≥ 0.8 of its length {U.F(0.8 * ox)}"));
+                    L.Add(Check.Rule(p.D("hg") >= 0.8 * ox, Severity.Warning, $"Gusset height {U.F(p.D("hg"))} ≥ 0.8 of its length = {U.F(0.8 * ox)}"));
                     if (welds) Detailing.FilletWeld(L, "Gusset weld", kfs, tg, Math.Min(t.Tf, tc), Math.Min(p.D("hg"), ox) - 2 * kf);
                 }
                 else L.Add(new Check(Severity.Warning, "No gussets under the cap plate: the plate cantilevers beyond the tube, check it by calculation"));

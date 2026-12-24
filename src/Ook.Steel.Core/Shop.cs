@@ -536,11 +536,32 @@ namespace Ook.Steel.Core
         public static Severity Of(ConnectionRecord r) =>
             r.State.S(Key) == ShopParams.Err ? Severity.Error : r.State.S(Key) == ShopParams.Warn ? Severity.Warning : Severity.Ok;
 
+        /// <summary>State key: the user has looked at the notes of this connection and accepts them (Pavel 2026-12-24).</summary>
+        public const string SeenKey = "seen";
+        /// <summary>The sizes, the corrections by hand and the notes in one number (FNV-1a: the same in every version of .NET).</summary>
+        static string Signature(ConnectionRecord rec, IEnumerable<Check> notes)
+        {
+            var text = string.Join("|", rec.Params.Where(kv => kv.Key[0] != '_' && kv.Key[0] != '~').OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value)
+                .Concat(new[] { rec.State.S(HandEdits.HandKey) }).Concat(notes.Select(c => c.Text).Distinct().OrderBy(t => t, StringComparer.Ordinal)));
+            ulong h = 14695981039346656037UL; unchecked { foreach (char c in text) { h ^= c; h *= 1099511628211UL; } }
+            return h.ToString("x16");
+        }
+        /// <summary>"Checked by me" on or off (inside a transaction). Only advice and warnings can be accepted, an error stays red.</summary>
+        internal static Severity Accept(Document doc, ConnectionRecord rec, IEnumerable<Check> checks, bool on)
+        {
+            var list = checks.Where(c => c.Level >= Severity.Warning).ToList();
+            if (on) rec.State[SeenKey] = Signature(rec, list); else rec.State.Remove(SeenKey);
+            return Store(doc, rec, list);
+        }
+
         /// <summary>Stores the status in the record and writes it on the parts. Returns the overall level.</summary>
         public static Severity Store(Document doc, ConnectionRecord rec, IEnumerable<Check> checks)
         {
             var list = checks.Where(c => c.Level == Severity.Warning || c.Level == Severity.Error).ToList();
             var lvl = list.Any(c => c.Level == Severity.Error) ? Severity.Error : list.Count > 0 ? Severity.Warning : Severity.Ok;
+            // "Checked by me" holds as long as nothing has changed
+            if (rec.State.S(SeenKey) != "" && (lvl != Severity.Warning || rec.State.S(SeenKey) != Signature(rec, list))) rec.State.Remove(SeenKey);
+            if (rec.State.S(SeenKey) != "") lvl = Severity.Ok;
             rec.State[Key] = Word(lvl);
             rec.State[NotesKey] = string.Join(" ¦ ", list.OrderByDescending(c => c.Level).Select(c => c.Text).Distinct().Take(20));
             foreach (var id in rec.Parts) ShopParams.Set(doc.GetElement(id), ShopParams.StatusGuid, Word(lvl));
@@ -554,8 +575,8 @@ namespace Ook.Steel.Core
             try
             {
                 doc.Regenerate();
-                var checks = new List<Check>();
-                try { checks.AddRange(type.Evaluate(ctx, new ParamSet(p))); } catch (Exception ex) { Log.Write("Status checks: " + ex.Message); }
+                var checks = new List<Check>(); var members = rec.Members.Select(doc.GetElement).ToList();
+                try { checks.AddRange(Evaluate(doc, type, ctx, members, p, rec.Id)); } catch (Exception ex) { Log.Write("Status checks: " + ex.Message); }
                 var notes = buildNotes.Distinct().ToList();
                 rec.State[BuildKey] = string.Join(" ¦ ", notes.Take(20));
                 rec.State[PartsKey] = rec.Parts.Count.ToString();
@@ -580,6 +601,24 @@ namespace Ook.Steel.Core
             catch (Exception ex) { Log.Write("Status: " + ex); }
         }
 
+        public const string ByHand = "Corrected by hand: the plugin does not check these sizes, look at bolts, edges and welds yourself";
+
+        /// <summary>The checks of the sizes, also those that come from the connections beside it, as the sizes window shows them. Whether parts really meet is
+        /// seen on the built parts (Neighbours, Erection), so what only the neighbours add is not more than a warning here.</summary>
+        static List<Check> Evaluate(Document doc, IConnectionType type, object ctx, IList<Element> members, ParamSet p, string id)
+        {
+            var own = type.Evaluate(ctx, new ParamSet(p)).ToList();
+            try
+            {
+                var known = new HashSet<string>(own.Where(c => c.Level >= Severity.Warning).Select(c => Plain.Topic(c.Text)));
+                foreach (var c in type.Evaluate(Flow.AnalyzeBeside(doc, type, members, id), new ParamSet(p)))
+                    if (c.Level >= Severity.Warning && !known.Contains(Plain.Topic(c.Text))) own.Add(new Check(Severity.Warning, c.Text));
+            }
+            catch (OokException) { }
+            catch (Exception ex) { Log.Write("Status, neighbours: " + ex); }
+            return own;
+        }
+
         /// <summary>Checks a stored connection again against the current model (members may have changed since it was built).</summary>
         public static List<Check> Recheck(Document doc, ConnectionRecord r)
         {
@@ -591,11 +630,11 @@ namespace Ook.Steel.Core
             if (!Registry.Types.TryGetValue(r.Kind, out var type)) { res.Add(new Check(Severity.Warning, $"The plugin for '{r.Kind}' is not installed.")); return res; }
             try
             {
-                var ctx = type.Analyze(doc, members);
-                res.AddRange(type.Evaluate(ctx, new ParamSet(r.Params)));
+                res.AddRange(Evaluate(doc, type, type.Analyze(doc, members), members, r.Params, r.Id));
             }
             catch (OokException ex) { res.Add(new Check(Severity.Error, "The members no longer fit this connection: " + ex.Message)); }
             catch (Exception ex) { Log.Write("Recheck: " + ex); res.Add(new Check(Severity.Error, "Check failed: " + ex.Message)); }
+            if (Flow.IsByHand(doc, r)) res.Add(new Check(Severity.Warning, ByHand));
             foreach (var n in r.State.S(BuildKey).Split(new[] { " ¦ " }, StringSplitOptions.RemoveEmptyEntries)) res.Add(new Check(Classify(n), n));
             try { res.AddRange(Neighbours.Check(doc, r)); } catch (Exception ex) { Log.Write("Neighbours: " + ex); }
             try { res.AddRange(Erection.Check(doc, r)); } catch (Exception ex) { Log.Write("Erection checks: " + ex); }
@@ -664,42 +703,45 @@ namespace Ook.Steel.Core
             bool can = CanColor(view);
             Flow.Warnings.Clear();
             ShopParams.Ensure(doc);
-            var rows = new List<(ConnectionRecord r, Severity s, string first)>();
+            var rows = new List<StatusRow>(); var found = new Dictionary<StatusRow, (ConnectionRecord r, List<Check> checks)>();
             using (var t = new Transaction(doc, "Ook: connection status"))
             {
-                t.Start();
-                foreach (var r in recs)
+                t.Start(); doc.Regenerate();
+                var all = new List<(ConnectionRecord r, List<Check> checks)>();
+                using (Measure.Scope(doc)) foreach (var r in recs) all.Add((r, Recheck(doc, r)));   // only parameters are written: the geometry is read once
+                foreach (var (r, checks) in all)
                 {
-                    var checks = Recheck(doc, r);
                     var lvl = Store(doc, r, checks);
                     ConnectionStore.UpdateState(doc, r);
-                    var first = checks.Where(c => c.Level == lvl).Select(c => c.Text).FirstOrDefault() ?? "";
-                    rows.Add((r, lvl, first));
                     if (can) Paint(doc, view, r, false);
+                    var row = new StatusRow
+                    {
+                        Level = lvl, Seen = r.State.S(SeenKey) != "", Name = r.Params.S(NodeTypes.TypeKey) is string nt && nt != "" ? nt : Registry.Code(r.Kind) ?? r.Kind,
+                        Title = Registry.Types.TryGetValue(r.Kind, out var type) ? (Registry.Code(r.Kind) is string code ? code + " · " : "") + Lang.T(type.Title) : r.Kind,
+                        Where = string.Join(" / ", r.Members.Select(m => (doc.GetElement(m) is Element e ? e.Name + " " : "") + "(" + Ids.Value(m) + ")")),
+                        Notes = checks.Where(c => c.Level >= Severity.Warning).GroupBy(c => c.Text).Select(g => g.First()).OrderByDescending(c => c.Level).ToList()
+                    };
+                    rows.Add(row); found[row] = (r, checks);
                 }
                 t.Commit();
             }
-            int nE = rows.Count(x => x.s == Severity.Error), nW = rows.Count(x => x.s == Severity.Warning), nOk = rows.Count - nE - nW;
-            string Where(ConnectionRecord r) => (Registry.Code(r.Kind) ?? r.Kind) + " " + string.Join(" / ", r.Members.Select(m => Ids.Value(m).ToString()));
-            var lines = rows.Where(x => x.s != Severity.Ok).OrderByDescending(x => x.s)
-                .Select(x => (x.s == Severity.Error ? "✖ " : "▲ ") + Where(x.r) + ": " + Lang.T(x.first)).ToList();
-            var msg = Lang.T("Connections checked") + ": " + rows.Count + "\n" + Lang.T("OK (green)") + ": " + nOk + "\n"
-                    + Lang.T("Warnings (yellow)") + ": " + nW + "\n" + Lang.T("Errors (red)") + ": " + nE;
-            if (!can) msg += "\n\n" + Lang.T("The active view cannot show colours; status and marks were written to the parameters.");
-            if (nE > 0)
+            Log.Write($"Connections checked: {rows.Count}\n" + string.Join("\n", rows.Where(x => x.Level != Severity.Ok).Select(x => $"{Word(x.Level)} {x.Name} {x.Where}: {string.Join("; ", x.Notes.Select(c => c.Text))}")));
+            void Go(StatusRow row)
             {
-                var ids = rows.Where(x => x.s == Severity.Error).SelectMany(x => x.r.Parts).Where(id => doc.GetElement(id) != null).ToList();
-                try { uidoc.Selection.SetElementIds(ids); msg += "\n\n" + Lang.T("The parts of the connections with errors are selected."); } catch { }
+                var ids = found[row].r.Parts.Concat(found[row].r.Members).Where(id => doc.GetElement(id) is Element e && !e.ViewSpecific).Distinct().ToList(); if (ids.Count == 0) return;
+                var parts = ids.Where(id => !found[row].r.Members.Contains(id)).ToList(); if (parts.Count == 0) parts = ids;
+                uidoc.Selection.SetElementIds(parts); uidoc.ShowElements(parts); uidoc.RefreshActiveView();
             }
-            Log.Write(msg + "\n" + string.Join("\n", lines));
-            var rep = new TaskDialog("Ook")
+            void Seen(StatusRow row, bool on)
             {
-                MainInstruction = Lang.T("Connection status"),
-                MainContent = msg,
-                ExpandedContent = lines.Count == 0 ? Lang.T("No warnings.") : string.Join("\n", lines.Take(40)) + (lines.Count > 40 ? "\n…" : ""),
-                FooterText = (can ? Lang.T("To remove the colours, open Connection Manager again.") + " " : "") + Lang.T("Parameters") + ": " + ShopParams.StatusName + ", " + ShopParams.MarkName
-            };
-            rep.Show();
+                var (r, checks) = found[row];
+                using (var t = new Transaction(doc, "Ook: checked by me"))
+                {
+                    t.Start(); row.Level = Accept(doc, r, checks, on); row.Seen = r.State.S(SeenKey) != ""; ConnectionStore.UpdateState(doc, r); if (can) Paint(doc, view, r, false); t.Commit();
+                }
+                uidoc.RefreshActiveView();
+            }
+            new StatusWindow(rows, can, Go, Seen).ShowDialog();
             return Result.Succeeded;
         }
     }

@@ -31,7 +31,7 @@ namespace Ook.Steel.Core
         public static string Negate(string text)
         {
             int i = text.IndexOfAny(new[] { '≥', '≤' });
-            if (i < 0) return text;
+            if (i < 0) { i = text.IndexOf('<'); return i < 0 ? text : text.Substring(0, i) + "≥" + text.Substring(i + 1); }   // "a < b" has failed: a ≥ b
             return text.Substring(0, i) + (text[i] == '≥' ? "<" : ">") + text.Substring(i + 1);
         }
     }

@@ -529,6 +529,19 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 - Results in Revit 2027: K1–K5 34 of 34 at the places of test 27, combinations 143 of 145 (the cause of the two, P1w under a cap plate already in the model, is fixed and rerun), RecommendTest 251 nodes without errors, slopes and ridge without errors. Not run in 2022–2026. Not tested: editing and deleting the new parts by hand, `ComboTest sizes` with K nodes.
 - Next: no new category (Pavel 24 Dec 08:07), fixes of the existing nodes go on in a new thread. Order of later categories: project memory, roadmap.
 
+## v125 (2026-12-24, same thread): built, NOT run in Revit, not installed. Contains v124
+Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:47 Kyiv ("Делаем все").
+- **Plain words** (`Plain.cs`): a failed check says what has happened ("The nuts are too close to the beam web") and the numbers ("Free distance: 12 mm, needed at least 18 mm"). Only the display: `Check.Text` stays the English rule, because AutoSize, Recommend, Remedy and the subtypes compare it. `Lang.T` does it for every text with "Not met: ". A new check needs a line in `Plain.Heads`, or its own words are used.
+- **Three kinds**: ✖ Cannot be built (error), § Norm not met (`Check.Norm`, or a warning that names a norm), ▲ Advice. Colours still follow the level (red, yellow).
+- **Sizes window**: the reason stands above the main button when it is off; a click on a failed check lights up at most three fields that decide it (`AutoSize.Causes`) and the dimension on the sketch.
+- **Check all connections** (`StatusWindow`): list instead of a message, a click selects and shows the connection. "Checked by me": state key `seen` = number of sizes, corrections and notes; errors cannot be accepted. No user name is stored.
+- **Status**: corrected by hand = yellow (`Status.ByHand`); an accepted deletion is no longer "Parts deleted"; checks that fail only because of the neighbours count, as warnings at most (`Status.Evaluate`).
+- **Node types**: a type built with "Build anyway" shows on its card which norm it does not meet; two different types with one name (worksharing) are parted, the later gets the next name (`NodeTypes.Part`).
+- **Another section of a member** after the build is no correction by hand (`HandEdits.OtherSection`, the type ids of the members are in `fp0`).
+- **Pictures**: wide butt welds on R3 and the beam stub type, weld rings on C types, cap plate of T6 green; in the model it has the role Cap too (`Neighbours.UseShared` still takes it as a stiffener).
+- **Templates** only in Connection Manager, with "Make a template…". The sizes window shows the template line only for a connection that follows one.
+- **To run in Revit**: the v124 list, then `TypesTest` (new lines: checked by me, corrected by hand, accepted deletion), `UiShots` (status window, `status-*`), by hand: change the section of a beam at a built node, click a failed check, Check all connections with a click on a line. Look whether nodes that were green turn yellow only for a good reason (neighbour checks).
+
 ## v124 (2026-12-24, thread "Исправить существующие узлы балка-колонна"): built, NOT run in Revit, not installed
 - Card K1 with a sloped secondary beam (Pavel 24 Dec 09:41, bolt on the plate edge): the picture kept the plate level while beam and bolts leaned. The plate leans now; a sloped channel leans too (K1 and K3, it was drawn level). Only the pictures were wrong: `FinPlate.cs` builds the plate parallel to the beam. Check sheet: `tools/SketchSvg`, mode `isecs`.
 - A column drawn as a beam, main beam on its top, secondary beam into the web of the main beam (Pavel 24 Dec 09:45): the T types were greyed, because `Between.AtSide` read the column with the length it was drawn with, so the secondary beam seemed to end at its side. It now reads the steel as Revit shows it (`ColumnTop.EndsUnder`). Cause found in the code only: run it in Revit.

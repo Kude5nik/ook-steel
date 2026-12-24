@@ -40,7 +40,7 @@ namespace Ook.Steel.Core
             var codes = type.Slots.Select(s => Registry.Code(s.Kind) ?? Lang.T(Registry.Types[s.Kind].Title)).ToList();
             return new ReadyCard
             {
-                Tag = r, Name = type.Name, Title = common ? string.Join(" + ", codes) : Lang.T(first.Title), Why = r.Why, ByHand = type.ByHand, Picture = Draw,
+                Tag = r, Name = type.Name, Title = common ? string.Join(" + ", codes) : Lang.T(first.Title), Why = r.Why, Note = r.Norms.Count == 0 ? null : string.Join("; ", r.Norms.Take(2).Select(x => Plain.Say(x).head)) + (r.Norms.Count > 2 ? " (+" + (r.Norms.Count - 2) + ")" : ""), ByHand = type.ByHand, Picture = Draw,
                 Count = r.Count == 0 ? Lang.T("Not placed at the moment") : Lang.T("In the project") + ": " + r.Count, Places = selected > 1 ? Lang.T("Fits here") + ": " + r.Places.Count : null
             };
         }).ToList();

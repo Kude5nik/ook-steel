@@ -144,6 +144,14 @@ namespace Ook.Steel.Core
         /// <summary>Middle of a member's location line: tells whether the member was moved as a whole.</summary>
         static XYZ Anchor(Element m) => m?.Location is LocationCurve lc ? lc.Curve.Evaluate(0.5, true) : m?.Location is LocationPoint lp ? lp.Point : XYZ.Zero;
 
+        static string Sections(Document doc, ConnectionRecord rec) => string.Join(",", rec.Members.Select(m => doc.GetElement(m) is Element e ? Ids.Value(e.GetTypeId()).ToString(CultureInfo.InvariantCulture) : "0"));
+        /// <summary>A member has got another section since the build: parts that stand on its faces have moved with them, that is no correction by hand.</summary>
+        static bool OtherSection(Document doc, ConnectionRecord rec)
+        {
+            var b = rec.State.S(BuiltKey).Split('|').Select(x => x.Split(':')).FirstOrDefault(a => a[0] == "B");
+            return b != null && b.Length > 2 && b[2] != Sections(doc, rec);
+        }
+
         /// <summary>Stores how the parts stand after a build (inside its transaction).</summary>
         internal static void Stamp(Document doc, ConnectionRecord rec)
         {
@@ -153,7 +161,7 @@ namespace Ook.Steel.Core
                 doc.Regenerate();
                 string V(XYZ v) => N(v.X) + "," + N(v.Y) + "," + N(v.Z);
                 var f = Frame(doc.GetElement(rec.Members[0]));
-                var l = new List<string> { "F:" + V(f.Origin) + ":" + V(f.BasisX) + ":" + V(f.BasisY), "B:" + V(Anchor(doc.GetElement(rec.Members.Last()))) };
+                var l = new List<string> { "F:" + V(f.Origin) + ":" + V(f.BasisX) + ":" + V(f.BasisY), "B:" + V(Anchor(doc.GetElement(rec.Members.Last()))) + ":" + Sections(doc, rec) };
                 foreach (var id in rec.Parts.Distinct())
                 {
                     var e = doc.GetElement(id); if (e == null || rec.Members.Contains(id)) continue;
@@ -216,6 +224,7 @@ namespace Ook.Steel.Core
         {
             var column = rec.Members.Count > 0 ? doc.GetElement(rec.Members[0]) : null; var last = rec.Members.Count > 0 ? doc.GetElement(rec.Members.Last()) : null;
             if (column == null || last == null || !Read(rec, out var was, out var beam, out var built)) return null;
+            if (OtherSection(doc, rec)) return Accepted(rec);
             var now = Frame(column); var poses = built.Select(p => doc.GetElement(p.Id) is Element e ? PoseOf(e) : null).ToList();
             // the parts may have followed the column or the beam: that is no correction; the reading with the fewest changed parts counts
             var readings = new[] { Transform.Identity, now.Multiply(was.Inverse), Transform.CreateTranslation(Anchor(last) - beam) };
@@ -281,6 +290,9 @@ namespace Ook.Steel.Core
             foreach (var n in BoltHoles.Cut(doc, rec)) Log.Write("Hand edits: " + n);   // bolts that were added
             rec.Copies.Clear();
             rec.State[HandKey] = Diff(doc, rec).Serialize();
+            // deleted parts are wanted now; the status is taken again from the parts as they stand
+            rec.State[Status.PartsKey] = rec.Parts.Count.ToString(CultureInfo.InvariantCulture);
+            try { doc.Regenerate(); Status.Store(doc, rec, Status.Recheck(doc, rec)); } catch (Exception ex) { Log.Write("Hand edits, status: " + ex); }
             ConnectionStore.Save(doc, rec, doc.GetElement(rec.Parts.First(id => !rec.Members.Contains(id))));
         }
 

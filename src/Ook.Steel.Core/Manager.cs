@@ -121,6 +121,7 @@ namespace Ook.Steel.Core
                     uidoc.Selection.SetElementIds(recs.SelectMany(r => r.Parts).Where(id => doc.GetElement(id) != null).Distinct().ToList());
                     return true;
                 case "edit": return EditTemplate(doc, tpl);
+                case "make": MakeTemplate(doc, w, row, recs); return false;
                 case "replace": return Replace(doc, w, row, recs);
                 case "detach":
                     if (recs.Count == 0) return false;
@@ -221,12 +222,35 @@ namespace Ook.Steel.Core
             return (done, failed);
         }
 
+        /// <summary>A template from the sizes of a connection (Pavel 2026-12-24: templates only here). Sizes that are what the plugin would choose follow the
+        /// members, the others are fixed. The connections with the same sizes belong to it from now on.</summary>
+        static void MakeTemplate(Document doc, ManagerWindow w, MgrRow row, List<ConnectionRecord> recs)
+        {
+            if (recs.Count == 0 || !Registry.Types.TryGetValue(row.Kind, out var type)) return;
+            var first = recs[0]; var ctx = type.Analyze(doc, first.Members.Select(doc.GetElement).ToList()); var def = AutoSize.Defaults(type, doc, ctx);
+            var name = Prompt.Ask(w, Lang.T("Make a template…"), Lang.T("Template name"), Templates.NextName(doc, row.Kind, (Registry.Code(row.Kind) ?? "") + "-T", ""))?.Trim();
+            if (string.IsNullOrEmpty(name)) return;
+            if (Templates.Find(doc, row.Kind, name) != null || NodeTypes.Find(doc, name) != null) throw new OokException("A template with this name exists.");
+            var t = new ConnTemplate { Kind = row.Kind, Name = name, Values = new ParamSet(), Auto = new HashSet<string>() };
+            foreach (var f in type.Fields(doc, ctx).Where(f => f.Kind != FieldKind.Info))
+            {
+                string v = first.Params.S(f.Key, def.S(f.Key)); t.Values[f.Key] = v;
+                if (f.Kind == FieldKind.Number && (f.Inner != null || ParamWindow.SameShown(v, def.S(f.Key)))) t.Auto.Add(f.Key);
+            }
+            using (var tr = new Transaction(doc, "Ook: template " + name))
+            {
+                tr.Start(); Templates.Save(doc, t);
+                foreach (var r in recs.Where(r => r == first || NodeTypes.SameSizes(first, r))) { r.Params[Templates.Key] = name; ConnectionStore.UpdateParams(doc, r); }
+                tr.Commit();
+            }
+        }
+
         /// <summary>Opens the template in the dimensions window (checks shown on its first connection), then rebuilds all its connections.</summary>
         static bool EditTemplate(Document doc, ConnTemplate t)
         {
             if (t == null || !Registry.Types.TryGetValue(t.Kind, out var type)) return false;
             var first = ConnectionStore.All(doc).FirstOrDefault(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name && !IsOrphan(doc, r));
-            if (first == null) throw new OokException("No connection uses this template yet. It is offered when you place a connection.");
+            if (first == null) throw new OokException("No connection uses this template yet. Give it to connections with Replace with…");
             var ctx = type.Analyze(doc, first.Members.Select(doc.GetElement).ToList());
             int n = ConnectionStore.All(doc).Count(r => r.Kind == t.Kind && r.Params.S(Templates.Key) == t.Name);
             ParamSet auto = null;
@@ -376,7 +400,7 @@ namespace Ook.Steel.Core
         static void Export(Document doc, System.Windows.Window owner)
         {
             var list = Templates.All(doc);
-            if (list.Count == 0) throw new OokException("There are no templates in this model yet. To make one, press Save as template… in the window with the connection sizes.");
+            if (list.Count == 0) throw new OokException("There are no templates in this model yet. To make one, select a line with connections and press Make a template…");
             var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "Ook templates (*.ooktpl)|*.ooktpl", FileName = "Ook templates.ooktpl" };
             if (dlg.ShowDialog(owner) != true) return;
             File.WriteAllText(dlg.FileName, Serialize(list), new UTF8Encoding(false));

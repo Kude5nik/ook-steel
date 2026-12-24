@@ -401,7 +401,7 @@ namespace Ook.Steel.Core
         internal static List<(IConnectionType type, object ctx, ParamSet p)> Built(Document doc, ElementId column, string except = null)
         {
             var res = new List<(IConnectionType, object, ParamSet)>(); if (Registry.Beside == null) return res;
-            foreach (var r in ConnectionStore.All(doc).Where(r => r.Id != except && r.Members.Count > 1 && r.Members[0] == column))
+            foreach (var r in Measure.Of(doc, "connections", () => ConnectionStore.All(doc)).Where(r => r.Id != except && r.Members.Count > 1 && r.Members[0] == column))
                 try
                 {
                     var m = r.Members.Select(doc.GetElement).ToList();
@@ -787,8 +787,7 @@ namespace Ook.Steel.Core
                 Code = Registry.Code(type.Kind),
                 List = Templates.Of(doc, type.Kind),
                 Defaults = () => new ParamSet(def ?? (def = AutoSize.Defaults(type, doc, ctx))),
-                Save = t => { using (var tr = new Transaction(doc, "Ook: template " + t.Name)) { tr.Start(); Templates.Save(doc, t); tr.Commit(); } },
-                NextName = () => Templates.NextName(doc, type.Kind, (Registry.Code(type.Kind) ?? "") + "-T", "")   // "R6-1" is a node type
+                Save = t => { using (var tr = new Transaction(doc, "Ook: template " + t.Name)) { tr.Start(); Templates.Save(doc, t); tr.Commit(); } }
             };
         }
 

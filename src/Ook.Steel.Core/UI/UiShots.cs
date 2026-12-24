@@ -43,13 +43,13 @@ namespace Ook.Steel.Core.UI
                     if (n == 1) // the second beam of several at one column
                     {
                         Shot(new SubtypeWindow("Beam to Column", types, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null, null, type.Kind), folder, "each-subtypes");
-                        var h = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => AutoSize.Defaults(type, doc, ctx), Step = Lang.T("Beam") + " 2 / 3", OkText = Lang.T("Next beam"), NextName = () => "T" };
+                        var h = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => AutoSize.Defaults(type, doc, ctx), Step = Lang.T("Beam") + " 2 / 3", OkText = Lang.T("Next beam") };
                         Shot(new ParamWindow(type, type.Fields(doc, ctx), h.Defaults(), v => type.Evaluate(ctx, v), false, h, ctx: ctx, back: true), folder, "each-params");
                     }
 
                     if (fields0().FirstOrDefault(f => f.Key == "info_W" && f.Inner != null) != null)
                     {
-                        var h2 = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => AutoSize.Defaults(type, doc, ctx), NextName = () => "T" };
+                        var h2 = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => AutoSize.Defaults(type, doc, ctx) };
                         ParamWindow W() => new ParamWindow(type, type.Fields(doc, ctx), h2.Defaults(), v => type.Evaluate(ctx, v), false, h2, ctx: ctx);
                         Shot(W(), folder, n + "-typing", w => Log.Write("UI typing: " + ((ParamWindow)w).Type("info_W", "1", false)));
                         Shot(W(), folder, n + "-typed", w => { foreach (var x in new[] { "250", "145", "250", "300", "250" }) Log.Write($"UI typing {Registry.Code(type.Kind)}: " + ((ParamWindow)w).Type("info_W", x, true)); });
@@ -80,6 +80,14 @@ namespace Ook.Steel.Core.UI
             try { foreach (var code in new[] { "en", "ru", "de", "fr", "pl" }) { Lang.Set(code); Shot(new ManagerWindow(() => Manager.Load(doc), () => 2, 5, true, (a, r, o) => false, () => new List<ScheduleOffer>()), folder, "templates-" + code); } }
             finally { Lang.Set(lang); }
             try { foreach (var code in new[] { "ru", "de" }) { Lang.Set(code); Shot(new DimensionTypeWindow(NodeAnnotations.Types(doc).Select(t => new ScheduleOffer { Key = t.UniqueId, Label = t.Name, Enabled = true }).ToList(), NodeAnnotations.Types(doc).Last().UniqueId), folder, "dimtype-" + code); } }
+            finally { Lang.Set(lang); }
+            var some = new List<StatusRow>
+            {
+                new StatusRow { Level = Severity.Error, Name = "R6-1", Title = "R6", Where = "HEB 300 (1) / IPE 400 (2)", Notes = { new Check(Severity.Error, "Not met: Nuts clear the beam web: 12 < 18"), new Check(Severity.Warning, "Not met: Row pitch p1 = 40 < 2.2·d0 = 48.4 (EN 1993-1-8 Tab. 3.3)") } },
+                new StatusRow { Level = Severity.Warning, Name = "K2-1", Title = "P1", Where = "HEB 300 (1) / IPE 300 (3)", Notes = { new Check(Severity.Warning, Status.ByHand) } },
+                new StatusRow { Level = Severity.Ok, Seen = true, Name = "P1-3", Title = "P1", Where = "HEB 300 (4) / IPE 300 (5)", Notes = { new Check(Severity.Warning, "Not met: Cap plate t = 12 < 20 (usual 20–30)") } }
+            };
+            try { foreach (var code in new[] { "en", "ru", "de" }) { Lang.Set(code); Shot(new StatusWindow(some, true, r => { }, (r, on) => { }), folder, "status-" + code); } }
             finally { Lang.Set(lang); }
             Shot(new CatalogWindow(null, new Dictionary<string, int> { [Registry.Types.Keys.First()] = 3 }), folder, "catalog");
             Log.Write($"UI shots: done, {Math.Min(n, 4)} pair(s), selection left {uidoc.Selection.GetElementIds().Count}, {folder}");

@@ -69,6 +69,7 @@ namespace Ook.Steel.Core.UI
             right.Children.Add(Btn("select", "Select in model"));
             right.Children.Add(Btn("edit", "Edit template…"));
             right.Children.Add(Btn("replace", "Replace with…"));
+            right.Children.Add(Btn("make", "Make a template…"));
             right.Children.Add(Btn("detach", "Detach from template"));
             right.Children.Add(Btn("rename", "Rename template…"));
             right.Children.Add(Btn("delete", "Delete template"));
@@ -176,6 +177,7 @@ namespace Ook.Steel.Core.UI
             Show("edit", any && r.IsTemplate);
             bool node = r?.NodeType != null;
             Show("replace", any && !r.Orphans && !node);
+            Show("make", any && !r.Orphans && !node && !r.IsTemplate);
             Show("detach", any && r.IsTemplate);
             Show("rename", r != null && (r.IsTemplate || node));
             Show("delete", r != null && (r.IsTemplate || node) && r.Count == 0);
@@ -185,7 +187,7 @@ namespace Ook.Steel.Core.UI
                 : r == null ? Lang.T("Select a line on the left.")
                 : node ? Lang.T(r.Count == 0 ? "No node of this type is in the model. It is offered when you place a connection." : "A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Connection.")
                 : r.Orphans ? Lang.T("A beam or column of these connections was deleted. Their plates, bolts and welds are still in the model.")
-                : r.IsTemplate ? (r.Count == 0 ? Lang.T("No connection uses this template yet. It is offered when you place a connection.") : Lang.T("Edit the template to rebuild all its connections at once."))
+                : r.IsTemplate ? (r.Count == 0 ? Lang.T("No connection uses this template yet. Give it to connections with Replace with…") : Lang.T("Edit the template to rebuild all its connections at once."))
                 : Lang.T("Connections without a template. Each one is edited on its own (Edit Connection).");
         }
     }

@@ -44,7 +44,7 @@ namespace Ook.Steel.Core.UI
                 var b = new TextBlock { Text = s, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0), FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
                 if (ink != null) b.Foreground = ink; sp.Children.Add(b); return b;
             }
-            Line(Look.Mark(check.Level) + "  " + Lang.T(check.Text), 0, false, Look.For(check.Level));
+            sp.Children.Add(Look.Said(check));
             Line(Lang.T("No sizes of this type meet the requirement for these members."), 6);
             if (depth is double h) Line(Lang.T("This type fits a beam from about") + " " + U.F(h) + " " + Lang.T("mm deep. The plugin does not change the beam."), 6);
 

@@ -378,7 +378,7 @@ namespace Ook.Steel.BeamColumn
             doc.Regenerate();
             if (c.Round) OctagonBack(doc, c, pl, -c.ColDepthN - pr, lo - pr, hi + pr, c.ColRadius + pr, yInner, n, td, notes);
             else CutThroughCorners(doc, c, pl, pr, yInner, n, td, kf, new[] { c }, notes);
-            if (!cap) CutOrHole(doc, c, pl, td);   // cap: the column ends under this plate (T6)
+            if (cap) pl.As(PartRole.Cap); else CutOrHole(doc, c, pl, td);   // cap: the column ends under this plate (T6)
             if (welds)
             {
                 double up = n.DotProduct(c.V) > 0 ? 1 : -1;

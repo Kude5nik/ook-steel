@@ -51,7 +51,7 @@ namespace Ook.Steel.Core
         public static void EdgeMax(List<Check> L, string what, double e, int d, double t, double hole = 0)
         {
             double en = 4 * t + 40, dbn = MaxEdgeDbn(d, t, hole);
-            if (e > en + 1e-6 || en <= dbn) L.Add(Check.Rule(e <= en + 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≤ 4t + 40 = {U.F(en)}"));
+            if (e > en + 1e-6 || en <= dbn) L.Add(Check.Rule(e <= en + 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≤ 4t + 40 = {U.F(en)} (EN 1993-1-8 Tab. 3.3)"));
             else L.Add(Check.Rule(e <= dbn + 1e-6, Severity.Warning, $"{what} = {U.F(e)} ≤ min(4·d0; 8t) = {U.F(dbn)}" + Dbn));
         }
 
@@ -60,10 +60,10 @@ namespace Ook.Steel.Core
         public static void Pitch(List<Check> L, string what, double p, int d, bool across, double tmin, bool dbnMax = true, double hole = 0)
         {
             double f = across ? 2.4 : 2.2, d0 = hole > 0 ? hole : D0(d);
-            L.Add(Check.Rule(p >= f * d0 - 1e-6, Severity.Error, $"{what} = {U.F(p)} ≥ {U.F(f)}·d0 = {U.F(f * d0)}").NormIf(p >= Math.Max(2 * d, hole > 0 ? hole + 5 : 0)));   // closer: the nuts touch
+            L.Add(Check.Rule(p >= f * d0 - 1e-6, Severity.Error, $"{what} = {U.F(p)} ≥ {U.F(f)}·d0 = {U.F(f * d0)} (EN 1993-1-8 Tab. 3.3)").NormIf(p >= Math.Max(2 * d, hole > 0 ? hole + 5 : 0)));   // closer: the nuts touch
             double en = Math.Min(14 * tmin, 200), dbn = MaxPitchDbn(d, tmin, hole);
-            if (!dbnMax || p > en + 1e-6 || en <= dbn) L.Add(Check.Rule(p <= en + 1e-6, Severity.Warning, $"{what} ≤ min(14t; 200) = {U.F(en)}"));
-            else L.Add(Check.Rule(p <= dbn + 1e-6, Severity.Warning, $"{what} ≤ min(8·d0; 12t) = {U.F(dbn)}" + Dbn));
+            if (!dbnMax || p > en + 1e-6 || en <= dbn) L.Add(Check.Rule(p <= en + 1e-6, Severity.Warning, $"{what} = {U.F(p)} ≤ min(14t; 200) = {U.F(en)} (EN 1993-1-8 Tab. 3.3)"));
+            else L.Add(Check.Rule(p <= dbn + 1e-6, Severity.Warning, $"{what} = {U.F(p)} ≤ min(8·d0; 12t) = {U.F(dbn)}" + Dbn));
         }
 
         /// <summary>Thin plate for rotation capacity of a pinned joint (SCI P358: t ≤ d/2).</summary>

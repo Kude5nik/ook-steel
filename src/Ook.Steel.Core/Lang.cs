@@ -105,7 +105,9 @@ namespace Ook.Steel.Core
         /// <summary>Translates a text for display. Never use the result as a stored value.</summary>
         public static string T(string s)
         {
-            if (string.IsNullOrEmpty(s) || _rx == null) return s;
+            if (string.IsNullOrEmpty(s)) return s;
+            if (s.IndexOf(Plain.Failed, StringComparison.Ordinal) >= 0) return Plain.Lines(s, T);   // failed checks in plain words
+            if (_rx == null) return s;
             if (_map.TryGetValue(s, out var whole)) return whole;
             return _rx.Replace(s, m => _map.TryGetValue(m.Value, out var t) ? t : m.Value);
         }

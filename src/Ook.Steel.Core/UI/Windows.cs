@@ -45,6 +45,15 @@ namespace Ook.Steel.Core.UI
             Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left,
             Child = new TextBlock { Text = Lang.T(rigid ? "Rigid" : "Pinned"), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12 }
         };
+        /// <summary>A failed check in two lines: kind and what has happened, then the numbers.</summary>
+        public static StackPanel Said(Check c)
+        {
+            var m = Plain.Of(c); var (head, detail) = Plain.Say(c.Text); var sp = new StackPanel();
+            var t = new TextBlock { Foreground = For(c.Level), TextWrapping = TextWrapping.Wrap };
+            t.Inlines.Add(new System.Windows.Documents.Run(Plain.Mark(m) + "  " + Lang.T(Plain.Word(m)) + ": ") { FontWeight = FontWeights.SemiBold }); t.Inlines.Add(new System.Windows.Documents.Run(head)); sp.Children.Add(t);
+            if (detail != null) sp.Children.Add(new TextBlock { Text = detail, Foreground = Brushes.DimGray, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(18, 0, 0, 0) });
+            return sp;
+        }
         public static string Mark(Severity l) => l == Severity.Error ? "✖" : l == Severity.Warning ? "▲" : l == Severity.Info ? "•" : "✔";
     }
 
@@ -74,7 +83,7 @@ namespace Ook.Steel.Core.UI
     }
 
     /// <summary>A node type of the project that suits the selected members (first row of the window).</summary>
-    public class ReadyCard { public string Name, Title, Count, Places, Why; public bool ByHand; public Func<Sketch> Picture; public object Tag; }
+    public class ReadyCard { public string Name, Title, Count, Places, Why, Note; public bool ByHand; public Func<Sketch> Picture; public object Tag; }
 
     /// <summary>Step 1: pick a connection subtype from preview pictures.</summary>
     public class SubtypeWindow : Window
@@ -104,6 +113,7 @@ namespace Ook.Steel.Core.UI
                 sp.Children.Add(new TextBlock { Text = c.Title, TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(new TextBlock { Text = c.Count + (c.Places == null ? "" : " · " + c.Places), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, FontSize = 12, Width = 240, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
                 if (c.ByHand) sp.Children.Add(new TextBlock { Text = Lang.T("Corrected by hand"), Foreground = new SolidColorBrush(Color.FromRgb(0xa8, 0x5a, 0x00)), FontSize = 11, Width = 240, Margin = new Thickness(0, 4, 0, 0) });
+                if (c.Note != null) sp.Children.Add(new TextBlock { Text = Plain.Mark(Meaning.Norm) + " " + Lang.T(Plain.Word(Meaning.Norm)) + ": " + c.Note, Foreground = Look.For(Severity.Error), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (c.Why != null) sp.Children.Add(new TextBlock { Text = Lang.T("Not here") + ": " + Lang.T(c.Why), Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 var b = new Button { Content = sp, Margin = new Thickness(6), Padding = new Thickness(7), Background = Brushes.White, BorderBrush = LastBrush, BorderThickness = new Thickness(2), Tag = c.Tag, IsEnabled = c.Why == null, Opacity = c.Why == null ? 1 : 0.55 };
                 b.Click += (s, e) => { Ready = ((Button)s).Tag; DialogResult = true; };
@@ -265,7 +275,6 @@ namespace Ook.Steel.Core.UI
         public List<ConnTemplate> List = new List<ConnTemplate>();
         public Func<ParamSet> Defaults;               // values computed from the members of this connection
         public Action<ConnTemplate> Save;             // writes a template to the project (own transaction)
-        public Func<string> NextName;                 // e.g. "R6-3"
         // several beams at one column, set one after another (Flow.CreateEach)
         public ConnTemplate Start;                    // values and Auto ticks of the previous beam with the same type; no name = no template
         public string Step, OkText;                   // "Beam 2 of 3" before the title; text of the main button
@@ -296,6 +305,10 @@ namespace Ook.Steel.Core.UI
         readonly Dictionary<string, Border> _rows = new Dictionary<string, Border>();
         readonly Button _ok, _anyway;
         readonly TextBlock _fixNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Look.For(Severity.Ok), Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+        /// <summary>Why the main button is off (Pavel 2026-12-24), at the button.</summary>
+        readonly TextBlock _why = new TextBlock { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right, Foreground = Look.For(Severity.Error), FontSize = 12, Margin = new Thickness(0, 8, 0, -4), Visibility = Visibility.Collapsed };
+        /// <summary>Rows lit up by a click on a failed check.</summary>
+        readonly List<string> _lit = new List<string>();
         readonly TemplateHost _host;
         ComboBox _tplBox;
         TextBlock _tplNote;
@@ -369,6 +382,8 @@ namespace Ook.Steel.Core.UI
             var cancel = new Button { Content = Lang.T("Cancel"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
             buttons.Children.Add(_anyway); buttons.Children.Add(_ok); buttons.Children.Add(cancel);
             root.Children.Add(buttons);
+            DockPanel.SetDock(_why, Dock.Bottom); root.Children.Add(_why);
+            ToolTipService.SetShowOnDisabled(_ok, true);
             if (same > 0)
             {
                 // about 2 s per connection (self test log, Revit 2022)
@@ -405,19 +420,18 @@ namespace Ook.Steel.Core.UI
             }
             else if (host != null)
             {
-                // one row: Template [list] [Save as template…]  note
+                // one row: Template [list]  note
                 var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
                 bar.Children.Add(new TextBlock { Text = Lang.T("Template"), VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 8, 0) });
                 _tplBox = new ComboBox { Width = 160, Margin = new Thickness(0, 0, 8, 0) };
                 bar.Children.Add(_tplBox);
-                var saveAs = new Button { Content = Lang.T("Save as template…"), Padding = new Thickness(10, 2, 10, 2) };
-                saveAs.Click += (s, e) => SaveAsTemplate();
-                bar.Children.Add(saveAs);
                 _tplNote = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.DimGray, Margin = new Thickness(12, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
                 bar.Children.Add(_tplNote);
                 DockPanel.SetDock(bar, Dock.Top);
                 root.Children.Add(bar);
                 FillTemplates(Values.S(Templates.Key));
+                // templates live in Connection Manager, node types do their work here (Pavel 2026-12-24): only a connection that follows one shows it
+                bar.Visibility = CurrentTemplate != null ? Visibility.Visible : Visibility.Collapsed;
                 _tplBox.SelectionChanged += (s, e) => { if (!_loading) ApplyTemplate(_tplBox.SelectedItem as string); };
             }
 
@@ -569,7 +583,7 @@ namespace Ook.Steel.Core.UI
         /// <summary>Highlights the focused field's dimension; shows the view where it is dimensioned.</summary>
         void SetActive(string key)
         {
-            if (_active == key) return;
+            Unlit(); if (_active == key) return;
             if (_active != null && _rows.TryGetValue(_active, out var o)) o.Background = _fields.First(x => x.Key == _active).Main ? MainBrush : null;
             _active = key;
             if (_rows.TryGetValue(key, out var r)) r.Background = new SolidColorBrush(Color.FromRgb(0xff, 0xf1, 0xe8));
@@ -622,7 +636,7 @@ namespace Ook.Steel.Core.UI
         HashSet<string> AutoOf(ConnTemplate t) =>
             new HashSet<string>(t.Auto.Concat(_fields.Where(f => f.Inner != null && !t.Values.ContainsKey(f.Key)).Select(f => f.Key)));
         /// <summary>Equal as shown in the window (two decimals).</summary>
-        static bool SameShown(string a, string b) => U.TryParse(a, out var x) && U.TryParse(b, out var y) ? Math.Abs(x - y) < 0.0051 : (a ?? "") == (b ?? "");
+        internal static bool SameShown(string a, string b) => U.TryParse(a, out var x) && U.TryParse(b, out var y) ? Math.Abs(x - y) < 0.0051 : (a ?? "") == (b ?? "");
 
         void FillTemplates(string select)
         {
@@ -680,7 +694,7 @@ namespace Ook.Steel.Core.UI
             _pending = true;
             // nothing is judged until the number is complete; the main button takes it over itself
             _sum.Inlines.Clear(); _sum.Inlines.Add(new System.Windows.Documents.Run(Lang.T("Press Enter or go to another field to check the size")) { Foreground = Brushes.DimGray });
-            _checksBox.Visibility = _anyway.Visibility = Visibility.Collapsed; _ok.IsEnabled = true;
+            _checksBox.Visibility = _anyway.Visibility = _why.Visibility = Visibility.Collapsed; _ok.IsEnabled = true; _ok.ToolTip = null;
         }
 
         /// <summary>Takes over the number that was typed: fits the Auto values to it and checks everything.</summary>
@@ -800,26 +814,6 @@ namespace Ook.Steel.Core.UI
             return changed;
         }
 
-        void SaveAsTemplate()
-        {
-            Read();
-            var name = Prompt.Ask(this, Lang.T("Save as template…"), Lang.T("Template name"), _host.NextName());
-            if (string.IsNullOrWhiteSpace(name)) return;
-            name = name.Trim();
-            var existing = _host.List.FirstOrDefault(t => t.Name == name);
-            if (existing != null && MessageBox.Show(this, Lang.T("A template with this name exists. Replace it?") + "\n" + name, Lang.T("Template"),
-                    MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-            var t = new ConnTemplate { Kind = _host.Kind, Name = name, Values = TemplateValues(), Auto = AutoKeys };
-            try { _host.Save(t); }
-            catch (Exception ex) { Msg.Info(Lang.T(ex.Message), Lang.T("Template"), this); return; }
-            if (existing != null) _host.List.Remove(existing);
-            _host.List.Add(t);
-            _host.List.Sort((a, b) => NaturalComparer.Instance.Compare(a.Name, b.Name));
-            Values[Templates.Key] = name;
-            FillTemplates(name);
-            Refresh();
-        }
-
         /// <summary>The values a template keeps: what is in the window, without derived (info) values.</summary>
         public ParamSet TemplateValues()
         {
@@ -885,6 +879,40 @@ namespace Ook.Steel.Core.UI
             }
         }
 
+        /// <summary>One line of the list. A failed check: what it means, what has happened, the numbers; a click shows the sizes it depends on.</summary>
+        FrameworkElement Said(Check c)
+        {
+            if (Plain.Of(c) == Meaning.None) return new TextBlock { Text = Look.Mark(c.Level) + "  " + Lang.T(c.Text), Foreground = Look.For(c.Level), TextWrapping = TextWrapping.Wrap };
+            var sp = Look.Said(c); sp.Background = Brushes.Transparent; sp.Cursor = System.Windows.Input.Cursors.Hand; sp.ToolTip = Lang.T("Click: shows the sizes to change");
+            sp.MouseLeftButtonUp += (s, e) => { try { Lead(c); } catch (Exception ex) { Log.Write("Lead: " + ex); } };
+            return sp;
+        }
+
+        /// <summary>Lights up the fields that decide a failed check and the dimension of the first one on the sketch (Pavel 2026-12-24).</summary>
+        internal void Lead(Check c)
+        {
+            Take(); Read(); List<string> keys;
+            Mouse(true);
+            try { keys = _conflicts.TryGetValue(c.Text, out var plate) ? new List<string> { plate.f.Key } : _size.Causes(new ParamSet(Values), c); }
+            finally { Mouse(false); }
+            Unlit();
+            if (keys.Count == 0)
+            {
+                _fixNote.Foreground = Look.For(Severity.Warning); _fixNote.Text = Lang.T("No single size changes this: it depends on the beam, the column or the type."); _fixNote.Visibility = Visibility.Visible; return;
+            }
+            _fixNote.Visibility = Visibility.Collapsed;
+            foreach (var k in keys) _kept.Add(k); ShowRows();
+            _inputs[keys[0]].Focus(); SetActive(keys[0]);
+            foreach (var k in keys) { _rows[k].Background = ActiveBrush; _lit.Add(k); }
+            _rows[keys[0]].BringIntoView();
+        }
+        void Unlit()
+        {
+            foreach (var k in _lit.Where(k => k != _active)) _rows[k].Background = _fields.First(x => x.Key == k).Main ? MainBrush : null;
+            _lit.Clear();
+        }
+        static readonly Brush ActiveBrush = new SolidColorBrush(Color.FromRgb(0xff, 0xe3, 0xcf));
+
         bool _busy;
         void Refresh()
         {
@@ -915,19 +943,26 @@ namespace Ook.Steel.Core.UI
                         string text = c.Text; fix.Click += (s, e) => Fix(text);
                         DockPanel.SetDock(fix, Dock.Right); line.Children.Add(fix);
                     }
-                    line.Children.Add(new TextBlock { Text = Look.Mark(c.Level) + "  " + Lang.T(c.Text), Foreground = Look.For(c.Level), TextWrapping = TextWrapping.Wrap });
+                    line.Children.Add(Said(c));
                     _checks.Children.Add(line);
                 }
                 _checksBox.Visibility = _checks.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                _checksScroll.MaxHeight = Math.Max(90, Math.Min(_allChecks ? 220 : 110, SystemParameters.WorkArea.Height * 0.25));
+                _checksScroll.MaxHeight = Math.Max(90, Math.Min(_allChecks ? 240 : 140, SystemParameters.WorkArea.Height * 0.25));
                 _more.Text = Lang.T(_allChecks ? "Hide passed checks" : "Show all checks");
                 _ok.IsEnabled = !checks.Any(c => c.Level == Severity.Error);
                 _anyway.Visibility = !_ok.IsEnabled && !_tplEdit && checks.All(c => c.Level != Severity.Error || c.Norm) ? Visibility.Visible : Visibility.Collapsed;
-                int nOk = checks.Count(c => c.Level == Severity.Ok), nW = checks.Count(c => c.Level == Severity.Warning), nE = checks.Count(c => c.Level == Severity.Error);
-                _sum.Inlines.Clear();
-                _sum.Inlines.Add(new System.Windows.Documents.Run(Look.Mark(Severity.Ok) + " " + Lang.T("Checks OK") + ": " + nOk) { Foreground = Look.For(Severity.Ok) });
-                if (nE > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Error) + " " + Lang.T("Errors") + ": " + nE) { Foreground = Look.For(Severity.Error) });
-                if (nW > 0) _sum.Inlines.Add(new System.Windows.Documents.Run("    " + Look.Mark(Severity.Warning) + " " + Lang.T("Warnings") + ": " + nW) { Foreground = Look.For(Severity.Warning) });
+                var stop = checks.Where(c => c.Level == Severity.Error).OrderBy(c => c.Norm).ToList();
+                _why.Visibility = _ok.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
+                if (!_ok.IsEnabled)
+                    _why.Text = Lang.T(Plain.Word(Plain.Of(stop[0]))) + ": " + Plain.Say(stop[0].Text).head + (stop.Count > 1 ? " (+" + (stop.Count - 1) + ")" : "") + (_anyway.Visibility == Visibility.Visible ? ". " + Lang.T("Change the sizes or press Build anyway.") : "");
+                _ok.ToolTip = _ok.IsEnabled ? null : _why.Text;
+                _sum.Inlines.Clear(); bool all = true;
+                foreach (var m in new[] { Meaning.Build, Meaning.Norm, Meaning.Advice })
+                {
+                    var l = checks.Where(c => Plain.Of(c) == m).ToList(); if (l.Count == 0) continue;
+                    _sum.Inlines.Add(new System.Windows.Documents.Run((all ? "" : "    ") + Plain.Mark(m) + " " + Lang.T(Plain.Word(m)) + ": " + l.Count) { Foreground = Look.For(l.Max(c => c.Level)) }); all = false;
+                }
+                if (all) _sum.Inlines.Add(new System.Windows.Documents.Run(Look.Mark(Severity.Ok) + " " + Lang.T("All checks passed") + ": " + checks.Count(c => c.Level == Severity.Ok)) { Foreground = Look.For(Severity.Ok) });
                 DrawSketch(); // bolt rows follow the typed numbers
                 if (_tplNote != null)
                 {

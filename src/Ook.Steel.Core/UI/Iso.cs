@@ -243,6 +243,15 @@ namespace Ook.Steel.Core.UI
             return Sketch.ShowWelds ? Extrude(new P3(0, 0, z0), Ux, Uy, z1 - z0, new[] { p }, WeldInk, LineOf(WeldInk), 0.6) : this;
         }
 
+        /// <summary>Weld round a tube of radius r at height z, on the upper (dz > 0) or the lower side of a plate.</summary>
+        public Iso WeldRing(double r, double z, double dr, double dz)
+        {
+            if (!Sketch.ShowWelds) return this;
+            const int N = 48; double[] P(double q, int i) { double f = 2 * Math.PI * (i % N) / N; return new[] { q * Math.Cos(f), q * Math.Sin(f) }; }
+            var cells = Enumerable.Range(0, N).Select(i => P(r, i).Concat(P(r + dr, i)).Concat(P(r + dr, i + 1)).Concat(P(r, i + 1)).ToArray()).ToArray();
+            return Extrude(new P3(0, 0, Math.Min(z, z + dz)), Ux, Uy, Math.Abs(dz), cells, WeldInk, WeldInk, 0.6);
+        }
+
         /// <summary>Bolt along an axis ('x', 'y', 'z') through (x, y, z); a, b: the two faces it clamps (coordinates on the axis).
         /// Hexagon head beyond a, nut and shank end beyond b. d: bolt diameter.</summary>
         public Iso Bolt(char axis, double x, double y, double z, double a, double b, double d = 24)

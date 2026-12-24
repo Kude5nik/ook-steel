@@ -66,6 +66,8 @@ namespace Ook.Steel.Core.Storage
     public class ReadyType
     {
         public NodeType Type; public int Count; public string Why;
+        /// <summary>Requirements of the norms that it does not meet here: it was built with "Build anyway".</summary>
+        public List<string> Norms = new List<string>();
         /// <summary>For each place: turn of the type about the column (degrees) and the members of every connection, column first.</summary>
         public List<(double rot, List<IList<Element>> members)> Places = new List<(double, List<IList<Element>>)>();
     }
@@ -304,6 +306,7 @@ namespace Ook.Steel.Core.Storage
             var ids = _touched.ToList(); _touched.Clear();
             if (ids.Count == 0 || Off) return;
             // the names must never undo or stop the work on the connections themselves
+            try { Part(doc); } catch (Exception ex) { Log.Write("Node types, equal names: " + ex); }
             try
             {
                 using (var t = new Transaction(doc, "Ook: node types"))
@@ -314,6 +317,36 @@ namespace Ook.Steel.Core.Storage
                 }
             }
             catch (Exception ex) { Log.Write("Node types: " + ex); }
+        }
+
+        /// <summary>Two people who work in one shared model can make different types with one name: after the synchronisation the later one gets the next
+        /// name (Pavel 2026-12-24), an equal one goes. Own transaction: elements that belong to someone else must not stop the rest.</summary>
+        static void Part(Document doc)
+        {
+            var types = All(doc); var twice = types.GroupBy(t => t.Name).Where(g => g.Count() > 1).ToList(); if (twice.Count == 0) return;
+            bool Mine(ElementId id) => !doc.IsWorkshared || WorksharingUtils.GetCheckoutStatus(doc, id) != CheckoutStatus.OwnedByOtherUser;
+            using (var tr = new Transaction(doc, "Ook: node type names"))
+            {
+                tr.Start(); var nodes = Nodes(doc);
+                foreach (var g in twice)
+                {
+                    var l = g.OrderBy(t => Ids.Value(t.StorageId)).ToList(); var first = l[0];
+                    foreach (var t in l.Skip(1).Where(t => Mine(t.StorageId)))
+                    {
+                        if (t.Serialize() == first.Serialize()) { doc.Delete(t.StorageId); types.Remove(t); Log.Write("Node type " + t.Name + ": the same twice, one removed"); continue; }
+                        string was = t.Name; t.Name = NextName(doc, types, t.Code); Save(doc, t); int n = 0;
+                        foreach (var node in nodes.Where(x => x.Type == was))
+                        {
+                            var shape = ShapeOf(doc, node); if (shape == null) continue; double step = Turn(doc.GetElement(node.Recs[0].Members[0]));
+                            if (Match(first, shape, step, out _, out _) || !Match(t, shape, step, out _, out _) || !node.Recs.All(r => r.Parts.All(Mine))) continue;
+                            foreach (var r in node.Recs) { r.Params[TypeKey] = t.Name; ConnectionStore.UpdateParams(doc, r); }
+                            node.Type = t.Name; n++;
+                        }
+                        Log.Write($"Node type {was}: two different ones, the later is now {t.Name}, {n} node(s)");
+                    }
+                }
+                tr.Commit();
+            }
         }
 
         static void Settle(Document doc, List<string> ids, string keep, bool fresh)
@@ -401,7 +434,7 @@ namespace Ook.Steel.Core.Storage
                     }
                 // the first place is checked now, the others before they are built
                 foreach (var r in res.ToList())
-                    try { for (int i = 0; i < r.Type.Slots.Count && r.Why == null; i++) r.Why = Trouble(doc, r.Type.Slots[i], r.Places[0].members[i], out _); }
+                    try { for (int i = 0; i < r.Type.Slots.Count && r.Why == null; i++) r.Why = Trouble(doc, r.Type.Slots[i], r.Places[0].members[i], out _, r.Norms); }
                     catch (OokException ex) { if (r.Places.Count == 1) { Log.Write("Node type " + r.Type.Name + " does not suit: " + ex.Message); res.Remove(r); } }
             }
             catch (Exception ex) { Log.Write("Node types for the selection: " + ex); }
@@ -409,14 +442,15 @@ namespace Ook.Steel.Core.Storage
         }
 
         /// <summary>Why a connection of a type cannot be built with its values on these members; null: it can.</summary>
-        internal static string Trouble(Document doc, NodeType.Slot s, IList<Element> members, out ParamSet p)
+        internal static string Trouble(Document doc, NodeType.Slot s, IList<Element> members, out ParamSet p, List<string> norms = null)
         {
             var type = Registry.Types[s.Kind]; p = new ParamSet(s.Values);
             var ctx = Flow.AnalyzeBeside(doc, type, members, null);
             // fields that came after the type was made: their defaults
             var missing = type.Fields(doc, ctx).Where(f => f.Kind != FieldKind.Info && !s.Values.ContainsKey(f.Key)).ToList();
             if (missing.Count > 0) { var def = type.Defaults(doc, ctx); foreach (var f in missing) if (def.TryGetValue(f.Key, out var v)) p[f.Key] = v; }
-            return Check.Blocking(type.Evaluate(ctx, p), p)?.Text;
+            var checks = type.Evaluate(ctx, p); norms?.AddRange(checks.Where(c => c.Level == Severity.Error && c.Norm).Select(c => c.Text));
+            return Check.Blocking(checks, p)?.Text;
         }
     }
 }

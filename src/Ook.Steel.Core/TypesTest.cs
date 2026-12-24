@@ -63,6 +63,16 @@ namespace Ook.Steel.Core
                                 // rebuilt with the same values (a neighbour, a check): the correction stays
                                 var ra = Now(a); Flow.Warnings.Clear(); Flow.Run(doc, type, ra.Members.Select(doc.GetElement).ToList(), new ParamSet(ra.Params), ra, type.Title);
                                 Say(code + " correction kept by a rebuild", HandEdits.Accepted(Now(a)).Same(HandEdits.Accepted(ra)) && Name(a) == code + "-1", Name(a) + " " + string.Join("; ", Flow.Warnings));
+                                // corrected by hand: yellow until the user accepts it, and this mark stays while nothing changes
+                                var notes = Status.Recheck(doc, Now(a)); Say(code + " corrected by hand is not green", notes.Any(x => x.Text == Status.ByHand) && Status.Of(Now(a)) != Severity.Ok, Now(a).State.S(Status.NotesKey));
+                                if (notes.All(x => x.Level != Severity.Error))
+                                {
+                                    Do("Seen", () => { var r = Now(a); Status.Accept(doc, r, notes, true); ConnectionStore.UpdateState(doc, r); });
+                                    Do("Check", () => { var r = Now(a); Status.Store(doc, r, Status.Recheck(doc, r)); ConnectionStore.UpdateState(doc, r); });
+                                    Say(code + " checked by me stays", Status.Of(Now(a)) == Severity.Ok, Now(a).State.S(Status.NotesKey));
+                                    var other1 = Now(a); other1.Params["tested"] = "1"; Do("Change", () => Status.Store(doc, other1, notes));
+                                    Say(code + " checked by me goes with a change", Status.Of(other1) == Severity.Warning, other1.State.S(Status.NotesKey));
+                                }
                                 // the main plate is deleted: the connection is still known; put back
                                 int count = Now(a).Parts.Count; var main = Now(a).Parts.First(id => !Now(a).Members.Contains(id)); Do("Delete", () => doc.Delete(main));
                                 Say(code + " main part deleted", Now(a) != null && HandEdits.Pending(doc, Now(a)), Now(a) == null ? "lost" : HandEdits.Diff(doc, Now(a)).Edits.Count + " edits");
@@ -82,6 +92,9 @@ namespace Ook.Steel.Core
                                 if (again == null) { Say(code + " type with corrections is offered", false); return; }
                                 var was = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); using (NodeTypes.Hold(doc)) Flow.BuildReady(doc, again.Type, again.Places[0].rot, again.Places[0].members);
                                 var c = ConnectionStore.All(doc).First(r => !was.Contains(r.Id)); Say(code + " type with corrections placed", Name(c) == code + "-2" && c.Parts.Count == Now(a).Parts.Count, $"{Name(c)}, {c.Parts.Count} of {Now(a).Parts.Count} parts");
+                                // a deleted part that is wanted is not missing
+                                var gone = Now(a).Parts.Last(id => !Now(a).Members.Contains(id)); Do("Delete", () => doc.Delete(gone)); Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.New);
+                                Say(code + " accepted deletion is not an error", Status.Recheck(doc, Now(a)).All(x => !x.Text.StartsWith("Parts of the connection were deleted", StringComparison.Ordinal)), Now(a).State.S(Status.NotesKey));
                             }
                             finally { tg.RollBack(); Flow.Warnings.Clear(); }
                         }

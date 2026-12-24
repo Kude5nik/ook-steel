@@ -111,6 +111,28 @@ namespace Ook.Steel.Core
             }
             finally { _known = null; }
         }
+        /// <summary>The fields that a failed check follows, the one that helps most first (at most three): each is moved a little and the check is read again.</summary>
+        public List<string> Causes(ParamSet now, Check check)
+        {
+            string topic = Plain.Topic(check.Text);
+            double Miss(ParamSet p) => Eval(p, out _).Where(c => c.Level >= Severity.Warning && Plain.Topic(c.Text) == topic).Select(Plain.Miss).DefaultIfEmpty(0).Max();
+            double start = Miss(now); var res = new List<(string key, double gain)>();
+            foreach (var f in _fields.Where(f => f.Inner == null && f.Kind != FieldKind.Info && f.Applies(_fields, now)))
+            {
+                IEnumerable<string> tries;
+                if (f.Kind == FieldKind.Bool) tries = new[] { now.B(f.Key) ? "0" : "1" };
+                else if (f.Kind == FieldKind.Choice || IsCount(f) || IsLeg(f)) tries = Moves(f, now).OrderBy(m => m.cost).Take(2).Select(m => m.v);
+                else { double v = now.D(f.Key), d = Math.Max(5, v * 0.15); tries = new[] { v + d, v - d }.Where(x => x >= 0).Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture)); }
+                double best = 0;
+                foreach (var v in tries.ToList())
+                    try { best = Math.Max(best, start - Miss(new ParamSet(now) { [f.Key] = v })); } catch (OokException) { }
+                // a tick removes the part: only when no size helps
+                if (best > 1e-6) res.Add((f.Key, f.Kind == FieldKind.Bool ? best / 1000 : best));
+            }
+            if (res.Count == 0) return new List<string>();
+            double top = res.Max(r => r.gain);
+            return res.Where(r => r.gain >= 0.3 * top).OrderByDescending(r => r.gain).Take(3).Select(r => r.key).ToList();
+        }
         double Size(ParamSet p, FieldDef f) { Eval(p, out var a); return a.D(f.Key); }
         static void Recentre(ParamSet p, FieldDef f, double before, double after) =>
             p.Set(f.Centre, Math.Round((p.D(f.Centre) - (after - before) / 2) * 2) / 2);
