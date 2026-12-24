@@ -127,6 +127,7 @@ namespace Ook.Steel.Core.Geometry
         public static bool CutByPlane(Document doc, Element member, XYZ p, XYZ n, XYZ dir, bool half)
         {
             var across = n.CrossProduct(dir).Normalize(); var part = Beyond(member, p, n, dir, across, half);
+            if (CutterFamily.HasSized(doc) && CutBy(doc, member, p, n, dir, half, null, part, true)) return true;
             CutterFamily.Box box = null;
             try { box = CutterFamily.Pick(part.a1 - (half ? 0 : part.a0), part.b1 - part.b0, part.h); }
             catch (Exception ex) { Log.Write("Cutter size: " + ex.Message); }
@@ -169,18 +170,24 @@ namespace Ook.Steel.Core.Geometry
             return (a0, a1, b0, b1, h);
         }
 
-        static bool CutBy(Document doc, Element member, XYZ p, XYZ n, XYZ dir, bool half, CutterFamily.Box box, (double a0, double a1, double b0, double b1, double h) part)
+        static bool CutBy(Document doc, Element member, XYZ p, XYZ n, XYZ dir, bool half, CutterFamily.Box box, (double a0, double a1, double b0, double b1, double h) part, bool sized = false)
         {
             int planes = WorkPlanes.Count; FamilyInstance fi = null; string why;
             try
             {
-                var sym = CutterFamily.Type(doc, box); var across = n.CrossProduct(dir).Normalize();
+                var sym = CutterFamily.Type(doc, box, sized); var across = n.CrossProduct(dir).Normalize();
                 XYZ o;
-                if (box == null) o = half ? p : p - dir * Core.U.Ft(CutterFamily.Length / 2);
+                if (sized) o = p + across * Core.U.Ft(part.b0 - CutterFamily.Spare) + (half ? XYZ.Zero : dir * Core.U.Ft(part.a0 - CutterFamily.Spare));
+                else if (box == null) o = half ? p : p - dir * Core.U.Ft(CutterFamily.Length / 2);
                 else o = p + across * Core.U.Ft((part.b0 + part.b1) / 2) + (half ? XYZ.Zero : dir * Core.U.Ft((part.a0 + part.a1 - box.L) / 2));
                 var rp = NewWorkPlane(doc, o, dir, across);
                 doc.Regenerate();
                 fi = doc.Create.NewFamilyInstance(rp.GetReference(), o, dir, sym);
+                if (sized)
+                {
+                    void Size(string name, double mm) => (fi.LookupParameter(name) ?? throw new OokException("no parameter " + name)).Set(Core.U.Ft(Math.Max(5, mm)));
+                    Size(CutterFamily.PL, part.a1 - (half ? 0 : part.a0) + (half ? 1 : 2) * CutterFamily.Spare); Size(CutterFamily.PW, part.b1 - part.b0 + 2 * CutterFamily.Spare); Size(CutterFamily.PH, part.h + CutterFamily.Spare);
+                }
                 doc.Regenerate();
                 if (fi.GetTransform().BasisZ.DotProduct(n) < 0 && fi.CanFlipWorkPlane) { fi.IsWorkPlaneFlipped = !fi.IsWorkPlaneFlipped; doc.Regenerate(); }
                 var T = fi.GetTransform();
@@ -192,8 +199,8 @@ namespace Ook.Steel.Core.Geometry
                 double left = 0; int pts = 0;
                 foreach (var so in GeoUtil.Solids(member)) foreach (Edge e in so.Edges) foreach (var q in e.Tessellate())
                 { pts++; if (!half || (q - p).DotProduct(dir) > Core.U.Ft(1)) left = Math.Max(left, Core.U.Mm((q - p).DotProduct(n))); }
-                Log.Write($"Plane cut of {Ids.Value(member.Id)} with {sym.FamilyName}: {Core.U.F(left)} mm left beyond the plane");
-                if (pts > 0 && left < 0.5) { WorkPlanes.Add(fi.Id); return true; }
+                Log.Write($"Plane cut of {Ids.Value(member.Id)} with {sym.FamilyName}: {Core.U.F(left)} mm left beyond the plane" + (sized ? $", void {Core.U.F(part.a1 - part.a0)} x {Core.U.F(part.b1 - part.b0)} x {Core.U.F(part.h)}" : ""));
+                if (pts > 0 && left < 0.5) { WorkPlanes.Add(fi.Id); HideFromCursor(doc, fi); return true; }
                 why = "the member was not cut";
             }
             catch (Exception ex) { why = ex.Message; }
@@ -206,6 +213,17 @@ namespace Ook.Steel.Core.Geometry
             }
             catch (Exception ex) { Log.Write("Plane cut clean-up: " + ex.Message); }
             return false;
+        }
+
+        /// <summary>The cursor finds a void also where its detail level does not show it (Pavel 2026-12-24): in the open views it is hidden. It cuts all the same.</summary>
+        static void HideFromCursor(Document doc, FamilyInstance fi)
+        {
+            try
+            {
+                foreach (var ui in new Autodesk.Revit.UI.UIDocument(doc).GetOpenUIViews())
+                    if (doc.GetElement(ui.ViewId) is View v && !v.IsTemplate && fi.CanBeHidden(v)) v.HideElements(new List<ElementId> { fi.Id });
+            }
+            catch (Exception ex) { Log.Write("Cutter not hidden: " + ex.Message); }
         }
 
         public static bool DiagPlateCuts = false; // true: log PLATECUT corner map once (diagnostic)
