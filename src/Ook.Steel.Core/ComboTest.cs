@@ -15,7 +15,7 @@ namespace Ook.Steel.Core
     /// connections; all: any type that is not greyed, until every pair of types beside each other has been built. sizes: the same with other
     /// sections of the columns and beams (from=8: starts with the 8th set). Same places (sections, angles, slopes, heights) are tried once. Every run is rolled back; the results go to "combo.log" beside the log.
     /// </summary>
-    static class ComboTest
+    static partial class ComboTest
     {
         sealed class Place { public List<(Element col, Element beam)> G; public string Name, Key; }
 
