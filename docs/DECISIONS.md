@@ -667,7 +667,7 @@ Run in Revit 2027 on "test 27" (not saved), found and fixed:
 
 NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel after the last part is deleted by hand; dimension of 5-5: the side of its number follows from the view direction and cannot be set by the API.
 
-## v129 (2026-12-25, same thread): audit at Pavel's word (17:48)
+## v129 (2026-12-25, same thread): audit at Pavel's word (17:48), published on GitHub 25 Dec
 
 - **RULE, plates**: always length, width, thickness, never "height", in every window, message, card and language. Kept: haunch depth (a zone, not a plate), "full depth end plate" (name of the joint type), positions.
 - **Typed numbers** (`FieldDef.Slip`, `ParamWindow.Slips`, common for all types): empty, not a number, negative where the usual value is not, or far beyond the usual (more than 10 times and more than 1000 mm; 20 pieces) → "cannot be built", Create stays off, the message names the field and the usual value, a click on it puts the usual value in. Before, such a number gave only a warning in some fields.
