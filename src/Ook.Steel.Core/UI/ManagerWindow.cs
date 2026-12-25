@@ -185,7 +185,7 @@ namespace Ook.Steel.Core.UI
             Show("remove", any || r == null && Only);   // no line picked: all connections selected in the model
             _info.Text = r == null && Only ? Lang.T("Select a line on the left, or delete all connections selected in the model.")
                 : r == null ? Lang.T("Select a line on the left.")
-                : node ? Lang.T(r.Count == 0 ? "No node of this type is in the model. It is offered when you place a connection." : "A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Node; another connection type for all of them: Replace node….")
+                : node ? Lang.T(r.Count == 0 ? "No node of this type is in the model. It is offered when you place a connection." : "A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Node; another connection type for all of them: Replace node…")
                 : r.Orphans ? Lang.T("A beam or column of these connections was deleted. Their plates, bolts and welds are still in the model.")
                 : r.IsTemplate ? (r.Count == 0 ? Lang.T("No connection uses this template yet. Give it to connections with Replace with…") : Lang.T("Edit the template to rebuild all its connections at once."))
                 : Lang.T("Connections without a template. Each one is edited on its own (Edit Node).");

@@ -1930,6 +1930,6 @@ Changed sizes => Dimensions modifiées
 The button Dimensions uses this type until the file is closed. To change it: the arrow under the button. To remove the dimensions, select them in the view and delete them. => Le bouton Dimensions utilise ce type jusqu'à la fermeture du fichier. Pour le changer : la flèche sous le bouton. Pour enlever les cotes, sélectionnez-les dans la vue et supprimez-les.
 Sizes that meet it break another requirement: => Les dimensions qui la respectent enfreignent une autre exigence :
 Each of these changes meets the requirement and breaks no other one: => Chacune de ces modifications respecte l'exigence sans en enfreindre d'autre :
-A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Node; another connection type for all of them: Replace node…. => Un type de nœud : profilés, tous les assemblages du nœud et leurs dimensions. Pour modifier tous ses nœuds, ouvrez l'un d'eux avec Edit Node ; un autre type d'assemblage pour tous : Remplacer le nœud….
+A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Node; another connection type for all of them: Replace node… => Un type de nœud : profilés, tous les assemblages du nœud et leurs dimensions. Pour modifier tous ses nœuds, ouvrez l'un d'eux avec Edit Node ; un autre type d'assemblage pour tous : Remplacer le nœud…
 the bolts need this width => les boulons demandent cette largeur
 (within 2 mm) => (à 2 mm près)

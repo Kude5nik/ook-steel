@@ -1930,6 +1930,6 @@ Changed sizes => Zmienione wymiary
 The button Dimensions uses this type until the file is closed. To change it: the arrow under the button. To remove the dimensions, select them in the view and delete them. => Przycisk Dimensions używa tego typu do zamknięcia pliku. Zmiana: strzałka pod przyciskiem. Aby usunąć wymiary, zaznacz je w widoku i usuń.
 Sizes that meet it break another requirement: => Wymiary, które je spełniają, naruszają inne wymaganie:
 Each of these changes meets the requirement and breaks no other one: => Każda z tych zmian spełnia wymaganie i nie narusza innych:
-A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Node; another connection type for all of them: Replace node…. => Typ węzła: profile, wszystkie połączenia węzła i ich wymiary. Aby zmienić wszystkie jego węzły, otwórz jeden z nich przez Edit Node; inny typ połączenia dla wszystkich: Zamień węzeł….
+A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Node; another connection type for all of them: Replace node… => Typ węzła: profile, wszystkie połączenia węzła i ich wymiary. Aby zmienić wszystkie jego węzły, otwórz jeden z nich przez Edit Node; inny typ połączenia dla wszystkich: Zamień węzeł…
 the bolts need this width => śruby wymagają tej szerokości
 (within 2 mm) => (w granicach 2 mm)

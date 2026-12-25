@@ -1942,6 +1942,6 @@ Changed sizes => Изменённые размеры
 The button Dimensions uses this type until the file is closed. To change it: the arrow under the button. To remove the dimensions, select them in the view and delete them. => Кнопка Dimensions использует этот тип, пока файл открыт. Сменить тип: стрелка под кнопкой. Чтобы убрать размеры, выделите их на виде и удалите.
 Sizes that meet it break another requirement: => Размеры, которые его выполняют, нарушают другое требование:
 Each of these changes meets the requirement and breaks no other one: => Каждый из этих вариантов выполняет требование и не нарушает других:
-A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Node; another connection type for all of them: Replace node…. => Тип узла: сечения, все соединения узла и их размеры. Чтобы изменить все его узлы, откройте один из них кнопкой Edit Node; другой тип соединения для всех сразу: «Заменить узел…».
+A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Node; another connection type for all of them: Replace node… => Тип узла: сечения, все соединения узла и их размеры. Чтобы изменить все его узлы, откройте один из них кнопкой Edit Node; другой тип соединения для всех сразу: «Заменить узел…»
 the bolts need this width => такая ширина нужна болтам
 (within 2 mm) => (в пределах 2 мм)
