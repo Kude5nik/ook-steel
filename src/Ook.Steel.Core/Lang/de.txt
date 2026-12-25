@@ -1851,3 +1851,4 @@ Level => Waagerecht
 At an angle in plan => Schräg im Grundriss
 Rising from the column => Von der Stütze steigend
 Falling from the column => Von der Stütze fallend
+The flange plates of the beam on the other side of the column web work as column stiffeners => Die Gurtlaschen des Trägers auf der anderen Seite des Stützenstegs wirken als Stützensteifen

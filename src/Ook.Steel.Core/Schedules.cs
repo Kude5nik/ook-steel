@@ -22,7 +22,7 @@ namespace Ook.Steel.Core
         const string Each = "Angles each", All = "All";
 
         static string KindOf(FamilyInstance fi, ConnectionRecord r) =>
-            Probe.IsPlate(fi) ? Plates : Probe.IsBolt(fi) ? Bolts : Probe.IsWeld(fi) ? Welds : fi.Location is LocationCurve && !r.Members.Contains(fi.Id) ? Angles : null;
+            Probe.IsPlate(fi) ? Plates : Probe.IsBolt(fi) ? Bolts : Probe.IsWeld(fi) || Probe.IsRing(fi) ? Welds : fi.Location is LocationCurve && !r.Members.Contains(fi.Id) ? Angles : null;
 
         static BuiltInCategory Cat(string kind) => kind == Plates || kind == Angles ? BuiltInCategory.OST_StructuralFraming : BuiltInCategory.OST_StructConnections;
 

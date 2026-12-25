@@ -31,6 +31,18 @@ namespace Ook.Steel.BeamColumn
                 yield return new Case { Group = g, Shape = "box", A = a, T = t, Beams = new[] { b }, Angles = new[] { 0.0 }, Channel = g == "channel" };
             foreach (var (a, t, b, g) in new[] { (168.0, 8.0, 200.0, "round"), (273, 10, 330, "round"), (426, 14, 500, "round"), (273, 10, 200, "channel"), (273, 10, 300, "channel") })
                 yield return new Case { Group = g, Shape = "round", A = a, T = t, Beams = new[] { b }, Angles = new[] { 0.0 }, Channel = g == "channel" };
+            // small, middle and large sections with each other, the extremes too (Pavel 2026-12-25); edge: fewer of them, for sloped beams
+            foreach (var (g, n) in new[] { ("size", 5), ("edge", 2) })
+            {
+                var i = new[] { (20.0, 1.0), (40, 2), (25, 1), (30, 1), (35, 1) }; var q = new[] { (150.0, 8.0), (400, 16), (100, 5), (200, 10), (300, 10) }; var r = new[] { (168.0, 8.0), (530, 14), (114, 6), (219, 8), (325, 10) };
+                foreach (var h in g == "size" ? new[] { 100.0, 200, 400, 600 } : new[] { 160.0, 500 })
+                    for (int k = 0; k < n; k++)
+                    {
+                        foreach (bool web in new[] { false, true }) yield return new Case { Group = g + "I", Shape = "I", A = i[k].Item1, T = i[k].Item2, Beams = new[] { h }, Angles = new[] { 0.0 }, Web = web };
+                        yield return new Case { Group = g + "Box", Shape = "box", A = q[k].Item1, T = q[k].Item2, Beams = new[] { h }, Angles = new[] { 0.0 } };
+                        yield return new Case { Group = g + "Round", Shape = "round", A = r[k].Item1, T = r[k].Item2, Beams = new[] { h }, Angles = new[] { 0.0 } };
+                    }
+            }
             // columns of two channels: families in the folder "ook-families" next to the log, or in the model; A: which of them
             foreach (var a in new[] { 0.0, 1 }) foreach (var b in new[] { 160.0, 300 }) foreach (bool web in new[] { false, true })
                 yield return new Case { Group = "twin", Shape = "twin", A = a, Beams = new[] { b }, Angles = new[] { 0.0 }, Web = web, Drawn = true };
@@ -104,7 +116,10 @@ namespace Ook.Steel.BeamColumn
         {
             var doc = ui.ActiveUIDocument.Document; var a = arg.Split(';').Select(x => x.Trim()).ToArray();
             var groups = a[0].Split(',').Select(x => x.Trim()).ToList(); bool img = a.Contains("img"), seat = a.Contains("seat"), top = a.Contains("top");   /* seat: bearing seat ticked; top: the column ends at the beam top */
-            var kinds = a.Skip(1).Where(x => x != "img" && x != "seat" && x != "top" && x != "").SelectMany(x => x.Split(',')).Select(x => x.Trim()).ToList();
+            // slope=20: the beams rise from the column by 20°, slope=-20: they fall; skew=20: turned in plan
+            double Option(string key) { var w = a.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal)); return w == null ? 0 : double.Parse(w.Substring(key.Length + 1), System.Globalization.CultureInfo.InvariantCulture); }
+            double slope = Option("slope"), skew = Option("skew"); var seen = new HashSet<string>();
+            var kinds = a.Skip(1).Where(x => x.IndexOf('=') < 0 && x != "img" && x != "seat" && x != "top" && x != "").SelectMany(x => x.Split(',')).Select(x => x.Trim()).ToList();
             void Say(string s) => Log.Write("PAIR " + s);
             int built = 0, bad = 0, refused = 0, step = 0; bool stop = false; var time = System.Diagnostics.Stopwatch.StartNew();
             string dir = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-pairs"), stopFile = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-stop.txt");
@@ -171,7 +186,7 @@ namespace Ook.Steel.BeamColumn
                                 var x = ctx0 == null ? XYZ.BasisX : c.Web ? ctx0.W : ctx0.D;
                                 for (int i = 0; i < c.Angles.Length; i++)
                                 {
-                                    double f = c.Angles[i] * Math.PI / 180; var d = x * Math.Cos(f) + XYZ.BasisZ.CrossProduct(x) * Math.Sin(f);
+                                    double f = (c.Angles[i] + skew) * Math.PI / 180; var d = (x * Math.Cos(f) + XYZ.BasisZ.CrossProduct(x) * Math.Sin(f) + XYZ.BasisZ * Math.Tan(slope * Math.PI / 180)).Normalize();
                                     var bs = PickBeam(beams, c.Channel ? "channel" : "I", c.Beams[i]);
                                     if (bs == null) { Say($"SKIP {c.Name}: no {(c.Channel ? "channel" : "I")} beam family in the model"); members.Clear(); break; }
                                     if (!bs.IsActive) bs.Activate();
@@ -180,7 +195,7 @@ namespace Ook.Steel.BeamColumn
                                     var b = doc.Create.NewFamilyInstance(Line.CreateBound(from, from + d * U.Ft(2500)), bs, level, StructuralType.Beam);
                                     doc.Regenerate();
                                     // beam tops at one level
-                                    var bb = b.get_BoundingBox(null); ElementTransformUtils.MoveElement(doc, b.Id, XYZ.BasisZ * (from.Z - bb.Max.Z));
+                                    var bb = b.get_BoundingBox(null); ElementTransformUtils.MoveElement(doc, b.Id, XYZ.BasisZ * (from.Z - bb.Max.Z + Math.Max(0, d.Z) * U.Ft(2500)));
                                     members.Add(b);
                                 }
                                 if (members.Count < 2) { t.RollBack(); continue; }
@@ -188,6 +203,9 @@ namespace Ook.Steel.BeamColumn
                                 if (c.Cut) Say($"{c.Name}: the column was drawn to 2500, its steel ends at {U.F(Math.Round(ColumnTop.Height(col, XYZ.BasisZ, at), 1))}");
                                 if (t.Commit() != TransactionStatus.Committed) { Say($"SKIP {c.Name}: Revit refused the members"); continue; }
                             }
+                            if (c.Group.StartsWith("size", StringComparison.Ordinal) || c.Group.StartsWith("edge", StringComparison.Ordinal))
+                                if (!seen.Add(c.Web + string.Join("+", members.Select(e => Ids.Value(e.GetTypeId()))))) { Say($"SKIP {c.Name}: the same sections again"); continue; }
+                            if (slope != 0) c.Name += $" slope {slope}"; if (skew != 0) c.Name += $" skew {skew}";
                             Say($"=== {c.Name}: column {BeamColumnAnalysis.TypeName(members[0])}, beam(s) {string.Join(" + ", members.Skip(1).Select(BeamColumnAnalysis.TypeName))}");
                             foreach (var type in Registry.Types.Values.Where(x => x.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal) && (x is IAllMembers && !x.Kind.StartsWith("BeamColumn.Cap", StringComparison.Ordinal)) == c.Multi))
                             {
@@ -224,6 +242,7 @@ namespace Ook.Steel.BeamColumn
                                     var errs = Flow.Warnings.Where(w => w.Contains("not created")).ToList();
                                     foreach (var w in Flow.Warnings.Except(errs).Distinct()) Say($"NOTE {c.Name} {code}: {w}");
                                     errs.AddRange(SelfTest.Verify(doc, rec, "create"));
+                                    foreach (var o in JointTest.Open(doc, rec, out _)) Say($"OPEN {c.Name} {code}: {o.key}, {o.what}");
                                     if (errs.Count > 0)
                                     {
                                         bad++;

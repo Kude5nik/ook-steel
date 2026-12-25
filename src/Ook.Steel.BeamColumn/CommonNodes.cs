@@ -85,7 +85,7 @@ namespace Ook.Steel.BeamColumn
             {
                 var skip = Shared(doc, side, main, web, ctxs);
                 if (Pair(main, "TwoSidedExtended")) k4.Add(main[0], T("TwoSidedExtended"), skip); else foreach (int i in main) Put(k4, i, skip, "ExtendedEndPlate");
-                foreach (int i in web) Put(k4, i, null, "FlangePlatesWeb");
+                var opposite = Facing(doc, web, ctxs); foreach (int i in web) Put(k4, i, opposite, "FlangePlatesWeb");
                 if (k4.Why != null && web.Any(i => side[i].SlopeDeg > 0.5)) k4.Why += " Take K3: its fin plate also holds a sloped beam.";
             }
 
@@ -153,6 +153,16 @@ namespace Ook.Steel.BeamColumn
             if (Near(z + m.yTop - m.tfTop / 2)) set.Set("skipTop", true);
             if (Near(z + m.yBot + m.tfBot / 2)) set.Set("skipBot", true);
             return set;
+        }
+
+        /// <summary>Two beams at the column web with their flanges at one height: the flange plates of each stand where the column stiffeners of the other would, and
+        /// do their work. Null: no such pair.</summary>
+        static ParamSet Facing(Document doc, List<int> web, IList<Dictionary<IConnectionType, object>> ctxs)
+        {
+            if (web.Count != 2 || !(T("FlangePlatesWeb") is FlangePlates f)) return null;
+            var l = web.Select(i => ctxs[i].TryGetValue(f, out var cx) ? f.ColumnPlates((BeamColumnCtx)cx, AutoSize.Defaults(f, doc, cx)).Where(r => r.OfBeam).ToList() : null).ToList();
+            if (l.Any(x => x == null) || !Between.InPlace(l[0], l[1]) || !Between.InPlace(l[1], l[0])) return null;
+            var set = new ParamSet(); set.Set("stiff", false); set.Set("stiffBy", true); return set;
         }
 
         /// <summary>K5: the picture shows a ridge when both beams fall from the column, no other slopes.</summary>

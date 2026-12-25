@@ -22,13 +22,20 @@ namespace Ook.Steel.Core
         static double _lean; static readonly HashSet<string> _why = new HashSet<string>();
 
         /// <summary>Tilts a column along d by _lean degrees about its foot.</summary>
-        static void Lean(Document doc, Element col, XYZ d)
+        static void Lean(Document doc, Element col, XYZ d, bool flange = true)
         {
             var (mn, mx) = GeoUtil.Extents(col, XYZ.Zero, XYZ.BasisX, XYZ.BasisY, XYZ.BasisZ); var foot = new XYZ((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2]); double h = mx[2] - mn[2];
             var p = col.get_Parameter(BuiltInParameter.SLANTED_COLUMN_TYPE_PARAM); if (p == null || p.IsReadOnly) throw new OokException("this column cannot lean");
             p.Set((int)SlantedOrVerticalColumnType.CT_EndPoint); doc.Regenerate();
             if (!(col.Location is LocationCurve lc)) throw new OokException("the column has no location line");
             lc.Curve = Line.CreateBound(foot, foot + new XYZ(d.X, d.Y, 0).Normalize() * h * Math.Tan(_lean * Math.PI / 180) + XYZ.BasisZ * h); doc.Regenerate();
+            // Revit may turn the section when a column becomes a slanted one: back to the flange toward d
+            try
+            {
+                var s = Section.Read(col); var q = col.get_Parameter(BuiltInParameter.STRUCTURAL_BEND_DIR_ANGLE); var was = (flange ? s.D : s.W).DotProduct(d); Log.Write($"GALLERY leaning column {Ids.Value(col.Id)}: flange side to the lean {was:0.00}");
+                if (Math.Abs(was) < 0.7 && q != null && !q.IsReadOnly) { q.Set(q.AsDouble() + Math.PI / 2); doc.Regenerate(); Log.Write($"GALLERY turned: {(flange ? Section.Read(col).D : Section.Read(col).W).DotProduct(d):0.00}"); }
+            }
+            catch (OokException) { }
         }
 
         sealed class Spot { public string Place, Code; public int Way; public List<Element> M; public IConnectionType Type; public bool Common; }
@@ -99,7 +106,7 @@ namespace Ook.Steel.Core
             using (var tg = new TransactionGroup(doc, "Ook: notices"))
             {
                 tg.Start(); _lean = 0;
-                foreach (var (kind, from) in Columns(doc, new HashSet<ElementId>()))
+                foreach (var (kind, from) in Columns(doc, new HashSet<ElementId>(), true))
                     foreach (var what in new[] { "level", "tube beam", "beside", "short", "steep", "angle", "leans along", "leans sideways" })
                         using (var t = new Transaction(doc, "case"))
                         {
@@ -108,7 +115,7 @@ namespace Ook.Steel.Core
                             {
                                 var zero = Middle(from, out _, out _); var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, from.Id, new XYZ(U.Ft(-200000), U.Ft(-200000), 0)).First()); doc.Regenerate();
                                 XYZ d = XYZ.BasisX, w = XYZ.BasisY; try { var s = Section.Read(col); d = s.D; w = s.W; } catch (OokException) { }
-                                if (what.StartsWith("leans", StringComparison.Ordinal)) { _lean = 8; Lean(doc, col, what == "leans along" ? d : w); _lean = 0; }
+                                if (what.StartsWith("leans", StringComparison.Ordinal)) { _lean = 8; Lean(doc, col, what == "leans along" ? d : w, what == "leans along"); _lean = 0; }
                                 var bb = col.get_BoundingBox(null); var o = (bb.Min + bb.Max) / 2; var dir = d; double near = 0;
                                 if (what == "beside") o += w * U.Ft(400); else if (what == "short") near = U.Ft(700); else if (what == "steep") dir = (d + XYZ.BasisZ * 1.3).Normalize(); else if (what == "angle") dir = Transform.CreateRotation(XYZ.BasisZ, 40 * Math.PI / 180).OfVector(d);
                                 var sym = ibeam; if (what == "tube beam") sym = tube.FirstOrDefault(x => { try { return IsTube(doc, x, o); } catch (Exception) { return false; } }) ?? throw new OokException("no tube beam in the model");
@@ -147,7 +154,7 @@ namespace Ook.Steel.Core
                 .Where(x => x.s != null).OrderBy(x => Math.Abs(x.s.Value.h - 300) + Math.Abs(x.s.Value.b - 150)).FirstOrDefault().Symbol;
         }
 
-        static List<(string kind, Element col)> Columns(Document doc, ICollection<ElementId> busy)
+        static List<(string kind, Element col)> Columns(Document doc, ICollection<ElementId> busy, bool real = false)
         {
             var found = new Dictionary<string, (double off, Element col)>();
             foreach (var e in new FilteredElementCollector(doc).WherePasses(new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming })).WhereElementIsNotElementType().Where(e => Pairs.IsColumn(e) && e.get_Parameter(BuiltInParameter.COLUMN_TOP_ATTACHED_PARAM)?.AsInteger() != 1))
@@ -155,7 +162,7 @@ namespace Ook.Steel.Core
                 string kind; double size;
                 try { var s = Section.Read(e); if (s.Channel || s.Pair != null) continue; kind = s.Box ? "square tube" : "I-column"; size = Math.Abs(U.Mm(s.H) - (s.Box ? 300 : 400)) + Math.Abs(U.Mm(s.B) - (s.Box ? 300 : 400)); }
                 catch (Exception) { try { var c = GeoUtil.Cylinders(e, XYZ.BasisZ); if (c.Count == 0) continue; kind = "round tube"; size = Math.Abs(U.Mm(2 * c.Max(x => x.r)) - 350); } catch (Exception) { continue; } }
-                size += (busy.Contains(e.Id) ? 5000 : 0) + (Pairs.IsVerticalFraming(e) ? 2000 : 0); if (!found.TryGetValue(kind, out var was) || size < was.off) found[kind] = (size, e);
+                size += (busy.Contains(e.Id) ? 5000 : 0) + (Pairs.IsVerticalFraming(e) ? _lean != 0 || real ? 20000 : 2000 : 0); if (!found.TryGetValue(kind, out var was) || size < was.off) found[kind] = (size, e);
             }
             return new[] { "I-column", "square tube", "round tube" }.Where(found.ContainsKey).Select(k => (k, found[k].col)).ToList();
         }

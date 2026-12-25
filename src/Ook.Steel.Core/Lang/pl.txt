@@ -1851,3 +1851,4 @@ Level => Pozioma
 At an angle in plan => Pod kątem w rzucie
 Rising from the column => Wznosząca się od słupa
 Falling from the column => Opadająca od słupa
+The flange plates of the beam on the other side of the column web work as column stiffeners => Nakładki pasów belki po drugiej stronie środnika słupa pełnią rolę żeber słupa

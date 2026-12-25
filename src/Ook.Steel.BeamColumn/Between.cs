@@ -41,6 +41,8 @@ namespace Ook.Steel.BeamColumn
         public List<(double lo, double hi, int side, string code)> Beams = new List<(double, double, int, string)>();
         /// <summary>The column stiffeners of this connection would meet them: its defaults leave them out.</summary>
         public bool NoStiff;
+        /// <summary>Flange plates of a beam on the other side of the web stand where the stiffeners would.</summary>
+        public bool StiffBy;
         /// <summary>Another connection has a cap plate on this column.</summary>
         public bool Capped;
         /// <summary>P1, H1: the beam ends at least this far from the column face, clear of diaphragms and beams beside it; 0: free.</summary>
@@ -51,7 +53,7 @@ namespace Ook.Steel.BeamColumn
         public string NoCap;
 
         internal static Near With(Near n, List<ColumnPlate> more) => new Near
-        { Plates = (n?.Plates ?? new List<ColumnPlate>()).Concat(more).ToList(), Beams = n?.Beams ?? new List<(double, double, int, string)>(), NoStiff = n?.NoStiff == true, Capped = n?.Capped == true };
+        { Plates = (n?.Plates ?? new List<ColumnPlate>()).Concat(more).ToList(), Beams = n?.Beams ?? new List<(double, double, int, string)>(), NoStiff = n?.NoStiff == true, StiffBy = n?.StiffBy == true, Capped = n?.Capped == true };
     }
 
     /// <summary>Connections on the flanges and at the web of one I column share the space between its flanges (Pavel 2026-12-23: the recommended types
@@ -341,9 +343,12 @@ namespace Ook.Steel.BeamColumn
                 own = own.Where(r => !r.OfBeam).ToList();   // its stiffeners on the other side of the web
             }
             if (!(Meets(near, own) is string code)) return (null, null);
-            near.NoStiff = true; Set(near);
-            return (null, $"Built without column stiffeners, they would meet {code}: check the column web and flange by calculation");
+            near.NoStiff = true; near.StiffBy = InPlace(own, near.Plates.Where(r => r.OfBeam).ToList()); Set(near);
+            return (null, near.StiffBy ? null : $"Built without column stiffeners, they would meet {code}: check the column web and flange by calculation");
         }
+
+        /// <summary>Every plate of a has one of b at its height.</summary>
+        internal static bool InPlace(List<ColumnPlate> a, List<ColumnPlate> b) => a.Count > 0 && a.All(x => b.Any(y => Math.Abs((x.Lo + x.Hi) - (y.Lo + y.Hi)) / 2 <= 10));
 
         /// <summary>A beam can lie on the column only when no other beam runs into the side of the column up there: the column is cut down to the
         /// underside of the beam. Null: free.</summary>

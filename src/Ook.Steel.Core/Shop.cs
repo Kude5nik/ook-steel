@@ -208,7 +208,7 @@ namespace Ook.Steel.Core
                         size = $"M{U.F(Mm("d"))}x{U.F(len)}";
                         if (!BlindBolt.Is(fi.Symbol)) FamilyService.Name(fi.Symbol, "EN ISO 4014", Lang.T("Bolt") + " M" + U.F(Mm("d")), fi);
                     }
-                    else if (Probe.IsWeld(fi))
+                    else if (Probe.IsWeld(fi) || Probe.IsRing(fi))
                     {
                         len = Mm("Length"); bool butt = WeldButtFamily.IsButt(fi.Symbol.FamilyName);
                         Place.WeldName(fi, butt, Probe.IsSiteWeld(fi));     // welds of older builds get their names here
@@ -218,7 +218,7 @@ namespace Ook.Steel.Core
                     else if (fi.Location is LocationCurve) size = "L" + (Schedules.Split(ParamNames.Get(fi.Symbol, ParamNames.ProfileName)?.AsString()) ?? Schedules.Split(fi.Symbol.Name) ?? ("", "")).size;     // the length is a column of its own
                     else continue;
                     if (len > 0 && fi.get_Parameter(LengthGuid) is Parameter pl && !pl.IsReadOnly && Math.Abs(pl.AsDouble() - U.Ft(len)) > 1e-6) pl.Set(U.Ft(len));
-                    if (!Probe.IsBolt(fi) && !Probe.IsWeld(fi)) mass = Math.Round(mass, 2);     // as shown in schedules: equal parts share a line, count times mass gives the total
+                    if (!Probe.IsBolt(fi) && !Probe.IsWeld(fi) && !Probe.IsRing(fi)) mass = Math.Round(mass, 2);     // as shown in schedules: equal parts share a line, count times mass gives the total
                     foreach (var g in new[] { MassGuid, TotalGuid }) if (fi.get_Parameter(g) is Parameter pm && !pm.IsReadOnly && Math.Abs(pm.AsDouble() - mass) > 1e-4) pm.Set(mass);
                     Set(fi, SizeGuid, size);
                     if (Probe.IsBolt(fi) && fi.Symbol.get_Parameter(ClassGuid) is Parameter pc && !pc.IsReadOnly && string.IsNullOrEmpty(pc.AsString())) pc.Set(fi.Symbol.LookupParameter(ParamNames.BoltGrade)?.AsString() ?? "");
@@ -305,6 +305,8 @@ namespace Ook.Steel.Core
 
         public static bool IsBolt(Element e) => FamilyService.BoltNames.Contains((e as FamilyInstance)?.Symbol?.FamilyName);
         public static bool IsWeld(Element e) => (e as FamilyInstance)?.Symbol?.FamilyName is string n && (n == FamilyService.WeldName || WeldButtFamily.IsButt(n));
+        /// <summary>Round weld round a tube: a family of its own, with Leg and Length like the straight fillet weld.</summary>
+        public static bool IsRing(Element e) => WeldRingFamily.IsRing((e as FamilyInstance)?.Symbol?.FamilyName);
         public static bool IsPlate(Element e) => FamilyService.PlateNames.Contains((e as FamilyInstance)?.Symbol?.FamilyName);
         public static bool IsSiteWeld(Element e)
         {
@@ -446,6 +448,8 @@ namespace Ook.Steel.Core
             int leg = w.LookupParameter("Leg")?.AsInteger() ?? 6;
             if (len <= 0 || candidates.Count == 0) return null;
             var y = tr.BasisY.Normalize(); var zz = tr.BasisZ.Normalize(); var x = tr.BasisX.Normalize();
+            if (Probe.IsRing(w))   // the tube wall, inside the root of the weld
+                return new FilteredElementCollector(doc, candidates).WherePasses(new ElementIntersectsSolidFilter(Probe.Cube(tr.Origin - x * U.Ft(WeldRingFamily.OriginOut + 2) + zz * U.Ft(Math.Max(1.5, 0.4 * leg)), 1.0))).FirstElementId() is ElementId tube && tube != ElementId.InvalidElementId ? tube : null;
             // butt weld: the other plate edge is on the far side of the seam
             double gap = 0, thk = 0; bool butt = WeldButtFamily.IsButt(w.Symbol.FamilyName);
             if (butt) { gap = U.Mm(w.Symbol.LookupParameter("Gap")?.AsDouble() ?? 0); thk = U.Mm(w.Symbol.LookupParameter("Thickness")?.AsDouble() ?? 0); }
@@ -476,7 +480,7 @@ namespace Ook.Steel.Core
 
             var candidates = members.Concat(parts).Where(e => !Probe.IsBolt(e)).Select(e => e.Id).ToList();
             int unknown = 0;
-            foreach (var w in parts.Where(Probe.IsWeld).Cast<FamilyInstance>())
+            foreach (var w in parts.Where(e => Probe.IsWeld(e) || Probe.IsRing(e)).Cast<FamilyInstance>())
             {
                 if (Probe.IsSiteWeld(w)) continue;
                 var host = w.Host?.Id;
@@ -506,7 +510,7 @@ namespace Ook.Steel.Core
             foreach (var e in parts)
             {
                 string v;
-                if (Probe.IsBolt(e) || (Probe.IsWeld(e) && Probe.IsSiteWeld(e))) { v = ShopParams.Site; nSite++; }
+                if (Probe.IsBolt(e) || ((Probe.IsWeld(e) || Probe.IsRing(e)) && Probe.IsSiteWeld(e))) { v = ShopParams.Site; nSite++; }
                 else if (label.TryGetValue(Find(e.Id), out var l)) { v = l; perMark[l] = perMark.TryGetValue(l, out var n) ? n + 1 : 1; }
                 else { v = ShopParams.Loose; nLoose++; }
                 ShopParams.Set(e, ShopParams.MarkGuid, v);

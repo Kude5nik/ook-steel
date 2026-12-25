@@ -26,25 +26,34 @@ namespace Ook.Steel.Core
                 string code = Registry.Code(r.Kind) ?? r.Kind; if (only != null && !only.Contains(code)) continue;
                 try
                 {
-                    var els = r.Parts.Where(id => !r.Members.Contains(id)).Select(doc.GetElement).OfType<FamilyInstance>().ToList();
-                    var joins = els.Where(e => Probe.IsBolt(e) || Probe.IsWeld(e)).Select(e => (e, bolt: Probe.IsBolt(e), box: e.get_BoundingBox(null), pts: Probe.IsBolt(e) ? null : Points(e))).Where(j => j.box != null).ToList();
-                    var parts = els.Where(e => !Probe.IsBolt(e) && !Probe.IsWeld(e)).Select(e => Read(e, (e.LookupParameter("Ook Part Role")?.AsString() ?? "part")))
-                        .Concat(r.Members.Select((id, i) => doc.GetElement(id) is Element m ? Read(m, i == 0 ? "column" : "beam") : null)).Where(p => p != null).ToList();
-                    for (int i = 0; i < parts.Count; i++)
-                        for (int j = i + 1; j < parts.Count; j++)
-                        {
-                            var a = parts[i]; var b = parts[j]; if (r.Members.Contains(a.E.Id) && r.Members.Contains(b.E.Id) || !Near(a.Box, b.Box, Gap)) continue;
-                            double area = Contact(a, b); if (area < MinArea) continue;
-                            pairs++;
-                            if (joins.Any(q => q.bolt ? Near(q.box, a.Box, 1) && Near(q.box, b.Box, 1) : Touches(q.pts, a) && Touches(q.pts, b))) continue;
-                            no++; string key = code + ": " + string.Join(" + ", new[] { a.Name, b.Name }.OrderBy(x => x, StringComparer.Ordinal));
-                            found[key] = found.TryGetValue(key, out var was) ? (was.n + 1, was.first) : (1, $"{Ids.Value(a.E.Id)} and {Ids.Value(b.E.Id)}, {area:0} mm²");
-                        }
+                    var open = Open(doc, r, out int all); pairs += all; no += open.Count;
+                    foreach (var o in open) found[code + ": " + o.key] = found.TryGetValue(code + ": " + o.key, out var was) ? (was.n + 1, was.first) : (1, o.what);
                 }
                 catch (Exception ex) { Log.Write($"JOINT {code}: {ex.Message}"); }
             }
             foreach (var kv in found.OrderBy(k => k.Key, StringComparer.Ordinal)) Log.Write($"JOINT no weld or bolt, {kv.Key}: {kv.Value.n} times, first {kv.Value.first}");
             Log.Write($"JOINT done: {recs.Count} connections, {pairs} contacts, {no} without a weld or bolt, {watch.Elapsed.TotalSeconds:0} s");
+        }
+
+        /// <summary>Contacts of one connection without a weld or bolt; all: how many contacts there are.</summary>
+        public static List<(string key, string what)> Open(Document doc, ConnectionRecord r, out int all)
+        {
+            var res = new List<(string, string)>(); all = 0;
+            var els = r.Parts.Where(id => !r.Members.Contains(id)).Select(doc.GetElement).OfType<FamilyInstance>().ToList();
+            bool Join(Element e) => Probe.IsBolt(e) || Probe.IsWeld(e) || Probe.IsRing(e);
+            var joins = els.Where(Join).Select(e => (bolt: Probe.IsBolt(e), box: e.get_BoundingBox(null), pts: Probe.IsBolt(e) ? null : Points(e))).Where(j => j.box != null).ToList();
+            var parts = els.Where(e => !Join(e)).Select(e => Read(e, e.get_Parameter(ShopParams.RoleGuid)?.AsString() ?? "part"))
+                .Concat(r.Members.Select((id, i) => doc.GetElement(id) is Element m ? Read(m, i == 0 ? "column" : "beam") : null)).Where(p => p != null).ToList();
+            for (int i = 0; i < parts.Count; i++)
+                for (int j = i + 1; j < parts.Count; j++)
+                {
+                    var a = parts[i]; var b = parts[j]; if (r.Members.Contains(a.E.Id) && r.Members.Contains(b.E.Id) || !Near(a.Box, b.Box, Gap)) continue;
+                    double area = Contact(a, b); if (area < MinArea) continue;
+                    all++;
+                    if (joins.Any(q => q.bolt ? Near(q.box, a.Box, 1) && Near(q.box, b.Box, 1) : Touches(q.pts, a) && Touches(q.pts, b))) continue;
+                    res.Add((string.Join(" + ", new[] { a.Name, b.Name }.OrderBy(x => x, StringComparer.Ordinal)), $"{Ids.Value(a.E.Id)} and {Ids.Value(b.E.Id)}, {area:0} mm²"));
+                }
+            return res;
         }
 
         static Part Read(Element e, string name)
@@ -80,9 +89,10 @@ namespace Ook.Steel.Core
             return sum;
         }
 
-        /// <summary>Points on the edges of a weld, between their ends.</summary>
-        static List<XYZ> Points(Element weld) => GeoUtil.Solids(weld).SelectMany(s => s.Edges.Cast<Edge>()).SelectMany(e => { var c = e.AsCurve(); return new[] { 0.1, 0.3, 0.5, 0.7, 0.9 }.Select(t => c.Evaluate(t, true)); }).ToList();
+        /// <summary>Points on every edge of a weld, between its ends. A part is welded when most points of one edge lie on it: a weld that only passes the end
+        /// of a plate does not count.</summary>
+        static List<List<XYZ>> Points(Element weld) => GeoUtil.Solids(weld).SelectMany(s => s.Edges.Cast<Edge>()).Select(e => e.AsCurve()).Where(c => c.Length > U.Ft(15)).Select(c => new[] { 0.1, 0.3, 0.5, 0.7, 0.9 }.Select(t => c.Evaluate(t, true)).ToList()).ToList();
 
-        static bool Touches(List<XYZ> pts, Part p) => pts.Any(x => p.All.Any(f => f.Project(x) is IntersectionResult r && r.Distance < U.Ft(1.5)));
+        static bool Touches(List<List<XYZ>> edges, Part p) => edges.Any(e => e.Count(x => p.All.Any(f => f.Project(x) is IntersectionResult r && r.Distance < U.Ft(1.5))) >= 3);
     }
 }

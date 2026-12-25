@@ -1851,3 +1851,4 @@ Level => Horizontale
 At an angle in plan => En biais en plan
 Rising from the column => Montante depuis le poteau
 Falling from the column => Descendante depuis le poteau
+The flange plates of the beam on the other side of the column web work as column stiffeners => Les platines de semelle de la poutre de l'autre côté de l'âme du poteau servent de raidisseurs du poteau

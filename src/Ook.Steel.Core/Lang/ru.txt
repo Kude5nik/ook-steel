@@ -1863,3 +1863,4 @@ Level => Горизонтальная
 At an angle in plan => Под углом в плане
 Rising from the column => Вверх от колонны
 Falling from the column => Вниз от колонны
+The flange plates of the beam on the other side of the column web work as column stiffeners => Накладки балки с другой стороны стенки колонны работают как рёбра колонны
