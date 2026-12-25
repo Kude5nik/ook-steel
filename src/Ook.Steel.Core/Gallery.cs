@@ -19,7 +19,7 @@ namespace Ook.Steel.Core
         const int PerLine = 14, Lines = 6;   // six lines of nodes in a strip
         static readonly string[] Ways = { "level", "angle in plan", "rising", "falling" }; static readonly string[] Signs = { "", "<", "/", "\\" };
 
-        static double _lean; static readonly HashSet<string> _why = new HashSet<string>(); static bool _line, _cope, _near, _ribs;
+        static double _lean; static readonly HashSet<string> _why = new HashSet<string>(); static bool _line, _cope, _near, _ribs, _notch, _before;
 
         /// <summary>Tilts a column along d by _lean degrees about its foot.</summary>
         static void Lean(Document doc, Element col, XYZ d, bool flange = true)
@@ -54,7 +54,7 @@ namespace Ook.Steel.Core
             HashSet<string> codes = null; string head = "Ook nodes"; _lean = 0; var words = only.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
             string Word(string key) { var w = words.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal)); if (w != null) words.Remove(w); return w?.Substring(key.Length + 1); }
             if (Word("ways") is string ws) ways = ws.Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            _near = words.Remove("near"); _cope = words.Remove("cope"); _ribs = words.Remove("ribs"); _line = words.Remove("line"); bool fresh = words.Remove("fresh");   // "ribs": two beams at the two flanges, the top of one close under the bottom of the other, each with its own connection
+            _near = words.Remove("near"); _cope = words.Remove("cope"); _notch = words.Remove("colcope"); _before = words.Remove("before"); _ribs = words.Remove("ribs"); _line = words.Remove("line"); bool fresh = words.Remove("fresh");   // "ribs": two beams at the two flanges, the top of one close under the bottom of the other, each with its own connection
             // "line": two sloped beams go through in one line instead of a ridge or valley
             if (Word("types") is string ts) codes = new HashSet<string>(ts.Split(','));
             if (Word("lean") is string ln) _lean = double.Parse(ln, System.Globalization.CultureInfo.InvariantCulture);
@@ -344,8 +344,14 @@ namespace Ook.Steel.Core
                         doc.Regenerate(); foreach (var b in m.Skip(1).OfType<FamilyInstance>()) foreach (var by in m.OfType<FamilyInstance>().Where(x => x.Id != b.Id && !x.GetCopingIds().Contains(b.Id)))
                             try { b.AddCoping(by); doc.Regenerate(); Log.Write($"GALLERY coped {Ids.Value(b.Id)} by {Ids.Value(by.Id)}"); } catch (Exception ex) { Log.Write("GALLERY not coped: " + ex.Message); }
                     }
+                    if (_notch)   // "colcope": the column is coped by the beams
+                    {
+                        doc.Regenerate(); foreach (var b in m.Skip(1).OfType<FamilyInstance>())
+                            try { ((FamilyInstance)m[0]).AddCoping(b); doc.Regenerate(); Log.Write($"GALLERY column {Ids.Value(m[0].Id)} coped by {Ids.Value(b.Id)}"); } catch (Exception ex) { Log.Write("GALLERY column not coped: " + ex.Message); }
+                    }
                     if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the members");
                 }
+                if (_before) Before(doc, m);
                 ids.AddRange(m.Select(e => e.Id)); Flow.Warnings.Clear();
                 if (s.Common)
                 {
@@ -363,6 +369,8 @@ namespace Ook.Steel.Core
                     Flow.Run(doc, s.Type, pair, p, null, s.Type.Title);
                     foreach (var w in Flow.Warnings.Distinct()) Log.Write($"GALLERY note {s.Code} {s.Place} {Ways[s.Way]}: {w}");
                     }
+                    if (_notch && Core.Storage.ConnectionStore.All(doc).FirstOrDefault(r => r.Members.Contains(m[0].Id)) is Core.Storage.ConnectionRecord was)   // rebuilt as by Edit Node: the copings stay away
+                    { Flow.Warnings.Clear(); Flow.Run(doc, s.Type, was.Members.Take(2).Select(doc.GetElement).ToList(), was.Params, was, s.Type.Title); Log.Write($"GALLERY rebuilt {s.Code}, column copings: {((FamilyInstance)m[0]).GetCopingIds().Count}, notes: {string.Join("; ", Flow.Warnings)}"); }
                     if (_ribs) Log.Write($"GALLERY ribs {s.Code} {Ways[s.Way]}: " + string.Join(" + ", Core.Storage.ConnectionStore.All(doc).Where(r => r.Members.Contains(m[0].Id)).Select(r => r.Parts.Count(id => doc.GetElement(id)?.get_Parameter(ShopParams.RoleGuid)?.AsString() == PartRole.Rib))));
                 }
                 // clashes, holes, welds in the air: the same look at the finished parts as in the self test
@@ -371,8 +379,9 @@ namespace Ook.Steel.Core
                     foreach (var e in SelfTest.Verify(doc, rec, "gallery")) Log.Write($"GALLERY BAD {Registry.Code(rec.Kind)} in {s.Code} {s.Place} {Ways[s.Way]}, column {Ids.Value(m[0].Id)}: {e}");
                     foreach (var o in JointTest.Open(doc, rec, out _)) Log.Write($"GALLERY open {Registry.Code(rec.Kind)} in {s.Code} {s.Place} {Ways[s.Way]}: {o.key}, {o.what}");
                 }
+                if (_before) Log.Write($"GALLERY after building {s.Code}, not to be told: " + string.Join("; ", Obstacles.Find(doc, Sets(m))));
                 if (_near) Near(doc, m, $"near {s.Code} {s.Place} {Ways[s.Way]} {(s.M[0] is FamilyInstance fc ? Ids.Value(fc.GetTypeId()).ToString() : "")}");
-                if (_cope)   // what the beams get back when the connection is deleted
+                if (_cope || _notch)   // what the beams get back when the connection is deleted
                     using (var t = new Transaction(doc, "copings back"))
                     {
                         string Copes() => string.Join("; ", m.OfType<FamilyInstance>().Select(b => Ids.Value(b.Id) + " by " + string.Join(",", b.GetCopingIds().Select(Ids.Value)))); SelfTest.Quiet(t); t.Start(); string built = Copes();
@@ -383,6 +392,52 @@ namespace Ook.Steel.Core
                 one.Assimilate();
             }
             return ids;
+        }
+
+        /// <summary>"before": the things people do to members, one after another, and what Obstacles says; every case is rolled back.</summary>
+        static void Before(Document doc, List<Element> m)
+        {
+            var set = new List<IList<Element>> { m }; var col = (FamilyInstance)m[0]; var beam = (FamilyInstance)m[1]; var ln = (Line)((LocationCurve)beam.Location).Curve; var o = ln.GetEndPoint(0); var u = ln.Direction;
+            Log.Write("GALLERY before, clean: " + string.Join("; ", Obstacles.Find(doc, set)));
+            void Case(string what, Action make, bool build = false)
+            {
+                using (var g = new TransactionGroup(doc, "before"))
+                {
+                    g.Start();
+                    try
+                    {
+                        using (var t = new Transaction(doc, "case")) { SelfTest.Quiet(t); t.Start(); make(); if (t.Commit() != TransactionStatus.Committed) throw new OokException("refused"); }
+                        Log.Write($"GALLERY before, {what}: " + string.Join("; ", Obstacles.Find(doc, set)) + (Obstacles.Stop(doc, m[1]) is string s ? " | STOP " + s : ""));
+                        if (build) { var type = Registry.Types["BeamColumn.EndPlate"]; var ctx = type.Analyze(doc, m); Flow.Run(doc, type, m, AutoSize.Defaults(type, doc, ctx), null, type.Title); Log.Write($"GALLERY before, {what}: built"); }
+                    }
+                    catch (Exception ex) { Log.Write($"GALLERY before, {what}: failed, {ex.Message}"); }
+                    g.RollBack();
+                }
+            }
+            Case("pinned", () => { foreach (var e in m) e.Pinned = true; }, true);
+            Case("demolished", () => beam.DemolishedPhaseId = beam.CreatedPhaseId);
+            foreach (double at in new[] { 400.0, 1650 })
+            {
+                Case($"Cut Geometry at {at}", () => { var by = doc.GetElement(ElementTransformUtils.CopyElement(doc, col.Id, u * U.Ft(at)).First()); doc.Regenerate(); SolidSolidCutUtils.AddCutBetweenSolids(doc, beam, by); });
+                Case($"Join Geometry at {at}", () =>
+                {
+                    var c = o + u * U.Ft(at) - XYZ.BasisZ * U.Ft(500); var side = u.CrossProduct(XYZ.BasisZ) * U.Ft(500); var w = Wall.Create(doc, Line.CreateBound(new XYZ(c.X, c.Y, 0) - side, new XYZ(c.X, c.Y, 0) + side), new FilteredElementCollector(doc).OfClass(typeof(Level)).FirstElementId(), true); w.get_Parameter(BuiltInParameter.WALL_USER_HEIGHT_PARAM).Set(U.Ft(8000)); doc.Regenerate();
+                    JoinGeometryUtils.JoinGeometry(doc, beam, w); bool first = JoinGeometryUtils.IsCuttingElementInJoin(doc, beam, w); Log.Write($"GALLERY wall joined, the beam cuts it: {first}, then: " + string.Join("; ", Obstacles.Find(doc, set))); if (first) JoinGeometryUtils.SwitchJoinOrder(doc, beam, w);
+                });
+                Case($"void family at {at}", () =>
+                {
+                    int n = Core.Geometry.Place.WorkPlanes.Count; if (!Core.Geometry.Place.CutByPlane(doc, beam, o + u * U.Ft(at), u, XYZ.BasisZ, false)) throw new OokException("not cut");
+                    Log.Write("GALLERY own cutter, not to be told: " + string.Join("; ", Obstacles.Find(doc, set)));
+                    foreach (var f in InstanceVoidCutUtils.GetCuttingVoidInstances(beam).Select(doc.GetElement).OfType<FamilyInstance>().ToList()) if (f.Symbol.Family.Name.StartsWith("OOK_", StringComparison.Ordinal)) f.Symbol.Family.Name = "Someone's void";
+                });
+                Case($"opening at {at}", () =>
+                {
+                    var c = o + u * U.Ft(at); var v = u.CrossProduct(XYZ.BasisZ).CrossProduct(u).Normalize(); double r = U.Ft(40); var profile = new CurveArray(); var q = new[] { c - u * r - v * r, c + u * r - v * r, c + u * r + v * r, c - u * r + v * r };
+                    for (int i = 0; i < 4; i++) profile.Append(Line.CreateBound(q[i], q[(i + 1) % 4])); doc.Create.NewOpening(beam, profile, Autodesk.Revit.Creation.eRefFace.CenterY);
+                });
+            }
+            Case("joined beam and column", () => JoinGeometryUtils.JoinGeometry(doc, col, beam));
+            Case("Revit steel connection", () => StructuralConnectionHandler.CreateGenericConnection(doc, m.Take(2).Select(e => e.Id).ToList()));
         }
 
         // ---- letters on the ground: strokes on a grid of 2 x 4 ----

@@ -178,11 +178,11 @@ namespace Ook.Steel.BeamColumn
             var axis = Section.AxisOf(col, out var colOrigin, out _);
             c.Up = axis.Z < 0 ? -axis : axis;
             Aligned(col); Aligned(beam);
-            try { c.Col = Section.Read(col); c.ColAxisPt = c.Col.Origin; }
-            catch (OokException ex)
+            var cyl = GeoUtil.Cylinders(col, c.Up);
+            if (cyl.Count == 0 || GeoUtil.FlatSides(col, c.Up))
+                try { c.Col = Section.Read(col); c.ColAxisPt = c.Col.Origin; } catch (OokException ex) when (!(ex is NotReadyException)) { throw new OokException("Column: " + ex.Message); }
+            else
             {
-                var cyl = GeoUtil.Cylinders(col, c.Up);
-                if (cyl.Count == 0 || GeoUtil.SectionFaces(col, c.Up).Any(f => Math.Abs(f.Normal.DotProduct(c.Up)) < 0.01)) throw new OokException("Column: " + ex.Message);
                 c.Round = true;
                 c.ColRadius = U.Mm(cyl[0].r);
                 var inner = cyl.Where(x => x.r < cyl[0].r - U.Ft(0.5)).Select(x => x.r).DefaultIfEmpty(0).Max();
@@ -491,7 +491,8 @@ namespace Ook.Steel.BeamColumn
                 catch (Exception ex) { Log.Write("Coping not given back: " + ex.Message); }
         }
 
-        public static void RestoreBeam(Document doc, ConnectionRecord rec)
+        public static void RestoreBeam(Document doc, ConnectionRecord rec) { RestoreEnd(doc, rec); ColumnCopes.Give(doc, rec); }
+        static void RestoreEnd(Document doc, ConnectionRecord rec)
         {
             ColumnTop.Release(doc, rec);
             if (!rec.State.ContainsKey("end") || rec.Members.Count < 2) return;

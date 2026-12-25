@@ -68,13 +68,15 @@ namespace Ook.Steel.Colors
                 var win = new ColorsWindow(Rows, now, map.Count > 0, can, holder != null && holder.Id != open.Id ? holder.Name : null);
                 win.PickColor = start =>
                 {
-                    using (var dlg = new ColorSelectionDialog())
+                    try
                     {
+                        using var dlg = new ColorSelectionDialog();
                         dlg.OriginalColor = new Color(start.R, start.G, start.B);
                         if (dlg.Show() != ItemSelectionDialogResult.Confirmed) return null;
                         var c = dlg.SelectedColor;
                         return new Rgb(c.Red, c.Green, c.Blue);
                     }
+                    finally { Look.KeepModal(win); }
                 };
                 if (win.ShowDialog() != true) return Result.Cancelled;
                 Apply(doc, win, map, orphans, now != null && now != win.Mode);

@@ -134,7 +134,8 @@ namespace Ook.Steel.BeamColumn
                 ["BeamColumn.RoundExternalRingMulti"] = "C1m", ["BeamColumn.RoundThroughDiaphragmsMulti"] = "C2m", ["BeamColumn.RoundStubSpliceMulti"] = "C3m" })
                 Registry.Codes[kv.Key] = kv.Value;
             BeamColumnCtx One(object ctx) => ctx as BeamColumnCtx ?? (ctx as TwoSidedCtx)?.C1 ?? (ctx as TubeMultiCtx)?.C1;
-            Registry.BeforeBuild = (doc, ctx, rec) => One(ctx) is BeamColumnCtx c && ColumnTop.Free(doc, c, rec);
+            Registry.BeforeBuild = (doc, ctx, rec) => (One(ctx) is BeamColumnCtx c && ColumnTop.Free(doc, c, rec)) |
+                ColumnCopes.Take(doc, doc.GetElement(rec.Members[0]), Registry.Types[rec.Kind] is IAllMembers a ? a.AllMembers(ctx).Skip(1).Select(b => b.Id) : rec.Members.Skip(1), rec);
             Registry.TopShort = (doc, ctx, rec) => One(ctx) is BeamColumnCtx c ? ColumnTop.Short(doc, c, rec) : 0;
             Registry.Lengthen = (doc, ctx, rec, mm) => ColumnTop.Lengthen(doc, One(ctx), rec, mm);
             Registry.OnTop.UnionWith(new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid", "CapRidge" }.Select(k => "BeamColumn." + k));

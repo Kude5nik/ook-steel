@@ -9,7 +9,7 @@ using Ook.Steel.Core.Storage;
 
 namespace Ook.Steel.Core.UI
 {
-    static class Look
+    public static class Look
     {
         /// <summary>Revit's main window (from UIApplication). Process.MainWindowHandle can point to another top-level window, e.g. a pyRevit output window, which hid our dialogs.</summary>
         public static IntPtr RevitHwnd;
@@ -23,7 +23,18 @@ namespace Ook.Steel.Core.UI
         {
             try { var h = Main(); if (h != IntPtr.Zero) new System.Windows.Interop.WindowInteropHelper(w).Owner = h; }
             catch { }
-            FitScreen(w);
+            FitScreen(w); NeverMinimized(w);
+        }
+        const int Style = -16, MinimizeBox = 0x20000;
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr hWnd, int index);
+        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr hWnd, int index, int value);
+        /// <summary>Revit waits while a plugin window is open: a window that is out of sight looks like a hung Revit (Pavel 2026-12-25). No minimize button, and
+        /// whatever minimizes it all the same brings it back.</summary>
+        static void NeverMinimized(Window w)
+        {
+            void Strip() { try { var h = new System.Windows.Interop.WindowInteropHelper(w).Handle; if (h != IntPtr.Zero) SetWindowLong(h, Style, GetWindowLong(h, Style) & ~MinimizeBox); } catch (Exception ex) { Log.Write("Minimize button: " + ex.Message); } }
+            w.SourceInitialized += (s, e) => Strip();
+            w.StateChanged += (s, e) => { if (w.WindowState == WindowState.Minimized) w.Dispatcher.BeginInvoke(new Action(() => { w.WindowState = WindowState.Normal; w.Activate(); })); };
         }
         /// <summary>Never larger than the screen work area (small laptop screens at 125-150 % scaling); content scrolls instead.</summary>
         public static void FitScreen(Window w)

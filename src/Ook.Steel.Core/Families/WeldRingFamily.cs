@@ -76,7 +76,7 @@ namespace Ook.Steel.Core.Families
             {
                 var axis = Section.AxisOf(e, out _, out _);
                 var cyl = GeoUtil.Cylinders(e, axis);
-                if (cyl.Count == 0 || GeoUtil.SectionFaces(e, axis).Any(f => Math.Abs(f.Normal.DotProduct(axis)) < 0.01)) return 0;
+                if (cyl.Count == 0 || GeoUtil.FlatSides(e, axis)) return 0;
                 return Math.Round(U.Mm(2 * cyl[0].r), 1);
             }
             catch (Exception ex) { Log.Write("RoundTubeD: " + ex.Message); return 0; }

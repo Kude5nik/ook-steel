@@ -50,6 +50,7 @@ namespace Ook.Steel.Colors
 
         public ColorsWindow(Func<ColorMode, List<ColorRow>> rowsOf, ColorMode? now, bool coloured, bool canActive = true, string template = null)
         {
+            Look.OwnByRevit(this);   // without an owner it went behind Revit when the colour dialog closed (Pavel 2026-12-25)
             Title = Lang.T("Section Colors"); FontFamily = Font; Width = 860; Height = 700; MinWidth = 640; MinHeight = 480;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             var root = new DockPanel { Margin = new Thickness(12) };

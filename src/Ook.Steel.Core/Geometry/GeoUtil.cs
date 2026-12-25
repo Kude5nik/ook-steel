@@ -77,6 +77,12 @@ namespace Ook.Steel.Core.Geometry
             return mx[0] - mn[0] < U.Ft(4 * PlateEdge) ? new List<FaceInfo>() : plate;
         }
         const double PlateEdge = 60;
+        /// <summary>The member has flat sides along its length (I, box, channel). The short faces of a notch, as a coping leaves them in a round tube, do not count.</summary>
+        public static bool FlatSides(Element e, XYZ axis) => Measure.Of(e, "flat sides " + Measure.Key(axis), () =>
+        {
+            var (mn, mx) = Extents(e, XYZ.Zero, axis, axis, axis);
+            return SectionFaces(e, axis).Any(f => Math.Abs(f.Normal.DotProduct(axis)) < 0.01 && Along(f.Face, f.ToWorld, axis) > (mx[0] - mn[0]) / 2);
+        });
         /// <summary>Length of a face along a direction.</summary>
         internal static double Along(Face f, Transform tr, XYZ axis)
         {

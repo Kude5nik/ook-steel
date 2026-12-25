@@ -174,7 +174,7 @@ namespace Ook.Steel.Core
         /// <summary>One column and one beam: the types that suit them, then the sizes.</summary>
         static Result CreateOne(Document doc, string title, List<IConnectionType> list, List<Element> members, Highlight mark)
         {
-            CheckGroups(doc, members);
+            CheckGroups(doc, members); if (!Obstacles.Ask(doc, new[] { members })) return Result.Cancelled;
             var ctxs = new Dictionary<IConnectionType, object>();
             var reasons = new Dictionary<IConnectionType, string>(); var refused = new List<OokException>();
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -246,6 +246,7 @@ namespace Ook.Steel.Core
 
         static Result CreateManyInner(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, int already, Highlight mark)
         {
+            if (!Obstacles.Ask(doc, sets)) return Result.Cancelled;
             // which subtype fits which place
             var ctxs = new Dictionary<IConnectionType, Dictionary<int, object>>();
             var reasons = new Dictionary<IConnectionType, string>();
@@ -470,7 +471,7 @@ namespace Ook.Steel.Core
         {
             var oldOnes = new HashSet<string>();
             int n = sets.Count; var picks = new Pick[n]; bool asked = false; var look = new HashSet<int>();
-            CheckGroups(doc, sets.SelectMany(m => m));
+            CheckGroups(doc, sets.SelectMany(m => m)); if (!Obstacles.Ask(doc, sets)) return Result.Cancelled;
         analyse:
             sets = sets.Select(m => (IList<Element>)m.Select(e => doc.GetElement(e.Id)).ToList()).ToList();
             var keys = sets.Select(m => Pairs.Key(m[0].Id, m[1].Id)).ToList();
@@ -716,6 +717,7 @@ namespace Ook.Steel.Core
             foreach (var m in members)
                 if (doc.GetElement(m.GroupId) is Group g && g.GroupType != null && g.GroupType.Groups.Size > 1)
                     throw new OokException("A selected member is in a model group that is placed more than once. Revit lets members of such a group be trimmed only in the group editor, for all copies at once. Ungroup it (Modify, Ungroup) or duplicate its group type for this place, then build the connection.");
+            foreach (var m in members) if (Obstacles.Stop(doc, m) is string why) throw new OokException(why);
         }
 
         /// <summary>Builds (or rebuilds when old != null) one connection as a single undo step.</summary>

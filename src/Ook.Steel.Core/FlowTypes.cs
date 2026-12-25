@@ -49,7 +49,7 @@ namespace Ook.Steel.Core
         /// A place where something fails stays as it was.</summary>
         static Result PlaceReady(Document doc, ReadyType ready, Highlight mark, List<IList<Element>> selected = null)
         {
-            var type = ready.Type;
+            var type = ready.Type; if (!Obstacles.Ask(doc, ready.Places.SelectMany(p => p.members))) return Result.Cancelled;
             if (ready.Places.Count == 1 && type.Slots.Count == 1 && !type.ByHand)
             {
                 var m = ready.Places[0].members[0]; if (NodeTypes.Trouble(doc, type.Slots[0], m, out var p) is string why) throw new OokException(why);

@@ -18,6 +18,8 @@ namespace Ook.Steel.Core.UI
         /// <param name="owner">the plugin window it is shown from (else Revit's main window)</param>
         public static void Info(string text, string title = null, Window owner = null) => Show(text, title, false, owner);
         public static void Error(string text, string title = null, Window owner = null) => Show(text, title, true, owner);
+        /// <summary>A question with one way to go on: true when that button is pressed, false for Cancel and Esc.</summary>
+        public static bool Ask(string text, string yes, string title = null, Window owner = null) => Show(text, title, false, owner, yes);
 
         static FrameworkElement Badge(bool error, double size)
         {
@@ -31,9 +33,9 @@ namespace Ook.Steel.Core.UI
         /// <summary>Developer commands: messages go to the log only, nobody is there to press OK.</summary>
         public static bool Silent;
 
-        static void Show(string text, string title, bool error, Window owner)
+        static bool Show(string text, string title, bool error, Window owner, string yes = null)
         {
-            if (Silent) { Log.Write("Message: " + (text ?? "").Replace("\n", " ")); return; }
+            if (Silent) { Log.Write("Message: " + (text ?? "").Replace("\n", " ")); return true; }
             try
             {
                 var w = new Window { Title = title ?? "Ook", FontFamily = Look.Font, Width = 480, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
@@ -45,17 +47,26 @@ namespace Ook.Steel.Core.UI
                 var tb = new TextBox { Text = text ?? "", IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap,
                     FontSize = 13, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(200, SystemParameters.WorkArea.Height - 200) };
                 row.Children.Add(tb);
-                var ok = new Button { Content = "OK", Padding = new Thickness(22, 4, 22, 4), IsDefault = true, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 4, 16, 14) };
+                var ok = new Button { Content = yes == null ? "OK" : Lang.T("Cancel"), Padding = new Thickness(22, 4, 22, 4), IsDefault = true, IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 4, 16, 14) };
                 ok.Click += (s, e) => w.Close();
-                var root = new StackPanel(); root.Children.Add(row); root.Children.Add(ok);
+                bool go = yes == null; var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+                if (yes != null)
+                {
+                    var y = new Button { Content = Lang.T(yes), Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(16, 4, 0, 14) };
+                    y.Click += (s, e) => { go = true; w.Close(); }; buttons.Children.Add(y);
+                }
+                buttons.Children.Add(ok);
+                var root = new StackPanel(); root.Children.Add(row); root.Children.Add(buttons);
                 w.Content = root;
                 w.Loaded += (s, e) => ok.Focus();
-                w.ShowDialog();
+                w.ShowDialog(); return go;
             }
             catch (Exception ex)
             {
                 Log.Write("Message window: " + ex.Message);
-                Autodesk.Revit.UI.TaskDialog.Show(title ?? "Ook", text);
+                if (yes == null) { Autodesk.Revit.UI.TaskDialog.Show(title ?? "Ook", text); return true; }
+                var td = new Autodesk.Revit.UI.TaskDialog(title ?? "Ook") { MainContent = text, CommonButtons = Autodesk.Revit.UI.TaskDialogCommonButtons.Cancel };
+                td.AddCommandLink(Autodesk.Revit.UI.TaskDialogCommandLinkId.CommandLink1, Lang.T(yes)); return td.Show() == Autodesk.Revit.UI.TaskDialogResult.CommandLink1;
             }
         }
 
