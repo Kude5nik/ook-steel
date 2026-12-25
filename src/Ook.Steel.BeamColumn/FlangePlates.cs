@@ -94,7 +94,7 @@ namespace Ook.Steel.BeamColumn
             return (w, beam, x0, lo < 3 ? 0 : lo, hi < 3 ? 0 : hi);
         }
         /// <summary>R4w: plate width at its end: the beam flange, or what the bolts need.</summary>
-        static double EndWidth(BeamColumnCtx c, ParamSet p) => Math.Max(Math.Round(Bf(c)), U.Ceil5(p.D("fg") + 2 * 1.5 * Detailing.D0(FBolt(p))));
+        static double EndWidth(BeamColumnCtx c, ParamSet p) => Math.Max(Math.Round(Bf(c)), U.Ceil5(p.D("fg") + 2 * Detailing.Cut * Detailing.D0(FBolt(p))));
         static int FBolt(ParamSet p) => int.TryParse(p.S("fbolt", "M20").TrimStart('M', 'М'), out var d) ? d : 20;
 
         /// <summary>Middle of the beam web on the column face, along ColA (mm).</summary>
@@ -109,6 +109,8 @@ namespace Ook.Steel.BeamColumn
             double Gauge(int x) => Math.Max(U.Ceil5(2.4 * Detailing.D0(x)), U.Ceil5(2 * (c.tw / 2 + c.r + BeamColumnAnalysis.Dims(c, x).e / 2 + 2)));
             int d = BeamColumnAnalysis.DefaultBolt(Math.Max(c.hb, 200), c.BoltSizes, x => bf >= Gauge(x) + 2 * Detailing.Cut * Detailing.D0(x) ? double.MaxValue : 0);
             double g = Gauge(d);
+            // the heads or nuts inside the beam need room for the socket beside the web fin plate, where the flange is wide enough for it
+            if (!WeldedPl) { double free = U.Ceil5(2 * (c.tw / 2 + p.D("tp") + Erection.WrenchRadius(BeamColumnAnalysis.Dims(c, d).e * Math.Sqrt(3) / 2) + 1)); if (bf >= free + 2 * Detailing.Cut * Detailing.D0(d)) g = Math.Max(g, free); }
             double tf = Math.Max(c.tfTop, c.tfBot);
             p["fbolt"] = "M" + d; p.Set("fg", g); p.Set("frows", c.hb >= 500 ? 4 : c.hb >= 300 ? 3 : 2);
             p.Set("fp", Detailing.DefaultPitch(d, Math.Min(c.tfTop, c.tfBot))); p.Set("feb", Detailing.DefaultEdge(d, Math.Min(c.tfTop, c.tfBot))); p.Set("fe1", Detailing.DefaultEdge(d));

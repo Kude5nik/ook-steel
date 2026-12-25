@@ -857,6 +857,9 @@ namespace Ook.Steel.BeamColumn
             // haunch flange to the diaphragm edge (outer side), web to the beam (stub) flange along the beam, both sides
             if (c.Node.Bot != null) TubeDiaphragm.FlangeToDiaphragm(doc, c, c.Node.Bot, yD, -Up, pr, fl, fh, root, tfv, site, rec, notes);
             int kw = HaunchLeg(p);
+            if (fla != null)
+                try { HaunchedEndPlate.FlangeToBeam(doc, c.Beam, B + Uv * U.Ft(fl - webC), Uv, -Up, Nx, fh - fl, (int)Detailing.DefaultLeg(tf, Stub ? tf : c.tfBot), false, rec); }
+                catch (Exception ex) { Log.Write("Haunch flange to the beam: " + ex.Message); notes.Add(ex.Message); }
             if (web != null && fla != null) HaunchedEndPlate.WebToFlange(doc, web, C, B, Nx, Uv, tw / 2, kw * hw / Lh + 1, kw, false, rec, notes);
             foreach (var sd in new[] { -1, 1 })
             {

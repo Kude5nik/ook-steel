@@ -165,6 +165,11 @@ namespace Ook.Steel.BeamColumn
                 catch (Exception ex) { Log.Write("Haunch web to flange weld: " + ex.Message); notes.Add(ex.Message); }
         }
 
+        /// <summary>The far end of the haunch flange to the beam flange: a fillet from the root B. The square end of the flange leans over the root, so the weld
+        /// runs a little into it (allowed in SelfTest, Toe).</summary>
+        internal static void FlangeToBeam(Document doc, Element beam, XYZ start, XYZ dir, XYZ down, XYZ away, double width, int leg, bool site, ConnectionRecord rec) =>
+            rec.Parts.Add(Place.Weld(doc, beam, start, dir, down, away, width, leg, site).Id);
+
         protected override void BuildExtra(Document doc, BeamColumnCtx c, BeamColumnCtx c0, ParamSet p, ConnectionRecord rec, FamilyInstance plate, List<string> notes)
         {
             double tp = p.D("tp"), hH = p.D("hH"), Lh = p.D("Lh"), tfH = p.D("tfH"), twH = p.D("twH"), tst = p.D("tst");
@@ -218,7 +223,7 @@ namespace Ook.Steel.BeamColumn
                     var side = Uv * U.Ft(-HalfL(c) - webC); var (g, t) = Seam(tanA, tfH);
                     var seam = g < 1 ? null : Place.WeldButt(doc, plate, C + side, Uv, Nx, -Up, bH, g, t, site, true); if (seam != null) rec.Parts.Add(seam.Id);
                     // at the far end, on the beam flange; the haunch flange is not wider than it
-                    rec.Parts.Add(Place.Weld(doc, c.Beam, B + side, Uv, Vd, Ub, bH, kff, site).Id);
+                    FlangeToBeam(doc, c.Beam, B + side, Uv, Vd, Ub, bH, kff, site, rec);
                 }
                 catch (Exception ex) { Log.Write("Haunch flange weld: " + ex.Message); notes.Add(ex.Message); }
             if (p.B("stiff"))
