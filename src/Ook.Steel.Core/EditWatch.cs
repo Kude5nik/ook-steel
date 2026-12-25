@@ -46,7 +46,7 @@ namespace Ook.Steel.Core
             Log.Write("Edit watch started");
         }
 
-        static void Closing(object s, DocumentClosingEventArgs e) { try { if (Id(e.Document) == _model) Reset(null); Geometry.Native.Release(); } catch (Exception ex) { Log.Write("Edit watch: " + ex.Message); } }
+        static void Closing(object s, DocumentClosingEventArgs e) { try { NodeViews.Closed(e.Document); if (Id(e.Document) == _model) Reset(null); Geometry.Native.Release(); } catch (Exception ex) { Log.Write("Edit watch: " + ex.Message); } }
         static void Activated(object s, Autodesk.Revit.UI.Events.ViewActivatedEventArgs e) { try { if (_model != null && e.Document != null && Id(e.Document) != _model) Reset(null); } catch { } }
         static string Id(Document doc) => doc.PathName + "|" + doc.Title;
 

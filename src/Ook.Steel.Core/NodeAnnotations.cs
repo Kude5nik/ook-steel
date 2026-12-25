@@ -42,14 +42,16 @@ namespace Ook.Steel.Core
             public XYZ At(double x, double y) => O + X * x + Y * y;
         }
 
+        static readonly HashSet<string> _tried = new HashSet<string>();
         /// <summary>Loads the break line family. OUTSIDE a transaction.</summary>
         public static void Ensure(Document doc)
         {
-            if (FamilyService.Find(doc, new[] { BreakFamily }) != null) return;
+            // a project with the break line of an older build gets the present one, once per session (Pavel 2026-12-25)
+            var have = FamilyService.Find(doc, new[] { BreakFamily }); if (have != null && (BreakLineFix.IsNew(have) || !_tried.Add(doc.PathName + "|" + doc.Title))) return;
             try
             {
                 var path = FamilyService.ExtractResource("BreakLine.rfa", BreakFamily + ".rfa");
-                using (var t = new Transaction(doc, "Load break line")) { t.Start(); doc.LoadFamily(path, out _); t.Commit(); }
+                using (var t = new Transaction(doc, "Load break line")) { t.Start(); if (have == null) doc.LoadFamily(path, out _); else doc.LoadFamily(path, new BreakLineFix.Overwrite(), out _); t.Commit(); }
             }
             catch (Exception ex) { Log.Write("Break line family: " + ex.Message); }
         }
@@ -186,7 +188,7 @@ namespace Ook.Steel.Core
                     }
                 }
             }
-            Gaps(f, members, chains);
+            Gaps(f, members, chains); Sections(f, members, chains);
             NoBoltAxes = noRef > 0;
             if (hidden > 0) Log.Write($"Dimensions in '{f.V.Name}': {hidden} part(s) hidden behind a member are left out");
             if (noRef > 0) Log.Write($"Dimensions in '{f.V.Name}': {noRef} bolt(s) without a centre reference");
@@ -198,8 +200,11 @@ namespace Ook.Steel.Core
             {
                 bool high = c.Vertical ? c.Mid >= (f.X0 + f.X1) / 2 : c.Mid >= (f.Y0 + f.Y1) / 2;
                 if (!rows.TryGetValue((c.Vertical, high), out var used)) rows[(c.Vertical, high)] = used = new List<List<(double, double)>>();
-                double pad = 4 * text * f.Paper, a = c.Spots[0].At - pad, b = c.Spots.Last().At + pad;
-                int k = 0; while (k < used.Count && used[k].Any(u => u.a < b && a < u.b)) k++;
+                // chains that only meet at their ends stand in one row (Pavel 2026-12-25); a number written beyond the end needs its place
+                double touch = U.Ft(0.5), a = c.Spots[0].At, b = c.Spots.Last().At, first = c.Spots[1].At - a, last = b - c.Spots[c.Spots.Count - 2].At;
+                if (c.Spots.Count > 2 && Beyond(f, c, first, false, text)) a -= Room(first, text, f);
+                if (Beyond(f, c, last, true, text)) b += Room(last, text, f);
+                int k = 0; while (k < used.Count && used[k].Any(u => u.a < b - touch && a + touch < u.b)) k++;
                 if (k == used.Count) used.Add(new List<(double, double)>());
                 double off = FirstRow * f.Paper + k * pitch, at = c.Vertical ? high ? f.X1 + off : f.X0 - off : high ? f.Y1 + off : f.Y0 - off;
                 var line = c.Vertical ? Line.CreateBound(f.At(at, c.Spots[0].At), f.At(at, c.Spots.Last().At)) : Line.CreateBound(f.At(c.Spots[0].At, at), f.At(c.Spots.Last().At, at));
@@ -306,14 +311,52 @@ namespace Ook.Steel.Core
             return res;
         }
 
+        static double Width(double v, double text, Frame f) => (Math.Round(U.Mm(v)).ToString().Length * 0.75 + 0.8) * text * f.Paper;
+        /// <summary>What a number written beyond the end of its chain takes there.</summary>
+        static double Room(double v, double text, Frame f) => Width(v, text, f) * 1.15;
+        /// <summary>The number of the first or last segment is wider than it and is written beyond the end of the chain: not where a section mark of the
+        /// neighbouring view stands, at the edge of the picture (then it goes one line further out).</summary>
+        static bool Beyond(Frame f, Chain c, double v, bool atEnd, double text)
+        {
+            if (Width(v, text, f) <= v) return false; const double mark = 8;     // mm on paper
+            double end = atEnd ? c.Spots.Last().At + Room(v, text, f) : c.Spots[0].At - Room(v, text, f);
+            return atEnd ? end < (c.Vertical ? f.Y1 : f.X1) - mark * f.Paper : end > (c.Vertical ? f.Y0 : f.X0) + mark * f.Paper;
+        }
+
+        /// <summary>Overall height and width of a beam or a column that the view shows cut across, once per section (Pavel 2026-12-25: no web and flange
+        /// thicknesses, they come with the section).</summary>
+        static void Sections(Frame f, List<Element> members, List<Chain> chains)
+        {
+            var seen = new HashSet<string>();
+            foreach (var m in members)
+                try
+                {
+                    var axis = Section.AxisOf(m, out _, out _); if (axis == null || Math.Abs(axis.Normalize().DotProduct(f.Look)) < 0.9995) continue;
+                    var (mn, mx) = GeoUtil.Extents(m, f.V.Origin, f.Look, f.X, f.Y); if (mn[0] > -U.Ft(1) || mx[0] < U.Ft(1)) continue;      // it does not cross the cutting plane
+                    double ox = f.V.Origin.DotProduct(f.X) - f.O.DotProduct(f.X), oy = f.V.Origin.DotProduct(f.Y) - f.O.DotProduct(f.Y);
+                    var faces = GeoUtil.PlanarFaces(m).Where(q => q.Ref != null).ToList();
+                    foreach (bool vertical in new[] { true, false })
+                    {
+                        var a = vertical ? f.Y : f.X; double At(XYZ p) => vertical ? f.Py(p) : f.Px(p);
+                        var sides = faces.Where(q => GeoUtil.Parallel(q.Normal, a)).Select(q => new Spot { At = At(q.Origin), Ref = q.Ref }).OrderBy(s => s.At).ToList();
+                        if (sides.Count < 2) continue;
+                        var row = new List<Spot> { sides[0], sides.Last() }; double size = row[1].At - row[0].At, whole = vertical ? mx[2] - mn[2] : mx[1] - mn[1];
+                        // a cope or a turned section: these faces are not the outside of the section
+                        if (size < U.Ft(20) || Math.Abs(size - whole) > U.Ft(1) || !seen.Add(m.GetTypeId() + "|" + Math.Round(U.Mm(size)))) continue;
+                        chains.Add(new Chain { Spots = row, Vertical = vertical, Rank = 1, Mid = vertical ? (mn[1] + mx[1]) / 2 + ox : (mn[2] + mx[2]) / 2 + oy });
+                    }
+                }
+                catch (Exception ex) { Log.Write($"Section size of {Ids.Value(m.Id)}: {ex.Message}"); }
+        }
+
         /// <summary>Numbers wider than their segment go outside: at the ends beyond the last mark, inside the chain one line further out.</summary>
         static void Spread(Dimension d, Chain c, Frame f, double text)
         {
             var along = c.Vertical ? f.Y : f.X; var outward = c.Vertical ? -f.X : f.Y;                    // text of vertical dimensions stands to the left of the line
-            double Width(double v) => (Math.Round(U.Mm(v)).ToString().Length * 0.75 + 0.8) * text * f.Paper;
+            double Width(double v) => NodeAnnotations.Width(v, text, f); double up = 1.3 * text * f.Paper;
             if (d.NumberOfSegments == 0)
             {
-                double v = d.Value ?? 0; if (Width(v) > v && d.IsTextPositionAdjustable()) d.TextPosition += along * (v / 2 + Width(v) * 0.6);
+                double v = d.Value ?? 0; if (Width(v) > v && d.IsTextPositionAdjustable()) d.TextPosition += Beyond(f, c, v, true, text) ? along * (v / 2 + Width(v) * 0.6) : outward * up;
                 return;
             }
             var segs = d.Segments.Cast<DimensionSegment>().OrderBy(s => s.Origin.DotProduct(along)).ToList();
@@ -321,7 +364,7 @@ namespace Ook.Steel.Core
             {
                 double v = segs[i].Value ?? 0; if (Width(v) <= v || !segs[i].IsTextPositionAdjustable()) continue;
                 double w = v / 2 + Width(v) * 0.6;
-                segs[i].TextPosition += i == 0 ? -along * w : i == segs.Count - 1 ? along * w : outward * (1.3 * text * f.Paper);
+                segs[i].TextPosition += i == 0 && Beyond(f, c, v, false, text) ? -along * w : i == segs.Count - 1 && Beyond(f, c, v, true, text) ? along * w : outward * up;
             }
         }
     }

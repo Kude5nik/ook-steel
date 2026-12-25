@@ -316,24 +316,48 @@ namespace Ook.Steel.Core
 
         // ---------- views ----------
 
-        static ViewSection NewSection(Document doc, ElementId type, Box b, string side)
+        /// <summary>The marks of neighbouring sections would meet in the corners of the node (Pavel 2026-12-25): each ends this much short of the corner, mm on
+        /// paper. Revit gives no access to the ends of a mark, but it takes them from the width with which the section is made; the crop is widened
+        /// afterwards. MarksTest compares the ways.</summary>
+        internal static double MarkShort = 9;
+        /// <summary>0: Top is made looking down; 1: with the opposite "up" and turned round the plumb line; 2: looking up and turned over. Where its number stands.</summary>
+        internal static int TopWay;
+
+        static ViewSection NewSection(Document doc, ElementId type, Box b, string side, int scale)
         {
-            var (look, up) = Sight(b, side);
-            var v = NewSection(doc, type, b, look, up);
+            var (look, up) = Sight(b, side); var v = Aimed(doc, type, b, side, look, up, MarkShort * scale);
+            if (MarkShort > 0)
+                try { Crop(v, b); }
+                catch (Exception ex) { Log.Write("Node views: crop not widened: " + ex.Message); doc.Delete(v.Id); v = Aimed(doc, type, b, side, look, up, 0); }
+            return v;
+        }
+
+        static ViewSection Aimed(Document doc, ElementId type, Box b, string side, XYZ look, XYZ up, double shorter)
+        {
+            if (side == "Top" && TopWay > 0)
+            {
+                var w = NewSection(doc, type, b, TopWay == 1 ? look : -look, TopWay == 1 ? -up : up, shorter); doc.Regenerate();
+                // the mark (not the view) is the element that can be turned
+                var mark = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Viewers).WhereElementIsNotElementType().FirstOrDefault(e => e.Name == w.Name);
+                if (mark != null) ElementTransformUtils.RotateElement(doc, mark.Id, Line.CreateUnbound(b.Center, TopWay == 1 ? look : up), Math.PI);
+                doc.Regenerate(); Log.Write($"Top, way {TopWay}: mark {(mark == null ? "not found" : "turned")}, looks {w.ViewDirection}, up {w.UpDirection}");
+                return w;
+            }
+            var v = NewSection(doc, type, b, look, up, shorter);
             doc.Regenerate();
             // Revit 2022 turns a section that looks straight down by 180° (Self Test v89: Top came out with up = -N).
             // Ask for the opposite "up" then, so the view ends up the way the ViewCube shows it.
             if (v.UpDirection.DotProduct(up) < 0)
             {
                 doc.Delete(v.Id);
-                v = NewSection(doc, type, b, look, -up);
+                v = NewSection(doc, type, b, look, -up, shorter);
                 doc.Regenerate();
                 if (v.UpDirection.DotProduct(up) < 0) Log.Write($"Node view {side}: Revit keeps the view turned, up {v.UpDirection}");
             }
             return v;
         }
 
-        static ViewSection NewSection(Document doc, ElementId type, Box b, XYZ look, XYZ up)
+        static ViewSection NewSection(Document doc, ElementId type, Box b, XYZ look, XYZ up, double shorter)
         {
             // Revit: BasisZ = direction of sight, BasisY = up; the right hand of the screen is look × up
             var t = Transform.Identity; t.Origin = b.Center; t.BasisZ = look; t.BasisY = up; t.BasisX = up.CrossProduct(look);
@@ -343,6 +367,7 @@ namespace Ook.Steel.Core
                 var d = c - t.Origin; var v = new[] { d.DotProduct(t.BasisX), d.DotProduct(t.BasisY), d.DotProduct(t.BasisZ) };
                 for (int i = 0; i < 3; i++) { lo[i] = Math.Min(lo[i], v[i]); hi[i] = Math.Max(hi[i], v[i]); }
             }
+            double less = Math.Min(U.Ft(shorter), (hi[0] - lo[0]) * 0.2); lo[0] += less; hi[0] -= less;
             return ViewSection.CreateSection(doc, type, new BoundingBoxXYZ { Transform = t, Min = new XYZ(lo[0], lo[1], lo[2]), Max = new XYZ(hi[0], hi[1], hi[2]) });
         }
 
@@ -364,11 +389,16 @@ namespace Ook.Steel.Core
             if (depth.Min() < -m * 0.75 || depth.Min() > m) return false; // cutting plane inside the parts or far in front of them
             var far = v.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
             if (far != null && !far.IsReadOnly) far.Set(depth.Max());
+            Crop(v, b);
+            return true;
+        }
+
+        static void Crop(ViewSection v, Box b)
+        {
             var cb = v.CropBox; var inv = cb.Transform.Inverse;
             var pts = b.Corners().Select(inv.OfPoint).ToList();
             cb.Min = new XYZ(pts.Min(p => p.X), pts.Min(p => p.Y), cb.Min.Z); cb.Max = new XYZ(pts.Max(p => p.X), pts.Max(p => p.Y), cb.Max.Z);
             v.CropBox = cb;
-            return true;
         }
 
         static void Dress(View v, int scale)
@@ -376,6 +406,9 @@ namespace Ook.Steel.Core
             v.ViewTemplateId = ElementId.InvalidElementId; // a template of the view type would fix scale and detail level
             v.Scale = scale;
             v.DetailLevel = ViewDetailLevel.Fine;
+            // the reference planes of our own parts and the levels are of no use here; the section marks stay, they get their numbers on the sheet (Pavel 2026-12-25)
+            foreach (var c in new[] { BuiltInCategory.OST_CLines, BuiltInCategory.OST_Levels })
+                try { var id = new ElementId(c); if (v.CanCategoryBeHidden(id) && !v.GetCategoryHidden(id)) v.SetCategoryHidden(id, true); } catch (Exception ex) { Log.Write($"Node views: {c} stays visible: {ex.Message}"); }
         }
 
         /// <summary>For tests: stands for the open view.</summary>
@@ -590,30 +623,40 @@ namespace Ook.Steel.Core
                 old = Annotate(doc, new List<Made> { m }, null);
                 if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit did not accept the dimensions.");
             }
-            if (m.Dims) LastDimType.Set(((DimensionType)doc.GetElement(typeKey)).Name);
+            if (m.Dims) { LastDimType.Set(((DimensionType)doc.GetElement(typeKey)).Name); _asked.Add(Key(doc)); }
             if (old) Msg.Info(Lang.T(OldBolts), null, owner);
             else if (m.Dims && NodeAnnotations.Made == 0) Msg.Info(Lang.T("There is nothing to dimension in this view: no bolted plates or angles are seen square to it."), null, owner);
+            else if (!Flow.Quiet) Msg.Toast(m.Dims ? Lang.T("Dimensions") + ": " + NodeAnnotations.Made + ", " + ((DimensionType)doc.GetElement(typeKey)).Name : Lang.T("The dimensions are removed"));
         }
 
-        /// <summary>Ribbon button "Dimensions" (Pavel 2026-12-23): the type is asked at the first run and when the project has none of the types used
-        /// before; afterwards the open view is dimensioned at once with the last one.</summary>
+        /// <summary>Files in which the type was chosen since they were opened.</summary>
+        static readonly HashSet<string> _asked = new HashSet<string>();
+        static string Key(Document doc) => doc.PathName + "|" + doc.Title;
+        /// <summary>The file is being closed: the next time the type is asked again.</summary>
+        internal static void Closed(Document doc) => _asked.Remove(Key(doc));
+
+        /// <summary>Ribbon button "Dimensions" (Pavel 2026-12-23): the type is asked at the first use after every opening of a file (2026-12-25), the last
+        /// one is marked; afterwards the open view is dimensioned at once with the last one.</summary>
         public static Result DimensionsCommand(UIApplication uiapp)
         {
             var doc = uiapp.ActiveUIDocument.Document;
             try
             {
                 Open(doc); var types = NodeAnnotations.Types(doc); if (types.Count == 0) throw new OokException("The project has no linear dimension type.");
-                var key = LastDimType.Of(types)?.UniqueId;
+                var key = _asked.Contains(Key(doc)) ? LastDimType.Of(types)?.UniqueId : null;
                 if (key == null)
                 {
                     key = AskType(doc, types); if (key == null) return Result.Cancelled;
                 }
-                SetDimensions(doc, key, null);
+                SetDimensions(doc, key, null); Redraw(uiapp);
                 return Result.Succeeded;
             }
             catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
             catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); return Result.Failed; }
         }
+
+        /// <summary>A view that is worked in on a sheet is not always drawn again by itself.</summary>
+        static void Redraw(UIApplication ui) { try { ui.ActiveUIDocument.RefreshActiveView(); } catch (Exception ex) { Log.Write("Redraw: " + ex.Message); } }
 
         static string AskType(Document doc, List<DimensionType> types)
         {
@@ -630,8 +673,8 @@ namespace Ook.Steel.Core
             {
                 var types = NodeAnnotations.Types(doc); if (types.Count == 0) throw new OokException("The project has no linear dimension type.");
                 var key = AskType(doc, types); if (key == null) return Result.Cancelled;
-                LastDimType.Set(doc.GetElement(key).Name);
-                if (Opened(doc) != null) SetDimensions(doc, key, null);
+                LastDimType.Set(doc.GetElement(key).Name); _asked.Add(Key(doc));
+                if (Opened(doc) != null) { SetDimensions(doc, key, null); Redraw(uiapp); }
                 return Result.Succeeded;
             }
             catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
@@ -723,7 +766,7 @@ namespace Ook.Steel.Core
                 else
                 {
                     if (v != null) { doc.Delete(v.Id); res.Remade.Add(name + " " + letter); }
-                    v = NewSection(doc, type, box, side);
+                    v = NewSection(doc, type, box, side, o.Scale);
                     v.ViewTemplateId = ElementId.InvalidElementId; // before the display style: a template would lock it
                     v.Name = name + " " + letter;
                     v.DisplayStyle = DisplayStyle.HLR;
