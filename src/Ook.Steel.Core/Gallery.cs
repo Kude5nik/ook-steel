@@ -72,7 +72,7 @@ namespace Ook.Steel.Core
                     using (var win = new ProgressWindow(100, "Ook node types"))
                         foreach (var (kind, col) in columns)
                         {
-                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-300000), 0), ways); var spots = Choose(doc, configs).Where(s => codes == null || codes.Contains(s.Code)).ToList(); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + Signs[s.Way] + "." + s.Place)));
+                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-300000), 0), ways); var spots = Choose(doc, configs, codes).Where(s => codes == null || codes.Contains(s.Code)).ToList(); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + Signs[s.Way] + "." + s.Place)));
                             int n = 0; Log.Write($"GALLERY count {kind}: " + string.Join(", ", spots.GroupBy(s => s.Place + " " + Ways[s.Way]).Select(g => g.Key + " " + g.Count())));
                             foreach (var s in spots)
                             {
@@ -157,7 +157,7 @@ namespace Ook.Steel.Core
         static List<(string kind, Element col)> Columns(Document doc, ICollection<ElementId> busy, bool real = false)
         {
             var found = new Dictionary<string, (double off, Element col)>();
-            foreach (var e in new FilteredElementCollector(doc).WherePasses(new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming })).WhereElementIsNotElementType().Where(e => Pairs.IsColumn(e) && e.get_Parameter(BuiltInParameter.COLUMN_TOP_ATTACHED_PARAM)?.AsInteger() != 1))
+            foreach (var e in new FilteredElementCollector(doc).WherePasses(new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming })).WhereElementIsNotElementType().Where(e => Pairs.IsColumn(e) && e.get_Parameter(BuiltInParameter.COLUMN_TOP_ATTACHED_PARAM)?.AsInteger() != 1 && (e.Location is not LocationCurve lc || Math.Abs((lc.Curve.GetEndPoint(1) - lc.Curve.GetEndPoint(0)).Normalize().Z) > 0.99996)))
             {
                 string kind; double size;
                 try { var s = Section.Read(e); if (s.Channel || s.Pair != null) continue; kind = s.Box ? "square tube" : "I-column"; size = Math.Abs(U.Mm(s.H) - (s.Box ? 300 : 400)) + Math.Abs(U.Mm(s.B) - (s.Box ? 300 : 400)); }
@@ -240,10 +240,10 @@ namespace Ook.Steel.Core
         }
 
         // ---- which type where ----
-        static List<Spot> Choose(Document doc, List<Config> configs)
+        static List<Spot> Choose(Document doc, List<Config> configs, HashSet<string> codes)
         {
             var res = new List<Spot>();
-            foreach (var type in Registry.Types.Values.Where(t => t.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal)))
+            foreach (var type in Registry.Types.Values.Where(t => t.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal) && codes?.Contains(Registry.Code(t.Kind) ?? "") != false))
                 foreach (var place in new[] { "middle", "top" }) foreach (int way in new[] { 0, 1, 2, 3 })
                 {
                     // as few beams as the type needs; the nodes for several beams get all of them
