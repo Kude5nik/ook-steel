@@ -19,7 +19,7 @@ namespace Ook.Steel.Core
         const int PerLine = 14, Lines = 6;   // six lines of nodes in a strip
         static readonly string[] Ways = { "level", "angle in plan", "rising", "falling" }; static readonly string[] Signs = { "", "<", "/", "\\" };
 
-        static double _lean; static readonly HashSet<string> _why = new HashSet<string>(); static bool _line, _cope;
+        static double _lean; static readonly HashSet<string> _why = new HashSet<string>(); static bool _line, _cope, _near;
 
         /// <summary>Tilts a column along d by _lean degrees about its foot.</summary>
         static void Lean(Document doc, Element col, XYZ d, bool flange = true)
@@ -45,6 +45,7 @@ namespace Ook.Steel.Core
         {
             if (arg?.Trim() == "views") { Views(ui); return; }
             if (arg?.Trim() == "notice") { Notices(ui); return; }
+            if (arg?.Trim() == "closed") { AfterClosing(ui); return; }
             var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; Log.Write("GALLERY in " + doc.Title); if (doc.Title.IndexOf("test", StringComparison.OrdinalIgnoreCase) < 0) { Log.Write("GALLERY only in a test model"); return; }   // never into a real project
             bool quiet = Flow.Quiet, batch = Flow.Batch; int done = 0; var failed = new List<string>(); ElementId view = null; var views = new List<ElementId>();
             // "Gallery ways=1,3": only these positions; "Gallery round": only this kind of column
@@ -53,7 +54,7 @@ namespace Ook.Steel.Core
             HashSet<string> codes = null; string head = "Ook nodes"; _lean = 0; var words = only.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
             string Word(string key) { var w = words.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal)); if (w != null) words.Remove(w); return w?.Substring(key.Length + 1); }
             if (Word("ways") is string ws) ways = ws.Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            _cope = words.Remove("cope"); _line = words.Remove("line");   // "line": two sloped beams go through in one line instead of a ridge or valley
+            _near = words.Remove("near"); _cope = words.Remove("cope"); _line = words.Remove("line");   // "line": two sloped beams go through in one line instead of a ridge or valley
             if (Word("types") is string ts) codes = new HashSet<string>(ts.Split(','));
             if (Word("lean") is string ln) _lean = double.Parse(ln, System.Globalization.CultureInfo.InvariantCulture);
             if (Word("name") is string nm) head = nm + " " + head;
@@ -95,6 +96,16 @@ namespace Ook.Steel.Core
             try { if (view != null) uidoc.ActiveView = (View)doc.GetElement(view); } catch (Exception ex) { Log.Write("GALLERY view: " + ex.Message); }
             foreach (var id in views) Shoot(doc, id);
             Log.Write("GALLERY pictures done");
+        }
+
+        /// <summary>"Gallery closed": another model is read and closed, then the open one is read again (Pavel's friend 2026-12-25: every button failed after a file was closed).</summary>
+        static void AfterClosing(UIApplication ui)
+        {
+            var doc = ui.ActiveUIDocument.Document; int first = Core.Storage.ConnectionStore.All(doc).Count;
+            var other = ui.Application.NewProjectDocument(UnitSystem.Metric); int there = Core.Storage.ConnectionStore.All(other).Count; other.Close(false);
+            string old; try { old = doc.Equals(other).ToString(); } catch (Exception ex) { old = ex.GetType().Name + ": " + ex.Message; }
+            Log.Write($"GALLERY closed: comparing with a closed model gives: {old}");
+            try { Log.Write($"GALLERY closed: connections before {first}, in the other model {there}, after closing it {Core.Storage.ConnectionStore.All(doc).Count}"); } catch (Exception ex) { Log.Write("GALLERY BAD closed: " + ex); }
         }
 
         /// <summary>"Gallery notice": members no type is made for, and what the user is told then. Everything is rolled back.</summary>
@@ -196,7 +207,8 @@ namespace Ook.Steel.Core
                 }
                 bool round = false; try { Section.Read(from); } catch (Exception) { round = true; }
                 XYZ Turned(XYZ a, double deg) => Transform.CreateRotation(XYZ.BasisZ, deg * Math.PI / 180).OfVector(a);
-                foreach (var place in new[] { "middle", "top" })
+                if (_line) foreach (int way in new[] { 2, 3 }) { double q = way == 2 ? Slope : -Slope; Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, -q) }); }
+                foreach (var place in _line ? new string[0] : new[] { "middle", "top" })
                 {
                     Make(place, 0, (d, w) => new[] { (d, 0.0, 0, 0.0) }); Make(place, 0, (d, w) => new[] { (w, 0.0, 0, 0.0) });
                     Make(place, 0, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0) }); Make(place, 0, (d, w) => new[] { (w, 0.0, 0, 0.0), (-w, 0.0, 0, 0.0) });
@@ -219,13 +231,16 @@ namespace Ook.Steel.Core
                         Make(place, way, (d, w) => new[] { (d, 0.0, 0, q), (-d, 0.0, 0, q), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
                     }
                 }
+                if (!_line)
+                {
                 Make("top", 0, (d, w) => new[] { (d, 0.0, 2, 0.0) }); Make("top", 0, (d, w) => new[] { (d, 0.0, 1, 0.0) }); Make("top", 0, (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0) });
                 Make("top", 0, (d, w) => new[] { (d, 0.0, 2, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) }); Make("top", 0, (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
                 foreach (int way in new[] { 2, 3 })
                 {
                     double q = way == 2 ? Slope : -Slope;
-                    Make("top", way, (d, w) => new[] { (d, 0.0, 2, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, _line ? -q : q) });
+                    Make("top", way, (d, w) => new[] { (d, 0.0, 2, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, q) });
                     Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, q), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
+                }
                 }
                 if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the sample members");
             }
@@ -320,6 +335,7 @@ namespace Ook.Steel.Core
                     foreach (var e in SelfTest.Verify(doc, rec, "gallery")) Log.Write($"GALLERY BAD {Registry.Code(rec.Kind)} in {s.Code} {s.Place} {Ways[s.Way]}, column {Ids.Value(m[0].Id)}: {e}");
                     foreach (var o in JointTest.Open(doc, rec, out _)) Log.Write($"GALLERY open {Registry.Code(rec.Kind)} in {s.Code} {s.Place} {Ways[s.Way]}: {o.key}, {o.what}");
                 }
+                if (_near) Near(doc, m, $"near {s.Code} {s.Place} {Ways[s.Way]} {(s.M[0] is FamilyInstance fc ? Ids.Value(fc.GetTypeId()).ToString() : "")}");
                 if (_cope)   // what the beams get back when the connection is deleted
                     using (var t = new Transaction(doc, "copings back"))
                     {
@@ -402,6 +418,29 @@ namespace Ook.Steel.Core
                 o.SetViewsAndSheets(new List<ElementId> { view }); doc.ExportImage(o);
             }
             catch (Exception ex) { Log.Write("GALLERY picture: " + ex.Message); }
+        }
+
+        /// <summary>"near": a picture of every node straight from the side of its first beam.</summary>
+        static void Near(Document doc, List<Element> m, string name)
+        {
+            using (var tg = new TransactionGroup(doc, "near"))
+            {
+                tg.Start(); View3D v = null;
+                using (var t = new Transaction(doc, "near"))
+                {
+                    SelfTest.Quiet(t); t.Start(); XYZ lo = null, hi = null;
+                    foreach (var b in Core.Storage.ConnectionStore.All(doc).Where(r => r.Members.Contains(m[0].Id)).SelectMany(r => r.Parts).Select(id => doc.GetElement(id)?.get_BoundingBox(null)).Where(b => b != null))
+                    {
+                        lo = lo == null ? b.Min : new XYZ(Math.Min(lo.X, b.Min.X), Math.Min(lo.Y, b.Min.Y), Math.Min(lo.Z, b.Min.Z)); hi = hi == null ? b.Max : new XYZ(Math.Max(hi.X, b.Max.X), Math.Max(hi.Y, b.Max.Y), Math.Max(hi.Z, b.Max.Z));
+                    }
+                    v = View3D.CreateIsometric(doc, new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(x => x.ViewFamily == ViewFamily.ThreeDimensional).Id);
+                    v.ViewTemplateId = ElementId.InvalidElementId; v.Name = name; v.DetailLevel = ViewDetailLevel.Fine; v.DisplayStyle = DisplayStyle.HLR; v.Scale = 5;
+                    var e = new XYZ(1, 1, 1) * U.Ft(150); v.SetSectionBox(new BoundingBoxXYZ { Min = lo - e, Max = hi + e });
+                    var d = ((Line)((LocationCurve)m[1].Location).Curve).Direction; var look = XYZ.BasisZ.CrossProduct(new XYZ(d.X, d.Y, 0)).Normalize();
+                    v.SetOrientation(new ViewOrientation3D((lo + hi) / 2 - look * 20, XYZ.BasisZ, look)); SelfTest.Paint?.Invoke(doc, v); t.Commit();
+                }
+                Shoot(doc, v.Id); tg.RollBack();
+            }
         }
 
         static ElementId Look(Document doc, List<ElementId> made, string title = ViewName)

@@ -713,3 +713,4 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - P3, P3w, H3 at a sloped beam: the outer edge of the rib under the seat is upright (his blue line).
 - "The referenced object is not valid" (his friend's window, 21:27): one cause found by reading, not proven by his log: `ConnectionStore` compared the open model with one that was closed before (`IsRead`, `Closed`).
 - Gallery: words `line` (two top beams in one line) and `cope` (beams coped with Revit first; the log shows the copings after building and after deleting).
+- Run in Revit 2027: 26 nodes on an I column, 12 on a square tube, 22 on a round tube (all beams coped before), T3 and T7 in one line on the three columns: no overlaps, copings back after deleting. `Gallery closed` repeats the fault of the friend: comparing with a closed model throws, v133 goes on (462 connections before and after). Word `near`: a side picture of every node.
