@@ -258,10 +258,13 @@ namespace Ook.Steel.Core.UI
         /// <summary>A part of the picture that is there only while the ticks <paramref name="key"/> are set (or, with !, not set).</summary>
         public Sketch When(string key, bool drawn, Action<Sketch> draw) => Repeat(key, 0, 1, drawn ? 1 : 0, false, (s, _) => draw(s));
 
+        static readonly HashSet<string> WeldKeys = new HashSet<string> { "kj", "kr", "krc", "seK", "capK", "capSK" };
+
         /// <summary>A copy with the bolt rows redrawn for the numbers now typed (count(key) = null: as drawn). Counts above 12 are drawn as 12.</summary>
         public Sketch WithCounts(Func<string, int?> count)
         {
-            if (_groups.Count == 0 || count == null) return this;
+            if (count == null) return this; bool bare = count("welds") == 0;   // tick "Build welds" off: no welds in the picture
+            if (_groups.Count == 0 && !bare) return this;
             var items = new List<Item>(_items); var dims = new List<Dim>(_dims);
             var redo = new List<(Group g, int n)>();
             foreach (var g in _groups)
@@ -271,11 +274,92 @@ namespace Ook.Steel.Core.UI
                 items.RemoveAll(g.Items.Contains); dims.RemoveAll(g.Dims.Contains);
                 redo.Add((g, Math.Min(12, n.Value)));
             }
-            if (redo.Count == 0) return this;
-            var fresh = new Sketch { _fixed = _fixed, _fx0 = _fx0, _fx1 = _fx1, _fy0 = _fy0, _fy1 = _fy1 };
+            if (redo.Count == 0 && !bare) return this;
+            var fresh = new Sketch { _fixed = _fixed, _wide = _wide, _fx0 = _fx0, _fx1 = _fx1, _fy0 = _fy0, _fy1 = _fy1 };
             fresh._items.AddRange(items); fresh._dims.AddRange(dims);
             foreach (var (g, n) in redo) fresh.DrawGroup(g, n);
+            if (bare)
+            {
+                fresh._items.RemoveAll(i => !i.Member && i.C.Css == Ink.Css);
+                fresh._dims.RemoveAll(d => d.Key.StartsWith("kf", StringComparison.Ordinal) || WeldKeys.Contains(d.Key));
+            }
             return fresh;
+        }
+
+        // ---- column wide, beam short (Pavel 2026-12-25): the pictures are drawn with a narrow column and the beam up to the edge ----
+        double[] _wide;   // lo, hi: the column between its flanges, stretched by add; from rigid on x is drawn at the scale k; end: the beam is cut there; dx: centred
+        Sketch _laid; int _laidOf;
+
+        /// <summary>The column is stretched between lo and hi (its flanges and what stands on them keep their size) by up to <paramref name="most"/>, the
+        /// beam is cut a little beyond the connection. Call it when the parts are drawn; parts added later follow.</summary>
+        public Sketch Wide(double lo, double hi, double rigid, double most = 62)
+        {
+            const double limit = W - 6, least = 0.8;
+            // the room to the right that each part and label needs
+            var need = _items.Where(i => !i.Member).Select(i => (x: i.X2, more: 4.0)).ToList();
+            foreach (var d in _dims) need.Add(d.Leader ? (Math.Max(d.X1, d.Lx), d.Lx >= d.X1 ? 48.0 : 4) : d.X1 == d.X2 ? (d.X1, 56.0) : (Math.Max(d.X1, d.X2), 6.0));
+            need = need.Where(n => n.x > rigid).ToList();
+            double add = most, k = 1;
+            for (; add > 0; add -= 2)
+            {
+                k = need.Count == 0 ? 1 : Math.Min(1, need.Min(n => (limit - n.more - rigid - add) / (n.x - rigid)));
+                if (k >= least) break;
+            }
+            if (add <= 0) { add = 0; k = 1; }
+            double X(double x) => x <= rigid ? x + add : rigid + add + (x - rigid) * k;
+            double end = Math.Min(W, Math.Max(X(rigid) + 60, need.Count == 0 ? 0 : need.Max(n => X(n.x) + Math.Min(n.more, 46)) + 6));
+            // the picture starts where its left end is (a column at 0, a wall at 12)
+            double left = Math.Max(0, Math.Min(_items.Min(i => i.X1), _dims.Count == 0 ? W : _dims.Min(d => Math.Min(d.X1, d.X2))));
+            _wide = new[] { lo, hi, add, rigid, k, end, (W - end - left) / 2 }; _laid = null; return this;
+        }
+
+        /// <summary>The picture as it is shown.</summary>
+        Sketch Laid()
+        {
+            if (_wide == null) return this; if (_laid != null && _laidOf == _items.Count + _dims.Count) return _laid;
+            double lo = _wide[0], hi = _wide[1], add = _wide[2], rigid = _wide[3], k = _wide[4], end = _wide[5], dx = _wide[6];
+            double X(double x) => x <= lo ? x : x < hi ? x + add * (x - lo) / (hi - lo) : x <= rigid ? x + add : rigid + add + (x - rigid) * k;
+            var res = new Sketch { _fixed = _fixed, OneImage = OneImage };
+            foreach (var i in _items)
+            {
+                var n = new Item { Kind = i.Kind, Y1 = i.Y1, Y2 = i.Y2, R = i.R, Sw = i.Sw, C = i.C, FillC = i.FillC, Fill = i.Fill, Dashed = i.Dashed, Member = i.Member, FillA = i.FillA };
+                if (i.Kind == K.Dot) { double c = X((i.X1 + i.X2) / 2) + dx; n.X1 = c - i.R; n.X2 = c + i.R; res._items.Add(n); continue; }
+                n.X1 = X(i.X1); n.X2 = X(i.X2);
+                if (i.Pts != null)
+                {
+                    var pts = (double[])i.Pts.Clone(); for (int j = 0; j < pts.Length; j += 2) pts[j] = X(pts[j]);
+                    if (i.Member) pts = Cut(pts, end); if (pts.Length < 6) continue;
+                    for (int j = 0; j < pts.Length; j += 2) pts[j] += dx;
+                    n.Pts = pts; n.X1 = Enumerable.Range(0, pts.Length / 2).Min(j => pts[2 * j]); n.X2 = Enumerable.Range(0, pts.Length / 2).Max(j => pts[2 * j]); res._items.Add(n); continue;
+                }
+                if (i.Member && n.X2 > end)
+                {
+                    if (n.X1 >= end) continue;
+                    if (i.Kind == K.Line) { double y = (n.Y2 - n.Y1) * (n.X2 - end) / (n.X2 - n.X1); if (i.R > 0) n.Y2 -= y; else n.Y1 += y; }
+                    n.X2 = end;
+                }
+                n.X1 += dx; n.X2 += dx; res._items.Add(n);
+            }
+            foreach (var d in _dims)
+            {
+                double x1 = X(d.X1) + dx, x2 = X(d.X2) + dx;
+                res._dims.Add(new Dim { X1 = x1, Y1 = d.Y1, X2 = x2, Y2 = d.Y2, Ex1 = X(d.Ex1) + dx, Ey1 = d.Ey1, Ex2 = X(d.Ex2) + dx, Ey2 = d.Ey2, Ly = d.Ly, Out = d.Out, Key = d.Key, Label = d.Label, Ext = d.Ext, Leader = d.Leader,
+                    Lx = d.Leader || d.Out > 0 || d.X1 == d.X2 ? x2 + d.Lx - d.X2 : (x1 + x2) / 2 });
+            }
+            _laidOf = _items.Count + _dims.Count; return _laid = res;
+        }
+
+        /// <summary>The part of a polygon left of x = end.</summary>
+        static double[] Cut(double[] p, double end)
+        {
+            var res = new List<double>(); int n = p.Length / 2;
+            for (int j = 0; j < n; j++)
+            {
+                double ax = p[2 * j], ay = p[2 * j + 1], bx = p[2 * ((j + 1) % n)], by = p[2 * ((j + 1) % n) + 1];
+                if (ax <= end) { res.Add(ax); res.Add(ay); }
+                if (ax <= end != bx <= end) { res.Add(end); res.Add(ay + (by - ay) * (end - ax) / (bx - ax)); }
+            }
+            return res.ToArray();
         }
 
         // ---- zoom window: connection parts + the column, with a margin, at the picture's aspect ratio ----
@@ -385,6 +469,7 @@ namespace Ook.Steel.Core.UI
         /// <summary>Labels that still touch each other or leave the picture (picture sheets check this; 0 = fine), and sizes left out.</summary>
         public (int touching, int leftOut) LabelProblems(string active, Func<string, string> value)
         {
+            if (_wide != null) return Laid().LabelProblems(active, value);
             var l = Labels(active, value); int bad = 0;
             for (int i = 0; i < l.Count; i++)
             {
@@ -398,6 +483,7 @@ namespace Ook.Steel.Core.UI
         static string F(double v) { var s = v.ToString("0.##", CultureInfo.InvariantCulture); return s == "-0" ? "0" : s; }
         public string ToSvg(double width, string active = null, Func<string, string> value = null)
         {
+            if (_wide != null) return Laid().ToSvg(width, active, value);
             var (vx, vy, k) = View();
             double sw = Math.Min(k, 1.4);
             var sb = new StringBuilder();
@@ -480,6 +566,7 @@ namespace Ook.Steel.Core.UI
 
         public FrameworkElement ToElement(double width, string active = null, Func<string, string> value = null)
         {
+            if (_wide != null) return Laid().ToElement(width, active, value);
             if (OneImage) return AsImage(width);
             var (vx, vy, k) = View();
             double sw = Math.Min(k, 1.4);

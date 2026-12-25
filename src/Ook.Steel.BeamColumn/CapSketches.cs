@@ -266,14 +266,14 @@ public static class CapSketches
         void Bm(double x0, double x1) => s.Mem(x0, top, x1 - x0, bot - top, b).MemLine(x0, top + 8, x1, top + 8, b).MemLine(x0, bot - 8, x1, bot - 8, b);
         double e0 = joined ? 11 : 6; if (two) { Bm(0, m - e0); Bm(m + e0, 330); } else Bm(n == 2 ? l - end : 0, 330);
         s.Rect(l - c, bot, r - l + 2 * c, 12, P, true).Weld(l, u, -6, 6).Weld(r, u, 6, 6);
-        foreach (var x in new[] { l, r - tf }) s.Rect(x, top + 8, tf, bot - top - 16, P, true);
+        s.When("stiff", true, z => { foreach (var x in new[] { l, r - tf }) z.Rect(x, top + 8, tf, bot - top - 16, P, true); z.Tag(l + tf / 2, 80, 70, 70, "ts", "ts"); });
         double a1 = r - tf - 27, a2 = r + 27, a3 = a2 + 28;
         if (!tube) foreach (var x in new[] { a1, 2 * m - a1 }) s.BoltV(x, bot - 8, u, 3.5);
         if (tube || rigid) foreach (var x in new[] { a2, 2 * m - a2 }) s.BoltV(x, bot - 8, u, 3.5);
         if (tube && rigid)
         {
             foreach (var x in new[] { a3, 2 * m - a3 }) s.BoltV(x, bot - 8, u, 3.5);
-            s.Tri(l, u, l - c + 5, u, l, u + 60, P).Tri(r, u, r + c - 5, u, r, u + 60, P).DimV(20, u, u + 60, "hg", "hg", l).DimH(a2, a3, 24, "p1", "p1", bot - 12);
+            s.When("gus", true, z => z.Tri(l, u, l - c + 5, u, l, u + 60, P).Tri(r, u, r + c - 5, u, r, u + 60, P).DimV(20, u, u + 60, "hg", "hg", l)).DimH(a2, a3, 24, "p1", "p1", bot - 12);
         }
         if (!tube) s.DimH(a1, r - tf, 24, "ai", "a1", bot - 12);
         if (tube || rigid) s.DimH(r, a2, tube && rigid ? 24 : 24, "ao", "a2", bot - 12);
@@ -286,16 +286,17 @@ public static class CapSketches
         }
         else if (two) s.DimH(m - 6, m + 6, 24, "gap", "g", top);
         if (n == 2 || rigid) s.DimH(l - end, l, 24, "be", "u", n == 2 ? top : bot);
-        s.Tag(l + tf / 2, 80, 70, 70, "ts", "ts").Tag(r + 3, u + 4, 262, 160, "kf", "kf1");
+        s.Tag(r + 3, u + 4, 262, 160, "kf", "kf1");
 
         var q = Sketch.Plain().Mem(l, u, r - l, 220 - u, k);
         if (tube) q.MemLine(l + 7, u, l + 7, 220, k, true).MemLine(r - 7, u, r - 7, 220, k, true); else q.MemLine(m - 3, u, m - 3, 220, k, true).MemLine(m + 3, u, m + 3, 220, k, true);
         Across(q, m, top, bot, 90, 8);
         q.Rect(l - 16, bot, r - l + 32, 12, P, true).Weld(l, u, -6, 6).Weld(r, u, 6, 6);
-        q.Rect(m - 43, top + 8, 39, bot - top - 16, P, true).Rect(m + 4, top + 8, 39, bot - top - 16, P, true).Solid(m - 7, top + 14, 3, bot - top - 28, I).Solid(m + 4, top + 14, 3, bot - top - 28, I);
+        q.When("stiff", true, z => z.Rect(m - 43, top + 8, 39, bot - top - 16, P, true).Rect(m + 4, top + 8, 39, bot - top - 16, P, true).Solid(m - 7, top + 14, 3, bot - top - 28, I).Solid(m + 4, top + 14, 3, bot - top - 28, I)
+            .Tag(m + 6, 70, 250, 60, "kfs", "kf2"));
         foreach (var x in new[] { m - 27, m + 27 }) q.BoltV(x, bot - 8, u, 3.5);
-        if (rigid && tube) q.Rect(m - 4, u, 8, 60, P, true).Tag(m, u + 45, 250, 190, "tg", "tg");
-        q.DimH(m - 27, m + 27, 24, "g", "p2", bot - 12).DimH(r, r + 16, 212, "oy", "c2", u).Tag(m + 6, 70, 250, 60, "kfs", "kf2");
+        if (rigid && tube) q.When("gus", true, z => z.Rect(m - 4, u, 8, 60, P, true).Tag(m, u + 45, 250, 190, "tg", "tg"));
+        q.DimH(m - 27, m + 27, 24, "g", "p2", bot - 12).DimH(r, r + 16, 212, "oy", "c2", u);
         var list = new List<(string, Sketch)> { ("Side", s), ("Across the beam", q) };
         if (joined)
         {
@@ -391,7 +392,7 @@ public static class CapSketches
     {
         bool Is(string k) => kind.StartsWith("BeamColumn." + k, StringComparison.Ordinal);
         string view = Is("FinPlate") || Is("AngleCleats") ? "Front" : "Side"; if (Is("SeatAngles")) return views;   // the leg of the top angle takes the height of the picture
-        var (l, r, beam, over) = view == "Front" ? (0.0, 45.0, 40.0, 16.0) : Is("EndPlateFull") ? (20, 50, 30, 6) : Is("EndPlateTube") ? (0, 50, 20, 4) : Is("EndPlate") ? (20, 50, 20, 4) : Is("BearingSeat") ? (0, 40, 30, 10) : (0.0, 40.0, 40.0, 8.0);
+        var (l, r, beam, over) = view == "Front" ? (0.0, 45.0, 40.0, 16.0) : Is("EndPlateFull") ? (0, 50, 30, 6) : Is("EndPlateTube") ? (0, 50, 20, 4) : Is("EndPlate") ? (0, 50, 20, 4) : Is("BearingSeat") ? (0, 40, 30, 10) : (0.0, 40.0, 40.0, 8.0);
         var s = views.FirstOrDefault(v => v.Item1 == view).Item2; if (s == null) return views;
         void Clear(Sketch q, double y) => q.MemPoly(new[] { l - 2, -2, r + 1.5, -2, r + 1.5, y, l - 2, y }, Sketch.Background, Sketch.Background);
         s.When("cap&!capF", false, q => { Clear(q, over); q.Rect(l == 0 ? 0 : l - 8, over, r + 8 - (l == 0 ? 0 : l - 8), 7, P, true); });

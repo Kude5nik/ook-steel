@@ -17,16 +17,17 @@ else if (args.Length > 1 && args[1] == "sizes")
     string Val(string k) => test.TryGetValue(k, out var v) ? v : k.StartsWith("k") ? "10" : k.StartsWith("t") ? "12" : "147.5";
     int bad = 0;
     foreach (var (n, v, sk0) in DimSheet.All())
-        foreach (int rows in new[] { 0, 1, 2, 6 })
+        foreach (int rows in new[] { 0, 1, 2, 6, -1 })
         {
-            var sk = rows == 0 ? sk0 : sk0.WithCounts(k => rows);
+            // -1: the ticks turned round
+            var sk = rows == 0 ? sk0 : rows < 0 ? sk0.WithCounts(k => new[] { "stiff", "top", "welds", "gus", "erection", "taper" }.Contains(k) ? 0 : k == "ribs" || k == "fc" ? 1 : (int?)null) : sk0.WithCounts(k => rows);
             foreach (var act in new string[] { null }.Concat(sk.DimKeys))
             {
                 var (t, o) = sk.LabelProblems(act, Val);
                 if (t > 0 || (o > 0 && rows == 0 && act == null)) System.Console.WriteLine($"{n} {v} rows {rows} active {act}: touching {t}, sizes left out {o}");
                 if (t > 0) bad++;
             }
-            if (rows == 0) sb.Append($"<figure>{sk.ToSvg(520, sk.DimKeys.FirstOrDefault(), Val)}<figcaption>{n} {v}</figcaption></figure>\n");
+            if (rows == 0 || rows < 0) sb.Append($"<figure>{sk.ToSvg(520, sk.DimKeys.FirstOrDefault(), Val)}<figcaption>{n} {v}{(rows < 0 ? " off" : "")}</figcaption></figure>\n");
         }
     System.Console.WriteLine($"label problems: {bad}"); if (bad > 0) System.Environment.ExitCode = 1;
 }
