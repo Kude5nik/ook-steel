@@ -8,11 +8,39 @@ Only detailing is checked. The strength of a connection depends on the forces in
 
 ## Install
 
-1. Install [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases), version 6.5.5 or newer.
-2. In Revit open the tab **pyRevit** and click the title **pyRevit ▾** under the first panel: more buttons open. Press **Extensions**, paste `https://github.com/SemkoPaulo/OokSteel.git` into **Git URL** and press **Add and install**.
-3. Revit loads the buttons. They are on the **Ook** tab.
+По-русски, с картинками: [docs/INSTALL.ru.md](docs/INSTALL.ru.md)
 
-Without Git, or with an older pyRevit: [download the ZIP](https://github.com/SemkoPaulo/OokSteel/archive/refs/heads/main.zip), unblock it (right click → Properties → Unblock) and unpack it. Rename the folder `OokSteel-main` to `OokSteel.extension`, move it into `%AppData%\pyRevit-Master\extensions` (or any folder added in pyRevit settings → Custom extension directories) and restart Revit.
+**1. Download [pyRevit](https://github.com/pyrevitlabs/pyRevit/releases)** (6.5.5 or newer; 7.1 works with Revit 2021–2027). Take the file `pyRevit_…_signed.exe`, without the words `admin` and `CLI`. The `admin` one installs for all users of the computer and needs administrator rights. The `CLI` one is only a command line tool and puts no buttons in Revit.
+
+![Which pyRevit file to download](docs/install/en/1-download.png)
+
+**2. Install it.** Nothing has to be changed or selected.
+
+![The windows of the pyRevit installer](docs/install/en/2-installer.png)
+
+**3. Open Revit** and press **Always Load**.
+
+![Always Load](docs/install/en/3-always-load.png)
+
+**4. Open the Extensions window:** tab **pyRevit** → title **pyRevit ▾** → **Extensions**.
+
+![The button Extensions](docs/install/en/4-extensions-button.png)
+
+**5. Paste this link** into **Git URL** and press **Add and install**. The buttons appear on the **Ook** tab.
+
+```
+https://github.com/SemkoPaulo/OokSteel.git
+```
+
+![Paste the link](docs/install/en/5-paste-link.png)
+
+**If the link does not work:** [download the ZIP](https://github.com/SemkoPaulo/OokSteel/archive/refs/heads/main.zip) and copy the folder by hand. The folder is the same for both pyRevit installers and stays when pyRevit is updated. It appears after the first start of Revit with pyRevit.
+
+```
+%AppData%\pyRevit\Extensions
+```
+
+![Install from the ZIP](docs/install/en/6-zip.png)
 
 **The names of the pyRevit buttons depend on the language of Revit.** The tab and the panel are called **pyRevit** in every language. In a Russian Revit:
 
@@ -27,11 +55,7 @@ Without Git, or with an older pyRevit: [download the ZIP](https://github.com/Sem
 
 The buttons of Ook Steel itself are in English in every Revit.
 
-**Установка в русском Revit:** вкладка **pyRevit** → нажмите на название **pyRevit ▾** под первой панелью → **Расширения** → вставьте `https://github.com/SemkoPaulo/OokSteel.git` в поле **URL Git** → **Добавить и установить**. Кнопки появятся на вкладке **Ook**.
-
-**Обновление в русском Revit:** вкладка **pyRevit** → **pyRevit ▾** → **Обновить**, затем перезапустите Revit. Кнопок «Обновить» две, с разными значками: одна скачивает новую версию, другая только перезагружает кнопки. Если версия вверху окна размеров не изменилась, нажмите вторую.
-
-The first command after the installation prepares the families for your Revit version. It takes a few seconds and happens once per Revit version. Save your model before it. / Первая команда после установки готовит семейства для вашей версии Revit: несколько секунд, один раз. Сохраните модель перед ней.
+The first command after the installation prepares the families for your Revit version. It takes a few seconds and happens once per Revit version. Save your model before it.
 
 Use one way only. If the plugin is installed twice, it tells you where the copies are.
 
@@ -39,7 +63,7 @@ If a new Revit version is installed later, run the pyRevit installer once more s
 
 ## Update
 
-- **Installed by Git URL:** on the tab **pyRevit** click the title **pyRevit ▾** and press **Update**, then restart Revit.
+- **Installed by Git URL:** on the tab **pyRevit** click the title **pyRevit ▾** and press **Update**, then restart Revit ([picture](docs/install/en/7-update.png)).
 - **Installed from the ZIP:** close Revit, delete the old folder `OokSteel.extension` and put the new one in its place. Do not copy the new one over the old one: buttons that no longer exist would stay on the ribbon.
 
 Your connections and templates are stored in the project, so nothing is lost. The version is written at the top of the sizes window.

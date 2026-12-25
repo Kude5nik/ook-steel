@@ -1,0 +1,78 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;background:#fff;font:15px "Open Sans","Noto Sans","DejaVu Sans",sans-serif;color:#222}
+.pic{width:1100px;padding:26px 30px 28px;background:#f4f5f7;margin-bottom:30px;position:relative}
+h2{margin:0 0 4px;font-size:25px}.sub{font-size:17px;color:#555;margin:0 0 18px;line-height:1.4}
+.win{background:#fff;border:1px solid #9aa3ad;box-shadow:0 3px 10px #0002;position:relative}
+.tb{height:32px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ddd;font-size:14px;background:#fff}
+.m{outline:3px solid #d92121;outline-offset:3px;border-radius:2px}
+.n{display:inline-flex;width:30px;height:30px;border-radius:50%;background:#d92121;color:#fff;font-weight:700;font-size:17px;align-items:center;justify-content:center;flex:none}
+.b{border:1px solid #adadad;background:#e6e6e6;padding:5px 14px;font-size:14px;min-width:84px;text-align:center;display:inline-block;white-space:nowrap}
+.say{display:flex;gap:12px;align-items:flex-start;font-size:18px;line-height:1.4;margin-top:14px}.say .n{margin-top:-2px}
+.g{color:#7b858f}.ok{color:#1d7a3a;font-weight:700}
+.file{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid #dfe3e7;font-size:17px}.file .t{margin-left:auto;font-size:16px;text-align:right}
+.lnk{color:#0a5cc2;font-weight:600}
+.bn{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:15px;width:104px;text-align:center}.bn img{width:42px}
+.row{display:flex;align-items:center;gap:8px;font-size:15px;height:30px}.row img{width:20px}
+.in{border:1px solid #abadb3;background:#fff;height:32px;flex:1;display:flex;align-items:center;padding:0 8px;font-size:15px}
+.mono{font-family:"DejaVu Sans Mono",monospace;font-size:14.5px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:4px 8px;font-weight:400;border-right:1px solid #eee}th{border-bottom:1px solid #ddd}
+</style></head><body><script>
+const ru=location.hash=='#ru',L=(r,e)=>ru?r:e,N=n=>`<span class="n">${n}</span>`,V='7.1.0.26319',U='https://github.com/SemkoPaulo/OokSteel.git';
+const say=(n,t)=>`<div class="say">${N(n)}<div>${t}</div></div>`;
+const pic=(id,h,s,b)=>document.write(`<div class="pic" id="${id}"><h2>${h}</h2><p class="sub">${s}</p>${b}</div>`);
+const file=(f,t,k)=>`<div class="file">${k?N(1):'<span style="width:30px"></span>'}<span class="${k?'lnk m':'g'}">${f}</span><span class="t ${k?'ok':'g'}">${t}</span></div>`;
+
+pic('1-download',L('1. Скачайте pyRevit','1. Download pyRevit'),L('Страница github.com/pyrevitlabs/pyRevit/releases, самый верхний выпуск, список Assets','Page github.com/pyrevitlabs/pyRevit/releases, the topmost release, the list Assets'),
+`<div class="win"><div class="tb" style="font-weight:700;font-size:16px;height:42px">▾ Assets</div>
+${file(`pyRevit_${V}_signed.exe`,L('Берите этот: только для вас,<br>пароль администратора не нужен','Take this one: for you only,<br>no administrator password'),1)}
+${file(`pyRevit_${V}_admin_signed.exe`,L('Для всех пользователей компьютера,<br>нужны права администратора','For all users of the computer,<br>needs administrator rights'))}
+${file(`pyRevit_CLI_${V}_…`,L('Не берите: только командная строка,<br>кнопок в Revit не будет','Not this: command line only,<br>no buttons in Revit'))}</div>
+<div class="say"><div>${L('Номер версии может быть новее. Смотрите на конец имени: <b>_signed.exe</b> без слов <b>admin</b> и <b>CLI</b>.','The version number may be newer. Look at the name: <b>_signed.exe</b> without the words <b>admin</b> and <b>CLI</b>.')}</div></div>`);
+
+const wz=(t,s,body,btn,n)=>`<div class="win" style="height:318px;display:flex;flex-direction:column"><div class="tb">Setup - pyRevit<span>✕</span></div><div style="padding:9px 16px;border-bottom:1px solid #ddd"><b>${t}</b><div style="font-size:13px;padding-left:12px">${s}</div></div><div style="background:#f0f0f0;flex:1;padding:12px 20px;font-size:14px">${body}</div><div style="background:#f0f0f0;border-top:1px solid #ccc;padding:9px 14px;display:flex;gap:10px;justify-content:flex-end;align-items:center">${n?N(n):''}<span class="b m">${btn}</span><span class="b">Cancel</span></div></div>`;
+const ck=(c,t,d)=>`<div style="margin:5px 0;color:${d?'#888':'#222'}">${c?'☑':'☐'} ${t}</div>`;
+pic('2-installer',L('2. Установите pyRevit: ничего менять не нужно','2. Install pyRevit: nothing has to be changed'),L('Закройте Revit и запустите скачанный файл. В первом окне (Welcome) нажмите Next, дальше так:','Close Revit and run the downloaded file. Press Next in the first window (Welcome), then:'),
+`<div style="display:grid;grid-template-columns:1fr 1fr;gap:22px 24px">
+${wz('License Agreement','Please read the following important information before continuing.',`<div style="background:#fff;border:1px solid #aaa;height:92px;padding:6px 10px;color:#777">GNU GENERAL PUBLIC LICENSE<br>Version 3, 29 June 2007 …</div><div style="margin-top:12px"><span class="m">◉ I accept the agreement</span></div><div style="margin-top:8px">○ I do not accept the agreement</div>`,'Next &gt;',1)}
+${wz('Select Destination Location','Where should pyRevit be installed?',`${L('Папку не меняйте:','Leave the folder as it is:')}<div class="in" style="margin-top:12px;flex:none">C:\\Users\\…\\AppData\\Roaming\\pyRevit-Master</div>`,'Next &gt;',2)}
+${wz('Select Components','Which components should be installed?',`<div class="in" style="flex:none;height:28px;margin-bottom:8px">Full installation</div><div style="background:#fff;border:1px solid #aaa;padding:4px 10px">${ck(1,'pyRevit Core Tools',1)}${ck(1,'pyRevit Extended Extensions')}${ck(0,'pyRevit Developer Extensions')}${ck(0,'pyRevit Tutorials Extension')}</div>`,'Next &gt;',3)}
+${wz('Ready to Install','Setup is now ready to begin installing pyRevit on your computer.',L('Нажмите Install и дождитесь конца, затем Finish.','Press Install, wait until it ends, then press Finish.'),'Install',4)}</div>
+<div class="say"><div>${L('Галочки оставьте как есть. Developer и Tutorials не нужны: это для тех, кто сам пишет программы для pyRevit.','Leave the ticks as they are. Developer and Tutorials are not needed: they are for people who write pyRevit tools themselves.')}</div></div>`);
+
+pic('3-always-load',L('3. Откройте Revit и разрешите pyRevit','3. Open Revit and allow pyRevit'),L('Окно появляется один раз при первом запуске. В русском Revit текст и кнопки на русском.','The window appears once, at the first start.'),
+`<div class="win" style="width:760px"><div class="tb">Security - Signed Add-In<span>✕</span></div><div style="padding:18px 22px;display:flex;gap:18px"><svg width="44" height="40"><path d="M22 2L43 38H1Z" fill="#ffd21f" stroke="#c79a00"/><rect x="20" y="13" width="4" height="13"/><rect x="20" y="29" width="4" height="4"/></svg><div><div style="font-size:20px;color:#003399;margin-bottom:10px">This signed add-in has been found. What do you want to do?</div>Name: &nbsp; pyRevit…</div></div><div style="background:#f0f0f0;border-top:1px solid #ddd;padding:14px 20px;display:flex;justify-content:flex-end;gap:16px;align-items:center">${N(1)}<span class="b m">Always Load</span><span class="b">Do Not Load</span></div></div>
+${say(1,L('Нажмите <b>Always Load</b> (всегда загружать). После загрузки на ленте появится вкладка <b>pyRevit</b>.','Press <b>Always Load</b>. When Revit has started, the ribbon has a tab <b>pyRevit</b>.'))}`);
+
+const bn=(i,t,m,n)=>`<div class="bn" style="position:relative">${n?`<span style="position:absolute;left:-10px;top:-12px">${N(n)}</span>`:''}<div class="${m?'m':''}" style="padding:4px 6px"><img src="${i}.png"><div>${t}</div></div></div>`;
+const T=L(['Файл','Архитектура','Конструкция','Вставить','Аннотации','Вид','Управление'],['File','Architecture','Structure','Insert','Annotate','View','Manage']);
+const ribbon=(a)=>`<div class="win"><div style="display:flex;background:#dcdcdc;font-size:16px;align-items:center">${T.map((t,i)=>`<span style="padding:9px 15px;${i?'':'background:#2a7ab5;color:#fff'}">${t}</span>`).join('')}<span style="padding:9px 18px;background:#f5f5f5;font-weight:700">pyRevit</span></div>
+<div style="display:flex;background:#f5f5f5"><div style="border-right:1px solid #ccc;width:720px"><div style="display:flex;gap:30px;padding:12px 18px"><div>${[['search',L('Поиск','Search')],['spy',L('Шпион ▾','Spy ▾')],['reload',L('Обновить','Reload')]].map(x=>`<div class="row"><img src="${x[0]}.png">${x[1]}</div>`).join('')}</div>${bn('support','Support pyRevit')}</div>
+<div style="background:#e9edf1;border-top:1px solid #ccc;padding:18px 16px;display:flex;gap:14px">${bn('about',L('О программе','About'))}${bn('update',L('Обновить','Update'),a=='update',a=='update'?2:0)}${bn('ext',L('Расширения','Extensions'),a=='ext',a=='ext'?2:0)}<div style="align-self:center;color:#888;font-size:22px">…</div>${bn('settings',L('Настройки','Settings'))}</div>
+<div style="display:flex;justify-content:center;align-items:center;gap:10px;padding:12px">${N(1)}<span class="m" style="font-size:17px;padding:2px 10px">pyRevit ▾</span></div></div><div style="padding:20px;color:#999">…</div></div></div>`;
+pic('4-extensions-button',L('4. Найдите кнопку «Расширения»','4. Find the button Extensions'),L('Она спрятана: сначала нажмите на название панели','It is hidden: click the title of the panel first'),
+ribbon('ext')+say(1,L('Вкладка <b>pyRevit</b>, нажмите на название <b>pyRevit ▾</b> под первой панелью: откроется второй ряд кнопок.','On the tab <b>pyRevit</b> click the title <b>pyRevit ▾</b> under the first panel: a second row of buttons opens.'))+say(2,L('Нажмите <b>Расширения</b>.','Press <b>Extensions</b>.')));
+
+const lab=t=>`<span style="width:190px;font-size:15px">${t}</span>`,C=L(['Имя','Тип','Автор','Built-in','Установлен','Статус'],['Name','Type','Author','Built-in','Installed','Status']),y=L('Да','Yes'),ui=L('Инструменты Revit UI','Revit UI Tools'),o1=L('Вкл','Enabled');
+const link=`<span class="mono">${U}</span>`;
+pic('5-paste-link',L('5. Вставьте ссылку и нажмите кнопку','5. Paste the link and press the button'),L('В списке сверху ничего выделять не нужно','Select nothing in the list above'),
+`<div class="win"><div class="tb">${L('Менеджер расширений pyRevit','pyRevit Extension Manager')}<span>✕</span></div><div style="padding:14px 16px;background:#f7f7f7"><div style="margin-bottom:8px">${L('Список зарегистрированных расширений:','List of Registered Extension Packages:')}</div>
+<div style="background:#fff;border:1px solid #abadb3;height:128px;overflow:hidden;color:#777"><table><tr>${C.map(c=>`<th>${c}</th>`).join('')}</tr>${['pyRevitCore','pyRevitTags','pyRevitTools'].map(n=>`<tr><td>${n}</td><td>${ui}</td><td>Ehsan Iran-Nejad</td><td>☑</td><td>${y}</td><td>${o1}</td></tr>`).join('')}</table></div>
+<div style="border:1px solid #d0d5da;margin-top:16px;padding:18px 16px 16px"><div style="margin:-29px 0 14px;"><span style="background:#f7f7f7;padding:0 6px">${L('Информация Git','Git information')}</span></div>
+<div style="display:flex;align-items:center;margin-bottom:14px">${lab(L('URL Git:','Git URL:'))}<span class="in m" style="margin-right:12px">${link}</span>${N(1)}</div>
+<div style="display:flex;align-items:center;margin-bottom:14px" class="g">${lab(L('Путь (необязательно):','Path (optional):'))}<span style="flex:1">C:\\Users\\…\\AppData\\Roaming\\pyRevit\\Extensions</span><span class="b" style="width:220px">${L('Выбрать путь установки','Pick Installation path')}</span></div>
+<div style="display:flex;align-items:center" class="g">${lab(L('Токен (необязательно):','Token (optional):'))}<span class="in" style="margin-right:22px;background:#fbfbfb"></span>${N(2)}<span class="b m" style="width:220px;margin-left:12px;color:#222">${L('Добавить и установить','Add and install')}</span></div></div></div></div>
+${say(1,L(`Скопируйте ссылку <b class="mono">${U}</b> и вставьте в поле <b>URL Git</b>. Путь и токен не трогайте.`,`Copy the link <b class="mono">${U}</b> and paste it into <b>Git URL</b>. Leave path and token alone.`))}
+${say(2,L('Нажмите <b>Добавить и установить</b>, в сообщении об успешной установке нажмите OK. Кнопки появятся на вкладке <b>Ook</b>.','Press <b>Add and install</b>, then OK in the message about the installation. The buttons appear on the tab <b>Ook</b>.'))}`);
+
+const fold=(t,m)=>`<div style="display:flex;gap:10px;align-items:center;font-size:17px;padding:6px 0"><svg width="26" height="20"><path d="M1 3h9l3 3h12v13H1Z" fill="#ffcf4d" stroke="#c99a1e"/></svg><span class="${m?'m':''}">${t}</span></div>`;
+pic('6-zip',L('Запасной путь: через ZIP','The other way: from the ZIP'),L('Только если ссылка не сработала, например интернет на работе закрыт. Одним способом из двух, не обоими.','Only if the link did not work, for example with a closed company network. Use one of the two ways, not both.'),
+`<div style="display:grid;grid-template-columns:1fr 1fr;gap:22px"><div class="win"><div class="tb">${L('Свойства','Properties')}: OokSteel-main.zip<span>✕</span></div><div style="padding:18px 18px 20px;font-size:15px;line-height:1.5">${L('Осторожно: Этот файл получен с другого компьютера…','Security: This file came from another computer…')}<div style="margin-top:16px;display:flex;gap:14px;align-items:center">${N(1)}<span class="m">☑ ${L('Разблокировать','Unblock')}</span></div></div></div>
+<div class="win"><div class="tb">${L('После распаковки','After unpacking')}</div><div style="padding:10px 18px"><div style="display:flex;gap:16px;align-items:center;margin-top:14px">${N(2)}<span style="color:#888">${fold('OokSteel-main')}</span><span style="font-size:22px">→</span>${fold('OokSteel.extension',1)}</div></div></div></div>
+<div class="win" style="margin-top:22px"><div style="padding:12px 16px;border-bottom:1px solid #ddd;display:flex;gap:14px;align-items:center">${N(3)}<span class="in m mono">%AppData%\\pyRevit\\Extensions</span></div><div style="padding:8px 60px 10px">${fold('OokSteel.extension')}<div style="padding-left:36px" class="g">${fold('dlls')}${fold('Ook.tab')}</div></div></div>
+${say(1,L('Правой кнопкой на ZIP → Свойства → <b>Разблокировать</b> → OK. Затем распакуйте.','Right click on the ZIP → Properties → <b>Unblock</b> → OK. Then unpack it.'))}
+${say(2,L('Переименуйте папку <b>OokSteel-main</b> в <b>OokSteel.extension</b>. Внутри сразу должны лежать папки dlls и Ook.tab.','Rename the folder <b>OokSteel-main</b> to <b>OokSteel.extension</b>. The folders dlls and Ook.tab must lie directly in it.'))}
+${say(3,L('Вставьте <b class="mono">%AppData%\\pyRevit\\Extensions</b> в адресную строку проводника, нажмите Enter, перенесите папку туда и перезапустите Revit.','Paste <b class="mono">%AppData%\\pyRevit\\Extensions</b> into the address bar of Explorer, press Enter, move the folder there and restart Revit.'))}`);
+
+pic('7-update',L('Как потом обновлять плагин','How to update the plugin later'),L('Если плагин поставлен по ссылке','If the plugin was installed from the link'),
+ribbon('update')+say(1,L('Вкладка <b>pyRevit</b>, нажмите на название <b>pyRevit ▾</b>.','On the tab <b>pyRevit</b> click the title <b>pyRevit ▾</b>.'))+say(2,L('Нажмите <b>Обновить</b> в нижнем ряду, затем перезапустите Revit. Верхняя кнопка с тем же названием только перезагружает кнопки.','Press <b>Update</b> in the lower row, then restart Revit.')));
+</script></body></html>

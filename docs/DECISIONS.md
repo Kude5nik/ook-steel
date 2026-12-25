@@ -679,6 +679,11 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - Run in Revit 2027 on "test 27" (reads only): `FixTest odd` 43 types, all right at the end (T3 had no usual value for `sx`); `FixTest` 346 of 346; new `FixTest usual` (does the plugin's own size set pass): 1488 of 1496 places. The other 8 are H6 with a channel 20П: gauge 100 > 12t = 96 (DBN only); the channel web beside the plate centre asks for 100, the pinned plate allows no more than 0.5 d = 8 mm. Left as advice.
 - NOT run: v129 in 2022 and 2023–2026.
 
+## Install guide (2026-12-25), not published yet
+- README "Install" (English) and docs/INSTALL.ru.md, pictures docs/install/{en,ru}, drawn by `tools/install-pictures/shot.js` from the texts and icons of pyRevit 7.1.0 (not screenshots); release.sh copies them.
+- pyRevit 7.1.0: minimum Revit 2021 (`MinimumSupportedProductYear`); take `_signed.exe` (per user), not `_admin_`, not `_CLI_`; keep all options of the installer.
+- Folder for the ZIP: `%AppData%\pyRevit\Extensions`. It is read with both installers; `pyRevit-Master\extensions` exists there only with the per-user one.
+
 ## v130 (2026-12-25): numbers of the plates (Pavel 18:26)
 
 - Where the pictures of a type show two or more plates from the face, each gets a number in a circle there (`Sketch.PlateNo`), and its sizes carry the same number: "Plate width 1", "Plate length 2" (`FieldDef.Part`, `Numbers`, `Named`, common for all types). Numbers follow the fields, those of additional sizes come last, and change with the ticks. A plate seen only from its edge has no number; one plate alone has none.

@@ -9,6 +9,8 @@ for v in 2022 2023 2024 2025 2026 2027; do [ -f dist/OokSteel.extension/dlls/$v/
 find "$to" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 cp -r dist/OokSteel.extension/. "$to/"
 cp README.md LICENSE "$to/"
+# the install guide with its pictures (tools/install-pictures); the other documents in docs stay here
+mkdir "$to/docs"; cp -r docs/INSTALL.ru.md docs/install "$to/docs/"
 # files byte for byte as built; what the plugin writes beside its DLL is not a change for git
 echo '* -text' > "$to/.gitattributes"
 printf '%s\n' '*.log' '*.pyc' '__pycache__/' 'dlls/*/*' '!dlls/*/Ook.Steel.dll' > "$to/.gitignore"
