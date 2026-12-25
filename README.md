@@ -55,7 +55,7 @@ https://github.com/SemkoPaulo/OokSteel.git
 
 The buttons of Ook Steel itself are in English in every Revit.
 
-The first command after the installation prepares the families for your Revit version. It takes a few seconds and happens once per Revit version. Save your model before it.
+In Revit 2023–2026 the plugin prepares its families for your version right after the installation. It takes about ten seconds and happens once per Revit version; save your open model before the installation. For Revit 2022 and 2027 the families are ready.
 
 Use one way only. If the plugin is installed twice, it tells you where the copies are.
 
