@@ -456,15 +456,19 @@ namespace Ook.Steel.BeamColumn
                 Inner.Evaluate(t.C1, p);
                 PlanRound(t, p);
                 if (t.Lay.Error != null) L.Add(new Check(Severity.Error, t.Lay.Error));
-                var q1 = ForBeam(t, p, 0);
+                var q1 = ForBeam(t, p, 0); q1.Set("rows", p.I("rows"));
                 L.InsertRange(0, Inner.Evaluate(t.C1, q1));
                 foreach (var kv in q1) if (kv.Key != Key) p[kv.Key] = kv.Value;
             }
             else L.InsertRange(0, Inner.Evaluate(t.C1, p));
             var seen = new HashSet<string>(L.Select(c => c.Text));
-            for (int j = 1; j < t.C.Count; j++)
+            // the first beam with rows of its own: the values in p stay those of the common plate
+            bool more = OwnRows(t, p, 0) > p.I("rows");
+            if (more) { L.RemoveAll(c => c.Text.Contains("nominal torsional restraint")); seen = new HashSet<string>(L.Select(c => c.Text)); }
+            for (int j = more ? 0 : 1; j < t.C.Count; j++)
             {
                 var q = ForBeam(t, p, j);
+                int own = q.I("rows"); if (own > p.I("rows")) L.Add(new Check(Severity.Info, $"Beam {Ids.Value(t.Beams[j].Id)} is deeper: {own} bolt rows instead of {p.I("rows")}"));
                 foreach (var c in Inner.Evaluate(t.C[j], q).Where(c => c.Level == Severity.Warning || c.Level == Severity.Error))
                     if (seen.Add(c.Text)) L.Add(c.With("Beam " + Ids.Value(t.Beams[j].Id) + ": "));
             }
@@ -492,12 +496,25 @@ namespace Ook.Steel.BeamColumn
         string Key => External ? "hr" : "pr";
 
         /// <summary>Values for beam j: round tube, its own projection / ring width from the plate plan.</summary>
-        static ParamSet ForBeam(TubeMultiCtx t, ParamSet p, int j)
+        ParamSet ForBeam(TubeMultiCtx t, ParamSet p, int j)
         {
             var q = new ParamSet(p);
             if (t.Lay != null && t.Lay.Error == null)
                 q.Set(t.External ? "hr" : "pr", Math.Round(t.Lay.D[j] - t.C1.ColRadius, 1));
+            int own = OwnRows(t, p, j); if (own > p.I("rows")) q.Set("rows", own);
             return q;
+        }
+
+        /// <summary>The common fin plate suits the shallowest beam: under 0.6 of the depth of a deeper one, that beam gets more rows below the common ones,
+        /// as in D2 (Pavel 2026-12-25). With a diaphragm between the beam bottoms the lower fin plate does this (LowerFins).</summary>
+        int OwnRows(TubeMultiCtx t, ParamSet p, int j)
+        {
+            int n = p.I("rows"); if (External || Stub || !t.Dy.Any(d => d > 0) || t.Dy[j] > 0) return n;
+            var c = t.C[j]; double p1 = p.D("p1"), H = 2 * p.D("e1") + (n - 1) * p1; if (p1 <= 0 || H >= 0.6 * c.hb) return n;
+            var lv = Levels(t, p); if (lv.Count != 1) return n;
+            double lo = Math.Max(LevelInner(t, p, lv[0]) + (p.B("welds") ? p.D("kfd") : 0) - Dz(t.C1, c), c.yBot + c.tfBot + c.r);
+            while (H < BeamColumnAnalysis.WebPlateDepth * c.hb && c.yTop - p.D("top") - H - p1 >= lo - 1e-6 && n < 14) { n++; H += p1; }
+            return n;
         }
 
         /// <summary>Round tube: plans the shared plate (turn, size, chamfers) for the current values.</summary>
