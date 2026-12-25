@@ -87,7 +87,7 @@ namespace Ook.Steel.Core
                     foreach (var kv in made.OrderByDescending(k => k.Key)) { view = Look(doc, kv.Value, $"{head} {(kv.Key > 3 ? "TOP" : "MIDDLE")}, {Ways[kv.Key % 4]}"); views.Add(view); }
                     if (done > 0) tg.Assimilate(); else tg.RollBack();
                 }
-                catch (Exception ex) { Log.Write("GALLERY " + ex); if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack(); }
+                catch (Exception ex) { Log.Write("GALLERY BAD " + ex); if (tg.HasStarted() && !tg.HasEnded()) { if (done > 0) tg.Assimilate(); else tg.RollBack(); } }   // what is built stays
                 finally { Flow.Quiet = quiet; Flow.Batch = batch; Flow.Warnings.Clear(); Flow.BatchNotes.Clear(); }
             }
             Log.Write($"GALLERY done: {done} nodes, {failed.Count} not built");
@@ -252,7 +252,7 @@ namespace Ook.Steel.Core
                     {
                         if (!c.Ctx[0].TryGetValue(type, out var ctx)) continue;
                         int takes = type is IAllMembers a ? a.AllMembers(ctx).Count() : 2; if (takes != c.M.Count) continue;
-                        try { var p = AutoSize.Defaults(type, doc, ctx); if (Check.Blocking(type.Evaluate(ctx, p), p) != null) continue; } catch (OokException) { continue; }
+                        try { var p = AutoSize.Defaults(type, doc, ctx); if (Check.Blocking(type.Evaluate(ctx, p), p) != null) continue; } catch (OokException) { continue; } catch (Exception ex) { Log.Write($"GALLERY BAD {Registry.Code(type.Kind)} {place} {Ways[way]}: {ex}"); continue; }
                         res.Add(new Spot { Place = place, Way = way, Code = Registry.Code(type.Kind) ?? type.Kind, M = c.M, Type = type }); break;
                     }
                 }
@@ -304,8 +304,15 @@ namespace Ook.Steel.Core
                 }
                 else
                 {
-                    var pair = new List<Element> { m[0], m[1] }; var ctx = s.Type.Analyze(doc, pair); var p = AutoSize.Defaults(s.Type, doc, ctx); Flow.Run(doc, s.Type, pair, p, null, s.Type.Title);
+                    var pair = new List<Element> { m[0], m[1] }; var ctx = s.Type.Analyze(doc, pair); var p = AutoSize.Defaults(s.Type, doc, ctx); foreach (var k in s.Type.Evaluate(ctx, p).Where(k => k.Level >= Severity.Warning)) Log.Write($"GALLERY check {s.Code} {s.Place} {Ways[s.Way]}: {k.Text}");
+                    Flow.Run(doc, s.Type, pair, p, null, s.Type.Title);
                     foreach (var w in Flow.Warnings.Distinct()) Log.Write($"GALLERY note {s.Code} {s.Place} {Ways[s.Way]}: {w}");
+                }
+                // clashes, holes, welds in the air: the same look at the finished parts as in the self test
+                foreach (var rec in Core.Storage.ConnectionStore.All(doc).Where(r => r.Members.Contains(m[0].Id)).ToList())
+                {
+                    foreach (var e in SelfTest.Verify(doc, rec, "gallery")) Log.Write($"GALLERY BAD {Registry.Code(rec.Kind)} in {s.Code} {s.Place} {Ways[s.Way]}, column {Ids.Value(m[0].Id)}: {e}");
+                    foreach (var o in JointTest.Open(doc, rec, out _)) Log.Write($"GALLERY open {Registry.Code(rec.Kind)} in {s.Code} {s.Place} {Ways[s.Way]}: {o.key}, {o.what}");
                 }
                 using (var t = new Transaction(doc, "label")) { SelfTest.Quiet(t); t.Start(); ids.Add(Letters(doc, s.Code + Signs[s.Way], new XYZ(to.X, to.Y - U.Ft(2300), lo))); t.Commit(); }
                 one.Assimilate();

@@ -385,7 +385,7 @@ namespace Ook.Steel.BeamColumn
                 if (!p.B("capLow")) L.Add(Check.Rule(room >= nut - 1e-6, Severity.Error, $"Top bolts inside the column clear the cap plate{(welds ? " weld" : "")}: {U.F(room)} ≥ {U.F(nut)} (increase mx)"));
                 L.Add(new Check(Severity.Info, "End plate flush with the beam top: no bolt row above the beam, the outer weld of the top flange is a butt weld (not modelled); check the smaller lever arm by calculation"));
             }
-            double outst = U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin));
+            double outst = c.Col == null ? 0 : U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin));   // a round tube has no flanges (C3)
             if (!ColumnStiffening) { }
             else if (stiff)
             {

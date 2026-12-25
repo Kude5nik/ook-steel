@@ -299,6 +299,34 @@ namespace Ook.Steel.BeamColumn
             if (most > double.MinValue) say($"{(most > 0.1 ? "OVER" : "inside")} {U.F(Math.Round(most, 2))} mm, {who}");
         }
 
+        /// <summary>Developer command "GallerySamples": in an empty test model one column of every kind and one beam, from the types that are loaded; Gallery copies them.</summary>
+        public static void Samples(UIApplication ui)
+        {
+            var doc = ui.ActiveUIDocument.Document; if (doc.Title.IndexOf("test", StringComparison.OrdinalIgnoreCase) < 0) { Log.Write("SAMPLES only in a test model"); return; }
+            var level = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().OrderBy(l => Math.Abs(l.ProjectElevation)).First();
+            using (new Unattended(ui))
+            using (var t = new Transaction(doc, "Ook: sample members"))
+            {
+                SelfTest.Quiet(t); t.Start(); var cols = new Dictionary<string, List<FamilySymbol>>(); var beams = new Dictionary<string, List<FamilySymbol>>();
+                foreach (var fam in new FilteredElementCollector(doc).OfClass(typeof(Family)).Cast<Family>().Where(f => f.FamilyCategory != null).ToList())
+                {
+                    long cat = Ids.Value(fam.FamilyCategory.Id); bool col = cat == (long)BuiltInCategory.OST_StructuralColumns; if (!col && (cat != (long)BuiltInCategory.OST_StructuralFraming || fam.FamilyPlacementType != FamilyPlacementType.CurveDrivenStructural)) continue;
+                    var shape = ShapeOf(doc, fam, col, level); var syms = fam.GetFamilySymbolIds().Select(doc.GetElement).OfType<FamilySymbol>().ToList();
+                    Log.Write($"SAMPLES family {(col ? "column" : "beam")} {fam.Name}: {shape ?? "?"}, {syms.Count} types: {string.Join(", ", syms.Select(s => s.Name).Take(40))}"); if (shape == null) continue;
+                    var map = col ? cols : beams; if (!map.TryGetValue(shape, out var l)) map[shape] = l = new List<FamilySymbol>(); l.AddRange(syms);
+                }
+                int n = 0;
+                foreach (var c in new[] { new Case { Shape = "I", A = 40, T = 1 }, new Case { Shape = "box", A = 300, T = 10 }, new Case { Shape = "round", A = 351, T = 10 } })
+                {
+                    var at = new XYZ(U.Ft(4000 * n++), 0, level.ProjectElevation); var cs = PickColumn(cols, c); bool drawn = cs == null; if (drawn) cs = PickColumn(beams, c); if (cs == null) { Log.Write("SAMPLES no column " + c.Shape); continue; }
+                    var e = drawn ? Standing(doc, cs, at, level, 4000) : Column(doc, cs, at, level); Log.Write($"SAMPLES {c.Shape}: {cs.FamilyName} {cs.Name}, {Ids.Value(e.Id)}{(drawn ? ", drawn as a beam" : "")}");
+                }
+                var bs = PickBeam(beams, "I", 300); if (bs == null) Log.Write("SAMPLES no I-beam");
+                else { if (!bs.IsActive) bs.Activate(); var p = new XYZ(0, U.Ft(-3000), level.ProjectElevation + U.Ft(2000)); doc.Create.NewFamilyInstance(Line.CreateBound(p, p + XYZ.BasisX * U.Ft(3000)), bs, level, StructuralType.Beam); Log.Write($"SAMPLES beam: {bs.FamilyName} {bs.Name}"); }
+                Log.Write("SAMPLES " + t.Commit());
+            }
+        }
+
         static HashSet<string> Autos(IConnectionType type, Document doc, object ctx) => new HashSet<string>(type.Fields(doc, ctx).Where(f => f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice).Select(f => f.Key));
 
         static string NameOf(Case c) => (c.Cut ? "cut " : "") + (c.Shape == "twin" ? "twin" + (c.A + 1) : c.Shape == "I" ? $"{c.A}К{c.T}" : $"{(c.Shape == "box" ? "sq" : "d")}{c.A}x{c.T}") + "+" + (c.Channel ? "ch" : "") + string.Join("+", c.Beams.Select(b => b.ToString()))

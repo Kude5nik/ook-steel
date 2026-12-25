@@ -118,7 +118,7 @@ namespace Ook.Steel.BeamColumn
                 new SlopedTest(new EndPlateToFlange(), false, 29, -29), new SlopedTest(new EndPlateToWeb(), true, 12, -29, 29), new SlopedTest(new EndPlateFullDepth(), false, 29, -29), new SlopedTest(new EndPlateFullDepthToWeb(), true, 12, -29, 29),
                 new SlopedTest(new SeatToFlange(), false, 12, -12, 29, -29), new SlopedTest(new WeldedBeam(), false, 12, -12, 29, -29), new SlopedTest(new ExtendedEndPlate(), false, 29, -29), new SlopedTest(new FlushEndPlate(), false, 29, -29),
                 new SlopedTest(new HaunchedEndPlate(), false, 29, -29), new SlopedTest(new StubSplice(), false, 12, -12, 29, -29), new SlopedTest(new StubSpliceTube(), false, 12, -12, 29, -29), new SlopedTest(new StubSpliceRound(), false, 12, -12, 29, -29) });
-            Loader.ArgCommands["SelfTestPairs"] = PairTest.Run; Loader.ArgCommands["Gallery"] = Gallery.Run; Loader.ArgCommands["JointTest"] = JointTest.Run; ComboTest.Made = RoofTest.Places;
+            Loader.ArgCommands["SelfTestPairs"] = PairTest.Run; Loader.ArgCommands["GallerySamples"] = (ui, _) => PairTest.Samples(ui); Loader.ArgCommands["Gallery"] = Gallery.Run; Loader.ArgCommands["JointTest"] = JointTest.Run; ComboTest.Made = RoofTest.Places;
             foreach (var kv in new Dictionary<string, string> {
                 ["BeamColumn.FinPlate"] = "P1", ["BeamColumn.FinPlateWeb"] = "P1w", ["BeamColumn.EndPlate"] = "P2", ["BeamColumn.EndPlateWeb"] = "P2w",
                 ["BeamColumn.Seat"] = "P3", ["BeamColumn.SeatWeb"] = "P3w", ["BeamColumn.BearingSeat"] = "P6", ["BeamColumn.EndPlateFull"] = "P7", ["BeamColumn.EndPlateFullWeb"] = "P7w",

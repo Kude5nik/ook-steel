@@ -701,3 +701,8 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - Found: P5 stood 19 mm over the edge although a smaller bolt fits: `Check.Over`, then `Tune` tries the smaller bolts too.
 - A second run found P2 (40К2 + 200) 20 mm and R1 (30К1 + 600) 47 mm over the edge: the search saw no difference between 20 and 5 mm. Now `Check.By` (mm over the edge) leads it after the number of failed checks. Rerun of P2, P5, R1 at beams 160, 200, 600 on five columns: all at the edge or inside, 1–2 mm over in three (nothing else possible).
 - Left on purpose: P4 at a narrow beam flush with the edge stands over it by the leg of the angle (41 mm at a beam 82 wide), always with a warning; R1, R2, R5 at a beam 82 wide by 1 mm (M10 with 1.5·d0 needs 83 mm or more); cap plates stand out 15 mm by design.
+
+## v132 (2026-12-25 21:15 Kyiv): repair of v131
+- v131 broke C3 on a round column: `ExtendedEndPlate.Evaluate` read the flange outstand of `c.Col`, which is null for a round tube (NullReferenceException, message instead of the sizes window). Fixed; C3 built level, rising and falling, middle and top.
+- Lesson: after a change in shared code run one node on EVERY kind of column (I, square, round) before a release. The runs of v131 had no round column.
+- Gallery: `GALLERY BAD / open / check` lines after every node; an error keeps what is built. It has no pair of beams in one sloped line (only ridge and valley): add it with the T3/T7 change.
