@@ -73,7 +73,8 @@ namespace Ook.Steel.Core.Families
             var mask = masks.Where(m => m.IsMasking).ToList(); if (mask.Count == 0) return false;
             // the border of the mask is drawn with invisible lines, the teeth with visible ones; both may lie on the border
             double eps = U.Ft(0.01); int hide = (int)BuiltInCategory.OST_InvisibleLines;
-            var teeth = curves.Where(c => !((c.LineStyle as GraphicsStyle)?.GraphicsStyleCategory is Category k && Ids.Value(k.Id) == hide)).Select(c => c.GeometryCurve).ToList();
+            bool Shown(CurveElement c) => !((c.LineStyle as GraphicsStyle)?.GraphicsStyleCategory is Category k && Ids.Value(k.Id) == hide);
+            var teeth = curves.Where(Shown).Select(c => c.GeometryCurve).ToList();
             if (teeth.Count(t => Math.Abs(t.GetEndPoint(0).Y - t.GetEndPoint(1).Y) > eps) < 2) return false;     // the end piece ("Конец") has no teeth
             // one line from left to right
             var left = teeth.ToList(); var ends = teeth.SelectMany(t => new[] { t.GetEndPoint(0), t.GetEndPoint(1) }).ToList(); var at = ends.OrderBy(p => p.X).ThenBy(p => Math.Abs(p.Y)).First(); var way = new List<XYZ> { at };
@@ -83,6 +84,8 @@ namespace Ook.Steel.Core.Families
                 at = next.GetEndPoint(0).DistanceTo(at) < eps ? next.GetEndPoint(1) : next.GetEndPoint(0); way.Add(at); left.Remove(next);
             }
             if (left.Count > 0 || way.Count < 4) throw new OokException($"{name}: the zigzag is not one line ({way.Count} points, {left.Count} lines left)");
+            // the visible lines belong to the sketches of the masks and go with them: drawn again as lines of their own
+            var ink = curves.First(c => Shown(c)).LineStyle; var hidden = curves.Select(c => c.LineStyle).FirstOrDefault(l => l != null && l.Id != ink.Id)?.Id ?? throw new OokException("No invisible line in the family.");
             // the inside of the teeth below the axis (the member lies there)
             var loops = new List<CurveLoop>(); var low = new List<XYZ>();
             void Close()
@@ -114,14 +117,14 @@ namespace Ook.Steel.Core.Families
                     type.ForegroundPatternColor = white; type.BackgroundPatternColor = white;
                 }
                 var view = mask[0].OwnerViewId; if (!(nd.GetElement(view) is View)) view = new FilteredElementCollector(nd).OfClass(typeof(View)).Cast<View>().First(v => !v.IsTemplate).Id;
-                var hidden = Category.GetCategory(nd, BuiltInCategory.OST_InvisibleLines)?.GetGraphicsStyle(GraphicsStyleType.Projection)?.Id;
                 nd.Delete(mask.Select(m => m.Id).ToList());
                 loops.Add(CurveLoop.Create(Enumerable.Range(0, 4).Select(i => (Curve)Autodesk.Revit.DB.Line.CreateBound(c4[i], c4[(i + 1) % 4])).ToList()));
                 foreach (var l in loops)
                 {
-                    var r = FilledRegion.Create(nd, type.Id, view, new List<CurveLoop> { l }); if (hidden != null) r.SetLineStyleId(hidden);
-                    try { DetailElementOrderUtils.SendToBack(nd, (View)nd.GetElement(view), r.Id); } catch (Exception ex) { Line("order: " + ex.Message); }   // under the lines of the teeth
+                    var r = FilledRegion.Create(nd, type.Id, view, new List<CurveLoop> { l }); r.SetLineStyleId(hidden);
                 }
+                // drawn last, over the masks
+                for (int i = 0; i + 1 < way.Count; i++) nd.FamilyCreate.NewDetailCurve((View)nd.GetElement(view), Autodesk.Revit.DB.Line.CreateBound(way[i], way[i + 1])).LineStyle = ink;
             });
             Line($"{name}: {way.Count - 1} lines, mask replaced by {loops.Count} regions"); return true;
         }
