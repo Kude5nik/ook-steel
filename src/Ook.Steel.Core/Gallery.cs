@@ -9,21 +9,24 @@ using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.Core
 {
-    /// <summary>Developer command "Gallery" (Pavel 2026-12-24): every node type once with the beam at the middle of the column and once at its top, built beside the
-    /// model on members of their own, the code of the node on the ground, a 3D view of its own. One undo step takes everything away.</summary>
+    /// <summary>Developer command "Gallery" (Pavel 2026-12-24): every node type once with the beam at the middle of the column and once at its top, level, at an
+    /// angle in plan, rising and falling from the column (Pavel 2026-12-25), as far as the type allows it. Built beside the model on members of their own, one strip with a 3D view
+    /// of its own per position, the code of the node on the ground (∠ in plan, / rising, \ falling). One undo step takes everything away.</summary>
     public static class Gallery
     {
         const string ViewName = "Ook node types";
-        const double Length = 1800, StepX = 5500, StepY = 6000;   // mm
-        const int PerLine = 14;
+        const double Length = 1800, StepX = 5500, StepY = 6000, Slope = 10;   // mm
+        const int PerLine = 14, Lines = 6;   // six lines of nodes in a strip
+        static readonly string[] Ways = { "level", "angle in plan", "rising", "falling" }; static readonly string[] Signs = { "", "<", "/", "\\" };
 
-        sealed class Spot { public string Place, Code; public List<Element> M; public IConnectionType Type; public bool Common; }
-        sealed class Config { public string Place; public List<Element> M; public List<Dictionary<IConnectionType, object>> Ctx; }
+        sealed class Spot { public string Place, Code; public int Way; public List<Element> M; public IConnectionType Type; public bool Common; }
+        sealed class Config { public string Place; public int Way; public List<Element> M; public List<Dictionary<IConnectionType, object>> Ctx; }
 
         public static void Run(UIApplication ui, string arg)
         {
             if (arg?.Trim() == "views") { Views(ui); return; }
-            var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; bool quiet = Flow.Quiet, batch = Flow.Batch; int done = 0; var failed = new List<string>(); ElementId view = null;
+            var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; Log.Write("GALLERY in " + doc.Title); if (doc.Title.IndexOf("test", StringComparison.OrdinalIgnoreCase) < 0) { Log.Write("GALLERY only in a test model"); return; }   // never into a real project
+            bool quiet = Flow.Quiet, batch = Flow.Batch; int done = 0; var failed = new List<string>(); ElementId view = null; var views = new List<ElementId>();
             var parts = Pairs.Parts(doc); var busy = new HashSet<ElementId>(Core.Storage.ConnectionStore.All(doc).SelectMany(r => r.Members));
             var beam = Symbol(doc, parts); var columns = Columns(doc, busy).Where(c => string.IsNullOrWhiteSpace(arg) || c.kind.StartsWith(arg.Trim(), StringComparison.OrdinalIgnoreCase)).ToList(); Log.Write($"GALLERY model: {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().GetElementCount()} columns, {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().GetElementCount()} framing"); Log.Write("GALLERY columns: " + string.Join(", ", columns.Select(c => c.kind + " " + Ids.Value(c.col.Id)))); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
             using (new Unattended(ui))
@@ -35,24 +38,23 @@ namespace Ook.Steel.Core
                     double x0 = 0, y0 = 0;
                     foreach (var e in new FilteredElementCollector(doc).WherePasses(new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFraming })).WhereElementIsNotElementType())
                         if (e.get_BoundingBox(null) is BoundingBoxXYZ bb) { x0 = Math.Max(x0, bb.Max.X); y0 = Math.Min(y0, bb.Min.Y); }
-                    var at = new XYZ(x0 + U.Ft(20000), y0, 0); var made = new List<ElementId>(); int line = 0;
+                    var at = new XYZ(x0 + U.Ft(20000), y0, 0); var made = new Dictionary<int, List<ElementId>>(); var used = new int[8];
                     using (var win = new ProgressWindow(100, "Ook node types"))
                         foreach (var (kind, col) in columns)
                         {
-                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-200000), 0)); var spots = Choose(doc, configs); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + "/" + s.Place)));
-                            var codes = spots.Select(s => s.Code).Distinct().ToList(); int n = 0;
+                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-200000), 0)); var spots = Choose(doc, configs); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + Signs[s.Way] + "." + s.Place)));
+                            int n = 0; Log.Write($"GALLERY count {kind}: " + string.Join(", ", spots.GroupBy(s => s.Place + " " + Ways[s.Way]).Select(g => g.Key + " " + g.Count())));
                             foreach (var s in spots)
                             {
                                 if (win.StopRequested) break;
-                                win.Report(Math.Min(99, 100 * n++ / spots.Count), kind + ": " + s.Code + " " + s.Place + "   ✔ " + done + "   ✖ " + failed.Count);
-                                int i = codes.IndexOf(s.Code); var to = at + new XYZ(U.Ft(StepX * (i % PerLine)), -U.Ft(StepY * (line + 2 * (i / PerLine) + (s.Place == "top" ? 1 : 0))), 0);
-                                try { made.AddRange(One(doc, s, to)); done++; }
-                                catch (Exception ex) { failed.Add(kind + " " + s.Code + " " + s.Place + ": " + ex.Message); Log.Write("GALLERY " + failed.Last() + (ex is OokException ? "" : "\n" + ex)); }
+                                win.Report(Math.Min(99, 100 * n++ / spots.Count), kind + ": " + s.Code + " " + s.Place + " " + Ways[s.Way] + "   ✔ " + done + "   ✖ " + failed.Count);
+                                int strip = (s.Place == "top" ? 4 : 0) + s.Way, i = used[strip]++; var to = at + new XYZ(U.Ft(StepX * (i % PerLine)), -U.Ft(StepY * (Lines * strip + i / PerLine)), 0);
+                                try { var ids = One(doc, s, to); if (!made.TryGetValue(strip, out var l)) made[strip] = l = new List<ElementId>(); l.AddRange(ids); done++; }
+                                catch (Exception ex) { failed.Add(kind + " " + s.Code + " " + s.Place + " " + Ways[s.Way] + ": " + ex.Message); Log.Write("GALLERY " + failed.Last() + (ex is OokException ? "" : "\n" + ex)); }
                             }
-                            line += 2 * ((codes.Count + PerLine - 1) / PerLine);
                             using (var t = new Transaction(doc, "samples")) { SelfTest.Quiet(t); t.Start(); foreach (var id in configs.SelectMany(c => c.M).Select(e => e.Id).ToList()) if (doc.GetElement(id) != null) doc.Delete(id); t.Commit(); }
                         }
-                    if (made.Count > 0 && string.IsNullOrWhiteSpace(arg)) view = Look(doc, made);
+                    foreach (var kv in made.OrderByDescending(k => k.Key)) { view = Look(doc, kv.Value, $"Ook nodes {(kv.Key > 3 ? "TOP" : "MIDDLE")}, {Ways[kv.Key % 4]}"); views.Add(view); }
                     if (done > 0) tg.Assimilate(); else tg.RollBack();
                 }
                 catch (Exception ex) { Log.Write("GALLERY " + ex); if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack(); }
@@ -60,6 +62,8 @@ namespace Ook.Steel.Core
             }
             Log.Write($"GALLERY done: {done} nodes, {failed.Count} not built");
             try { if (view != null) uidoc.ActiveView = (View)doc.GetElement(view); } catch (Exception ex) { Log.Write("GALLERY view: " + ex.Message); }
+            foreach (var id in views) Shoot(doc, id);
+            Log.Write("GALLERY pictures done");
         }
 
         // ---- members ----
@@ -91,7 +95,7 @@ namespace Ook.Steel.Core
             using (var t = new Transaction(doc, "samples"))
             {
                 SelfTest.Quiet(t); t.Start(); if (!sym.IsActive) sym.Activate();
-                void Make(string place, Func<XYZ, XYZ, IEnumerable<(XYZ dir, double drop, int on, double slope)>> beams)
+                void Make(string place, int way, Func<XYZ, XYZ, IEnumerable<(XYZ dir, double drop, int on, double slope)>> beams)
                 {
                     var goal = at + new XYZ(U.Ft(12000 * n++), 0, 0); var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, from.Id, new XYZ(goal.X - zero.X, goal.Y - zero.Y, 0)).First()); doc.Regenerate();
                     var mid = Middle(col, out double lo, out double hi); XYZ d = XYZ.BasisX, w = XYZ.BasisY; try { var s = Section.Read(col); d = s.D; w = s.W; } catch (OokException) { }
@@ -103,20 +107,44 @@ namespace Ook.Steel.Core
                         var b = doc.Create.NewFamilyInstance(Line.CreateBound(on == 2 ? o - dir * U.Ft(Length) : o, o + dir * U.Ft(Length)), sym, Core.Geometry.Place.LevelFor(doc, from, o), StructuralType.Beam);
                         foreach (int end in new[] { 0, 1 }) StructuralFramingUtils.DisallowJoinAtEnd(b, end);
                         doc.Regenerate(); var r = XYZ.BasisZ.CrossProduct(kd).Normalize(); var (mn, mx) = GeoUtil.Extents(b, o, kd, r, XYZ.BasisZ); double run = U.Ft(Length) * dir.Z;
-                        double up = on == 0 ? -(mx[2] - Math.Max(0, run)) - U.Ft(drop) : -(mn[2] - Math.Min(0, run)) + U.Ft(10);
+                        double up = on == 0 ? -(mx[2] - Math.Max(0, run)) - U.Ft(drop) : -(mn[2] - (on == 2 ? -Math.Abs(run) : Math.Min(0, run))) + U.Ft(10);
                         ElementTransformUtils.MoveElement(doc, b.Id, r * -((mn[1] + mx[1]) / 2) + XYZ.BasisZ * up); list.Add(b);
                     }
-                    doc.Regenerate(); res.Add(new Config { Place = place, M = list });
+                    doc.Regenerate(); res.Add(new Config { Place = place, Way = way, M = list });
                 }
+                bool round = false; try { Section.Read(from); } catch (Exception) { round = true; }
+                XYZ Turned(XYZ a, double deg) => Transform.CreateRotation(XYZ.BasisZ, deg * Math.PI / 180).OfVector(a);
                 foreach (var place in new[] { "middle", "top" })
                 {
-                    Make(place, (d, w) => new[] { (d, 0.0, 0, 0.0) }); Make(place, (d, w) => new[] { (w, 0.0, 0, 0.0) });
-                    Make(place, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0) }); Make(place, (d, w) => new[] { (w, 0.0, 0, 0.0), (-w, 0.0, 0, 0.0) });
-                    Make(place, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0), (w, 0.0, 0, 0.0), (-w, 0.0, 0, 0.0) });
+                    Make(place, 0, (d, w) => new[] { (d, 0.0, 0, 0.0) }); Make(place, 0, (d, w) => new[] { (w, 0.0, 0, 0.0) });
+                    Make(place, 0, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0) }); Make(place, 0, (d, w) => new[] { (w, 0.0, 0, 0.0), (-w, 0.0, 0, 0.0) });
+                    Make(place, 0, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0), (w, 0.0, 0, 0.0), (-w, 0.0, 0, 0.0) });
+                    // at an angle in plan: every direction is the same at a round tube, there the beams stand at unequal angles
+                    if (round) Make(place, 1, (d, w) => new[] { (d, 0.0, 0, 0.0), (Turned(d, 75), 0.0, 0, 0.0), (Turned(d, 170), 0.0, 0, 0.0), (Turned(d, 260), 0.0, 0, 0.0) });
+                    else
+                    {
+                        Make(place, 1, (d, w) => new[] { (Turned(d, 30), 0.0, 0, 0.0) }); Make(place, 1, (d, w) => new[] { (Turned(w, 30), 0.0, 0, 0.0) });
+                        Make(place, 1, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0), (Turned(w, 20), 0.0, 0, 0.0) });
+                        Make(place, 1, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0), (Turned(w, 20), 0.0, 0, 0.0), (Turned(-w, 20), 0.0, 0, 0.0) });
+                    }
+                    foreach (int way in new[] { 2, 3 })
+                    {
+                        double q = way == 2 ? Slope : -Slope;
+                        Make(place, way, (d, w) => new[] { (d, 0.0, 0, q) }); Make(place, way, (d, w) => new[] { (w, 0.0, 0, q) });
+                        Make(place, way, (d, w) => new[] { (d, 0.0, 0, q), (-d, 0.0, 0, q) }); Make(place, way, (d, w) => new[] { (w, 0.0, 0, q), (-w, 0.0, 0, q) });
+                        Make(place, way, (d, w) => new[] { (d, 0.0, 0, q), (-d, 0.0, 0, q), (w, 0.0, 0, q), (-w, 0.0, 0, q) });
+                        // the usual roof: the main beams slope, the secondary ones are level and a little lower
+                        Make(place, way, (d, w) => new[] { (d, 0.0, 0, q), (-d, 0.0, 0, q), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
+                    }
                 }
-                Make("top", (d, w) => new[] { (d, 0.0, 2, 0.0) }); Make("top", (d, w) => new[] { (d, 0.0, 1, 0.0) }); Make("top", (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0) });
-                Make("top", (d, w) => new[] { (d, 0.0, 1, -6.0), (-d, 0.0, 1, -6.0) });
-                Make("top", (d, w) => new[] { (d, 0.0, 2, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) }); Make("top", (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
+                Make("top", 0, (d, w) => new[] { (d, 0.0, 2, 0.0) }); Make("top", 0, (d, w) => new[] { (d, 0.0, 1, 0.0) }); Make("top", 0, (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0) });
+                Make("top", 0, (d, w) => new[] { (d, 0.0, 2, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) }); Make("top", 0, (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
+                foreach (int way in new[] { 2, 3 })
+                {
+                    double q = way == 2 ? Slope : -Slope;
+                    Make("top", way, (d, w) => new[] { (d, 0.0, 2, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, q) });
+                    Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, q), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
+                }
                 if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the sample members");
             }
             foreach (var c in res) c.Ctx = ComboTest.Analyse(doc, Sets(c.M));
@@ -135,23 +163,23 @@ namespace Ook.Steel.Core
         {
             var res = new List<Spot>();
             foreach (var type in Registry.Types.Values.Where(t => t.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal)))
-                foreach (var place in new[] { "middle", "top" })
+                foreach (var place in new[] { "middle", "top" }) foreach (int way in new[] { 0, 1, 2, 3 })
                 {
                     // as few beams as the type needs; the nodes for several beams get all of them
-                    bool many = type.Kind.EndsWith("Multi", StringComparison.Ordinal); var order = configs.Where(c => c.Place == place); order = many ? order.OrderByDescending(c => c.M.Count) : order.OrderBy(c => c.M.Count);
+                    bool many = type.Kind.EndsWith("Multi", StringComparison.Ordinal); var order = configs.Where(c => c.Place == place && c.Way == way); order = many ? order.OrderByDescending(c => c.M.Count) : order.OrderBy(c => c.M.Count);
                     foreach (var c in order.ToList())
                     {
                         if (!c.Ctx[0].TryGetValue(type, out var ctx)) continue;
                         int takes = type is IAllMembers a ? a.AllMembers(ctx).Count() : 2; if (takes != c.M.Count) continue;
                         try { var p = AutoSize.Defaults(type, doc, ctx); if (Check.Blocking(type.Evaluate(ctx, p), p) != null) continue; } catch (OokException) { continue; }
-                        res.Add(new Spot { Place = place, Code = Registry.Code(type.Kind) ?? type.Kind, M = c.M, Type = type }); break;
+                        res.Add(new Spot { Place = place, Way = way, Code = Registry.Code(type.Kind) ?? type.Kind, M = c.M, Type = type }); break;
                     }
                 }
             foreach (var c in configs.Where(c => c.M.Count > 3))
                 foreach (var (plan, _, _, _) in Plans(doc, c.M, c.Ctx))
                 {
                     string code = Registry.Code(plan.Node.Kind) ?? plan.Node.Kind;
-                    if (!res.Any(s => s.Code == code && s.Place == c.Place)) res.Add(new Spot { Place = c.Place, Code = code, M = c.M, Common = true });
+                    if (!res.Any(s => s.Code == code && s.Place == c.Place && s.Way == c.Way)) res.Add(new Spot { Place = c.Place, Way = c.Way, Code = code, M = c.M, Common = true });
                 }
             return res;
         }
@@ -190,14 +218,14 @@ namespace Ook.Steel.Core
                     Dictionary<int, List<string>> bad; int no;
                     using (Core.Storage.NodeTypes.Hold(doc)) (bad, _, no) = Flow.BuildEach(doc, Enumerable.Range(0, sets.Count).Where(i => picks[i] != null).Select(i => (sets[i], picks[i])).ToList(), s.Code);
                     if (no > 0) throw new OokException(string.Join("; ", bad.Values.SelectMany(b => b)));
-                    foreach (var b in bad.Values.SelectMany(b => b)) Log.Write($"GALLERY note {s.Code} {s.Place}: {b}");
+                    foreach (var b in bad.Values.SelectMany(b => b)) Log.Write($"GALLERY note {s.Code} {s.Place} {Ways[s.Way]}: {b}");
                 }
                 else
                 {
                     var pair = new List<Element> { m[0], m[1] }; var ctx = s.Type.Analyze(doc, pair); var p = AutoSize.Defaults(s.Type, doc, ctx); Flow.Run(doc, s.Type, pair, p, null, s.Type.Title);
-                    foreach (var w in Flow.Warnings.Distinct()) Log.Write($"GALLERY note {s.Code} {s.Place}: {w}");
+                    foreach (var w in Flow.Warnings.Distinct()) Log.Write($"GALLERY note {s.Code} {s.Place} {Ways[s.Way]}: {w}");
                 }
-                using (var t = new Transaction(doc, "label")) { SelfTest.Quiet(t); t.Start(); ids.Add(Letters(doc, s.Code, new XYZ(to.X, to.Y - U.Ft(2300), lo))); t.Commit(); }
+                using (var t = new Transaction(doc, "label")) { SelfTest.Quiet(t); t.Start(); ids.Add(Letters(doc, s.Code + Signs[s.Way], new XYZ(to.X, to.Y - U.Ft(2300), lo))); t.Commit(); }
                 one.Assimilate();
             }
             return ids;
@@ -209,7 +237,7 @@ namespace Ook.Steel.Core
             ['P'] = "0004 0424 2422 2202", ['H'] = "0004 2024 0222", ['R'] = "0004 0424 2422 2202 0220", ['S'] = "0020 2022 2202 0204 0424", ['C'] = "2000 0004 0424", ['D'] = "0004 0414 1423 2321 2110 1000",
             ['T'] = "1014 0424", ['K'] = "0004 0224 0220", ['0'] = "0004 0424 2420 2000", ['1'] = "1014 0314", ['2'] = "0424 2422 2202 0200 0020", ['3'] = "0424 2420 2000 0222", ['4'] = "2024 0402 0222",
             ['5'] = "2404 0402 0222 2220 2000", ['6'] = "2404 0400 0020 2022 2202", ['7'] = "0424 2410", ['8'] = "0004 0424 2420 2000 0222", ['9'] = "0020 2024 2404 0402 0222",
-            ['m'] = "0002 0222 1012 2022", ['w'] = "0200 0011 1120 2022", ['s'] = "0020 2021 2101 0102 0222"
+            ['m'] = "0002 0222 1012 2022", ['w'] = "0200 0011 1120 2022", ['s'] = "0020 2021 2101 0102 0222", ['<'] = "0020 0023", ['/'] = "0024", ['\\'] = "0420"
         };
 
         static ElementId Letters(Document doc, string text, XYZ at)
@@ -259,15 +287,19 @@ namespace Ook.Steel.Core
             }
             foreach (var m in made)
                 try { uidoc.ActiveView = (View)doc.GetElement(m.id); uidoc.GetOpenUIViews().FirstOrDefault(u => u.ViewId == m.id)?.ZoomToFit(); } catch (Exception ex) { Log.Write("GALLERY view: " + ex.Message); }
-            foreach (var m in made)
-                try
-                {
-                    string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.PathName), "ui-shots");
-                    var o = new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = System.IO.Path.Combine(dir, "gallery"), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 6000, ImageResolution = ImageResolution.DPI_150 };
-                    o.SetViewsAndSheets(new List<ElementId> { m.id }); doc.ExportImage(o);
-                }
-                catch (Exception ex) { Log.Write("GALLERY picture: " + ex.Message); }
+            foreach (var m in made) Shoot(doc, m.id);
             Log.Write("GALLERY views done");
+        }
+
+        static void Shoot(Document doc, ElementId view)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Log.PathName), "ui-shots"); System.IO.Directory.CreateDirectory(dir);
+                var o = new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = System.IO.Path.Combine(dir, "gallery"), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 6000, ImageResolution = ImageResolution.DPI_150 };
+                o.SetViewsAndSheets(new List<ElementId> { view }); doc.ExportImage(o);
+            }
+            catch (Exception ex) { Log.Write("GALLERY picture: " + ex.Message); }
         }
 
         static ElementId Look(Document doc, List<ElementId> made, string title = ViewName)
