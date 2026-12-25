@@ -254,7 +254,7 @@ namespace Ook.Steel.BeamColumn
         {
             bool web = c.Web; double w = web ? 125 : 110;
             c.Beam(15);
-            c.S.Plate(0, 170, -w, w, -Top - 18, -Top, Iso.Cover).PlateXZ(-7, 7, Iso.Rib, 0, -Top - 178, 20, -Top - 178, 160, -Top - 38, 160, -Top - 18, 0, -Top - 18)
+            c.S.Plate(0, 170, -w, w, -Top - 18, -Top, Iso.Cover).PlateXZ(-7, 7, Iso.Rib, 0, -Top - 178, 55, -Top - 178, 160, -Top - 73, 160, -Top - 18, 0, -Top - 18)
                 .Plate(0, 120, -75, 75, Top, Top + 10, Iso.Cover)
                 .WeldY(0, Top + 10, 9, 9, -75, 75).WeldY(0, -Top - 18, 10, -10, -w, -7).WeldZ(0, -7, 9, -9, -Top - 178, -Top - 28);
             foreach (var y in new[] { -50.0, 50 }) if (!c.Channel || y > 0) c.S.Bolt('z', 100, c.Channel ? 25 : y, 0, -Top - 18, -Top + Tf, 22).Bolt('z', 80, c.Channel ? 25 : y, 0, Top - Tf, Top + 10, 20);
@@ -592,7 +592,7 @@ namespace Ook.Steel.BeamColumn
             const double tc = 22, pk = 18;
             var s = new Iso(); CapColumn(s, MemberKind.ColumnI, -440, tc + pk, null);
             s.At().Plate(-172, 172, -170, 170, -tc - pk, -pk, Iso.End);
-            foreach (var y in new[] { -1, 1 }) s.Plate(-10, 10, y < 0 ? -110 : 5.5, y < 0 ? -5.5 : 110, -tc - pk - 170, -tc - pk, Iso.Rib);
+            foreach (var y in new[] { -1, 1 }) s.RibFree(-10, 10, y * 5.5, y * 110, -tc - pk - 170, -tc - pk);
             s.WeldZ(10, -5.5, 8, -8, -tc - pk - 170, -tc - pk).WeldY(150, -tc - pk, 9, -9, -150, 150);
             for (int i = 1; i >= 0; i--)
             {

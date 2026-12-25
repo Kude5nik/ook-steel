@@ -225,12 +225,12 @@ namespace Ook.Steel.BeamColumn
             var t = Column(40, tube ? Col.Tube : web ? Col.Web : Col.Flange, col, tube ? 7 : 11)
                 .Mem(60, 40, 270, 100, bm).MemLine(60, 47, 330, 47, bm).MemLine(60, 133, 330, 133, bm)
                 .Rect(40, 140, 110, 10, Sketch.Plate, true)                     // seat plate
-                .Tri(40, 150, 40, 205, 140, 150, Sketch.Plate)                     // stiffener
+                .Poly(new[] { 40.0, 150, 140, 150, 140, 164, 74, 190, 40, 190 }, Sketch.Plate)   // stiffener
                 .BoltV(110, 150, 133, 3.5).Weld(40, 140, 6, -6).Weld(40, 150, 6, 6);
-            t.DimH(40, 60, 18, "gap", "g", 30).DimH(60, 110, 214, "eb", "eb", 150).DimH(40, 150, 196, "a", "a", 150)
-             .DimV(165, 140, 150, "ts", "ts", 150).DimV(28, 150, 205, "hs", "hs")
-             .When("top", true, s => s.Rect(40, 30, 95, 8, Sketch.Plate, true).BoltV(110, 30, 47, 3).DimV(165, 30, 38, "tt", "tt", 135).DimH(110, 135, 12, "et", "et", 30)).Tag(80, 170, 120, 185, "tst", "tst").Tag(46, 138, 75, 118, "kf", "kf").Wide(12, 25, 50);
-            var e = BeamSection(Sketch.Plain(), 165, 40, 140, 140).Rect(105, 140, 120, 10, Sketch.Plate, true).Rect(160, 150, 10, 55, Sketch.Plate, true)
+            t.DimH(40, 60, 18, "gap", "g", 30).DimH(60, 110, 214, "eb", "eb", 150).DimH(40, 150, 200, "a", "a", 150)
+             .DimV(165, 140, 150, "ts", "ts", 150).DimV(28, 150, 190, "hs", "hs")
+             .When("top", true, s => s.Rect(40, 30, 95, 8, Sketch.Plate, true).BoltV(110, 30, 47, 3).DimV(165, 30, 38, "tt", "tt", 135).DimH(110, 135, 12, "et", "et", 30)).Tag(80, 165, 165, 182, "tst", "tst").Tag(46, 138, 75, 118, "kf", "kf").Wide(12, 25, 50);
+            var e = BeamSection(Sketch.Plain(), 165, 40, 140, 140).Rect(105, 140, 120, 10, Sketch.Plate, true).Rect(160, 150, 10, 40, Sketch.Plate, true)
                 .When("top", true, s => s.Rect(115, 30, 100, 8, Sketch.Plate, true).BoltV(130, 30, 47, 3).BoltV(200, 30, 47, 3));
             foreach (var x in new[] { 130.0, 200 }) e.BoltV(x, 150, 133, 3.5);
             e.DimH(130, 200, 18, "g", "p2", 30).DimH(105, 225, 218, "bs", "bs", 150);
@@ -243,7 +243,7 @@ namespace Ook.Steel.BeamColumn
             var col = round ? MemberKind.ColumnRoundTube : tube ? MemberKind.ColumnSquareTube : MemberKind.ColumnI; var bm = MemberKind.BeamChannel; bool tw = tube || round;
             var t = Column(40, tw ? Col.Tube : web ? Col.Web : Col.Flange, col, tw ? 7 : 11)
                 .Mem(60, 40, 270, 100, bm).MemLine(60, 47, 330, 47, bm, true).MemLine(60, 133, 330, 133, bm, true)
-                .Rect(40, 140, 145, 10, Sketch.Plate, true).Rect(40, 150, 145, 48, Sketch.Plate, true).Solid(40, 150, 3, 48, Sketch.Ink);
+                .Rect(40, 140, 145, 10, Sketch.Plate, true).Poly(new[] { 40.0, 150, 185, 150, 185, 166, 90, 198, 40, 198 }, Sketch.Plate).Solid(40, 150, 3, 48, Sketch.Ink);
             t.Repeat("ns", 110, 155, 2, true, (s, x) => s.BoltV(x, 150, 133, 3.5), (s, p, q) => s.DimH(p, q, 122, "pb", "p1", 133),
                 80, 175, (s, p, q) => s.DimH(60, p, 122, "eb", "eb", 133));
             t.DimH(40, 60, 18, "gap", "g", 32).DimH(40, 185, 215, "a", "a", 198)

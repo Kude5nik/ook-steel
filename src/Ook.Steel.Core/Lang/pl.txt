@@ -1459,6 +1459,7 @@ End plate width => Szerokość blachy czołowej
 End plates for all beams => Blachy czołowe dla wszystkich belek
 Fin plates for all beams => Blachy węzłowe dla wszystkich belek
 Fin plate: Revit did not cut the end parallel to the column face, cut it by hand. => Blacha węzłowa: Revit nie przyciął końca równolegle do lica słupa, przyciąć ręcznie.
+Seat stiffener: Revit did not cut its lower outer corner, cut it by hand. => Żebro stolika: Revit nie ściął dolnego zewnętrznego naroża, należy ściąć ręcznie.
 Fin plate: Revit did not cut the corner under the cap plate, cut it by hand. => Blacha węzłowa: Revit nie ściął naroża pod blachą głowicową, przyciąć ręcznie.
 Fin plate: Revit did not cut the => Blacha węzłowa: Revit nie wyciął
 outside the column flanges, cut it by hand. => poza pasami słupa, wytnij ręcznie.

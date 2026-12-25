@@ -1459,6 +1459,7 @@ End plate width => Largeur de la platine d'about
 End plates for all beams => Platines d'about pour toutes les poutres
 Fin plates for all beams => Goussets d'âme pour toutes les poutres
 Fin plate: Revit did not cut the end parallel to the column face, cut it by hand. => Gousset d'âme : Revit n'a pas coupé l'extrémité parallèlement au poteau, la couper à la main.
+Seat stiffener: Revit did not cut its lower outer corner, cut it by hand. => Raidisseur de la console : Revit n'a pas coupé l'angle inférieur extérieur, à couper à la main.
 Fin plate: Revit did not cut the corner under the cap plate, cut it by hand. => Gousset d'âme : Revit n'a pas coupé le coin sous la platine de tête, le couper à la main.
 Fin plate: Revit did not cut the => Gousset d'âme : Revit n'a pas coupé
 outside the column flanges, cut it by hand. => hors des semelles du poteau, à couper à la main.

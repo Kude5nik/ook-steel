@@ -1459,6 +1459,7 @@ End plate width => Stirnplattenbreite
 End plates for all beams => Stirnplatten für alle Träger
 Fin plates for all beams => Fahnenbleche für alle Träger
 Fin plate: Revit did not cut the end parallel to the column face, cut it by hand. => Fahnenblech: Revit hat das Ende nicht parallel zur Stützenfläche geschnitten, von Hand schneiden.
+Seat stiffener: Revit did not cut its lower outer corner, cut it by hand. => Steife unter der Auflagerplatte: Revit hat die untere äußere Ecke nicht geschnitten, bitte von Hand schneiden.
 Fin plate: Revit did not cut the corner under the cap plate, cut it by hand. => Fahnenblech: Revit hat die Ecke unter der Kopfplatte nicht geschnitten, von Hand schneiden.
 Fin plate: Revit did not cut the => Fahnenblech: Revit hat nicht geschnitten:
 outside the column flanges, cut it by hand. => außerhalb der Stützenflansche, bitte von Hand schneiden.

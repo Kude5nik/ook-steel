@@ -252,7 +252,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>The ring goes round the tube, or (cap) closes its end as a full plate.</summary>
-        public static void HoleOrCap(Document doc, BeamColumnCtx c, FamilyInstance pl, double t, bool cap) { if (cap) pl.As(PartRole.Cap); else HoleForTube(doc, c, pl, t); }
+        public static void HoleOrCap(Document doc, BeamColumnCtx c, FamilyInstance pl, double t, bool cap) { if (!cap) HoleForTube(doc, c, pl, t); }   // on the tube end it stays a diaphragm, one colour with the flange plates round it (Pavel 2026-12-25)
 
         /// <summary>External ring plate across the beam: the ring (the tube + hr on both sides) and the flange plate fLo..fHi.</summary>
         public static (double lo, double hi) RingRoundWidth(BeamColumnCtx c, double hr, double fLo, double fHi)
@@ -397,7 +397,7 @@ namespace Ook.Steel.BeamColumn
             doc.Regenerate();
             if (c.Round) Octagon(doc, c, pl, c.ColRadius + pr, yInner, n, td, notes);
             else CutThroughCorners(doc, c, pl, pr, yInner, n, td, kf, new[] { c }, notes);
-            if (cap) pl.As(PartRole.Cap); else CutOrHole(doc, c, pl, td);   // cap: the column ends under this plate (T6)
+            if (!cap) CutOrHole(doc, c, pl, td);   // cap: the column ends under this plate (T6)
             if (welds)
             {
                 double up = n.DotProduct(c.V) > 0 ? 1 : -1;

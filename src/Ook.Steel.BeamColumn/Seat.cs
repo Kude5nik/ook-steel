@@ -258,6 +258,14 @@ namespace Ook.Steel.BeamColumn
             rec.Parts.Add(stiff.Id);
             doc.Regenerate();
             if (sl) { Sloped.CutAtFace(doc, c, seat, 0, "Seat"); Sloped.PlumbEdge(doc, stiff, fst.P(0, tan > 0 ? hs : 0, -(c.tw + tst) / 2 + tst / 2), Out, hs, tan); Sloped.PlumbEdge(doc, stiff, fst.P(wSt, tan > 0 ? 0 : hs, -(c.tw + tst) / 2 + tst / 2), -Out, hs, tan); }
+            // the outer lower corner carries nothing: cut off, the edges by the column and under the seat stay
+            if (!sl) RibCorner.Free(doc, stiff, fst.P(wSt, 0, -(c.tw + tst) / 2 + tst / 2), -Out, a, hs);
+            else
+            {
+                double hv = hs / cos, ax = U.Mm(GeoUtil.Extents(stiff, c.Pc, c.N, c.Right, c.Up).Item2[0]);   // plumb edges: their length, and how far out the outer one stands
+                XYZ q1 = P(ax / cos, c.yBot - ts, webC) - c.Up * U.Ft(RibCorner.Land(hv)), q2 = P(RibCorner.Land(ax) / cos, ySt, webC), along = (q1 - q2).Normalize(), off = along.CrossProduct(R).Normalize(); if (off.DotProduct(c.N) < 0) off = -off;
+                if (!Place.CutByPlane(doc, stiff, (q1 + q2) / 2, off, along, false)) Flow.Warnings.Add("Seat stiffener: Revit did not cut its lower outer corner, cut it by hand.");
+            }
             if (c.Round) { BeamColumnAnalysis.CopeToColumn(doc, c, seat, "Seat"); BeamColumnAnalysis.CopeToColumn(doc, c, stiff, "Seat stiffener"); }
 
             foreach (var r in lines) for (int i = 0; i < ns; i++)

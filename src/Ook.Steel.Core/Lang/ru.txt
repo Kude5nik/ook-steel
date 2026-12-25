@@ -1471,6 +1471,7 @@ End plate width => Ширина торцевого фланца
 End plates for all beams => Торцевые фланцы для всех балок
 Fin plates for all beams => Фасонки для всех балок
 Fin plate: Revit did not cut the end parallel to the column face, cut it by hand. => Фасонка: Revit не срезал торец параллельно грани колонны, подрежьте вручную.
+Seat stiffener: Revit did not cut its lower outer corner, cut it by hand. => Ребро столика: Revit не срезал нижний наружный угол, подрежьте вручную.
 Fin plate: Revit did not cut the corner under the cap plate, cut it by hand. => Фасонка: Revit не срезал угол под плитой оголовка, подрежьте вручную.
 Fin plate: Revit did not cut the => Фасонка: Revit не обрезал
 outside the column flanges, cut it by hand. => за полками колонны, обрежьте вручную.

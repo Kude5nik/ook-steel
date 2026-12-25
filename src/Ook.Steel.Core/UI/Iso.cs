@@ -260,6 +260,13 @@ namespace Ook.Steel.Core.UI
             var p = c > 0 ? new[] { yWeb, z0 + cut, yWeb + c, z0, yTip, z0, yTip, z1, yWeb + c, z1, yWeb, z1 - cut } : new[] { yTip, z0, yWeb + c, z0, yWeb, z0 + cut, yWeb, z1 - cut, yWeb + c, z1, yTip, z1 };
             return Extrude(new P3(x0, 0, 0), Uy, Uz, x1 - x0, new[] { p }, Rib, LineOf(Rib), 1.2);
         }
+        /// <summary>Rib under a plate, upright across a beam (x0..x1 its thickness), welded at y = yWeb and at the top; its free lower corner at yTip is cut.</summary>
+        public Iso RibFree(double x0, double x1, double yWeb, double yTip, double z0, double z1)
+        {
+            double y = yWeb + (yTip - yWeb) / 3, z = z1 - (z1 - z0) / 3;
+            var p = yTip > yWeb ? new[] { yWeb, z0, y, z0, yTip, z, yTip, z1, yWeb, z1 } : new[] { yTip, z, y, z0, yWeb, z0, yWeb, z1, yTip, z1 };
+            return Extrude(new P3(x0, 0, 0), Uy, Uz, x1 - x0, new[] { p }, Rib, LineOf(Rib), 1.2);
+        }
         Iso Box(double x0, double x1, double y0, double y1, double z0, double z1, Ink3 f, Ink3 l, double sw) =>
             Extrude(new P3(x0, y0, z0), Ux, Uy, z1 - z0, new[] { new[] { 0, 0, x1 - x0, 0, x1 - x0, y1 - y0, 0, y1 - y0 } }, f, l, sw);
 

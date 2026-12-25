@@ -223,6 +223,7 @@ namespace Ook.Steel.BeamColumn
             {
                 var f = new LocalFrame { O = lv.P(-trc / 2, q * t.Tw / 2, -tc), U = lv.R * q, V = -t.Up, N = lv.A };
                 var rib = Place.Plate(doc, null, f, wr, hrc, trc, f.P(wr / 2, hrc / 2, 0)).As(PartRole.Rib); rec.Parts.Add(rib.Id); doc.Regenerate();
+                RibCorner.Free(doc, rib, f.P(wr, hrc, trc / 2), -f.U, wr, hrc);
                 if (!welds) continue;
                 double k = krc + 1;
                 foreach (var (z, nn) in new[] { (0.0, -f.N), (trc, f.N) })

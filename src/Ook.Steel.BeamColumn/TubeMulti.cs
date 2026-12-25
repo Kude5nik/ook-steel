@@ -726,7 +726,7 @@ namespace Ook.Steel.BeamColumn
                         pl = TubeDiaphragm.Plate(doc, c1, -c1.ColDepthN - pr, pr, lo - pr, hi + pr, yIn, n, td, true);
                         doc.Regenerate();
                         TubeDiaphragm.CutThroughCorners(doc, c1, pl, pr, yIn, n, td, welds ? kfd : 0, onLevel.Select(j => t.C[j]), notes);
-                        if (onEnd) pl.As(PartRole.Cap); else TubeDiaphragm.CutOrHole(doc, c1, pl, td);
+                        if (!onEnd) TubeDiaphragm.CutOrHole(doc, c1, pl, td);
                     }
                 }
                 catch (Exception ex) { Log.Write("Through diaphragm: " + ex); notes.Add("diaphragm: " + ex.Message); continue; }

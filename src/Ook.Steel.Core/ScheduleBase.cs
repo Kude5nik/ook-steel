@@ -16,7 +16,7 @@ namespace Ook.Steel.Core
     static class ScheduleBase
     {
         const string Prefix = "OOK BASE ";
-        sealed class Types : IDuplicateTypeNamesHandler { public DuplicateTypeAction OnDuplicateTypeNamesFound(DuplicateTypeNamesHandlerArgs args) => DuplicateTypeAction.UseDestinationTypes; }
+        internal sealed class Types : IDuplicateTypeNamesHandler { public DuplicateTypeAction OnDuplicateTypeNamesFound(DuplicateTypeNamesHandlerArgs args) => DuplicateTypeAction.UseDestinationTypes; }
 
         /// <summary>Opens the base; null when that fails. OUTSIDE a transaction; close it with Close.</summary>
         public static Document Open(Document doc)

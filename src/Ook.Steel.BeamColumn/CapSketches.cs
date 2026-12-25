@@ -331,7 +331,7 @@ public static class CapSketches
         var q2 = Sketch.Plain().Mem(110, u, 110, 220 - u, k).MemLine(m - 3, u, m - 3, 220, k, true).MemLine(m + 3, u, m + 3, 220, k, true).Rect(m - 47, top, 94, y - top, P, true).PlateNo("bear", m - 27, 55);
         Across(q2, m, top, bot, 90, 8).Rect(94, y, 142, 12, P, true).Weld(110, u, -6, 6).Weld(220, u, 6, 6).Solid(m - 7, top + 12, 3, bot - top - 24, I).Solid(m + 4, top + 12, 3, bot - top - 24, I);
         q2.Repeat("rows", 75, 94, 2, true, (q, v) => q.Dot(m - 27, v, 4.5, B).Dot(m + 27, v, 4.5, B));
-        q2.Rect(m - 48, u, 45, 62, P, true).Rect(m + 3, u, 45, 62, P, true).PlateNo("ribs", m - 27, u + 30).Solid(m - 6, u + 5, 3, 57, I).Solid(m + 3, u + 5, 3, 57, I);
+        q2.Poly(new[] { m - 3, u, m - 48, u, m - 48, u + 21, m - 18, u + 62, m - 3, u + 62 }, P).Poly(new[] { m + 3, u, m + 48, u, m + 48, u + 21, m + 18, u + 62, m + 3, u + 62 }, P).PlateNo("ribs", m - 24, u + 30).Solid(m - 6, u + 5, 3, 57, I).Solid(m + 3, u + 5, 3, 57, I);
         q2.DimH(m - 27, m + 27, 16, "g", "p2", 75).DimH(220, 236, 212, "oy", "c2", u).Tag(m + 6, 50, 250, 45, "kr", "kf").Tag(m + 5, u + 45, 262, 190, "krc", "kf2");
         return new List<(string, Sketch)> { ("Side", s), ("Across the beam", q2) };
     }

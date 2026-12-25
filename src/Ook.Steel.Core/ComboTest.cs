@@ -128,15 +128,17 @@ namespace Ook.Steel.Core
                 yield return ($"column {N(cs[c])}, beams {string.Join(" + ", bs.Select((b, i) => N(b[pick(i)])))}", () => { Set(col, cs[c]); for (int i = 0; i < beams.Count; i++) Set(beams[i], bs[i][pick(i)]); doc.Regenerate(); });
         }
 
-        internal static List<Dictionary<IConnectionType, object>> Analyse(Document doc, IEnumerable<IList<Element>> sets)
+        internal static List<Dictionary<IConnectionType, object>> Analyse(Document doc, IEnumerable<IList<Element>> sets, Func<string, bool> wanted = null)
         {
-            var types = Registry.Types.Values.Where(t => t.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal)).ToList();
+            using (Geometry.Measure.Scope(doc)) {   // the members are measured once for all types, as when the window opens
+            var types = Registry.Types.Values.Where(t => t.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal) && wanted?.Invoke(Registry.Code(t.Kind) ?? "") != false).ToList();
             return sets.Select(m =>
             {
                 var d = new Dictionary<IConnectionType, object>();
                 foreach (var t in types) try { d[t] = t.Analyze(doc, m); } catch (OokException) { }
                 return d;
             }).ToList();
+            }
         }
 
         static Flow.Pick Choose(Document doc, IConnectionType type, object ctx, IList<Element> m)

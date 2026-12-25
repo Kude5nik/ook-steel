@@ -54,12 +54,15 @@ namespace Ook.Steel.Core
             HashSet<string> codes = null; string head = "Ook nodes"; _lean = 0; var words = only.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
             string Word(string key) { var w = words.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal)); if (w != null) words.Remove(w); return w?.Substring(key.Length + 1); }
             if (Word("ways") is string ws) ways = ws.Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            _near = words.Remove("near"); _cope = words.Remove("cope"); _ribs = words.Remove("ribs"); _line = words.Remove("line");   // "ribs": two beams at the two flanges, the top of one close under the bottom of the other, each with its own connection
+            _near = words.Remove("near"); _cope = words.Remove("cope"); _ribs = words.Remove("ribs"); _line = words.Remove("line"); bool fresh = words.Remove("fresh");   // "ribs": two beams at the two flanges, the top of one close under the bottom of the other, each with its own connection
             // "line": two sloped beams go through in one line instead of a ridge or valley
             if (Word("types") is string ts) codes = new HashSet<string>(ts.Split(','));
             if (Word("lean") is string ln) _lean = double.Parse(ln, System.Globalization.CultureInfo.InvariantCulture);
             if (Word("name") is string nm) head = nm + " " + head;
             only = string.Join(" ", words);
+            // "fresh": in a new empty model that is closed unsaved afterwards. The open one stays as it is, and Revit has far less to regenerate after every step.
+            Document own = null; if (fresh) try { using (new Unattended(ui)) doc = own = Fresh(ui, doc, only); } catch (Exception ex) { Log.Write("GALLERY BAD fresh: " + ex); return; }
+            try {
             _why.Clear(); var parts = Pairs.Parts(doc); var busy = new HashSet<ElementId>(Core.Storage.ConnectionStore.All(doc).SelectMany(r => r.Members));
             var beam = Symbol(doc, parts); var columns = Columns(doc, busy).Where(c => c.kind.StartsWith(only, StringComparison.OrdinalIgnoreCase)).ToList(); Log.Write($"GALLERY model: {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().GetElementCount()} columns, {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().GetElementCount()} framing"); Log.Write("GALLERY columns: " + string.Join(", ", columns.Select(c => c.kind + " " + Ids.Value(c.col.Id)))); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
             using (new Unattended(ui))
@@ -75,7 +78,7 @@ namespace Ook.Steel.Core
                     using (var win = new ProgressWindow(100, "Ook node types"))
                         foreach (var (kind, col) in columns)
                         {
-                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-300000), 0), ways); var spots = Choose(doc, configs, codes).Where(s => codes == null || codes.Contains(s.Code)).ToList(); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + Signs[s.Way] + "." + s.Place)));
+                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-300000), 0), ways, codes); List<Spot> found; using (Core.Geometry.Measure.Scope(doc)) found = Choose(doc, configs, codes); var spots = found.Where(s => codes == null || codes.Contains(s.Code)).ToList(); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + Signs[s.Way] + "." + s.Place)));
                             int n = 0; Log.Write($"GALLERY count {kind}: " + string.Join(", ", spots.GroupBy(s => s.Place + " " + Ways[s.Way]).Select(g => g.Key + " " + g.Count())));
                             foreach (var s in spots)
                             {
@@ -94,9 +97,11 @@ namespace Ook.Steel.Core
                 finally { Flow.Quiet = quiet; Flow.Batch = batch; Flow.Warnings.Clear(); Flow.BatchNotes.Clear(); }
             }
             Log.Write($"GALLERY done: {done} nodes, {failed.Count} not built");
-            try { if (view != null) uidoc.ActiveView = (View)doc.GetElement(view); } catch (Exception ex) { Log.Write("GALLERY view: " + ex.Message); }
-            foreach (var id in views) Shoot(doc, id);
+            try { if (view != null && !fresh) uidoc.ActiveView = (View)doc.GetElement(view); } catch (Exception ex) { Log.Write("GALLERY view: " + ex.Message); }
+            if (!_near) foreach (var id in views) Shoot(doc, id);
             Log.Write("GALLERY pictures done");
+            }
+            finally { try { own?.Close(false); } catch (Exception ex) { Log.Write("GALLERY fresh, closing: " + ex.Message); } }
         }
 
         /// <summary>"Gallery closed": another model is read and closed, then the open one is read again (Pavel's friend 2026-12-25: every button failed after a file was closed).</summary>
@@ -181,7 +186,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>The arrangements of beams that some type may want, far from each other.</summary>
-        static List<Config> Configs(Document doc, Element from, FamilySymbol sym, XYZ at, int[] ways)
+        static List<Config> Configs(Document doc, Element from, FamilySymbol sym, XYZ at, int[] ways, HashSet<string> codes)
         {
             var res = new List<Config>(); int n = 0; var zero = Middle(from, out _, out _);
             using (var t = new Transaction(doc, "samples"))
@@ -200,7 +205,7 @@ namespace Ook.Steel.Core
                         double z = place == "middle" ? (lo + hi) / 2 : hi, tan = Math.Tan(slope * Math.PI / 180); var o = new XYZ(mid.X, mid.Y, z) + d0 * (z - lo); var dir = (kd + XYZ.BasisZ * tan).Normalize();
                         var b = doc.Create.NewFamilyInstance(Line.CreateBound(on == 2 ? o - dir * U.Ft(Length) : o, o + dir * U.Ft(Length)), sym, Core.Geometry.Place.LevelFor(doc, from, o), StructuralType.Beam);
                         foreach (int end in new[] { 0, 1 }) StructuralFramingUtils.DisallowJoinAtEnd(b, end);
-                        doc.Regenerate(); var r = XYZ.BasisZ.CrossProduct(kd).Normalize(); var (mn, mx) = GeoUtil.Extents(b, o, kd, r, XYZ.BasisZ); double run = U.Ft(Length) * dir.Z; double low = drop < 0 ? U.Mm(mx[2] - mn[2] - Math.Abs(run)) - drop : drop;   // negative: under the depth of the beam
+                        doc.Regenerate(); var r = XYZ.BasisZ.CrossProduct(kd).Normalize(); var (mn, mx) = GeoUtil.Extents(b, o, kd, r, XYZ.BasisZ); double run = U.Ft(Length) * dir.Z; double low = _ribs && drop != 0 ? U.Mm(mx[2] - mn[2] - Math.Abs(run)) - drop : drop;   // "ribs": counted from the underside of the first beam
                         double up = on == 0 ? -(mx[2] - Math.Max(0, run)) - U.Ft(low) : -(mn[2] - (on == 2 ? -Math.Abs(run) : Math.Min(0, run))) + U.Ft(10);
                         ElementTransformUtils.MoveElement(doc, b.Id, r * -((mn[1] + mx[1]) / 2) + XYZ.BasisZ * up); list.Add(b);
                     }
@@ -208,7 +213,8 @@ namespace Ook.Steel.Core
                 }
                 bool round = false; try { Section.Read(from); } catch (Exception) { round = true; }
                 XYZ Turned(XYZ a, double deg) => Transform.CreateRotation(XYZ.BasisZ, deg * Math.PI / 180).OfVector(a);
-                if (_ribs) { Make("middle", 0, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, -20.0, 0, 0.0) }); Make("middle", 2, (d, w) => new[] { (d, 0.0, 0, Slope), (-d, -20.0, 0, -Slope) }); }
+                double half = 0; try { half = U.Mm(Section.Read(from).H) * Math.Tan(Slope * Math.PI / 180); } catch (Exception) { }
+                if (_ribs) { Make("middle", 0, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, -20.0, 0, 0.0) }); Make("middle", 2, (d, w) => new[] { (d, 0.0, 0, Slope), (-d, half - 20, 0, -Slope) }); }   // the flanges in one slope, near each other in the column
                 if (_line) foreach (int way in new[] { 2, 3 }) { double q = way == 2 ? Slope : -Slope; Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, -q) }); }
                 foreach (var place in _line || _ribs ? new string[0] : new[] { "middle", "top" })
                 {
@@ -246,8 +252,32 @@ namespace Ook.Steel.Core
                 }
                 if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the sample members");
             }
-            foreach (var c in res) c.Ctx = ComboTest.Analyse(doc, Sets(c.M));
+            Func<string, bool> wanted = null; if (codes != null && !Common(codes)) wanted = codes.Contains;   // the common nodes choose among all types
+            foreach (var c in res) c.Ctx = ComboTest.Analyse(doc, Sets(c.M), wanted);
             return res;
+        }
+
+        static bool Common(HashSet<string> codes) => codes.Any(k => k.StartsWith("K", StringComparison.Ordinal));
+
+        /// <summary>A new empty model with one column of every kind and one beam of the open one.</summary>
+        static Document Fresh(UIApplication ui, Document from, string only)
+        {
+            var ids = Columns(from, new HashSet<ElementId>()).Where(c => c.kind.StartsWith(only, StringComparison.OrdinalIgnoreCase)).Select(c => c.col.Id).ToList(); var beam = Symbol(from, Pairs.Parts(from));
+            var one = beam == null ? null : new FilteredElementCollector(from).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().OfType<FamilyInstance>().FirstOrDefault(f => f.Symbol.Id == beam.Id && f.Location is LocationCurve lc && lc.Curve is Line l && Math.Abs(l.Direction.Z) < 0.5);
+            if (ids.Count == 0 || one == null) throw new OokException("no I-beam or no column in the model"); ids.Add(one.Id);
+            var options = new CopyPasteOptions(); options.SetDuplicateTypeNamesHandler(new ScheduleBase.Types());
+            var doc = ui.Application.NewProjectDocument(UnitSystem.Metric);
+            try
+            {
+                using (var t = new Transaction(doc, "members"))
+                {
+                    SelfTest.Quiet(t); t.Start(); ElementTransformUtils.CopyElements(from, ids, doc, Transform.Identity, options);
+                    View3D.CreateIsometric(doc, new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>().First(v => v.ViewFamily == ViewFamily.ThreeDimensional).Id);
+                    if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the members");
+                }
+                return doc;
+            }
+            catch { doc.Close(false); throw; }
         }
 
         static List<IList<Element>> Sets(List<Element> m) => m.Skip(1).Select(b => (IList<Element>)new List<Element> { m[0], b }).ToList();
@@ -274,7 +304,7 @@ namespace Ook.Steel.Core
                         res.Add(new Spot { Place = place, Way = way, Code = Registry.Code(type.Kind) ?? type.Kind, M = c.M, Type = type }); break;
                     }
                 }
-            foreach (var c in configs.Where(c => c.M.Count > 3))
+            foreach (var c in configs.Where(c => c.M.Count > 3 && (codes == null || Common(codes))))
                 foreach (var (plan, _, _, _) in Plans(doc, c.M, c.Ctx))
                 {
                     string code = Registry.Code(plan.Node.Kind) ?? plan.Node.Kind;
