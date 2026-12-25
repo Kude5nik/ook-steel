@@ -27,36 +27,6 @@ namespace Ook.Steel.BeamColumn
             }
         }
 
-        /// <summary>Connections beside the new one that one subtype for all their beams can replace. Tubes: 2–4 beams (C2m, C3m: up to 6), on a round tube at
-        /// any angle (three at 120°); I columns: two opposite beams.</summary>
-        public static (IConnectionType type, List<ConnectionRecord> others, List<Element> members)? Join(Document doc, IConnectionType type, IList<Element> members)
-        {
-            string many = ForMany(type.Kind);
-            if (many == null || members.Count != 2 || !Registry.Types.TryGetValue(many, out var better)) return null;
-            var all = members.ToList(); var others = new List<ConnectionRecord>();
-            foreach (var r in ConnectionStore.All(doc).Where(r => (r.Kind == type.Kind || r.Kind == many) && r.Members.Count > 1 && r.Members[0] == members[0].Id))
-            {
-                var beams = r.Members.Skip(1).Select(doc.GetElement).ToList();
-                if (beams.Any(b => b == null || all.Any(x => x.Id == b.Id))) continue;
-                var set = all.Concat(beams).ToList();
-                try
-                {
-                    // another storey, another side: the subtype itself refuses them
-                    var ctx = better.Analyze(doc, set);
-                    if (ctx is TwoSidedCtx t)
-                    {
-                        if (set.Count != 3 || Math.Abs(U.Mm((t.C2.Pc - t.C1.Pc).DotProduct(t.C1.Up))) > 300 || Math.Abs(t.C2.BeamLineOnColA - t.C1.BeamLineOnColA) > 300) continue;
-                        // common bolts (D2) need the same level and web line: its checks tell
-                        if (better.Evaluate(ctx, better.Defaults(doc, ctx)).Any(c => c.Level == Severity.Error)) continue;
-                    }
-                }
-                catch (OokException) { continue; }
-                catch (Exception ex) { Log.Write("Join: " + ex.Message); continue; }
-                all = set; others.Add(r);
-            }
-            return others.Count == 0 ? ((IConnectionType, List<ConnectionRecord>, List<Element>)?)null : (better, others, all);
-        }
-
         /// <summary>Joints between the column flanges: the beam runs up to the web.</summary>
         static readonly HashSet<string> Web = new HashSet<string> { "EndPlateWeb", "EndPlateFullWeb", "SeatWeb", "SeatAnglesWeb", "AngleCleatsWeb", "TwoSidedWebEndPlates" };
         internal static bool AtWeb(string kind) => Web.Contains(Short(kind));

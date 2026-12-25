@@ -110,52 +110,6 @@ namespace Ook.Steel.Core
             }
         }
 
-        /// <summary>The members already have, or neighbour, single connections that one subtype for several beams could replace: asks
-        /// whether to build that one instead. null: go on with the chosen subtype.</summary>
-        static Result? Join(Document doc, IConnectionType type, List<Element> members, Highlight mark)
-        {
-            if (Registry.Join == null) return null;
-            var found = Registry.Join(doc, type, members);
-            if (found == null) return null;
-            var (better, others, all) = found.Value;
-            string code = Registry.Code(better.Kind) ?? "", old = string.Join(", ", others.Select(r => Registry.Code(r.Kind) + " (" + string.Join(" + ", r.Members.Skip(1).Select(m => Lang.T("beam") + " " + Ids.Value(m))) + ")"));
-            var td = new TaskDialog("Ook")
-            {
-                MainInstruction = Lang.T("One connection for all beams here") + ": " + code + " · " + Lang.T(better.Title),
-                MainContent = Lang.T("There is already a connection beside this one") + ": " + old + ".\n" + Lang.T("A single connection for all the beams shares its plates and stiffeners, so nothing is doubled."),
-                CommonButtons = TaskDialogCommonButtons.Cancel
-            };
-            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Replace them with one connection") + " " + code, Lang.T("The sizes are set in the next window. Until you press Create nothing changes."));
-            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Build this one separately") + ": " + (Registry.Code(type.Kind) ?? ""));
-            var a = td.Show();
-            if (a == TaskDialogResult.CommandLink2) return null;
-            if (a != TaskDialogResult.CommandLink1) return Result.Cancelled;
-            using (var tg = new TransactionGroup(doc, "Ook: " + better.Title))
-            {
-                tg.Start();
-                try
-                {
-                    using (var t = new Transaction(doc, "Ook: remove old connection"))
-                    { Begin(t); foreach (var r in others) { Registry.Types[r.Kind].Restore(doc, r); DeleteParts(doc, r); } Commit(t); }
-                    var ctx = better.Analyze(doc, all);
-                    var host = MakeHost(doc, better, ctx);
-                    mark.Show(better, ctx, all);
-                    var pw = new ParamWindow(better, better.Fields(doc, ctx), host.Defaults(), v => better.Evaluate(ctx, v), false, host, ctx: ctx);
-                    if (pw.ShowDialog() != true || pw.Result != ParamResult.Ok) { tg.RollBack(); return Result.Cancelled; }
-                    mark.Clear();
-                    var p = pw.Values; var tpl = host.List.FirstOrDefault(x => x.Name == p.S(Templates.Key));
-                    if (tpl == null || pw.DiffersFromTemplate(tpl)) p.Remove(Templates.Key);
-                    ConnectionRecord rec;
-                    using (NodeTypes.Hold(doc, fresh: true)) { foreach (var r in others) NodeTypes.Touch(doc, r); rec = Run(doc, better, all, p, null, better.Title); }
-                    using (var t = new Transaction(doc, "Ook: node views")) { t.Start(); foreach (var r in others) if (NodeViews.HasViews(doc, r.Id)) NodeViews.Handover(doc, r.Id, rec.Id); t.Commit(); }
-                    Neighbours.Refresh(doc);
-                    tg.Assimilate();
-                    return Finish(doc, rec, all, false, mark);
-                }
-                catch { if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack(); throw; }
-            }
-        }
-
         /// <summary>Members first (pre-selection or picking), then only the subtypes that fit them are offered
         /// (the others are greyed out with the reason), then the dimensions window.</summary>
         /// <param name="finder">Finds member sets in a box selection (mass placement); null = one connection at a time.</param>
@@ -169,7 +123,7 @@ namespace Ook.Steel.Core
                 Adopt.All(doc);
                 var list = types.ToList();
                 var prompts = list[0].MemberPrompts;
-                var members = new List<Element>();
+                var members = new List<Element>(); bool asked = false;
                 var pre = uidoc.Selection.GetElementIds().Select(doc.GetElement).Where(e => e != null).ToList();
                 if (finder != null && pre.Count > prompts.Count)
                 {
@@ -178,10 +132,12 @@ namespace Ook.Steel.Core
                     var fresh = sets.Where(m => !connected.Contains(Pairs.Key(m[0].Id, m[1].Id))).ToList();
                     if (sets.Count == 0 && Pairs.Close(doc, pre)) throw new NotReadyException();
                     if (sets.Count == 0) throw new OokException("No column and beam that meet were found in the selection. Select a column and a beam that ends at it (a gap of up to 250 mm is fine). A vertical beam counts as a column.");
+                    if (fresh.Count == 0 && AskAgain(doc, title, list, sets, mark) is Result again) return again;
                     if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection. To change one, use Edit Connection.");
+                    if (AskPlace(doc, title, list, fresh, mark) is Result placed) return placed;
                     if (fresh.Count > 1 && fresh.Count <= 6 && fresh.All(m => m[0].Id == fresh[0][0].Id)) return CreateEach(doc, title, list, fresh, mark);
                     if (fresh.Count > 1 || sets.Count > 1) return CreateMany(doc, title, list, fresh, sets.Count - fresh.Count, mark);
-                    pre = fresh[0].ToList();
+                    pre = fresh[0].ToList(); asked = true;
                 }
                 // members in any order (Pavel 2026-12-22): the first click may be any of them, then the ones still missing are asked for
                 var got = new Element[prompts.Count]; var parts = Pairs.Parts(doc);
@@ -206,50 +162,56 @@ namespace Ook.Steel.Core
                 }
                 members.AddRange(got);
                 if (AskConnected(uidoc, members, mark) is Result answered) return answered;
-                CheckGroups(doc, members);
-                var ctxs = new Dictionary<IConnectionType, object>();
-                var reasons = new Dictionary<IConnectionType, string>(); var refused = new List<OokException>();
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                using (Measure.Scope(doc))
-                    foreach (var t in list)
-                    {
-                        try { ctxs[t] = t.Analyze(doc, members); }
-                        catch (OokException ex) { reasons[t] = ex.Message; refused.Add(ex); }
-                    }
-                Log.Write($"Analysis: {list.Count} types, {clock.ElapsedMilliseconds} ms");
-                if (ctxs.Count == 0)
-                    throw NoFit(refused, reasons);
-                mark.Show(members);
-                var built = Built(doc, members[0].Id); var notes = new Dictionary<IConnectionType, string>();
-                foreach (var t in ctxs.Keys.ToList()) TellBeside(doc, t, ctxs[t], built, reasons, notes);
-                var ready = NodeTypes.Suitable(doc, new List<IList<Element>> { members });
-                IConnectionType go = null;
-                Dictionary<IConnectionType, object> Fits() => ctxs.Where(kv => !reasons.ContainsKey(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
-                while (true)
-                {
-                    var type = go; go = null;   // from "What can be done": straight to its sizes
-                    if (type == null)
-                    {
-                        var win = new SubtypeWindow(title, list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null, notes: notes, ready: Cards(ready, (t, _) => t != null && ctxs.TryGetValue(t, out var cx) ? cx : null));
-                        if (win.ShowDialog() != true || win.Selected == null && win.Ready == null) return Result.Cancelled;
-                        if (win.Ready is ReadyType rt) { mark.Clear(); return PlaceReady(doc, rt, mark); }
-                        type = win.Selected;
-                    }
-                    if (Join(doc, type, members, mark) is Result joined) return joined;
-                    var ctx = ctxs[type];
-                    var host = MakeHost(doc, type, ctx); OfferOthers(host, doc, type, ctx, Fits);
-                    mark.Show(type, ctx, members);
-                    var pw = new ParamWindow(type, type.Fields(doc, ctx), host.Defaults(), v => type.Evaluate(ctx, v), false, host, ctx: ctx, back: true);
-                    if (pw.ShowDialog() == true && pw.Result == ParamResult.Back) { go = pw.Go; mark.Show(members); continue; }
-                    if (pw.Result != ParamResult.Ok) return Result.Cancelled;
-                    mark.Clear();
-                    return Commit(doc, type, members, pw, host, null, mark);
-                }
+                if (!asked && members.Count == 2 && !Pairs.Connected(doc).Contains(Pairs.Key(members[0].Id, members[1].Id)) && AskPlace(doc, title, list, new List<IList<Element>> { members }, mark) is Result at) return at;
+                return CreateOne(doc, title, list, members, mark);
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
             catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message) + "\n\n" + Lang.T("Details are in") + " " + Log.PathName); return Result.Failed; }
             finally { mark.Dispose(); }
+        }
+
+        /// <summary>One column and one beam: the types that suit them, then the sizes.</summary>
+        static Result CreateOne(Document doc, string title, List<IConnectionType> list, List<Element> members, Highlight mark)
+        {
+            CheckGroups(doc, members);
+            var ctxs = new Dictionary<IConnectionType, object>();
+            var reasons = new Dictionary<IConnectionType, string>(); var refused = new List<OokException>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            using (Measure.Scope(doc))
+                foreach (var t in list)
+                {
+                    try { ctxs[t] = t.Analyze(doc, members); }
+                    catch (OokException ex) { reasons[t] = ex.Message; refused.Add(ex); }
+                }
+            Log.Write($"Analysis: {list.Count} types, {clock.ElapsedMilliseconds} ms");
+            if (ctxs.Count == 0)
+                throw NoFit(refused, reasons);
+            mark.Show(members);
+            var built = Built(doc, members[0].Id); var notes = new Dictionary<IConnectionType, string>();
+            foreach (var t in ctxs.Keys.ToList()) TellBeside(doc, t, ctxs[t], built, reasons, notes);
+            var ready = NodeTypes.Suitable(doc, new List<IList<Element>> { members });
+            IConnectionType go = null;
+            Dictionary<IConnectionType, object> Fits() => ctxs.Where(kv => !reasons.ContainsKey(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+            while (true)
+            {
+                var type = go; go = null;   // from "What can be done": straight to its sizes
+                if (type == null)
+                {
+                    var win = new SubtypeWindow(title, list, reasons, null, t => ctxs.TryGetValue(t, out var cx) ? cx : null, notes: notes, ready: Cards(ready, (t, _) => t != null && ctxs.TryGetValue(t, out var cx) ? cx : null));
+                    if (win.ShowDialog() != true || win.Selected == null && win.Ready == null) return Result.Cancelled;
+                    if (win.Ready is ReadyType rt) { mark.Clear(); return PlaceReady(doc, rt, mark); }
+                    type = win.Selected;
+                }
+                var ctx = ctxs[type];
+                var host = MakeHost(doc, type, ctx); OfferOthers(host, doc, type, ctx, Fits);
+                mark.Show(type, ctx, members);
+                var pw = new ParamWindow(type, type.Fields(doc, ctx), host.Defaults(), v => type.Evaluate(ctx, v), false, host, ctx: ctx, back: true);
+                if (pw.ShowDialog() == true && pw.Result == ParamResult.Back) { go = pw.Go; mark.Show(members); continue; }
+                if (pw.Result != ParamResult.Ok) return Result.Cancelled;
+                mark.Clear();
+                return Commit(doc, type, members, pw, host, null, mark);
+            }
         }
 
         /// <summary>The members have a connection already: a second one would stand in the first (Pavel 2026-12-24). null: build another one all the same.</summary>
@@ -504,8 +466,9 @@ namespace Ook.Steel.Core
 
         /// <summary>One column with 2 to 6 beams (Pavel 2026-12-23): type and sizes are set beam after beam, then everything is built together
         /// as one undo step and checked for overlaps. When one connection can take all the beams (S1m, C1m, D1…), it is offered first.</summary>
-        static Result CreateEach(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, Highlight mark)
+        static Result CreateEach(Document doc, string title, List<IConnectionType> list, List<IList<Element>> sets, Highlight mark, List<ConnectionRecord> keep = null)
         {
+            var oldOnes = new HashSet<string>();
             int n = sets.Count; var picks = new Pick[n]; bool asked = false; var look = new HashSet<int>();
             CheckGroups(doc, sets.SelectMany(m => m));
         analyse:
@@ -530,6 +493,7 @@ namespace Ook.Steel.Core
                 throw NoFit(refused, reasons[0]);
 
             var built = Built(doc, sets[0][0].Id);
+            if (keep != null) { asked = true; KeepOld(doc, keep, sets, keys, ctxs, picks, oldOnes); keep = null; }
             if (!asked)
             {
                 asked = true;
@@ -557,6 +521,7 @@ namespace Ook.Steel.Core
             }
 
             bool Taken(int k) => picks.Any(p => p != null && p.Set && p.Beams.Contains(keys[k]));
+        more:
             IConnectionType jump = null;   // from "What can be done": straight to the sizes of that type
             while (true)
             {
@@ -630,6 +595,15 @@ namespace Ook.Steel.Core
                 picks[i] = new Pick { Type = type, P = pw.Values, Beams = beams, Set = true, Fixed = kept, Common = common, Rule = new ConnTemplate { Kind = type.Kind, Name = pw.Values.S(Templates.Key) ?? "", Values = pw.TemplateValues(), Auto = pw.AutoKeys } };
             }
 
+            // an old connection that cannot stand beside the new ones: its beam gets another type
+            for (int k = 0; k < n; k++)
+                if (picks[k] != null && picks[k].Set && oldOnes.Remove(keys[k]) && ctxs[k].TryGetValue(picks[k].Type, out var kc))
+                {
+                    var no = new Dictionary<IConnectionType, string>(); TellBeside(doc, picks[k].Type, kc, Others(picks, ctxs, picks[k].Beams, built), no, new Dictionary<IConnectionType, string>());
+                    if (!no.TryGetValue(picks[k].Type, out var hard)) continue;
+                    Msg.Info(Lang.T("Beam") + " " + (k + 1) + ": " + (Registry.Code(picks[k].Type.Kind) ?? "") + " " + Lang.T("does not fit beside the new connections, take another type for it") + ".\n\n" + Lang.T(hard));
+                    picks[k].Set = false; goto more;
+                }
             mark.Clear();
             var told = FitBeside(doc, picks, ctxs, built);
             var order = Enumerable.Range(0, n).Where(k => picks[k] != null && picks[k].Set).ToList(); string msg;
@@ -671,6 +645,26 @@ namespace Ook.Steel.Core
                     + (notes.Count > 0 ? "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", notes.Take(15))) : "") + "\n\n" + Lang.T("Undo: Ctrl+Z"));
             }
             return Result.Succeeded;
+        }
+
+        /// <summary>CreateEach at a place that had a node: its connections as they were, already set. Values equal to the automatic ones stay automatic. A
+        /// connection to the column web leaves the cap plate to the new beams at the column flanges.</summary>
+        static void KeepOld(Document doc, List<ConnectionRecord> old, List<IList<Element>> sets, List<string> keys, List<Dictionary<IConnectionType, object>> ctxs, Pick[] picks, HashSet<string> kept)
+        {
+            var took = new HashSet<string>(old.SelectMany(r => r.Members.Skip(1).Select(b => Pairs.Key(r.Members[0], b))));
+            bool main = Registry.Turn != null && Enumerable.Range(0, sets.Count).Any(k => !took.Contains(keys[k]) && ctxs[k].Count > 0 && Registry.Turn(ctxs[k].Values) == 0);
+            foreach (var r in old)
+                try
+                {
+                    int i = keys.IndexOf(Pairs.Key(r.Members[0], r.Members[1])); var type = Registry.Types[r.Kind]; if (i < 0 || !ctxs[i].TryGetValue(type, out var ctx)) continue;
+                    var def = AutoSize.Defaults(type, doc, ctx); var rule = new ConnTemplate { Kind = r.Kind, Name = "", Values = new ParamSet() };
+                    foreach (var f in type.Fields(doc, ctx).Where(f => f.Kind != FieldKind.Info && r.Params.ContainsKey(f.Key)))
+                    { rule.Values[f.Key] = r.Params.S(f.Key); if (f.Kind != FieldKind.Bool && ParamWindow.Same(r.Params.S(f.Key), def.S(f.Key))) rule.Auto.Add(f.Key); }
+                    if (main && Registry.Turn(ctxs[i].Values) == 1 && rule.Values.ContainsKey("cap")) { rule.Values["cap"] = "0"; rule.Auto.Remove("cap"); }
+                    var p = AutoSize.Resolve(rule, type, doc, ctx); p.Remove(Templates.Key); if (r.Params.B(Check.ForceKey)) p.Set(Check.ForceKey, true);
+                    picks[i] = new Pick { Type = type, P = p, Rule = rule, Beams = r.Members.Skip(1).Select(b => Pairs.Key(r.Members[0], b)).ToList(), Set = true }; kept.Add(keys[i]);
+                }
+                catch (OokException ex) { Log.Write("Old connection " + r.Id + " is set anew: " + ex.Message); }
         }
 
         /// <summary>No type fits. What the user can change in the model is told (one line per kind, the widest limit); for anything else, and always when
@@ -1027,7 +1021,7 @@ namespace Ook.Steel.Core
                 var pw = new ParamWindow(type, fields, rec.Params, v => type.Evaluate(ctx, v), true, host, same: node.Type == "" ? same.Count : 0, ctx: ctx);
                 if (node.Type != "") pw.Title = node.Type + " · " + pw.Title;
                 if (pw.ShowDialog() != true) return Result.Cancelled;
-                if (pw.Result == ParamResult.Replace) return Replace(doc, rec, members, same, mark, pw.Go);
+                if (pw.Result == ParamResult.Replace) return (pw.Go == null ? AskWhole(doc, rec, mark) : null) ?? Replace(doc, rec, members, same, mark, pw.Go);
                 mark.Clear();
                 if (pw.Result == ParamResult.Delete)
                 {

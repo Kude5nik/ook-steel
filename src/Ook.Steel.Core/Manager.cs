@@ -30,13 +30,14 @@ namespace Ook.Steel.Core
                 ManagerWindow w = null;
                 var all = ConnectionStore.All(doc);
                 w = new ManagerWindow(() => Load(doc), () => sel.Count, all.Count, Status.Shown(doc, Views.Open(doc), all), (a, row, only) => Act(uidoc, w, a, row, only ? sel : null), () => Schedules.Offers(doc));
-                w.ShowDialog();
-                return Result.Succeeded;
+                _renew = null; w.ShowDialog();
+                return _renew != null ? Flow.RenewType(doc, _renew) : Result.Succeeded;
             }
             catch (OokException ex) { Msg.Info(Lang.T(ex.Message)); return Result.Cancelled; }
             catch (Exception ex) { Log.Write(ex.ToString()); Msg.Error(Lang.T("Error") + ": " + Lang.T(ex.Message)); return Result.Failed; }
         }
 
+        static string _renew;
         static string TypeTitle(string kind) =>
             (Registry.Code(kind) is string c ? c + " · " : "") + (Registry.Types.TryGetValue(kind, out var t) ? Lang.T(t.Title) : kind);
 
@@ -122,6 +123,7 @@ namespace Ook.Steel.Core
                     return true;
                 case "edit": return EditTemplate(doc, tpl);
                 case "make": MakeTemplate(doc, w, row, recs); return false;
+                case "replace" when row.NodeType != null: _renew = row.NodeType; return true;   // after this window is closed: the windows of the new node follow
                 case "replace": return Replace(doc, w, row, recs);
                 case "detach":
                     if (recs.Count == 0) return false;

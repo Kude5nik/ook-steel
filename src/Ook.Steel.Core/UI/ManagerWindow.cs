@@ -176,7 +176,7 @@ namespace Ook.Steel.Core.UI
             Show("select", any);
             Show("edit", any && r.IsTemplate);
             bool node = r?.NodeType != null;
-            Show("replace", any && !r.Orphans && !node);
+            Show("replace", any && !r.Orphans); _btn["replace"].Content = Lang.T(node ? "Replace node…" : "Replace with…");
             Show("make", any && !r.Orphans && !node && !r.IsTemplate);
             Show("detach", any && r.IsTemplate);
             Show("rename", r != null && (r.IsTemplate || node));

@@ -205,9 +205,6 @@ namespace Ook.Steel.Core
         public static readonly HashSet<string> Rare = new HashSet<string>();
         /// <summary>Set by a category: what to do when a connection (first) overlaps a neighbouring one; pairs: "part / part" of the two.</summary>
         public static System.Func<Storage.ConnectionRecord, Storage.ConnectionRecord, IEnumerable<string>, List<string>> Advice;
-        /// <summary>Set by a category: a subtype for several beams that can take the members together with connections already beside them:
-        /// (that subtype, the connections it replaces, all members); null when there is none.</summary>
-        public static System.Func<Document, IConnectionType, IList<Element>, (IConnectionType type, List<Storage.ConnectionRecord> others, List<Element> members)?> Join;
         /// <summary>Set by a category: tells a subtype (its geometry ctx) which connections stand beside it at the same column, set in the windows or
         /// built already, so that its sizes keep clear of them. hard: it cannot stand beside them; soft: only with a change that its defaults make.</summary>
         public static System.Func<Document, IConnectionType, object, IList<(IConnectionType type, object ctx, ParamSet p)>, (string hard, string soft)> Beside;
