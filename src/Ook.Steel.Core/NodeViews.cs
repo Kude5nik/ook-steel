@@ -187,6 +187,8 @@ namespace Ook.Steel.Core
         {
             public XYZ R, N, Z = XYZ.BasisZ;
             public double[] Lo = { double.MaxValue, double.MaxValue, double.MaxValue }, Hi = { double.MinValue, double.MinValue, double.MinValue };
+            /// <summary>Empty room round the parts that is part of the box, feet; 0 for a section box of the user.</summary>
+            public double Free;
             public Box(double angleDeg)
             {
                 double a = angleDeg * Math.PI / 180;
@@ -288,7 +290,7 @@ namespace Ook.Steel.Core
             }
             foreach (var e in others) foreach (var p in Points(e)) b.Add(p, 0, 1, 2);
             if (b.Lo[0] > b.Hi[0]) throw new OokException("The selected objects have no geometry to show.");
-            for (int i = 0; i < 3; i++) { b.Lo[i] -= m; b.Hi[i] += m; }
+            for (int i = 0; i < 3; i++) { b.Lo[i] -= m; b.Hi[i] += m; } b.Free = m;
             return b;
         }
 
@@ -316,48 +318,30 @@ namespace Ook.Steel.Core
 
         // ---------- views ----------
 
-        /// <summary>The marks of neighbouring sections would meet in the corners of the node (Pavel 2026-12-25): each ends this much short of the corner, mm on
-        /// paper. Revit gives no access to the ends of a mark, but it takes them from the width with which the section is made; the crop is widened
-        /// afterwards. MarksTest compares the ways.</summary>
-        internal static double MarkShort = 9;
-        /// <summary>0: Top is made looking down; 1: with the opposite "up" and turned round the plumb line; 2: looking up and turned over. Where its number stands.</summary>
-        internal static int TopWay;
+        /// <summary>The marks of neighbouring sections would meet in the corners of the node (Pavel 2026-12-25). The ends of a mark always follow the crop
+        /// (tried in Revit 2027), and a mark outside the crop of the other view is hidden. So the cutting plane stands this much inside the box, mm on paper, never
+        /// nearer to the parts than a fifth of the room round them: each mark is then drawn clear of its neighbours.
+        /// On which side of the line Revit writes the number follows from the direction of the view and cannot be set.</summary>
+        internal static double MarkGap = 15;
 
         static ViewSection NewSection(Document doc, ElementId type, Box b, string side, int scale)
         {
-            var (look, up) = Sight(b, side); var v = Aimed(doc, type, b, side, look, up, MarkShort * scale);
-            if (MarkShort > 0)
-                try { Crop(v, b); }
-                catch (Exception ex) { Log.Write("Node views: crop not widened: " + ex.Message); doc.Delete(v.Id); v = Aimed(doc, type, b, side, look, up, 0); }
-            return v;
-        }
-
-        static ViewSection Aimed(Document doc, ElementId type, Box b, string side, XYZ look, XYZ up, double shorter)
-        {
-            if (side == "Top" && TopWay > 0)
-            {
-                var w = NewSection(doc, type, b, TopWay == 1 ? look : -look, TopWay == 1 ? -up : up, shorter); doc.Regenerate();
-                // the mark (not the view) is the element that can be turned
-                var mark = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Viewers).WhereElementIsNotElementType().FirstOrDefault(e => e.Name == w.Name);
-                if (mark != null) ElementTransformUtils.RotateElement(doc, mark.Id, Line.CreateUnbound(b.Center, TopWay == 1 ? look : up), Math.PI);
-                doc.Regenerate(); Log.Write($"Top, way {TopWay}: mark {(mark == null ? "not found" : "turned")}, looks {w.ViewDirection}, up {w.UpDirection}");
-                return w;
-            }
-            var v = NewSection(doc, type, b, look, up, shorter);
+            var (look, up) = Sight(b, side); double gap = MarkGap * scale;
+            var v = NewSection(doc, type, b, look, up, gap);
             doc.Regenerate();
             // Revit 2022 turns a section that looks straight down by 180° (Self Test v89: Top came out with up = -N).
             // Ask for the opposite "up" then, so the view ends up the way the ViewCube shows it.
             if (v.UpDirection.DotProduct(up) < 0)
             {
                 doc.Delete(v.Id);
-                v = NewSection(doc, type, b, look, -up, shorter);
+                v = NewSection(doc, type, b, look, -up, gap);
                 doc.Regenerate();
                 if (v.UpDirection.DotProduct(up) < 0) Log.Write($"Node view {side}: Revit keeps the view turned, up {v.UpDirection}");
             }
             return v;
         }
 
-        static ViewSection NewSection(Document doc, ElementId type, Box b, XYZ look, XYZ up, double shorter)
+        static ViewSection NewSection(Document doc, ElementId type, Box b, XYZ look, XYZ up, double gap)
         {
             // Revit: BasisZ = direction of sight, BasisY = up; the right hand of the screen is look × up
             var t = Transform.Identity; t.Origin = b.Center; t.BasisZ = look; t.BasisY = up; t.BasisX = up.CrossProduct(look);
@@ -367,7 +351,7 @@ namespace Ook.Steel.Core
                 var d = c - t.Origin; var v = new[] { d.DotProduct(t.BasisX), d.DotProduct(t.BasisY), d.DotProduct(t.BasisZ) };
                 for (int i = 0; i < 3; i++) { lo[i] = Math.Min(lo[i], v[i]); hi[i] = Math.Max(hi[i], v[i]); }
             }
-            double less = Math.Min(U.Ft(shorter), (hi[0] - lo[0]) * 0.2); lo[0] += less; hi[0] -= less;
+            lo[2] += Math.Min(U.Ft(gap), b.Free * 0.8);
             return ViewSection.CreateSection(doc, type, new BoundingBoxXYZ { Transform = t, Min = new XYZ(lo[0], lo[1], lo[2]), Max = new XYZ(hi[0], hi[1], hi[2]) });
         }
 
@@ -386,7 +370,7 @@ namespace Ook.Steel.Core
             var look = Sight(b, side).look;
             var depth = b.Corners().Select(c => (c - v.Origin).DotProduct(look)).ToList();
             double m = U.Ft(MarginMm);
-            if (depth.Min() < -m * 0.75 || depth.Min() > m) return false; // cutting plane inside the parts or far in front of them
+            if (depth.Min() < -m * 0.95 || depth.Min() > m) return false; // cutting plane inside the parts or far in front of them
             var far = v.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
             if (far != null && !far.IsReadOnly) far.Set(depth.Max());
             Crop(v, b);

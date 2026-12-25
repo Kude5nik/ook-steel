@@ -118,7 +118,8 @@ namespace Ook.Steel.Core
                     if (s.Bad == 0) good.Add(s); else if (!l.Any(c => c.Level >= Severity.Warning && Rule(c) == rule)) near.Add(s);
                 }
                 foreach (var free in new[] { auto, keys }) Try(Tune(now, free, 600));
-                foreach (var f in all) foreach (var v in Values(f, now, text)) Try(Put(now, f, v, keys));
+                // a plate that grows stays centred, or keeps its place: the one that fits between the flanges counts
+                foreach (var f in all) foreach (var v in Values(f, now, text)) { Try(Put(now, f, v, keys)); Try(new ParamSet(now) { [f.Key] = v }); }
                 var bolts = all.Where(IsBolt).ToList(); var plates = all.Where(IsThickness).ToList();
                 foreach (var b in bolts)
                     foreach (var m in b.Options)
@@ -180,7 +181,7 @@ namespace Ook.Steel.Core
             if (IsLeg(f)) return Enumerable.Range(3, 23).Select(i => i.ToString(inv));
             double v = p.D(f.Key), top = Math.Max(2 * v, v + 150), step = top > 1000 ? U.Ceil5(top / 200) : 5;
             var l = Enumerable.Range(1, (int)(top / step)).Select(i => i * step).Where(x => Math.Abs(x - v) > 1e-6);
-            if (!IsPitch(f)) l = l.Concat(Plain.Numbers(text).SelectMany(x => new[] { Math.Ceiling(x), Math.Floor(x) }).Where(x => x > 0 && x <= top));
+            if (!IsPitch(f)) l = l.Concat(Plain.Numbers(text).SelectMany(x => new[] { Math.Ceiling(x), Math.Floor(x) }).Where(x => x > 0 && x <= Math.Max(top, 1500)));
             return l.Distinct().Select(x => x.ToString("R", inv));
         }
         /// <summary>How far a set is from the present one: the same measure as for the small steps; a value typed by hand counts one more.</summary>

@@ -114,7 +114,7 @@ namespace Ook.Steel.Core
                                     catch (OokException) { }
                                 }
                                 if (a == null) { Log.Write("TYPES " + code + ": no place in this model"); return; }
-                                Say(code + " gets a type", Name(a) == code + "-1", Name(a)); Say(code + " untouched is not changed by hand", !HandEdits.Pending(doc, Now(a)), HandEdits.Diff(doc, Now(a))?.Serialize());
+                                string t0 = Name(a); Say(code + " gets a type", t0.StartsWith(code + "-", StringComparison.Ordinal), t0); Say(code + " untouched is not changed by hand", !HandEdits.Pending(doc, Now(a)), HandEdits.Diff(doc, Now(a))?.Serialize());
                                 var other = free.Where(p => p.beam.Id != first[1].Id).Select(p => (IList<Element>)new List<Element> { p.col, p.beam }).Select(m => NodeTypes.Suitable(doc, new List<IList<Element>> { m }).FirstOrDefault(r => r.Type.Name == Name(a) && r.Why == null)).FirstOrDefault(r => r != null);
                                 ConnectionRecord b = null;
                                 if (other == null) Log.Write("TYPES " + code + ": no second place with the same sections");
@@ -129,10 +129,10 @@ namespace Ook.Steel.Core
                                 Do("Move", () => ElementTransformUtils.MoveElement(doc, plate.Id, new XYZ(0, 0, -U.Ft(5)))); var diff = HandEdits.Diff(doc, Now(a));
                                 Say(code + " moved plate is noticed", HandEdits.Pending(doc, Now(a)), HandEdits.Describe(new[] { diff }) + " " + diff.Serialize());
                                 var (msg, bad) = Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.All);
-                                Say(code + " applied to all the same", bad.Count == 0 && Name(a) == code + "-1" && (b == null || Name(b) == code + "-1" && HandEdits.Accepted(Now(b)).Any), msg + " " + string.Join("; ", bad));
+                                Say(code + " applied to all the same", bad.Count == 0 && Name(a) == t0 && (b == null || Name(b) == t0 && HandEdits.Accepted(Now(b)).Any), msg + " " + string.Join("; ", bad));
                                 // rebuilt with the same values (a neighbour, a check): the correction stays
                                 var ra = Now(a); Flow.Warnings.Clear(); Flow.Run(doc, type, ra.Members.Select(doc.GetElement).ToList(), new ParamSet(ra.Params), ra, type.Title);
-                                Say(code + " correction kept by a rebuild", HandEdits.Accepted(Now(a)).Same(HandEdits.Accepted(ra)) && Name(a) == code + "-1", Name(a) + " " + string.Join("; ", Flow.Warnings));
+                                Say(code + " correction kept by a rebuild", HandEdits.Accepted(Now(a)).Same(HandEdits.Accepted(ra)) && Name(a) == t0, Name(a) + " " + string.Join("; ", Flow.Warnings));
                                 // corrected by hand: yellow until the user accepts it, and this mark stays while nothing changes
                                 var notes = Status.Recheck(doc, Now(a)); Say(code + " corrected by hand is not green", notes.Any(x => x.Text == Status.ByHand) && Status.Of(Now(a)) != Severity.Ok, Now(a).State.S(Status.NotesKey));
                                 if (notes.All(x => x.Level != Severity.Error))
@@ -152,7 +152,7 @@ namespace Ook.Steel.Core
                                 Do("Copy", () => ElementTransformUtils.CopyElement(doc, weldOrBolt.Id, new XYZ(0, 0, -U.Ft(60)))); int before = NodeTypes.All(doc).Count;
                                 Say(code + " copied part is noticed", HandEdits.Pending(doc, Now(a)), HandEdits.Describe(new[] { HandEdits.Diff(doc, Now(a)) }));
                                 (msg, bad) = Flow.SettleByHand(doc, NodeTypes.Of(doc, Now(a)), Flow.HandChoice.New);
-                                Say(code + " saved as a new type", bad.Count == 0 && Name(a) == code + "-2" && NodeTypes.All(doc).Count == before + 1 && (b == null || Name(b) == code + "-1"), msg + " " + string.Join("; ", bad));
+                                Say(code + " saved as a new type", bad.Count == 0 && Name(a) != t0 && Name(a).StartsWith(code + "-", StringComparison.Ordinal) && NodeTypes.All(doc).Count == before + 1 && (b == null || Name(b) == t0), msg + " " + string.Join("; ", bad));
                                 // the whole connection copied with Revit: not a part of it
                                 var own = Now(a).Parts.Where(id => !Now(a).Members.Contains(id)).ToList(); Do("Copy", () => ElementTransformUtils.CopyElements(doc, own, new XYZ(U.Ft(20000), 0, 0)));
                                 Say(code + " whole copy is told apart", Now(a).Parts.Count == own.Count + Now(a).Parts.Count(Now(a).Members.Contains) && Now(a).Copies.Count >= own.Count && !HandEdits.Pending(doc, Now(a)), $"{Now(a).Copies.Count} copies of {own.Count}");

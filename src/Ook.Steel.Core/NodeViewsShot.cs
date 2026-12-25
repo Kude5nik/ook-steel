@@ -47,40 +47,40 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>Developer command "MarksTest": the front view of the last node with the section marks of its neighbours, made in the possible ways
-        /// (NodeViews.MarkShort, TopWay): a picture "marks-short-way" each. Everything is rolled back.</summary>
+        /// (NodeViews.MarkGap): a picture "marks-gap" each. Everything is rolled back.</summary>
         public static Result MarksTest(UIApplication ui)
         {
-            var doc = ui.ActiveUIDocument.Document; bool quiet = Flow.Quiet; double was = NodeViews.MarkShort; int way = NodeViews.TopWay; Flow.Quiet = true;
+            var doc = ui.ActiveUIDocument.Document; bool quiet = Flow.Quiet; double was = NodeViews.MarkGap; Flow.Quiet = true;
             var dir = Path.Combine(Path.GetDirectoryName(Log.PathName), "nodeviews"); Directory.CreateDirectory(dir);
             try
             {
                 var rec = ConnectionStore.All(doc).LastOrDefault(r => r.Members.All(m => doc.GetElement(m) != null)); if (rec == null) { Log.Write("MARKS: no node in this model"); return Result.Cancelled; }
-                foreach (var (less, top) in new[] { (0.0, 0), (9.0, 0), (9.0, 1), (9.0, 2) })
+                foreach (var gap in new[] { 0.0, 15.0 })
                     using (var tg = new TransactionGroup(doc, "Ook marks test"))
                     {
                         tg.Start();
                         try
                         {
-                            NodeViews.MarkShort = less; NodeViews.TopWay = top; NodeAnnotations.Ensure(doc); NodeViews.Outcome res;
+                            NodeViews.MarkGap = gap; NodeAnnotations.Ensure(doc); NodeViews.Outcome res;
                             var src = NodeViews.SourceOf(doc, rec.Parts.Select(doc.GetElement).Where(e => e != null), null);
                             using (var t = new Transaction(doc, "views"))
                             {
                                 SelfTest.Quiet(t); t.Start();
                                 res = NodeViews.Build(doc, src, new NodeViewOptions { Name = "OOK MARKS", Scale = 10, Sides = new List<string> { "Front", "Right", "Left", "Top" }, View3D = false, Rotate = true }); t.Commit();
                             }
-                            foreach (var side in new[] { "Front", "Top" })
+                            foreach (var side in new[] { "Front", "Right", "Top" })
                             {
-                                string name = $"marks-{less}-{top}-{side}"; foreach (var old in Directory.GetFiles(dir, name + "*.png")) File.Delete(old);
+                                string name = $"marks-{gap}-{side}"; foreach (var old in Directory.GetFiles(dir, name + "*.png")) File.Delete(old);
                                 var opt = new ImageExportOptions { ExportRange = ExportRange.SetOfViews, FilePath = Path.Combine(dir, name), HLRandWFViewsFileType = ImageFileType.PNG, ShadowViewsFileType = ImageFileType.PNG, ZoomType = ZoomFitType.FitToPage, PixelSize = 1600 };
                                 opt.SetViewsAndSheets(new List<ElementId> { res.BySide[side] }); doc.ExportImage(opt);
                             }
-                            var tv = (View)doc.GetElement(res.BySide["Top"]); Log.Write($"MARKS short {less}, way {top}: Top looks {tv.ViewDirection}, up {tv.UpDirection}, crop {U.F(U.Mm(tv.CropBox.Max.X - tv.CropBox.Min.X))}");
+                            var tv = (View)doc.GetElement(res.BySide["Top"]); Log.Write($"MARKS gap {gap}: Top looks {tv.ViewDirection}, up {tv.UpDirection}, crop {U.F(U.Mm(tv.CropBox.Max.X - tv.CropBox.Min.X))}");
                         }
-                        catch (Exception ex) { Log.Write($"MARKS FAIL short {less}, way {top}: {ex}"); }
+                        catch (Exception ex) { Log.Write($"MARKS FAIL gap {gap}: {ex}"); }
                         tg.RollBack();
                     }
             }
-            finally { Flow.Quiet = quiet; NodeViews.MarkShort = was; NodeViews.TopWay = way; }
+            finally { Flow.Quiet = quiet; NodeViews.MarkGap = was; }
             return Result.Succeeded;
         }
 

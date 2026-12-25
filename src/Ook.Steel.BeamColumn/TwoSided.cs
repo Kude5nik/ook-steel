@@ -174,6 +174,12 @@ namespace Ook.Steel.BeamColumn
             if (t.Near?.Ribs2 != null) p[RibPlan.Key2] = t.Near.Ribs2;
             if (Deeper(t) > 0)
             {
+                // the common part lies between the flanges of both beams: the deeper one may have the thicker flange and the larger root radius at the top
+                var low = Deeper(t) == 1 ? t.C2 : t.C1; double up = Math.Max(t.C1.tfTop + t.C1.r, t.C2.tfTop + t.C2.r), room = low.hb - low.tfBot - low.r - up;
+                double hole = Detailing.D0(BeamColumnAnalysis.BoltD(p)); double Tall() => 2 * p.D("e1") + (p.I("rows") - 1) * p.D("p1");
+                while (Tall() > room && p.D("e1") - 5 >= 1.5 * hole) p.Set("e1", p.D("e1") - 5);
+                while (Tall() > room && p.I("rows") > 1 && p.D("p1") - 5 >= 2.5 * hole) p.Set("p1", p.D("p1") - 5);
+                if (p.D("top") < up || p.D("top") + Tall() > up + room) p.Set("top", up + Math.Max(0, Math.Floor(room - Tall()) / 2));
                 // the deeper beam: rows until its plate is 0.75 of the depth, as many as fit between its flanges
                 var c = Deeper(t) == 1 ? t.C1 : t.C2; int n = p.I("rows"), best = n; double free = c.hb - c.tfBot - c.r;
                 for (int m = n + 1; m <= n + 12; m++)
