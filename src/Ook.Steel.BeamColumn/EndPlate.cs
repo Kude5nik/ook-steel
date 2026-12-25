@@ -89,10 +89,13 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Column web centre along ColA (mm), flange connections only.</summary>
         static double ColWebC(BeamColumnCtx c) => U.Mm(c.Col.WebCenter);
 
+        /// <summary>P7 at a sloped beam: distance of a bolt from the flange that leans over it, so that the socket goes over the nut; 0 for a level beam.</summary>
+        static double Socket(BeamColumnCtx c0, int d, (double e, double m, double h) dims) => Math.Abs(Sloped.Tan(c0)) < 0.01 ? 0 : Erection.SocketRoom(d, dims, Math.Abs(Sloped.Tan(c0)));
+
         public ParamSet Defaults(Document doc, object ctx)
         {
             var c = ((BeamColumnCtx)ctx).Plumb(10); var p = new ParamSet();
-            int d = Tube ? DefaultBlind(c) : BeamColumnAnalysis.DefaultBolt(c.hb, c.BoltSizes, _ => BeamColumnAnalysis.ClearWeb(c), true);
+            int d = Tube ? DefaultBlind(c) : BeamColumnAnalysis.DefaultBolt(((BeamColumnCtx)ctx).hb, c.BoltSizes, _ => BeamColumnAnalysis.ClearWeb(c), true);   // by the real depth, not the one along the inclined cut
             double d0 = Hole(d);
             var dims = Dims(c, d);
             double tp = BeamColumnAnalysis.Thicknesses.Where(t => t <= 0.5 * d + 1e-9).DefaultIfEmpty(6).Max();
@@ -113,7 +116,8 @@ namespace Ook.Steel.BeamColumn
             if (Full)
             {
                 // rows between the flanges, nuts clear of the flange welds
-                double free = c.hb - (c.Channel || c.FlTaper > 0 ? 2 * TfBolts(c, ctr, g, dims.e / 2) : c.tfTop + c.tfBot) - 2 * (Math.Max(kf, (dims.m + dims.h + 8) * Math.Abs(Sloped.Tan((BeamColumnCtx)ctx))) + dims.e / 2 + 2);
+                double beside = Math.Max(Math.Max(kf, (dims.m + dims.h + 8) * Math.Abs(Sloped.Tan((BeamColumnCtx)ctx))) + dims.e / 2 + 2, Socket((BeamColumnCtx)ctx, d, dims));
+                double free = c.hb - (c.Channel || c.FlTaper > 0 ? 2 * TfBolts(c, ctr, g, dims.e / 2) : c.tfTop + c.tfBot) - 2 * beside;
                 n = Math.Max(2, (int)Math.Floor(free / pitch) + 1);
             }
             else
@@ -195,7 +199,8 @@ namespace Ook.Steel.BeamColumn
                 // sloped beam: a flange turns toward the nuts beside it
                 double kfl = Math.Max(p.B("welds") ? kf : 0, (dims.m + dims.h + 8) * Math.Abs(Sloped.Tan((BeamColumnCtx)ctx))), clr = e1 - TfBolts(c, ctr, g, nut) - kfl;
                 L.Add(Check.Rule(clr - d0 / 2 >= 0, Severity.Error, $"Bolt holes clear the beam flanges{(p.B("welds") ? " and welds" : "")}: {U.F(clr - d0 / 2)} ≥ 0"));
-                L.Add(Check.Rule(clr >= nut + 2, Severity.Warning, $"Nuts clear the beam flanges{(p.B("welds") ? " and welds" : "")} (spanner): {U.F(clr)} ≥ {U.F(nut + 2)}"));
+                double need = Math.Max(nut + 2, Socket((BeamColumnCtx)ctx, d, dims) - kfl);
+                L.Add(Check.Rule(clr >= need - 1e-6, Severity.Warning, $"Nuts clear the beam flanges{(p.B("welds") ? " and welds" : "")} (spanner): {U.F(clr)} ≥ {U.F(need)}"));
             }
             Detailing.EdgeMin(L, "e2", e2, d, Detailing.Cut, d0); Detailing.EdgeMax(L, "e2", e2, d, tp, d0);
             if (n >= 2) Detailing.Pitch(L, "p1", p1, d, false, tmin, true, d0);

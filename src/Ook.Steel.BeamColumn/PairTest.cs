@@ -121,6 +121,10 @@ namespace Ook.Steel.BeamColumn
             double slope = Option("slope"), skew = Option("skew"); var seen = new HashSet<string>();
             var kinds = a.Skip(1).Where(x => x.IndexOf('=') < 0 && x != "img" && x != "seat" && x != "top" && x != "").SelectMany(x => x.Split(',')).Select(x => x.Trim()).ToList();
             void Say(string s) => Log.Write("PAIR " + s);
+            // cols=2: only the first two column sizes of a size group (the smallest and the largest); beams=100,600: only these depths; until=10:36: stops then
+            string Text(string key) => a.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal))?.Substring(key.Length + 1);
+            var only = Text("beams")?.Split(',').Select(double.Parse).ToList(); int firstCols = (int)Option("cols"); var until = Text("until") is string u ? DateTime.Today + TimeSpan.Parse(u) : DateTime.MaxValue;
+            if (DateTime.Now >= until) { Say("not started, the time is over: " + arg); return; }
             int built = 0, bad = 0, refused = 0, step = 0; bool stop = false; var time = System.Diagnostics.Stopwatch.StartNew();
             string dir = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-pairs"), stopFile = Path.Combine(Path.GetDirectoryName(Log.PathName), "ook-stop.txt");
             if (File.Exists(stopFile)) File.Delete(stopFile);
@@ -165,7 +169,8 @@ namespace Ook.Steel.BeamColumn
                         }
                         t.Commit();
                     }
-                    var todo = Cases().Where(c => groups.Contains("*") || groups.Contains(c.Group) || groups.Contains(NameOf(c))).ToList(); int n = 0;
+                    var todo = Cases().Where(c => groups.Contains("*") || groups.Contains(c.Group) || groups.Contains(NameOf(c))).Where(c => only == null || only.Contains(c.Beams[0])).ToList(); int n = 0;
+                    if (firstCols > 0) todo = todo.GroupBy(c => c.Group).SelectMany(g => { var use = g.Select(c => c.A).Distinct().Take(firstCols).ToList(); return g.Where(c => use.Contains(c.A)); }).ToList();
                     foreach (var c in todo)
                     {
                         if (stop) break;
@@ -211,7 +216,7 @@ namespace Ook.Steel.BeamColumn
                             {
                                 string kind = type.Kind.Substring(11), code = Registry.Code(type.Kind);
                                 if (kinds.Count > 0 && !kinds.Contains(kind)) continue;
-                                if (progress.StopRequested || File.Exists(stopFile)) { stop = true; Say("STOPPED on request"); break; }
+                                if (progress.StopRequested || File.Exists(stopFile) || DateTime.Now >= until) { stop = true; Say("STOPPED on request"); break; }
                                 progress.Report((n - 1) * 100 / todo.Count, $"{n} / {todo.Count}   {c.Name}   {code}   ✔ {built - bad}   ✖ {bad}"); step++;
                                 var g = new TransactionGroup(doc, "node"); g.Start(); var t0 = time.ElapsedMilliseconds;
                                 try
