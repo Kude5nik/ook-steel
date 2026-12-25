@@ -206,12 +206,35 @@ namespace Ook.Steel.BeamColumn
                 foreach (var o in Each(cx).Where(o => !o.Over))
                 {
                     double zo = Z(o, o.Pc); if (zo + o.yBot > z + c.yTop || zo + o.yTop < z + c.yBot) continue;
-                    XYZ a = -c.Oh, b = -o.Oh; double cos = a.DotProduct(b), sin = Math.Sqrt(Math.Max(0, 1 - cos * cos)); if (cos < -0.5 || sin < 0.17 || !Shares(t, p, o, c)) continue;
-                    // where the axes of the two beams cross in plan
-                    var d = o.Pc - c.Pc; d -= c.Up * d.DotProduct(c.Up); var side = (b - a * cos).Normalize();
-                    double s = d.DotProduct(a) - d.DotProduct(side) / sin * cos;
-                    var n = (b - a).Normalize(); res.Add((c.Pc + a * s - n * U.Ft(CutAir), n));
+                    if (Shares(t, p, o, c) && Middle(c, o) is ValueTuple<XYZ, XYZ> q) res.Add(q);
                 }
+            return res;
+        }
+        /// <summary>The upright plane halfway between two beams at a sharp angle in plan, on the side of beam c; null: they do not stand so.</summary>
+        static (XYZ p, XYZ n)? Middle(BeamColumnCtx c, BeamColumnCtx o)
+        {
+            XYZ a = -c.Oh, b = -o.Oh; double cos = a.DotProduct(b), sin = Math.Sqrt(Math.Max(0, 1 - cos * cos)); if (cos < -0.5 || sin < 0.17) return null;
+            // where the axes of the two beams cross in plan
+            var d = o.Pc - c.Pc; d -= c.Up * d.DotProduct(c.Up); var side = (b - a * cos).Normalize();
+            double s = d.DotProduct(a) - d.DotProduct(side) / sin * cos;
+            var n = (b - a).Normalize(); return (c.Pc + a * s - n * U.Ft(CutAir), n);
+        }
+        /// <summary>The same planes from the beams that stand at the column, connected or not: the first beam of a node is built while the others have no
+        /// connection yet, and its corners are cut for them already.</summary>
+        internal static List<(XYZ p, XYZ n)> CornersInModel(Document doc, BeamColumnCtx c)
+        {
+            var res = new List<(XYZ, XYZ)>(); double z = Z(c, c.Pc);
+            foreach (var b in Around(doc, c.Column, c.Beam.Id))
+                try
+                {
+                    if (!((b.Location as LocationCurve)?.Curve is Curve l) || !l.IsBound) continue;
+                    double Off(XYZ q) { var d = q - c.ColAxisPt; return U.Mm((d - c.Up * d.DotProduct(c.Up)).GetLength()); }
+                    if (Math.Min(Off(l.GetEndPoint(0)), Off(l.GetEndPoint(1))) > 1000) continue;   // passes by
+                    var o = BeamColumnAnalysis.Analyze(doc, new List<Element> { c.Column, b }, true); double zo = Z(o, o.Pc);
+                    if (zo + o.yBot > z + c.yTop || zo + o.yTop < z + c.yBot) continue;
+                    if (Middle(c, o) is ValueTuple<XYZ, XYZ> q) res.Add(q);
+                }
+                catch (Exception) { }
             return res;
         }
 
@@ -316,7 +339,7 @@ namespace Ook.Steel.BeamColumn
             if (!one.Box && !one.Round)
                 foreach (var (t, cx, p) in others.Where(o => o.type.Kind == "BeamColumn.FinPlateWeb" && o.p.B("ribs")))
                     if (cx is BeamColumnCtx fw && FinPlate.RibsAtWeb(t, fw, p, near.Plates.Where(r => !r.OfBeam && (r.Side == 0 || r.Side == Side(fw)))) is ValueTuple<double, double> rw) near.Beams.Add((rw.Item1, rw.Item2, Side(fw), Registry.Code(t.Kind)));
-            if (IsFin(type.Kind)) { near.MinGap = GapFor(one, others); near.GoodGap = one.Round ? GoodGap(one, others) : 0; if (one.Round && Math.Max(near.GoodGap, near.MinGap) > 10) { near.Corners = Corners(one, others); near.MinGapCut = GapFor(one, others, true); } }
+            if (IsFin(type.Kind)) { near.MinGap = GapFor(one, others); near.GoodGap = one.Round ? GoodGap(one, others) : 0; if (one.Round && (Math.Max(near.GoodGap, near.MinGap) > 10 || others.Any(o => IsFin(o.type.Kind) && o.p.B("fc")))) { near.Corners = Corners(one, others); near.MinGapCut = GapFor(one, others, true); } }
             double top = Z(one, one.Pc) + one.yTop;
             bool Over(double hi, double level) => hi > level && hi < level + 600;
             // P1w: its beam ends outside the column flanges, only its plate stands under the cap plate of the main beam (Pavel 2026-12-25)

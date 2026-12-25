@@ -659,8 +659,9 @@ Run in Revit 2027 on "test 27" (not saved), found and fixed:
 - Edge sizes (columns 20К1, 40К2 / 150, 400 / d168, d530, beams 160 and 500), level, slope 20 and -20, column top: 356 built. Left, known since v127: toe weld of the haunch flange in T6, R5 at a 160 beam (664 mm³), and the round tube family with its own head plate.
 - ComboTest roof on column 2765710: 64 pass, 1 fail, kept: K3 in a valley, both main beams rise at 10°. The upper weld of the fin plate on one side lies under the open groove between the two cap plates; the groove gets a butt weld, which is not modelled (the window says so).
 - ComboTest common, all types K1–K4, K6: pass; K6 with five beams 200/300 round a 219 tube fails, the beams themselves meet.
-- TypesTest: 97 pass; its 2 failures were the test itself (it expected number 1 in a model that has such types), corrected, rerun after it.
-- JointTest: 19 of 358 contacts without weld or bolt, all bearing faces (cap plate against end plate, seats). Not looked at one by one.
+- P1 round a tube, beams 34° apart: the corners of the flanges were not cut in the first run (each beam is built while the other has no connection yet, and the second one forgot the plane). Now the planes come from the beams of the model (`Between.CornersInModel`); 3 places pass, cut 75 × 21 mm.
+- TypesTest: 99 pass, 0 fail (the test now takes the number a node really got).
+- JointTest: 19 of 358 contacts without weld or bolt in the older nodes of the model (D1, R1: cap plate against end plate; C3m haunch and stub; P6). OPEN: not looked at one by one; the first and the last look like bearing faces.
 - Whole-node replacement, Cancel and Undo by hand; ribbon; node views, marks and dimensions looked at.
 
 NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel after the last part is deleted by hand; dimension of 5-5: the side of its number follows from the view direction and cannot be set by the API.

@@ -1226,6 +1226,7 @@ namespace Ook.Steel.BeamColumn
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
             var c = (BeamColumnCtx)ctx;
+            if (p.B("fc") && c.Round && !CanCut(c) && Between.CornersInModel(doc, c) is var near && near.Count > 0) (c.Near = c.Near ?? new Near()).Corners = near;
             Evaluate(c, p);
             int d = BoltD(p);
             double gap = p.D("gap"), tp = p.D("tp");
