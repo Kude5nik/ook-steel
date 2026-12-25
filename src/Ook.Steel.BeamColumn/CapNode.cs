@@ -83,7 +83,7 @@ namespace Ook.Steel.BeamColumn
             string B(CapSide s) => $"{BeamColumnAnalysis.TypeName(s.C.Beam)}: h={U.F(s.C.hb)}, b={U.F(s.FlHi - s.FlLo)}, tf={U.F(s.C.tfBot)}, tw={U.F(s.C.tw)}" + (s.Flat ? "" : $", {U.F(s.SlopeDeg)}°");
             return BeamColumnAnalysis.Members(t.C) + "\n" + string.Join("\n", t.S.Select(B));
         }
-        protected static bool OnePlate(CapCtx t) => t.S.Count == 1 || (Math.Abs(t.S[0].M + t.S[1].M) < 1e-3 && Math.Abs(t.S[0].Z0 - t.S[1].Z0) < 0.5);
+        protected static bool OnePlate(CapCtx t) => t.S.Count == 1 || t.Straight;
         protected static double MinEdge(CapSide s, double g) => Math.Min(s.FlHi - s.WebR - g / 2, s.WebR - g / 2 - s.FlLo);
 
         /// <summary>Puts the end of the beam at uE (along the beam from the column axis, measured on its underside).</summary>
@@ -137,7 +137,7 @@ namespace Ook.Steel.BeamColumn
         protected virtual void JointEnd(Document doc, CapCtx t, int j, ParamSet p, ConnectionRecord rec) { }
         protected virtual void JointBuild(Document doc, CapCtx t, ParamSet p, ConnectionRecord rec, bool site, List<string> notes) { }
         /// <summary>Bolt row to the cap plate nearest to the column axis.</summary>
-        protected double Inner(CapCtx t, ParamSet p) => Rows(t, p).Min();
+        protected double Inner(CapCtx t, ParamSet p) => t.InLine ? t.S.Min(s => s.Us(Rows(t, p).Min(), p.D("tc"))) : Rows(t, p).Min();   // in one line: along the beam
 
         /// <summary>Bolts across the beam: both sides of the web, or one line in the flange of a channel (g: from its back).</summary>
         static IEnumerable<double> Lines(CapSide s, double g)
@@ -163,21 +163,22 @@ namespace Ook.Steel.BeamColumn
             double hd = t.CD / 2, o = hd + p.D("ao"), i = t.Cross ? t.Tw / 2 + p.D("ai") : hd - t.Tf - p.D("ai");
             return !Rigid ? new List<double> { t.Tube ? o : i } : t.Tube ? new List<double> { o, o + p.D("p1") } : new List<double> { i, o };
         }
-        /// <summary>Two rising beams lean toward each other: their ends are cut plumb, so that the bolts stay near the axis.</summary>
-        static bool PlumbEnd(CapSide s) => s.M > 0.0175;
-        static double GapEnd(CapSide s, double gap) => (gap / 2 + (PlumbEnd(s) ? 0 : Math.Max(0, s.C.hb * s.M * s.K))) / s.K;
+        /// <summary>Two rising beams lean toward each other: their ends are cut plumb, so that the bolts stay near the axis. Beams in one sloped line
+        /// end square instead, with an even gap (Pavel 2026-12-25).</summary>
+        static bool PlumbEnd(CapCtx t, CapSide s) => s.M > 0.0175 && !t.InLine;
+        static double GapEnd(CapCtx t, CapSide s, double gap) => t.InLine ? gap / 2 : (gap / 2 + (PlumbEnd(t, s) ? 0 : Math.Max(0, s.C.hb * s.M * s.K))) / s.K;
         /// <summary>Beam end on the underside, along the beam from the column axis; NaN: the beam goes on.</summary>
         /// <summary>A stiffener stands square to the beam: over a rising beam its top leans toward the column axis, past a beam end that is cut plumb
         /// (T7 on a tube, T3 across the web at 12°: the stiffeners of the two beams ran through each other, 2026-12-24). Along the beam, mm.</summary>
-        double Lean(CapSide s, ParamSet p) => PlumbEnd(s) || EndPlateT(p) > 0 ? Math.Max(0, s.C.hb * s.M) : 0;
+        double Lean(CapCtx t, CapSide s, ParamSet p) => !t.InLine && (PlumbEnd(t, s) || EndPlateT(p) > 0) ? Math.Max(0, s.C.hb * s.M) : 0;
         /// <summary>From the end of the beam (or the weld of its end plate) to the stiffener, mm.</summary>
-        double StiffRoom(CapCtx t, CapSide s, ParamSet p) => s.Us(StiffAt(t, p), p.D("tc")) - p.D("ts") / 2 - Lean(s, p) - EndU(t, s, p) - EndPlateWeld(p);
+        double StiffRoom(CapCtx t, CapSide s, ParamSet p) => s.Us(StiffAt(t, p), p.D("tc")) - p.D("ts") / 2 - Lean(t, s, p) - EndU(t, s, p) - EndPlateWeld(p);
         bool NoStiffRoom(CapCtx t, ParamSet p)
         {
             if (!Two || t.Cross) return false;
             var q = new ParamSet(p); q.Set("sx", RibPlan.Most); return t.S.Any(s => StiffRoom(t, s, q) < (p.B("welds") ? p.D("kfs") : 0));
         }
-        double EndU(CapCtx t, CapSide s, ParamSet p) => double.IsNaN(s.EndS) ? double.NaN : EndPlateT(p) > 0 ? EndPlateT(p) / s.K : Two ? GapEnd(s, p.D("gap")) : -(t.CD / 2 + p.D("be")) / s.K;
+        double EndU(CapCtx t, CapSide s, ParamSet p) => double.IsNaN(s.EndS) ? double.NaN : EndPlateT(p) > 0 ? EndPlateT(p) / (t.InLine ? 1 : s.K) : Two ? GapEnd(t, s, p.D("gap")) : -(t.CD / 2 + p.D("be")) / s.K;
 
         /// <summary>Room needed beside a wall: nut under the plate (it leans with the plate), bolt head over the flange beside a stiffener.</summary>
         double Clear(CapCtx t, ParamSet p, double nut, double tall)
@@ -216,7 +217,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("g", ch ? Math.Min(Math.Max(U.Ceil5(gMin), U.Ceil5(0.55 * bf)), Math.Max(U.Ceil5(gMin), Math.Floor(bf - 1.2 * d0))) : Math.Max(U.Ceil5(gMin), Math.Min(U.Ceil5(0.55 * bf), Math.Floor((bf - 2 * 1.5 * d0) / 5) * 5)));
             // beam across the web: the socket goes over the nuts beside the column flanges
             if (t.Cross && !ch) p.Set("g", Math.Min(p.D("g"), Math.Max(U.Ceil5(gMin), Math.Floor(2 * (t.CW / 2 - t.Tf - off - Erection.WrenchRadius(dm.e * Math.Sqrt(3) / 2) - 1) / 5) * 5)));
-            JointDefaults(t, p); double tj = EndPlateT(p), near = tj > 0 ? tj + EndPlateWeld(p) + dm.e / 2 + 2 : 0;   // the bolts to the cap plate start beside the end plates
+            JointDefaults(t, p); double tj = EndPlateT(p), near = tj > 0 ? tj + EndPlateWeld(p) + dm.e / 2 + 2 + (t.InLine ? tc * Math.Abs(t.S[0].M) : 0) : 0;   // the bolts to the cap plate start beside the end plates
             // two deep, steep beams on a narrow column: the stiffeners step out from the column walls until they clear the beam ends (Pavel 2026-12-25)
             p.Set("sx", 0); if (Two && !t.Cross) for (int x = 5; x <= RibPlan.Most && t.S.Any(s => StiffRoom(t, s, p) < p.D("kfs")); x += 5) p.Set("sx", x);
             double a = U.Ceil5(Math.Max(Clear(t, p, dm.e / 2, dm.m + dm.h + 8), Socket(t, d, dm))), edge = U.Ceil5(1.5 * d0), ox = Math.Max(15, kf + 5);
@@ -342,7 +343,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(p.D("gap") >= 5 - 1e-6, Severity.Warning, $"Gap between the beam ends {U.F(p.D("gap"))} ≥ 5"));
                 double dz = Math.Abs(t.S[0].Z0 - t.S[1].Z0);
                 if (dz > 1) L.Add(new Check(Severity.Warning, $"Beam undersides {U.F(dz)} mm apart on the column axis: pack the lower one"));
-                if (t.S.Any(PlumbEnd)) L.Add(new Check(Severity.Info, "Ends of the rising beams are cut plumb"));
+                if (t.S.Any(s => PlumbEnd(t, s))) L.Add(new Check(Severity.Info, "Ends of the rising beams are cut plumb"));
                 if (!one) L.Add(new Check(Severity.Info, "Two cap plates meet on the column axis: join them with a butt weld (not modelled)"));
             }
             else if (!double.IsNaN(t.S[0].EndS)) L.Add(Check.Rule(p.D("be") <= ox + 1e-6, Severity.Warning, $"Beam end beyond the column {U.F(p.D("be"))} ≤ cap plate {U.F(ox)}"));
@@ -389,7 +390,7 @@ namespace Ook.Steel.BeamColumn
                 var s = t.S[j]; double u = EndU(t, s, p); if (double.IsNaN(u)) continue;
                 if (EndPlateT(p) > 0) { JointEnd(doc, t, j, p, rec); continue; }
                 TrimEnd(doc, t, j, u, rec);
-                if (!Two || !PlumbEnd(s) || Place.CutByPlane(doc, s.C.Beam, t.Cx + s.Ah * U.Ft(p.D("gap") / 2) + t.Up * U.Ft(s.Z0), -s.Ah, t.Up, false)) continue;
+                if (!Two || !PlumbEnd(t, s) || Place.CutByPlane(doc, s.C.Beam, t.Cx + s.Ah * U.Ft(p.D("gap") / 2) + t.Up * U.Ft(s.Z0), -s.Ah, t.Up, false)) continue;
                 TrimEnd(doc, t, j, (p.D("gap") / 2 + s.C.hb * s.M * s.K) / s.K, rec);
                 Flow.Warnings.Add($"Revit could not cut the end of beam {Ids.Value(s.C.Beam.Id)} plumb: it is cut square and stops shorter, check the bolts at its end.");
             }
@@ -419,7 +420,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Beam stiffeners: over the column flanges or walls; beam across the column web: one pair over the web, two beam ends each beside its gap.</summary>
-        double StiffAt(CapCtx t, ParamSet p) => !t.Cross ? t.CD / 2 - t.Tf / 2 + p.D("sx") : !Two ? 0 : (EndPlateT(p) > 0 ? EndPlateT(p) + EndPlateWeld(p) : p.D("gap") / 2) + (p.B("welds") ? p.D("kfs") : 0) + p.D("ts") / 2 + 2 + t.S.Max(s => Math.Max(0, (s.C.hb + p.D("tc")) * s.M * s.K));
+        double StiffAt(CapCtx t, ParamSet p) => !t.Cross ? t.CD / 2 - t.Tf / 2 + p.D("sx") : !Two ? 0 : (EndPlateT(p) > 0 ? EndPlateT(p) + EndPlateWeld(p) : p.D("gap") / 2) + (p.B("welds") ? p.D("kfs") : 0) + p.D("ts") / 2 + 2 + t.S.Max(s => t.InLine ? p.D("tc") * Math.Abs(s.M) : Math.Max(0, (s.C.hb + p.D("tc")) * s.M * s.K));
 
         /// <summary>Triangular gusset under the plate outside the tube, in the plane of the beam web.</summary>
         static void Gusset(Document doc, CapCtx t, CapSide s, int e, ParamSet p, Element cap, bool site, ConnectionRecord rec, List<string> notes)

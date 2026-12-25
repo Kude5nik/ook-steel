@@ -252,11 +252,12 @@ namespace Ook.Steel.BeamColumn
                 double u0 = Math.Min(ySt * tan, (ySt + hs) * tan) + Sloped.Sliver * Math.Abs(tan);
                 xSt = u0 - ySt * tan; wSt = Math.Floor(a + c.yBot * tan - u0 + 0.01);
             }
+            double wTop = wSt; if (tan < 0) wSt = Math.Floor(wSt - hs * tan);   // the outer edge is upright too (Pavel 2026-12-25): under a falling beam the lower corner lies farther out
             var fst = new LocalFrame { O = P(xSt, ySt, webC + c.tw / 2), U = Out, V = Vv, N = R };
             var stiff = Place.Plate(doc, c.Beam, fst, wSt, hs, tst, P(gap + (a - gap) / 2, (c.yTop + c.yBot) / 2, webC + c.tw / 2), -(c.tw + tst) / 2).As(PartRole.Rib);
             rec.Parts.Add(stiff.Id);
             doc.Regenerate();
-            if (sl) { Sloped.CutAtFace(doc, c, seat, 0, "Seat"); Sloped.PlumbEdge(doc, stiff, fst.P(0, tan > 0 ? hs : 0, -(c.tw + tst) / 2 + tst / 2), Out, hs, tan); }
+            if (sl) { Sloped.CutAtFace(doc, c, seat, 0, "Seat"); Sloped.PlumbEdge(doc, stiff, fst.P(0, tan > 0 ? hs : 0, -(c.tw + tst) / 2 + tst / 2), Out, hs, tan); Sloped.PlumbEdge(doc, stiff, fst.P(wSt, tan > 0 ? 0 : hs, -(c.tw + tst) / 2 + tst / 2), -Out, hs, tan); }
             if (c.Round) { BeamColumnAnalysis.CopeToColumn(doc, c, seat, "Seat"); BeamColumnAnalysis.CopeToColumn(doc, c, stiff, "Seat stiffener"); }
 
             foreach (var r in lines) for (int i = 0; i < ns; i++)
@@ -314,7 +315,7 @@ namespace Ook.Steel.BeamColumn
                 W(c.Column, P(0, ySt, webC - tst / 2) + Up * U.Ft(up), Up, nF, -R, lc);
                 W(c.Column, P(0, ySt, webC + tst / 2) + Up * U.Ft(up), Up, nF, R, lc);
                 // stiffener to seat underside, both sides (start kf from the column)
-                double xw = sl ? (kf + kf * Math.Max(0, -sin)) / cos : kf, lw = sl ? U.Mm((fst.P(wSt, 0, 0) - P(xw, c.yBot - ts, 0)).DotProduct(Out)) : a - kf;
+                double xw = sl ? (kf + kf * Math.Max(0, -sin)) / cos : kf, lw = sl ? U.Mm((fst.P(tan < 0 ? wSt + hs * tan : wTop, 0, 0) - P(xw, c.yBot - ts, 0)).DotProduct(Out)) : a - kf;
                 W(seat, P(xw, c.yBot - ts, webC - tst / 2), Out, -Vv, -R, lw);
                 W(seat, P(xw, c.yBot - ts, webC + tst / 2), Out, -Vv, R, lw);
                 // top plate to column, on top

@@ -11,7 +11,7 @@ using Sketch = Ook.Steel.Core.UI.Sketch;
 
 namespace Ook.Steel.BeamColumn
 {
-    /// <summary>T7 (ridge variant A, Pavel 2026-12-24): two beams joined by plumb end plates over the column axis, bolted together; the column ends
+    /// <summary>T7 (ridge variant A, Pavel 2026-12-24): two beams joined by end plates over the column axis, bolted together (plumb; square to the beams when these lie in one line, Pavel 2026-12-25); the column ends
     /// below them under its cap plate(s), bolted to the bottom flanges as in T3. The end plates stay below the beam tops: purlins pass over them.</summary>
     public class CapRidge : CapBolted
     {
@@ -43,10 +43,10 @@ namespace Ook.Steel.BeamColumn
             var l = new List<double> { p.D("bb") }; for (int i = n - 1; i >= 0; i--) l.Add(h - p.D("bt") - i * p.D("bp"));
             return l;
         }
-        /// <summary>Lowest row that clears the bottom flange and the heads of the bolts to the cap plate.</summary>
-        double Lowest(CapCtx t, ParamSet p, (double e, double m, double h) dm)
+        /// <summary>Lowest row that clears the bottom flange and the heads of the bolts to the cap plate, x from the column axis.</summary>
+        static double Lowest(CapCtx t, ParamSet p, (double e, double m, double h) dm, double x)
         {
-            double tj = p.D("tj"), y = FlangeLo(t, tj) + Room(t, p, dm.e / 2) - Lo(t, tj), x = Inner(t, p);
+            double tj = p.D("tj"), y = FlangeLo(t, tj) + Room(t, p, dm.e / 2) - Lo(t, tj);
             if (x - tj < dm.e / 2 + dm.m + dm.h + 8)
                 y = Math.Max(y, t.S.Max(s => s.Z0 + Math.Max(s.M * tj, s.M * (x + dm.e / 2)) + s.C.tfBot / s.K) + Head(BeamColumnAnalysis.BoltD(p)) + dm.e / 2 + 2 - Lo(t, tj));
             return y;
@@ -70,9 +70,10 @@ namespace Ook.Steel.BeamColumn
         }
         protected override void JointRowDefaults(CapCtx t, ParamSet p)
         {
+            double x = Inner(t, p); t = t.AlongLine();
             var c = t.C; int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d), tj = p.D("tj"); var dm = BeamColumnAnalysis.Dims(c, d);
             double h = Hi(t, tj) - Lo(t, tj), edge = 1.5 * d0;
-            p.Set("bb", U.Ceil5(Math.Max(edge, Lowest(t, p, dm)))); p.Set("bt", U.Ceil5(Math.Max(edge, Hi(t, tj) - FlangeHi(t, tj) + Room(t, p, dm.e / 2))));
+            p.Set("bb", U.Ceil5(Math.Max(edge, Lowest(t, p, dm, x)))); p.Set("bt", U.Ceil5(Math.Max(edge, Hi(t, tj) - FlangeHi(t, tj) + Room(t, p, dm.e / 2))));
             p.Set("bp", Detailing.DefaultPitch(d));
             double low = Math.Max(p.D("bb"), SocketLow(t, d, dm, tj)), up = Math.Max(p.D("bt"), SocketHigh(t, d, dm, tj));
             if (h - low - up >= 2.2 * d0) { p.Set("bb", U.Ceil5(low)); p.Set("bt", U.Ceil5(up)); }   // a shallow steep beam has no room for it: a warning says so
@@ -97,6 +98,7 @@ namespace Ook.Steel.BeamColumn
 
         protected override void JointChecks(CapCtx t, ParamSet p, List<Check> L)
         {
+            double x = Inner(t, p); t = t.AlongLine();
             var c = t.C; int d = BeamColumnAnalysis.BoltD(p); double d0 = Detailing.D0(d), tj = p.D("tj"), kj = EndPlateWeld(p), g = p.D("gj"), b = p.D("bj"); var dm = BeamColumnAnalysis.Dims(c, d); double nut = dm.e / 2;
             double h = Hi(t, tj) - Lo(t, tj), tw = t.S.Max(s => s.C.tw), r = t.S.Max(s => s.C.r); int n = p.I("nt"); var rows = JointRows(t, p);
             p["info_joint"] = $"2 × {U.F(tj)} × {U.F(b)} × {U.F(Math.Round(h, 1))}, {2 * rows.Count} M{d} × {U.F(BeamColumnAnalysis.BoltLength(c, d, 2 * tj))}";
@@ -111,13 +113,13 @@ namespace Ook.Steel.BeamColumn
             Detailing.EdgeMin(L, "End plate top edge", p.D("bt"), d); Detailing.EdgeMin(L, "End plate bottom edge", p.D("bb"), d);
             double free = g / 2 - tw / 2 - Math.Max(r, kj);
             L.Add(Check.Rule(free >= nut - 1e-6, Severity.Error, $"Nuts clear the beam web{(kj > 0 ? " weld" : "")} and root radius: {U.F(free)} ≥ {U.F(nut)}"));
-            double low = Lowest(t, p, dm) - 2, high = Hi(t, tj) - FlangeHi(t, tj) + Room(t, p, nut) - 2;
+            double low = Lowest(t, p, dm, x) - 2, high = Hi(t, tj) - FlangeHi(t, tj) + Room(t, p, nut) - 2;
             L.Add(Check.Rule(p.D("bb") >= low - 1e-6, Severity.Error, $"Lowest bolts clear the bottom flange and the bolts to the cap plate: {U.F(p.D("bb"))} ≥ {U.F(low)}"));
             L.Add(Check.Rule(p.D("bt") >= high - 1e-6, Severity.Error, $"Upper bolts clear the top flange: {U.F(p.D("bt"))} ≥ {U.F(high)}"));
             double sLow = SocketLow(t, d, dm, tj) - 1, sHigh = SocketHigh(t, d, dm, tj) - 1;
             if (t.S.Any(s => !s.Flat)) L.Add(Check.Rule(p.D("bb") >= sLow - 1e-6 && p.D("bt") >= sHigh - 1e-6, Severity.Warning, $"Room for the socket wrench beside the beam flanges (below / above): {U.F(p.D("bb"))} ≥ {U.F(sLow)} / {U.F(p.D("bt"))} ≥ {U.F(sHigh)}"));
             L.Add(Check.Rule(rows[1] - rows[0] >= 2.2 * d0 - 1e-6, Severity.Error, $"Lowest row to the upper rows {U.F(rows[1] - rows[0])} ≥ 2.2·d0 = {U.F(2.2 * d0)}"));
-            double inner = Inner(t, p) - tj - kj;
+            double inner = x - tj - kj;
             L.Add(Check.Rule(inner >= nut - 1e-6, Severity.Error, $"Bolts to the cap plate clear the end plate{(kj > 0 ? " and its weld" : "")}: {U.F(inner)} ≥ {U.F(nut)}"));
             if (kj > 0) Detailing.FilletWeld(L, "End plate weld", kj, tj, tw, h - 2 * t.S.Max(s => s.C.tfBot) - 2 * Math.Max(r, kj + 1));
             if (t.S.Any(s => !s.Flat)) L.Add(new Check(Severity.Info, "Beam ends are cut plumb; the wedge between the two cap plates at the ridge stays open under the end plates"));
@@ -126,7 +128,7 @@ namespace Ook.Steel.BeamColumn
 
         protected override void JointEnd(Document doc, CapCtx t, int j, ParamSet p, ConnectionRecord rec)
         {
-            var s = t.S[j]; double tj = p.D("tj");
+            t = t.AlongLine(); var s = t.S[j]; double tj = p.D("tj");
             if (s.Flat) { TrimEnd(doc, t, j, tj, rec); return; }
             TrimEnd(doc, t, j, tj / s.K - s.C.hb * Math.Abs(s.M) - 20, rec);
             if (!Place.CutByPlane(doc, s.C.Beam, t.Cx + s.Ah * U.Ft(tj) + t.Up * U.Ft(s.Z0), -s.Ah, t.Up, false))
@@ -135,6 +137,7 @@ namespace Ook.Steel.BeamColumn
 
         protected override void JointBuild(Document doc, CapCtx t, ParamSet p, ConnectionRecord rec, bool site, List<string> notes)
         {
+            t = t.AlongLine();
             double tj = p.D("tj"), b = p.D("bj"), g = p.D("gj"), web = Web(t), lo = Lo(t, tj), h = Hi(t, tj) - lo; int d = BeamColumnAnalysis.BoltD(p), k = p.I("kj"); Element first = null;
             foreach (var s in t.S)
             {

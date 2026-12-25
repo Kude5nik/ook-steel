@@ -19,7 +19,7 @@ namespace Ook.Steel.Core
         const int PerLine = 14, Lines = 6;   // six lines of nodes in a strip
         static readonly string[] Ways = { "level", "angle in plan", "rising", "falling" }; static readonly string[] Signs = { "", "<", "/", "\\" };
 
-        static double _lean; static readonly HashSet<string> _why = new HashSet<string>();
+        static double _lean; static readonly HashSet<string> _why = new HashSet<string>(); static bool _line, _cope;
 
         /// <summary>Tilts a column along d by _lean degrees about its foot.</summary>
         static void Lean(Document doc, Element col, XYZ d, bool flange = true)
@@ -53,6 +53,7 @@ namespace Ook.Steel.Core
             HashSet<string> codes = null; string head = "Ook nodes"; _lean = 0; var words = only.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
             string Word(string key) { var w = words.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal)); if (w != null) words.Remove(w); return w?.Substring(key.Length + 1); }
             if (Word("ways") is string ws) ways = ws.Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            _cope = words.Remove("cope"); _line = words.Remove("line");   // "line": two sloped beams go through in one line instead of a ridge or valley
             if (Word("types") is string ts) codes = new HashSet<string>(ts.Split(','));
             if (Word("lean") is string ln) _lean = double.Parse(ln, System.Globalization.CultureInfo.InvariantCulture);
             if (Word("name") is string nm) head = nm + " " + head;
@@ -223,7 +224,7 @@ namespace Ook.Steel.Core
                 foreach (int way in new[] { 2, 3 })
                 {
                     double q = way == 2 ? Slope : -Slope;
-                    Make("top", way, (d, w) => new[] { (d, 0.0, 2, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, q) });
+                    Make("top", way, (d, w) => new[] { (d, 0.0, 2, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q) }); Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, _line ? -q : q) });
                     Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, q), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
                 }
                 if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the sample members");
@@ -291,6 +292,11 @@ namespace Ook.Steel.Core
                     SelfTest.Quiet(t); t.Start(); var shift = new XYZ(to.X - from.X, to.Y - from.Y, 0);
                     m = s.M.Select(e => doc.GetElement(ElementTransformUtils.CopyElement(doc, e.Id, shift).First())).ToList();
                     foreach (var b in m.Skip(1).OfType<FamilyInstance>()) foreach (int end in new[] { 0, 1 }) StructuralFramingUtils.DisallowJoinAtEnd(b, end);
+                    if (_cope)   // "cope": the beams are coped by the column and by each other with Revit's own tool first, as people leave them
+                    {
+                        doc.Regenerate(); foreach (var b in m.Skip(1).OfType<FamilyInstance>()) foreach (var by in m.OfType<FamilyInstance>().Where(x => x.Id != b.Id && !x.GetCopingIds().Contains(b.Id)))
+                            try { b.AddCoping(by); doc.Regenerate(); Log.Write($"GALLERY coped {Ids.Value(b.Id)} by {Ids.Value(by.Id)}"); } catch (Exception ex) { Log.Write("GALLERY not coped: " + ex.Message); }
+                    }
                     if (t.Commit() != TransactionStatus.Committed) throw new OokException("Revit refused the members");
                 }
                 ids.AddRange(m.Select(e => e.Id)); Flow.Warnings.Clear();
@@ -314,6 +320,13 @@ namespace Ook.Steel.Core
                     foreach (var e in SelfTest.Verify(doc, rec, "gallery")) Log.Write($"GALLERY BAD {Registry.Code(rec.Kind)} in {s.Code} {s.Place} {Ways[s.Way]}, column {Ids.Value(m[0].Id)}: {e}");
                     foreach (var o in JointTest.Open(doc, rec, out _)) Log.Write($"GALLERY open {Registry.Code(rec.Kind)} in {s.Code} {s.Place} {Ways[s.Way]}: {o.key}, {o.what}");
                 }
+                if (_cope)   // what the beams get back when the connection is deleted
+                    using (var t = new Transaction(doc, "copings back"))
+                    {
+                        string Copes() => string.Join("; ", m.OfType<FamilyInstance>().Select(b => Ids.Value(b.Id) + " by " + string.Join(",", b.GetCopingIds().Select(Ids.Value)))); SelfTest.Quiet(t); t.Start(); string built = Copes();
+                        foreach (var rec in Core.Storage.ConnectionStore.All(doc).Where(r => r.Members.Contains(m[0].Id)).ToList()) Registry.Types[rec.Kind].Restore(doc, rec);
+                        Log.Write($"GALLERY copings {s.Code}: built {built} | deleted {Copes()}"); t.RollBack();
+                    }
                 using (var t = new Transaction(doc, "label")) { SelfTest.Quiet(t); t.Start(); ids.Add(Letters(doc, s.Code + Signs[s.Way], new XYZ(to.X, to.Y - U.Ft(2300), lo))); t.Commit(); }
                 one.Assimilate();
             }

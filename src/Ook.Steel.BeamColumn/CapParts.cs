@@ -39,6 +39,18 @@ namespace Ook.Steel.BeamColumn
         public readonly List<CapSide> S = new List<CapSide>();
         public Element Beam2;
         public bool Tube => C.Box || C.Round;
+        /// <summary>Two beams that lie in one line over the column.</summary>
+        public bool Straight => S.Count == 2 && Math.Abs(S[0].M + S[1].M) < 1e-3 && Math.Abs(S[0].Z0 - S[1].Z0) < 0.5;
+        /// <summary>The same with a slope: their ends, and the end plates between them, stand square to the beams.</summary>
+        public bool InLine => Straight && !S[0].Flat;
+        /// <summary>Beams in one sloped line, seen along that line: the joint between them is that of two level beams.</summary>
+        public CapCtx AlongLine()
+        {
+            if (!InLine) return this;
+            var a = S[0]; var t = new CapCtx { C = C, Up = a.Vb, X = a.A, R = R, Cx = a.B0, WebT = WebT, CD = CD, CW = CW, Tf = Tf, Tw = Tw, Rr = Rr, CornerR = CornerR, Top = Top, Beam2 = Beam2 };
+            foreach (var s in S) t.S.Add(new CapSide { C = s.C, A = s.A, Ah = s.A, Vb = a.Vb, R = s.R, B0 = a.B0, EndS = s.EndA, EndA = s.EndA, WebR = s.WebR, FlLo = s.FlLo, FlHi = s.FlHi });
+            return t;
+        }
         /// <summary>The beam runs across the web of an I column (Pavel 2026-12-24): CD is then the flange width, CW the depth, and the web stands across under the beam axis.</summary>
         public bool Cross => C.Over && !Tube && !C.ToFlange;
 

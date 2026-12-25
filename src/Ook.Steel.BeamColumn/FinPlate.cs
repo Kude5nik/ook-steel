@@ -389,6 +389,7 @@ namespace Ook.Steel.BeamColumn
                 var ep = lc.Curve.GetEndPoint(c.End);
                 rec.State.Set("ex", ep.X); rec.State.Set("ey", ep.Y); rec.State.Set("ez", ep.Z);
             }
+            TakeCopings(doc, c, fi, rec);   // also at a rebuild, when the state is kept from the first build
             if (StructuralFramingUtils.IsJoinAllowedAtEnd(fi, c.End)) { StructuralFramingUtils.DisallowJoinAtEnd(fi, c.End); doc.Regenerate(); }
             p = ExtParam(fi, c.End);
             if (p != null && !p.IsReadOnly)
@@ -459,6 +460,37 @@ namespace Ook.Steel.BeamColumn
                 throw new OokException($"Revit did not cut the beam end parallel to the column face (end at {U.F(dmin)} instead of {U.F(cutbackMm)}).");
         }
 
+        /// <summary>Copings (Revit, Tools > Coping) of this beam by the column and by the other beams at it: the connection cuts the beam itself, and such a cut would
+        /// hide a part of the beam from its cutters (a step stayed in the beam end, 2026-12-25). They are taken away and given back with the beam.
+        /// Copings by members that only pass (purlins) and those at the other end stay.</summary>
+        static void TakeCopings(Document doc, BeamColumnCtx c, FamilyInstance fi, ConnectionRecord rec)
+        {
+            var ids = new List<ElementId>(); double near = U.Ft(600);
+            foreach (var id in fi.GetCopingIds().ToList())
+            {
+                if (!(doc.GetElement(id) is FamilyInstance by)) continue;
+                bool here = id == c.Column.Id; if (here && rec.State.B("coped")) continue;   // our own (CopePlumb)
+                if (!here && Pairs.IsBeam(by) && by.Location is LocationCurve lc && lc.Curve is Line l) here = new[] { 0, 1 }.Any(e => OnColumn(l.GetEndPoint(e)));
+                if (!here) continue;
+                try { fi.RemoveCoping(by); ids.Add(id); } catch (Exception ex) { Log.Write("Coping not removed: " + ex.Message); }
+            }
+            if (ids.Count == 0) return;
+            rec.State["copes"] = string.Join(",", ids.Select(Ids.Value)); doc.Regenerate(); Log.Write($"Beam {Ids.Value(fi.Id)}: coping by {rec.State["copes"]} taken away");
+            bool OnColumn(XYZ q) { var d = q - c.ColAxisPt; return (d - c.Up * d.DotProduct(c.Up)).GetLength() < near && q.DistanceTo(c.EndPt) < 2.5 * near; }
+        }
+        static void GiveCopings(Document doc, FamilyInstance fi, ConnectionRecord rec)
+        {
+            foreach (var w in rec.State.S("copes").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+                try
+                {
+                    if (!long.TryParse(w, out var v) || !(doc.GetElement(Ids.Make(v)) is FamilyInstance by) || fi.GetCopingIds().Contains(by.Id)) continue;
+                    var a = fi.get_BoundingBox(null); var b = by.get_BoundingBox(null); double pad = U.Ft(Pairs.ReachMm);   // a copied connection names the members of the first one
+                    if (a == null || b == null || a.Min.X > b.Max.X + pad || b.Min.X > a.Max.X + pad || a.Min.Y > b.Max.Y + pad || b.Min.Y > a.Max.Y + pad || a.Min.Z > b.Max.Z + pad || b.Min.Z > a.Max.Z + pad) continue;
+                    fi.AddCoping(by); Log.Write($"Beam {Ids.Value(fi.Id)}: coping by {w} given back");
+                }
+                catch (Exception ex) { Log.Write("Coping not given back: " + ex.Message); }
+        }
+
         public static void RestoreBeam(Document doc, ConnectionRecord rec)
         {
             ColumnTop.Release(doc, rec);
@@ -466,6 +498,7 @@ namespace Ook.Steel.BeamColumn
             if (!(doc.GetElement(rec.Members[1]) is FamilyInstance fi)) return;
             int end = rec.State.I("end");
             if (rec.State.B("coped") && doc.GetElement(rec.Members[0]) is FamilyInstance cutter && fi.GetCopingIds().Contains(cutter.Id)) fi.RemoveCoping(cutter);
+            rec.State.Set("coped", false);
             if (rec.State.ContainsKey("cope0")) { var cd = fi.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE); if (cd != null && !cd.IsReadOnly) cd.Set(rec.State.D("cope0")); }
             if (rec.State.S("mode") == "curve" && fi.Location is LocationCurve lc)
             {
@@ -480,6 +513,7 @@ namespace Ook.Steel.BeamColumn
             }
             if (rec.State.B("join") && !StructuralFramingUtils.IsJoinAllowedAtEnd(fi, end)) StructuralFramingUtils.AllowJoinAtEnd(fi, end);
             doc.Regenerate();
+            GiveCopings(doc, fi, rec);
         }
 
         public static int BoltD(ParamSet p) => int.TryParse(p.S("bolt", "M16").TrimStart('M', 'М'), out var d) ? d : 16;

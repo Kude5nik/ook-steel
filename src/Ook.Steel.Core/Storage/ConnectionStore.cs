@@ -97,7 +97,7 @@ namespace Ook.Steel.Core.Storage
         /// <summary>Writes the record: the main element and two spare ones get everything, other parts get the id.</summary>
         public static void Save(Document doc, ConnectionRecord r, Element main)
         {
-            var sc = GetSchema(); int spare = 0; if (doc.Equals(_doc)) _dirty.UnionWith(r.Parts);
+            var sc = GetSchema(); int spare = 0; if (IsRead(doc)) _dirty.UnionWith(r.Parts);
             var parts = r.Parts.Distinct().Where(id => doc.GetElement(id) != null).ToList();
             r.State[IdsKey] = Join(parts); Keep(doc, r);
             foreach (var id in parts)
@@ -179,7 +179,7 @@ namespace Ook.Steel.Core.Storage
         {
             if (KeeperOf(doc, r) is DataStorage ds) { var k = ds.GetEntity(Schema.Lookup(KeepGuid)); k.Set(field, value); ds.SetEntity(k); }
             var sc = Schema.Lookup(SchemaGuid); if (sc == null) return;
-            if (doc.Equals(_doc)) _dirty.UnionWith(r.Parts);
+            if (IsRead(doc)) _dirty.UnionWith(r.Parts);
             foreach (var id in r.Parts)
             {
                 var e = doc.GetElement(id); if (e == null) continue;
@@ -214,10 +214,14 @@ namespace Ook.Steel.Core.Storage
         /// <summary>Marks are kept between two calls only while the changes of the model are watched (EditWatch).</summary>
         internal static void Watch(bool on) { _watched = on; _read.Clear(); _dirty.Clear(); _doc = null; }
 
+        /// <summary>A model that was closed is no valid object any more: comparing with it throws "The referenced object is not valid".</summary>
+        static bool IsRead(Document doc) => _doc != null && _doc.IsValidObject && doc.Equals(_doc);
+        internal static void Closed(Document doc) { if (_doc != null && !IsRead(doc) && _doc.IsValidObject) return; _read.Clear(); _dirty.Clear(); _doc = null; }
+
         /// <summary>The model has changed: what was read of the changed elements no longer counts.</summary>
         internal static void Forget(Document doc, Autodesk.Revit.DB.Events.DocumentChangedEventArgs e)
         {
-            if (_doc == null || !doc.Equals(_doc)) return;
+            if (!IsRead(doc)) return;
             if (e.Operation != Autodesk.Revit.DB.Events.UndoOperation.TransactionCommitted) { _read.Clear(); _dirty.Clear(); return; }
             foreach (var id in e.GetModifiedElementIds().Concat(e.GetAddedElementIds()).Concat(e.GetDeletedElementIds())) _read.Remove(id);
         }
@@ -233,7 +237,7 @@ namespace Ook.Steel.Core.Storage
         static IEnumerable<(ElementId id, Mark mark)> Marks(Document doc, Schema sc)
         {
             bool keep = _watched && !doc.IsLinked;
-            if (keep && !doc.Equals(_doc)) { _read.Clear(); _dirty.Clear(); _doc = doc; }
+            if (keep && !IsRead(doc)) { _read.Clear(); _dirty.Clear(); _doc = doc; }
             // inside a transaction nothing is kept: it may be rolled back
             bool store = keep && !doc.IsModifiable;
             foreach (var id in new FilteredElementCollector(doc).WherePasses(new ExtensibleStorageFilter(SchemaGuid)).ToElementIds())

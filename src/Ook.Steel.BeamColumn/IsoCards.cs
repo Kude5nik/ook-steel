@@ -568,22 +568,22 @@ namespace Ook.Steel.BeamColumn
             var sl = new[] { IsoView.Sign(slopes[0]) * Show, IsoView.Sign(slopes.Length > 1 ? slopes[1] : slopes[0]) * Show };
             var m = sl.Select(a => Math.Tan(a * Math.PI / 180)).ToArray();
             var s = new Iso(); CapColumn(s, col, -420, tc, x => x >= 0 ? x * m[0] : -x * m[1], cross);
-            bool one = Math.Abs(m[0] + m[1]) < 1e-9;
-            if (one) s.At(0, 0, 0, 0, sl[0], true).Plate(-hf - ox, hf + ox, -hf - 20, hf + 20, -tc, 0, Iso.End);
+            bool one = Math.Abs(m[0] + m[1]) < 1e-9, up = !one;   // one line: the ends stand square to the beams
+            if (one) s.At(0, 0, 0, 0, sl[0], up).Plate(-hf - ox, hf + ox, -hf - 20, hf + 20, -tc, 0, Iso.End);
             for (int i = 1; i >= 0; i--)
             {
-                s.At(0, 0, 0, i * 180, sl[i], true);
+                s.At(0, 0, 0, i * 180, sl[i], up);
                 if (!one) s.Plate(0, hf + ox, -hf - 20, hf + 20, -tc, 0, Iso.End);
                 if (joined) { s.Plate(0, 20, -B / 2 - 8, B / 2 + 8, 1, H, Iso.End); s.WeldZ(20, i == 0 ? -Tw / 2 : Tw / 2, i == 0 ? 7 : -7, i == 0 ? -7 : 7, Tf, H - Tf); }
                 double u = cross ? 34 : hf - 9.5; int back = i == 0 ? -1 : 1;
-                if (channel) s.At(0, 40, 0, i * 180, sl[i], true).BeamU(6, hf + 280, H, H, back * 100, Tf, back * Tw).At(0, 0, 0, i * 180, sl[i], true); else s.BeamI(joined ? 20 : 6, hf + 280, H, H, B, Tf, Tw);
+                if (channel) s.At(0, 40, 0, i * 180, sl[i], up).BeamU(6, hf + 280, H, H, back * 100, Tf, back * Tw).At(0, 0, 0, i * 180, sl[i], up); else s.BeamI(joined ? 20 : 6, hf + 280, H, H, B, Tf, Tw);
                 if (channel) s.RibUp(u - 8, u + 8, back * (-40 + Tw), back * 58, Tf, H - Tf);
                 else s.RibUp(u - 8, u + 8, -Tw / 2, -B / 2 + 2, Tf, H - Tf).RibUp(u - 8, u + 8, Tw / 2, B / 2 - 2, Tf, H - Tf);
                 if (!channel) s.WeldZ(i == 0 ? u + 8 : u - 8, i == 0 ? -Tw / 2 : Tw / 2, i == 0 ? 7 : -7, i == 0 ? -7 : 7, Tf, H - Tf);
                 foreach (var y in channel ? new[] { back * 18.0 } : new[] { -55.0, 55 }) s.Bolt('z', tube ? hf + 45 : cross ? 90 : 65, y, 0, Tf, -tc, 22);
             }
-            if (joined) { s.At(0, 0, 0, 0, 0, true); foreach (var z in new[] { 0.22, 0.6, 0.78 }) foreach (var y in new[] { -55.0, 55 }) s.Bolt('x', 0, y, z * H, 20, -20, 22); }
-            s.At(0, 0, 0, 0, sl[0], true); if (col != MemberKind.ColumnRoundTube) s.WeldY(hf, -tc, 9, -9, -hf, hf);
+            if (joined) { s.At(0, 0, 0, 0, one ? sl[0] : 0, up); foreach (var z in new[] { 0.22, 0.6, 0.78 }) foreach (var y in new[] { -55.0, 55 }) s.Bolt('x', 0, y, z * H, 20, -20, 22); }
+            s.At(0, 0, 0, 0, sl[0], up); if (col != MemberKind.ColumnRoundTube) s.WeldY(hf, -tc, 9, -9, -hf, hf);
             return s.ToSketch();
         }
 
