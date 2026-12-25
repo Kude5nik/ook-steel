@@ -11,7 +11,7 @@ namespace Ook.Steel.Core
     /// <summary>Developer command "FixTest [min=10] [places=2] [types=P1,R1]" (Pavel 2026-12-25: the button Fix found too little). For every type at
     /// the places of the model each size is spoiled in turn, up and down, and Fix has to bring the check back. Reads only, nothing is built. Log: fix.log.
     /// With "odd": every field gets what a user can type or pick, also nonsense (nothing, letters, 0, -50, 100000) and every option and tick: no crash,
-    /// no hang, and a number without sense never leaves the button Create on.</summary>
+    /// no hang, and a number without sense never leaves the button Create on. With "usual": which types cannot be built, or miss a norm, with the sizes the plugin itself gives.</summary>
     public static class FixTest
     {
         public static void Run(UIApplication ui, string arg)
@@ -34,7 +34,12 @@ namespace Ook.Steel.Core
                         if (Over() || n >= most || only != null && !only.Contains(code)) continue;
                         try
                         {
-                            var ctx = t.Analyze(doc, m); done[code] = n + 1; if (a.Contains("odd")) { Odd(t, code, doc, ctx, Say, ref all, ref fixedNow, ref slow); continue; }
+                            var ctx = t.Analyze(doc, m); done[code] = n + 1; if (a.Contains("usual"))
+                            {
+                                var l = t.Evaluate(ctx, AutoSize.Defaults(t, doc, ctx)).Where(c => Plain.Of(c) == Meaning.Build || Plain.Of(c) == Meaning.Norm).ToList(); all++; if (l.Count == 0) fixedNow++;
+                                foreach (var c in l) Say($"USUAL {code} {string.Join("+", m.Select(e => e.Id + " " + e.Name))}: {Plain.Of(c)}: {c.Text}"); continue;
+                            }
+                            if (a.Contains("odd")) { Odd(t, code, doc, ctx, Say, ref all, ref fixedNow, ref slow); continue; }
                             One(t, code, doc, ctx, Over, Say, ref all, ref fixedNow, ref slow);
                         }
                         catch (OokException) { }

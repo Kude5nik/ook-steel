@@ -109,6 +109,7 @@ namespace Ook.Steel.Core
         public string Slip(string typed, double usual)
         {
             if (Kind != FieldKind.Number) return null;
+            if (string.IsNullOrWhiteSpace(typed)) return "the field is empty";
             if (!U.TryParse(typed, out var v) || double.IsNaN(v) || double.IsInfinity(v)) return "is not a number";
             if (v < 0 && usual >= 0) return "must not be negative";
             return !(Inner != null && usual <= 0) && v > System.Math.Max(10 * System.Math.Abs(usual), Count ? 20 : 1000) ? "is far too large" : null;

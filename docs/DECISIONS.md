@@ -675,3 +675,6 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - Translations: four texts that stayed partly English; new tool `tools/untranslated.py <lang>` (expands texts put together in code; the remaining lines are developer commands).
 - Developer command `FixTest odd`: every field of every type gets "", letters, 0, -50, 0.4, 7.3, 100000, every option, every tick.
 - OPEN, not changed: "Ook Plates" takes the length from the plate family, which for end plates and fin plates is the horizontal size, while the window calls the vertical one length. To make both equal the family has to be turned at placement.
+- Default weld legs never pass 20 mm, the largest leg of the weld family (`Detailing.DefaultLeg`, `PlateLeg`): beams with flanges of 26 mm and more got 21 to 24, so R7 at a 600 beam opened with "Cannot be built". The message now names the limits.
+- Run in Revit 2027 on "test 27" (reads only): `FixTest odd` 43 types, all right at the end (T3 had no usual value for `sx`); `FixTest` 346 of 346; new `FixTest usual` (does the plugin's own size set pass): 1488 of 1496 places. The other 8 are H6 with a channel 20П: gauge 100 > 12t = 96 (DBN only); the channel web beside the plate centre asks for 100, the pinned plate allows no more than 0.5 d = 8 mm. Left as advice.
+- NOT run: v129 in 2022 and 2023–2026.

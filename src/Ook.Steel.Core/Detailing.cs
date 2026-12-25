@@ -127,10 +127,10 @@ namespace Ook.Steel.Core
         public static double DefaultLeg(double t1, double t2)
         {
             double thin = Math.Min(t1, t2), k = Math.Max(DefaultLeg(thin), MinLegDbn(Math.Max(t1, t2)));
-            return Math.Max(5, Math.Min(k, Math.Floor(1.2 * thin + 1e-9)));
+            return Math.Max(5, Math.Min(Math.Min(k, WeldFamily.MaxLeg), Math.Floor(1.2 * thin + 1e-9)));
         }
 
-        public static double DefaultLeg(double tThin) => Math.Max(5, Math.Ceiling(0.8 * tThin - 1e-9));
+        public static double DefaultLeg(double tThin) => Math.Max(5, Math.Min(WeldFamily.MaxLeg, Math.Ceiling(0.8 * tThin - 1e-9)));   // not above the largest leg: flanges of 26 mm and more got 21 to 24 (R7 with a beam 600, v129)
 
         /// <summary>Default edge distance ≈ 2·d0 and pitch ≈ 3·d0, rounded up to 5 mm.</summary>
         public static double DefaultEdge(int d) => U.Ceil5(2 * D0(d));

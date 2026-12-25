@@ -97,7 +97,7 @@ namespace Ook.Steel.Core
             ("throat a", "The weld is too thin", null),
             ("minimum for the thicker part", "The weld is too thin for the thicker part", null),
             ("1\\.2·t min", "The weld is too thick for the thinner part", null),
-            ("leg is a whole number", "The weld leg must be a whole number", Raw),
+            ("leg is a whole number", "The weld leg must be a whole number from 3 to 20 mm", Raw),
             ("max\\(30; 6a\\)", "The weld is too short", null),
             ("Weld leg .* gap", "The weld meets the beam end", null),
             ("Weld root gap .*<", "The gap for the weld is too narrow", null),

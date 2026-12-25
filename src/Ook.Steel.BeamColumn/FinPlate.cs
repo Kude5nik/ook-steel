@@ -797,7 +797,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>The weld is stronger than the plate, so that the plate yields first (SCI P358: leg 0.8·tp on both sides), as far as the column part allows it.</summary>
-        static double PlateLeg(double tp, double wall) => Math.Max(Detailing.DefaultLeg(tp, wall), Math.Min(Math.Ceiling(0.8 * tp - 1e-9), Math.Floor(1.2 * Math.Min(tp, wall) + 1e-9)));
+        static double PlateLeg(double tp, double wall) => Math.Max(Detailing.DefaultLeg(tp, wall), Math.Min(WeldFamily.MaxLeg, Math.Min(Math.Ceiling(0.8 * tp - 1e-9), Math.Floor(1.2 * Math.Min(tp, wall) + 1e-9))));
 
         public ParamSet Defaults(Document doc, object ctx)
         {

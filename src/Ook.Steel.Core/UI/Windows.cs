@@ -903,7 +903,7 @@ namespace Ook.Steel.Core.UI
             foreach (var f in _fields.Where(f => typed.ContainsKey(f.Key) && f.Applies(_fields, Values) && !(_auto.TryGetValue(f.Key, out var a) && a.IsChecked == true)).Reverse())
             {
                 double usual = _usual.D(f.Key); if (!(f.Slip(typed[f.Key], usual) is string what)) continue;
-                var c = new Check(Severity.Error, Lang.T(f.Label) + ": «" + typed[f.Key] + "» " + Lang.T(what) + (f.Inner == null || usual > 0 ? ". " + Lang.T("Usual here") + ": " + U.F(usual) : ""));
+                var c = new Check(Severity.Error, Lang.T(f.Label) + ": " + (string.IsNullOrWhiteSpace(typed[f.Key]) ? "" : "«" + typed[f.Key].Trim() + "» ") + Lang.T(what) + (f.Inner == null || usual > 0 ? ". " + Lang.T("Usual here") + ": " + U.F(usual) : ""));
                 checks.Insert(0, c); _slips[c.Text] = f;
             }
         }
