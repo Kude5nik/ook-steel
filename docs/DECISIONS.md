@@ -630,3 +630,26 @@ Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:4
   5. One Regenerate per bolt and up to four per plate (`Place`).
   6. OokSteel.log is never cut (18 MB on HOME-PC).
 - Proposal: nodes copied with Revit together with their members (Copy, Array) are taken over as real connections.
+
+## v128 (2026-12-25, thread "Продолжить правки узлов балка-колонна"): 26 points of Pavel, coded and built for 2022–2027, NOT run in Revit, not installed
+
+Rule from Pavel (15:11): a defect found in one node is looked for in all nodes and fixed for all at once.
+
+- **Fix** (`AutoSize.Repair`): searches every value of every field, every bolt with every plate thickness (distances follow), then small steps from there; offers up to three sets, the smallest change first; if none, says which requirement breaks instead.
+- **Whole nodes** (`FlowRenew.cs`): a beam added at a place with a node, "Replace with another…" and "Replace node…" in Node Manager take the old node away inside a transaction group and offer the types as at an empty place; Cancel brings everything back. Replaces the old question for one common type (Registry.Join is gone).
+- **Column stiffeners beside a neighbour** (`RibPlan.cs`): each one alone: stays, or a neighbour's flange plate does its work, or moves up to 50 mm (AISC Design Guide 13, Graham 1959: 2 in.; always with a warning to calculate the eccentricity), or only this one is left out. Never silently.
+- **Plates against the beam depth**: K3, K4 step past the stiffeners outside the column flanges; D2 gives the deeper beam rows of its own; S2m, C2m widen the pitch to reach 0.6 h. T7 stiffeners step out by up to 50 mm.
+- **P1 round a tube**: all selected beams count from the first window; option "Cut the flange corners beside the next beam", on by itself only where the plate would be longer than tp / 0.15.
+- **Widths** (`Check.Width`): up to 2 mm short is met; what the bolts force is a note, no warning.
+- **Cards**: column top by the rule of the build (`Capped.AtTop`, the highest beam); cap plate of a round column is an octagon; types say "Standard sizes" or what differs.
+- **Record outside the parts** (`ConnectionStore.Keep`, own DataStorage schema): the connection is known also when every part was deleted by hand; the panel then offers "Delete the connection here" or "Put it back". A deleted plate takes its bolts along unless they still join two parts.
+- **Sketches**: `Sketch.Wide` stretches the column and cuts the beam; every tick of the window is followed, also "welds".
+- **Node views**: reference planes and levels hidden, section marks stay and end 9 mm (paper) short of the corners; dimension rows are shared by chains that only touch; overall section sizes where a member is cut; the dimension type is asked once per opening of a file.
+- **Break line**: `BreakLineFix` must be run once in Revit 2022; its result replaces `Resources/BreakLine.rfa`, then rebuild. Until then the old family is shipped.
+- **Section Colors**: the ribbon shows the colours of the model and changes them; only the open view is ticked; the window names the view template that controls the filters. Going to the other scheme and back keeps the changes.
+- **Names**: Edit Node, Select Node, Node Views, Node Manager; folders and command names are unchanged. **Buttons** (`UI/RibbonLook.cs`): least width 68, icon of Dimensions 32 px, set through AdWindows by names, for 90 s after each pyRevit load and at every click.
+- Developer commands: `FixTest [min=] [places=] [types=]` (fix.log), `MarksTest` (nodeviews/marks-*), `BreakLineFix`.
+
+Checked without Revit: 18144 cards, 4806 outlines of plates round a tube, all size sketches with every tick turned round, call graph (no endless recursion), translations ru de fr pl.
+
+To run in Revit 2027: FixTest; MarksTest; NodeViewsShot; DimsTest; Gallery of K1–K4, D1, D2, S and C types with unequal beams, T7, P1 round a tube; JointTest; TypesTest; whole-node replacement and Cancel; panel after the last part is deleted; ribbon after a pyRevit Reload. In 2022: BreakLineFix.
