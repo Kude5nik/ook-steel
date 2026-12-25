@@ -1938,3 +1938,4 @@ must not be negative => nie może być ujemne
 is far too large => jest zdecydowanie za duże
 Usual here => Zwykle tutaj
 the field is empty => pole jest puste
+Stiffeners between tapered flanges: cut their edges to the slope of the flanges by hand => Żebra między półkami o zmiennej grubości: przytnij ręcznie ich krawędzie do pochylenia półek

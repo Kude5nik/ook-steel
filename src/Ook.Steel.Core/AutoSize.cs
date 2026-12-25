@@ -90,7 +90,7 @@ namespace Ook.Steel.Core
         }
         /// <summary>Rules that already fail and are not being repaired (Repair): they do not count.</summary>
         HashSet<string> _known;
-        int Bad(List<Check> l) => l.Sum(c => _known != null && _known.Contains(Rule(c)) ? 0 : c.Level == Severity.Error ? 1000 : c.Level == Severity.Warning ? 1 : 0);
+        int Bad(List<Check> l) => l.Sum(c => _known != null && _known.Contains(Rule(c)) ? 0 : c.Level == Severity.Error ? 1000 : c.Level == Severity.Warning || _exact && c.Slack ? 1 : 0);
 
         /// <summary>The usual values for these members: Fix also tries to put a changed value back.</summary>
         public Func<ParamSet> Usual;
@@ -271,6 +271,22 @@ namespace Ook.Steel.Core
         /// cannot be met by sizes, the set with the fewest violations is returned.</summary>
         public ParamSet Tune(ParamSet start, ICollection<string> free, int maxMs = MaxMs)
         {
+            var p = Search(start, free, maxMs); int slack = Eval(p, out _).Count(c => c.Slack); if (slack == 0) return p;
+            // a plate up to 2 mm over the column edge passes, but where a length can do it the plate ends at the edge (Pavel 2026-12-25)
+            _exact = true;
+            try
+            {
+                var q = Search(p, _fields.Where(f => f.Kind == FieldKind.Number && !IsCount(f) && !IsLeg(f) && free.Contains(f.Key)).Select(f => f.Key).ToList(), Math.Min(maxMs, 600));
+                _exact = false; return Bad(Eval(q, out _)) <= Bad(Eval(p, out _)) ? q : p;
+            }
+            finally { _exact = false; }
+        }
+        /// <summary>Checks met only by the slack of 2 mm count as failed.</summary>
+        bool _exact;
+        bool Fails(Check c) => c.Level >= Severity.Warning || _exact && c.Slack;
+
+        ParamSet Search(ParamSet start, ICollection<string> free, int maxMs)
+        {
             var l0 = Eval(start, out var a0);
             var best = new State { P = a0, Bad = Bad(l0), Cost = 0, Checks = l0 };
             if (best.Bad == 0) return best.P;
@@ -283,7 +299,7 @@ namespace Ook.Steel.Core
             for (int round = 0; round < (time.ElapsedMilliseconds < 300 ? 50 : 14) && open.Count > 0 && best.Bad > 0 && time.ElapsedMilliseconds < maxMs; round++)
             {
                 var s = open.OrderBy(x => x.Bad).ThenBy(x => x.Cost).First(); open.Remove(s);
-                var failing = new HashSet<string>(s.Checks.Where(c => c.Level >= Severity.Warning).Select(c => c.Text));
+                var failing = new HashSet<string>(s.Checks.Where(Fails).Select(c => c.Text));
                 foreach (var f in movable)
                 {
                     var moves = Moves(f, s.P).OrderBy(m => m.cost).ToList();
@@ -292,7 +308,7 @@ namespace Ook.Steel.Core
                     foreach (var probe in f.Kind == FieldKind.Choice ? moves.Take(2) : IsCount(f) || IsLeg(f) ? moves.Take(2) : moves.Skip(6).Take(2).Concat(moves.Where(m => U.TryParse(m.v, out var w) && Math.Abs(Math.Abs(w - s.P.D(f.Key)) - 20) < 1e-6)))
                     {
                         var t = new ParamSet(s.P) { [f.Key] = probe.v };
-                        var texts = new HashSet<string>(Eval(t, out _).Where(c => c.Level >= Severity.Warning).Select(c => c.Text));
+                        var texts = new HashSet<string>(Eval(t, out _).Where(Fails).Select(c => c.Text));
                         if (failing.Any(x => !texts.Contains(x))) { matters = true; break; }
                     }
                     if (!matters) continue;

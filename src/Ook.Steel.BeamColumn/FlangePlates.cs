@@ -396,10 +396,8 @@ namespace Ook.Steel.BeamColumn
                 doc.Regenerate();
                 if (sh.lo > 0) Place.Chamfer(doc, plate, f.P(Lp, 0, ft / 2), Out, Lp - sh.x0, sh.lo);
                 if (sh.hi > 0) Place.Chamfer(doc, plate, f.P(Lp, W, ft / 2), Out, Lp - sh.x0, sh.hi);
-                bool coped = false;
-                if (Web && (c.ColR > 0.5 || slope > 0))
-                    try { plate.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0); plate.AddCoping((FamilyInstance)c.Column); doc.Regenerate(); coped = true; }
-                    catch (Exception ex) { Log.Write("Flange plate coping: " + ex.Message); notes.Add("flange plate not fitted to the column root radius"); }
+                double cut = Web ? RibCorner.Leg(c.ColR, c.ColOutstand) : 0;
+                if (Web) { RibCorner.Cut(doc, plate, f.P(0, 0, ft / 2), f.P(0, W, ft / 2), V, cut + less); RibCorner.ToSlope(doc, plate, (FamilyInstance)c.Column, slope); }
                 if (!WeldedPl)
                 for (int i = 0; i < n; i++)
                     foreach (var s in new[] { -1, 1 })
@@ -407,17 +405,17 @@ namespace Ook.Steel.BeamColumn
                 if (welds)
                     try
                     {
-                        double r0 = Web && coped ? c.ColR + less : 0;
+                        double r0 = Web ? cut + less : 0;
                         rec.Parts.Add(Place.Weld(doc, plate, f.P(0, r0, ft), V, nrm, Out, fB - 2 * r0, kfp, site).Id);        // outer face
                         if (kfp < gap) rec.Parts.Add(Place.Weld(doc, plate, f.P(0, r0, 0), V, -nrm, Out, fB - 2 * r0, kfp, site).Id); // under the plate, in the gap
                         if (Web)
                         {
-                            // to both column flanges, on the outer face, from the root radius to the flange tips
+                            // to both column flanges, on the outer face, from the cut corner to the flange tips
                             foreach (int e in new[] { 1, -1 })
                             {
                                 XYZ On(double x) { double q = slope * (c.ColOutstand - x); return f.P(x, e > 0 ? q : fB - q, ft); }
-                                var (dir, sd, len) = BuiltUp.Along(On(r0), On(c.ColOutstand), V * e);
-                                rec.Parts.Add(Place.Weld(doc, plate, On(r0), dir, nrm, sd, len, kfp, site).Id);
+                                var (dir, sd, len) = BuiltUp.Along(On(cut), On(c.ColOutstand), V * e);
+                                rec.Parts.Add(Place.Weld(doc, plate, On(cut), dir, nrm, sd, len, kfp, site).Id);
                             }
                         }
                         if (WeldedPl)

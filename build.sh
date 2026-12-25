@@ -10,6 +10,14 @@ bad = 0
 for f in glob.glob('extension/**/*.yaml', recursive=True):
     try: yaml.safe_load(open(f, encoding='utf-8'))
     except Exception as e: bad += 1; print('YAML ERROR', f, e)
+# upgraded families that are shipped must belong to the families inside the plugin (FamilyCache.PathOf), else Revit upgrades them again
+import hashlib, os
+res = 'src/Ook.Steel.Core/Resources/'
+want = set()
+for f in ('Plate.rfa', 'Bolts.rfa', 'WeldBase.rfa', 'Cutter.rfa', 'BreakLine.rfa', 'AngleEqual.rfa', 'AngleUnequal.rfa', 'Schedules.rvt'):
+    n, e = os.path.splitext(f); want.add(n + '-' + hashlib.sha256(open(res + f, 'rb').read()).hexdigest()[:10] + e)
+for d in glob.glob('extension/OokSteel.extension/dlls/*/families'):
+    if set(os.listdir(d)) != want: bad += 1; print('OLD FAMILIES in', d, ': run FamilyCacheShip in that Revit; differ:', sorted(set(os.listdir(d)) ^ want))
 sys.exit(1 if bad else 0)
 PY
 rm -rf dist; mkdir -p dist

@@ -11,11 +11,13 @@ namespace Ook.Steel.Core
         public Severity Level; public string Text;
         /// <summary>An error that only breaks a norm: the parts can still be modelled, so the user may build all the same (Pavel 2026-12-23).</summary>
         public bool Norm;
+        /// <summary>Met only thanks to the 2 mm of Width: automatic sizes still try to do without them.</summary>
+        public bool Slack;
         public Check(Severity l, string t) { Level = l; Text = t; }
         /// <summary>Marks a failed rule as a matter of the norm when the parts can be modelled.</summary>
         public Check NormIf(bool canBuild) { Norm = canBuild && Level == Severity.Error; return this; }
         /// <summary>The same check with a word in front (a part of a larger joint).</summary>
-        public Check With(string prefix) => new Check(Level, prefix + Text) { Norm = Norm };
+        public Check With(string prefix) => new Check(Level, prefix + Text) { Norm = Norm, Slack = Slack };
         /// <summary>Stored with a connection that was built although a norm is not met.</summary>
         public const string ForceKey = "force";
         /// <summary>The first check that stops the building; null: it can be built. Forced connections stop only at what cannot be built.</summary>
@@ -29,11 +31,11 @@ namespace Ook.Steel.Core
         /// so the text states what was found: "Not met: a &lt; b".</summary>
         public static Check Rule(bool ok, Severity failLevel, string text) => new Check(ok ? Severity.Ok : failLevel, ok ? text : "Not met: " + Negate(text));
         /// <summary>A width that is a matter of good looks and practice (free ≥ 0: met). Up to 2 mm short is met too: rolled sections differ by that much (a beam
-        /// 200 wide on a column 199 wide). forced: the bolts need this width whatever the sizes are, a note and no warning (Pavel 2026-12-25).</summary>
-        public static Check Width(double free, bool forced, string text, string why = "the bolts need this width")
+        /// 200 wide on a column 199 wide). slack: automatic sizes use these 2 mm only where nothing else helps (the edge of a column: Pavel 2026-12-25). forced: the bolts need this width whatever the sizes are, a note and no warning (Pavel 2026-12-25).</summary>
+        public static Check Width(double free, bool forced, string text, string why = "the bolts need this width", bool slack = false)
         {
             if (free >= -1e-6) return new Check(Severity.Ok, text);
-            if (free >= -2.01) return new Check(Severity.Ok, Negate(text) + " (within 2 mm)");
+            if (free >= -2.01) return new Check(Severity.Ok, Negate(text) + " (within 2 mm)") { Slack = slack };
             return forced ? new Check(Severity.Info, Negate(text) + ": normal here, " + why) : Rule(false, Severity.Warning, text);
         }
         public static string Negate(string text)

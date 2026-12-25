@@ -108,7 +108,7 @@ namespace Ook.Steel.BeamColumn
             {
                 if (Col != MemberKind.ColumnI || Web) return this;
                 S.At();
-                foreach (var z in zs) S.Plate(-131, 131, -150, -5.5, z - 8, z + 8, Iso.Rib).Plate(-131, 131, 5.5, 150, z - 8, z + 8, Iso.Rib);
+                foreach (var z in zs) S.RibLevel(-131, 131, -5.5, -150, z - 8, z + 8).RibLevel(-131, 131, 5.5, 150, z - 8, z + 8);
                 return Joint();
             }
             public Side Beam(double x0, double x1 = 0)
@@ -537,10 +537,10 @@ namespace Ook.Steel.BeamColumn
             else s.ColumnI(Hc, Hc, Tfc, Twc, z0, -drop, cross, top);
         }
         /// <summary>Channel beam on the cap plate: its web stands 40 mm behind the column axis, the open side with the stiffeners and bolts looks to the viewer.</summary>
-        static void WebStiffU(Iso s, double u) => s.Plate(u - 8, u + 8, -58, 40 - Tw, Tf, H - Tf, Iso.Rib);
+        static void WebStiffU(Iso s, double u) => s.RibUp(u - 8, u + 8, 40 - Tw, -58, Tf, H - Tf);
         static void WebStiff(Iso s, double u)
         {
-            s.Plate(u - 8, u + 8, -B / 2 + 2, -Tw / 2, Tf, H - Tf, Iso.Rib).Plate(u - 8, u + 8, Tw / 2, B / 2 - 2, Tf, H - Tf, Iso.Rib).WeldZ(u + 8, -Tw / 2, 7, -7, Tf, H - Tf);
+            s.RibUp(u - 8, u + 8, -Tw / 2, -B / 2 + 2, Tf, H - Tf).RibUp(u - 8, u + 8, Tw / 2, B / 2 - 2, Tf, H - Tf).WeldZ(u + 8, -Tw / 2, 7, -7, Tf, H - Tf);
         }
 
         static Sketch CapBolted(MemberKind col, bool rigid, bool end, double[] slopes, bool channel = false, bool cross = false)
@@ -577,8 +577,8 @@ namespace Ook.Steel.BeamColumn
                 if (joined) { s.Plate(0, 20, -B / 2 - 8, B / 2 + 8, 1, H, Iso.End); s.WeldZ(20, i == 0 ? -Tw / 2 : Tw / 2, i == 0 ? 7 : -7, i == 0 ? -7 : 7, Tf, H - Tf); }
                 double u = cross ? 34 : hf - 9.5; int back = i == 0 ? -1 : 1;
                 if (channel) s.At(0, 40, 0, i * 180, sl[i], true).BeamU(6, hf + 280, H, H, back * 100, Tf, back * Tw).At(0, 0, 0, i * 180, sl[i], true); else s.BeamI(joined ? 20 : 6, hf + 280, H, H, B, Tf, Tw);
-                if (channel) s.Plate(u - 8, u + 8, Math.Min(back * (-40 + Tw), back * 58), Math.Max(back * (-40 + Tw), back * 58), Tf, H - Tf, Iso.Rib);
-                else s.Plate(u - 8, u + 8, -B / 2 + 2, -Tw / 2, Tf, H - Tf, Iso.Rib).Plate(u - 8, u + 8, Tw / 2, B / 2 - 2, Tf, H - Tf, Iso.Rib);
+                if (channel) s.RibUp(u - 8, u + 8, back * (-40 + Tw), back * 58, Tf, H - Tf);
+                else s.RibUp(u - 8, u + 8, -Tw / 2, -B / 2 + 2, Tf, H - Tf).RibUp(u - 8, u + 8, Tw / 2, B / 2 - 2, Tf, H - Tf);
                 if (!channel) s.WeldZ(i == 0 ? u + 8 : u - 8, i == 0 ? -Tw / 2 : Tw / 2, i == 0 ? 7 : -7, i == 0 ? -7 : 7, Tf, H - Tf);
                 foreach (var y in channel ? new[] { back * 18.0 } : new[] { -55.0, 55 }) s.Bolt('z', tube ? hf + 45 : cross ? 90 : 65, y, 0, Tf, -tc, 22);
             }

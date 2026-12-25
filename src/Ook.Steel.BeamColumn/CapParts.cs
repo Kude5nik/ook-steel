@@ -277,23 +277,24 @@ namespace Ook.Steel.BeamColumn
             var c = s.C; // a channel has them on its open side only; tapered flanges get thinner toward the tips, the plate is made for the tips and coped to the member
             double tb = c.tfBot, tt = c.tfTop, root = c.Channel ? c.RootR : c.r, taper = c.Channel ? c.Taper : c.FlTaper;
             if (taper > 0) { double tip = c.Channel ? c.FromBack(U.Mm(c.Bm.B)) : BeamColumnAnalysis.WebCenterRight(c) + U.Mm(c.Bm.B) / 2; tb = c.TfAt(false, tip); tt = c.TfAt(true, tip); }
-            double hw = c.hb - tt - tb, q = Math.Max(root, kf + 1);
+            double hw = c.hb - tt - tb;
             foreach (int sg in new[] { -1, 1 })
             {
                 double face = s.WebR + sg * c.tw / 2, w = StiffenerWidth(s, sg); if (w < 20) continue;
+                double cut = RibCorner.Leg(root, w), q = Math.Max(cut, kf + 1);
                 var f = new LocalFrame { O = s.P(u - ts / 2, face, tb), U = s.R * sg, V = s.Vb, N = s.A };
                 FamilyInstance st;
                 try { st = Place.Plate(doc, null, f, w, hw, ts, f.P(w / 2, hw / 2, 0)).As(PartRole.Rib); }
                 catch (Exception ex) { Log.Write("Beam stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                 rec.Parts.Add(st.Id);
-                bool coped = ExtendedEndPlate.FitToRoot(doc, st, (FamilyInstance)c.Beam, f.U, w, Math.Max(root, taper > 0.01 ? 1 : 0), "beam");
+                RibCorner.Cut(doc, st, f.P(0, 0, ts / 2), f.P(0, hw, ts / 2), f.V, cut + taper * (w + 2)); RibCorner.ToSlope(doc, st, (FamilyInstance)c.Beam, taper);
                 if (!welds) continue;
-                double x0 = coped || root <= 0.5 ? 0 : root, rise = taper * (w - q),   // the inner faces of the flanges rise toward the web
+                double rise = taper * (w - q),   // the inner faces of the flanges rise toward the web
                     at = rise + taper * Math.Max(0, (sg > 0 ? s.FlHi - s.WebR : s.WebR - s.FlLo) - c.tw / 2 - w);   // the plate stops short of the flange tips
                 XYZ along(int up) => (f.U * (w - q) - f.V * (up * rise)).Normalize(); XYZ off(int up) => (f.V * (up * (w - q)) + f.U * rise).Normalize();
                 foreach (var (z, n) in new[] { (0.0, -s.A), (ts, s.A) })
                 {
-                    Weld(doc, st, f.P(x0, q + taper * w, z), f.V, n, f.U, hw - 2 * (q + taper * w), kf, site, rec, notes);
+                    Weld(doc, st, f.P(0, q + taper * w, z), f.V, n, f.U, hw - 2 * (q + taper * w), kf, site, rec, notes);
                     Weld(doc, st, f.P(q, at, z), along(1), n, off(1), w - q, kf, site, rec, notes);
                     Weld(doc, st, f.P(q, hw - at, z), along(-1), n, off(-1), w - q, kf, site, rec, notes);
                 }

@@ -690,3 +690,9 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - `Thickness` of the fin plate and the end plate is called "Plate thickness".
 - Checked: all size pictures (`SketchSvg sizes`: no number on a bolt or a label), Revit 2027: UiShots, `FixTest odd` 5860 of 5860.
 - Decided by Pavel 18:26: no strength calculation for now; nodes copied with Revit stay plain parts; the length in "Ook Plates" stays as it is; no pictures for GitHub.
+
+## v131 (Pavel 2026-12-25 19:53 and 19:55): exact column edge, cut stiffener corners, families without waiting
+
+- Automatic sizes put plates exactly at the column edge. The 2 mm tolerance (`Check.Slack`) is used only when no other size works: `AutoSize.Tune` searches once more with lengths only, at most 0.6 s.
+- Stiffener corners at the web are cut at 45° (`RibCorner`), no longer rounded after the root radius: R1, R2, R3, R5, D1, R4w, T types, inclined ribs; model, sketches and cards. The leg clears the root radius by 3 mm, usually 20 mm or more, at most a third of the outstand if that clears the radius. Tapered flanges still get their edges cut to the slope.
+- Families: a new Revit version upgrades the 8 embedded files (saved in 2022) once. Now a ready copy can lie in `dlls/<year>/families` (`FamilyCacheShip` in that Revit writes it, `build.sh` checks that it belongs to the present families). Without one, the upgrade runs right after the installation or the first start of Revit (`Loader.PrepareWhenIdle`), not at the first connection. Copies for 2023–2026 need somebody with that Revit version.

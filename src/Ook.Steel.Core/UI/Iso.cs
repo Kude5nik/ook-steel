@@ -246,6 +246,20 @@ namespace Ook.Steel.Core.UI
         public Iso PlateXZ(double y0, double y1, Ink3 c, double[][] cells) => Extrude(new P3(0, y1, 0), Ux, Uz, y1 - y0, cells, c, LineOf(c), 1.2);
         /// <summary>Level plate from convex pieces in plan (counter-clockwise from above; a side with the same points in two pieces is not drawn).</summary>
         public Iso PlateXY(double z0, double z1, Ink3 c, params double[][] cells) => Extrude(new P3(0, 0, z0), Ux, Uy, z1 - z0, cells, c, LineOf(c), 1.2);
+        /// <summary>Stiffener that stands between the flanges of a member and meets its web at y = yWeb; its two corners at the web are cut at 45°.
+        /// yTip: its free edge. Level: a plate of the column (x0..x1 between the flanges, z0..z1 its thickness).</summary>
+        public Iso RibLevel(double x0, double x1, double yWeb, double yTip, double z0, double z1, double cut = 30)
+        {
+            double c = Math.Sign(yTip - yWeb) * cut;
+            return PlateXY(z0, z1, Rib, c > 0 ? new[] { x0 + cut, yWeb, x1 - cut, yWeb, x1, yWeb + c, x1, yTip, x0, yTip, x0, yWeb + c } : new[] { x0, yTip, x1, yTip, x1, yWeb + c, x1 - cut, yWeb, x0 + cut, yWeb, x0, yWeb + c });
+        }
+        /// <summary>The same, upright across a beam (x0..x1 its thickness, z0..z1 between the flanges).</summary>
+        public Iso RibUp(double x0, double x1, double yWeb, double yTip, double z0, double z1, double cut = 24)
+        {
+            double c = Math.Sign(yTip - yWeb) * cut;
+            var p = c > 0 ? new[] { yWeb, z0 + cut, yWeb + c, z0, yTip, z0, yTip, z1, yWeb + c, z1, yWeb, z1 - cut } : new[] { yTip, z0, yWeb + c, z0, yWeb, z0 + cut, yWeb, z1 - cut, yWeb + c, z1, yTip, z1 };
+            return Extrude(new P3(x0, 0, 0), Uy, Uz, x1 - x0, new[] { p }, Rib, LineOf(Rib), 1.2);
+        }
         Iso Box(double x0, double x1, double y0, double y1, double z0, double z1, Ink3 f, Ink3 l, double sw) =>
             Extrude(new P3(x0, y0, z0), Ux, Uy, z1 - z0, new[] { new[] { 0, 0, x1 - x0, 0, x1 - x0, y1 - y0, 0, y1 - y0 } }, f, l, sw);
 

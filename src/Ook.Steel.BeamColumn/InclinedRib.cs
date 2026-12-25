@@ -34,7 +34,7 @@ namespace Ook.Steel.BeamColumn
 
         public static void Build(Document doc, BeamColumnCtx c, bool top, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes, ParamSet plan = null)
         {
-            var t = CapCtx.Of(c); var s = Mid(t, top); var col = c.Col; double slope = BuiltUp.ColTaper(c), less = BuiltUp.ColTipLess(c), r = slope > 0 ? Math.Max(1, c.ColR) : c.ColR, m = Math.Abs(s.M);
+            var t = CapCtx.Of(c); var s = Mid(t, top); var col = c.Col; double slope = BuiltUp.ColTaper(c), less = BuiltUp.ColTipLess(c), m = Math.Abs(s.M);
             double half = t.CD / 2 - t.Tf + less, lean = s.Vb.DotProduct(s.Ah), len = Math.Ceiling(2 * half / s.K + tst * m + 2);   // the ends are cut plumb, along the column flanges
             foreach (int side in new[] { 1, -1 })
             {
@@ -47,9 +47,12 @@ namespace Ook.Steel.BeamColumn
                 try { st = Place.Plate(doc, null, f, len, w, tst, f.P(len / 2, w / 2, 0)).As(PartRole.Rib); }
                 catch (Exception ex) { Log.Write("Inclined stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                 rec.Parts.Add(st.Id); doc.Regenerate();
+                // corners at the web: the plate is longer than the clear depth, the cut starts where its shorter face meets the column flange
+                double cut = RibCorner.Leg(c.ColR, w), skew = tst * Math.Abs(lean) / s.K, r = cut + skew;   // r: cut on the longer face
+                RibCorner.Cut(doc, st, f.P(0, 0, tst / 2), f.P(len, 0, tst / 2), f.U, len / 2 - half / s.K + skew / 2 + cut + less);
                 foreach (int e in new[] { 1, -1 })
                     if (!Place.CutByPlane(doc, st, s.B0 + s.Ah * U.Ft(e * half) + Wd * U.Ft(web + w / 2), s.Ah * e, c.Up, false)) notes.Add("column stiffener: cut its ends parallel to the column flanges by hand");
-                bool coped = ExtendedEndPlate.FitToRoot(doc, st, (FamilyInstance)c.Column, Wd, w, r, "column");
+                RibCorner.ToSlope(doc, st, (FamilyInstance)c.Column, slope);
                 if (!welds) continue;
                 foreach (int face in new[] { 1, -1 })
                 {
@@ -63,7 +66,7 @@ namespace Ook.Steel.BeamColumn
                         XYZ On(double v) => f.P(e > 0 ? u0 + a + slope * (w - v) / s.K : u1 - b - slope * (w - v) / s.K, v, n);   // along tapered column flanges
                         var (dir, sd, run) = BuiltUp.Along(On(r), On(w), f.U * e); CapParts.Weld(doc, st, On(r), dir, nn, sd, run, kf, site, rec, notes);
                     }
-                    CapParts.Weld(doc, st, f.P(u0 + r + less, coped || r < 0.5 ? 0 : r, n), f.U, nn, Wd, u1 - u0 - 2 * (r + less), kf, site, rec, notes);
+                    CapParts.Weld(doc, st, f.P(u0 + r + less, 0, n), f.U, nn, Wd, u1 - u0 - 2 * (r + less), kf, site, rec, notes);
                 }
             }
         }

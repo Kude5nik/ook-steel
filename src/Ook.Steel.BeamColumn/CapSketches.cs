@@ -292,7 +292,7 @@ public static class CapSketches
         if (tube) q.MemLine(l + 7, u, l + 7, 220, k, true).MemLine(r - 7, u, r - 7, 220, k, true); else q.MemLine(m - 3, u, m - 3, 220, k, true).MemLine(m + 3, u, m + 3, 220, k, true);
         Across(q, m, top, bot, 90, 8);
         q.Rect(l - 16, bot, r - l + 32, 12, P, true).Weld(l, u, -6, 6).Weld(r, u, 6, 6);
-        q.When("stiff", true, z => z.Rect(m - 43, top + 8, 39, bot - top - 16, P, true).Rect(m + 4, top + 8, 39, bot - top - 16, P, true).PlateNo("bstiff", m - 25, 80).Solid(m - 7, top + 14, 3, bot - top - 28, I).Solid(m + 4, top + 14, 3, bot - top - 28, I)
+        q.When("stiff", true, z => z.Poly(new[] { m - 43, top + 8, m - 12, top + 8, m - 4, top + 16, m - 4, bot - 16, m - 12, bot - 8, m - 43, bot - 8 }, P).Poly(new[] { m + 43, top + 8, m + 12, top + 8, m + 4, top + 16, m + 4, bot - 16, m + 12, bot - 8, m + 43, bot - 8 }, P).PlateNo("bstiff", m - 25, 80).Solid(m - 7, top + 17, 3, bot - top - 34, I).Solid(m + 4, top + 17, 3, bot - top - 34, I)
             .Tag(m + 6, 70, 250, 60, "kfs", "kf2"));
         foreach (var x in new[] { m - 27, m + 27 }) q.BoltV(x, bot - 8, u, 3.5);
         if (rigid && tube) q.When("gus", true, z => z.Rect(m - 4, u, 8, 60, P, true).Tag(m, u + 45, 250, 190, "tg", "tg"));

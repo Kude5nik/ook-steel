@@ -13,7 +13,7 @@ cp README.md LICENSE "$to/"
 mkdir "$to/docs"; cp -r docs/INSTALL.ru.md docs/install "$to/docs/"
 # files byte for byte as built; what the plugin writes beside its DLL is not a change for git
 echo '* -text' > "$to/.gitattributes"
-printf '%s\n' '*.log' '*.pyc' '__pycache__/' 'dlls/*/*' '!dlls/*/Ook.Steel.dll' > "$to/.gitignore"
+printf '%s\n' '*.log' '*.pyc' '__pycache__/' 'dlls/*/*' '!dlls/*/Ook.Steel.dll' '!dlls/*/families/' > "$to/.gitignore"
 cat > "$to/extension.json" <<'J'
 {
     "builtin": "False",

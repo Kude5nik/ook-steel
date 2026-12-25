@@ -13,6 +13,8 @@ namespace Ook.Steel.Core.Families
     /// "upgrade" window, every time one is loaded or opened: for each new project and for each new weld size (Pavel 2026-12-23: families must be
     /// updated once and that is it). Here all of them are upgraded together, once per Revit version, and kept in
     /// %AppData%\Ook\SteelConnections\families\&lt;year&gt;. A file that a new version of the plugin does not change is not upgraded again.
+    /// Files that are already upgraded can lie in the plugin itself, dlls\&lt;year&gt;\families (command FamilyCacheShip): then nothing is upgraded at all.
+    /// For the other versions it is done when the plugin is loaded, at once after its installation, not in the middle of the first connection (Pavel 2026-12-25).
     /// </summary>
     public static class FamilyCache
     {
@@ -20,6 +22,21 @@ namespace Ook.Steel.Core.Families
 
         static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ook", "SteelConnections", "families",
             "20" + typeof(Document).Assembly.GetName().Version.Major);
+
+        static string Shipped => Path.Combine(Path.GetDirectoryName(Log.PathName), "families");
+
+        /// <summary>Is there still something to upgrade in this Revit?</summary>
+        public static bool Missing() => !_done && Files.Any(f => Find(f) == null && Tries(f) < 2);
+
+        /// <summary>Developer command "FamilyCacheShip": puts the upgraded files of this Revit version beside the DLL; from there they go into the
+        /// repository, extension/OokSteel.extension/dlls/&lt;year&gt;/families, and to the users.</summary>
+        public static Autodesk.Revit.UI.Result Ship(Autodesk.Revit.UI.UIApplication ui)
+        {
+            Directory.CreateDirectory(Shipped); int n = 0;
+            foreach (var old in Directory.GetFiles(Shipped)) File.Delete(old);
+            foreach (var f in Files) { var p = PathOf(f); if (File.Exists(p)) { File.Copy(p, Path.Combine(Shipped, Path.GetFileName(p)), true); n++; } }
+            Log.Write($"Family cache: {n} of {Files.Length} files put into {Shipped}"); return Autodesk.Revit.UI.Result.Succeeded;
+        }
 
         static readonly Dictionary<string, string> _paths = new Dictionary<string, string>();
         /// <summary>Upgraded copy of a file inside the plugin; the name holds a check sum, so a changed file gets a copy of its own.</summary>
@@ -39,7 +56,8 @@ namespace Ook.Steel.Core.Families
         internal static string Find(string res)
         {
             if (!Files.Contains(res)) return null;
-            var p = PathOf(res); return File.Exists(p) ? p : null;
+            var p = PathOf(res); if (File.Exists(p)) return p;
+            p = Path.Combine(Shipped, Path.GetFileName(p)); return File.Exists(p) ? p : null;
         }
 
         /// <summary>Notes that a file is being upgraded; the note is removed afterwards. Revit itself has closed once during these upgrades (2027.2, a fault in

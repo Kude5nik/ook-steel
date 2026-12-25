@@ -357,7 +357,7 @@ namespace Ook.Steel.BeamColumn
                 if (!t.Cross && p.D("sx") > 0) L.Add(Check.Rule(p.D("sx") <= RibPlan.Most, Severity.Warning, $"Stiffeners {U.F(p.D("sx"))} ≤ {U.F(RibPlan.Most)} outside the column walls, clear of the beam ends: check the eccentricity by calculation"));
                 if (Two) foreach (var s in t.S)
                     { double room = StiffRoom(t, s, p); L.Add(Check.Rule(room >= (welds ? kfs : 0) - 1e-6, Severity.Error, $"Stiffener clear of the beam end: {U.F(room)} ≥ {U.F(welds ? kfs : 0)}")); }
-                if (welds) Detailing.FilletWeld(L, "Stiffener weld", kfs, ts, t.S.Min(s => s.C.tw), wmin - Math.Max(t.S.Max(s => s.C.Channel ? s.C.RootR : s.C.r), kfs + 1));
+                if (welds) Detailing.FilletWeld(L, "Stiffener weld", kfs, ts, t.S.Min(s => s.C.tw), wmin - Math.Max(t.S.Max(s => RibCorner.Leg(s.C.Channel ? s.C.RootR : s.C.r, wmin)), kfs + 1));
             }
             else if (NoStiffRoom(t, p)) L.Add(new Check(Severity.Warning, "No room for web stiffeners over the column: the steep beam ends take it, also 50 mm outside the column walls. Take a wider column or a flatter beam, or check the beam web under the reaction by calculation (EN 1993-1-5 6)"));
             else L.Add(new Check(Severity.Warning, "No web stiffeners over the column: check the beam web under the reaction by calculation (EN 1993-1-5 6)"));

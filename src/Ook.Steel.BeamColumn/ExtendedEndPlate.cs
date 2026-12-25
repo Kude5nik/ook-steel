@@ -385,13 +385,13 @@ namespace Ook.Steel.BeamColumn
                 if (!p.B("capLow")) L.Add(Check.Rule(room >= nut - 1e-6, Severity.Error, $"Top bolts inside the column clear the cap plate{(welds ? " weld" : "")}: {U.F(room)} ≥ {U.F(nut)} (increase mx)"));
                 L.Add(new Check(Severity.Info, "End plate flush with the beam top: no bolt row above the beam, the outer weld of the top flange is a butt weld (not modelled); check the smaller lever arm by calculation"));
             }
+            double outst = U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin));
             if (!ColumnStiffening) { }
             else if (stiff)
             {
                 L.Add(Check.Rule(tst >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tst)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
                 double headGap = mx + Math.Min(c.tfTop, c.tfBot) / 2 - tst / 2 - (welds ? kfw : 0) - nut - (p.B("stI") ? InnerLean((BeamColumnCtx)ctx, tp) + tst / 2 * (1 / Math.Cos(((BeamColumnCtx)ctx).SlopeDeg * Math.PI / 180) - 1) : 0);
                 if (BoltsToColumn) L.Add(Check.Rule(headGap >= 2, Severity.Warning, $"Bolt heads inside the column clear the stiffeners{(welds ? " and their welds" : "")}: {U.F(headGap)} ≥ 2"));
-                double outst = U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin));
                 L.Add(Check.Rule(outst - c.ColR >= 30, Severity.Error, $"Column flange outstand {U.F(outst)} leaves room for a stiffener"));
             }
             else if (p.B("stiffBy")) L.Add(new Check(Severity.Info, "The flange plates of the beam on the other side of the column web work as column stiffeners"));
@@ -403,7 +403,7 @@ namespace Ook.Steel.BeamColumn
                 Detailing.FilletWeld(L, "Beam flange weld", kff, tp, Math.Min(c.tfTop, c.tfBot), bfMin);   // the outer run; the inner ones are its returns
                 Detailing.FilletWeld(L, "Beam web weld", kfw, tp, c.tw, c.hb - c.tfTop - c.tfBot - 2 * c.r);
                 if (stiff && ColumnStiffening) Detailing.FilletWeld(L, "Stiffener weld", kfw, tst, Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf),
-                    U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin)) - c.ColR); // shortest run: along the flange, clear of the root radius
+                    outst - RibCorner.Leg(c.ColR, outst)); // shortest run: along the flange, from the cut corner
                 L.Add(new Check(Severity.Info, "Flange welds of a rigid joint are usually full strength (often butt welds): fillet welds are modelled; check by calculation"));
             }
             BuiltUp.Note(L, (BeamColumnCtx)ctx);
@@ -496,30 +496,9 @@ namespace Ook.Steel.BeamColumn
             Weld(plate, f.P(wR, w0, tp), Up, N, Uv, w1 - w0, kfw);
         }
 
-        /// <summary>Fits a web stiffener of an I-section to the root radii (r) by Revit coping; if Revit refuses, the plate starts r off
-        /// the web (Wd: from the web outward, w: plate width). True: coped (or no radius), the plate reaches the web.</summary>
-        internal static bool FitToRoot(Document doc, FamilyInstance st, FamilyInstance member, XYZ Wd, double w, double r, string what)
-        {
-            if (r <= 0.5) return false;
-            try
-            {
-                st.get_Parameter(BuiltInParameter.STRUCTURAL_COPING_DISTANCE)?.Set(0.0);
-                st.AddCoping(member); doc.Regenerate(); return true;
-            }
-            catch (Exception ex) { Log.Write("Stiffener coping: " + ex.Message); }
-            // keep clear of the root radii: start r from the web
-            ElementTransformUtils.MoveElement(doc, st.Id, Wd * U.Ft(r));
-            var pw = ParamNames.Get(st, ParamNames.PlateWidth); var pl = ParamNames.Get(st, ParamNames.PlateLength);
-            foreach (var prm in new[] { pw, pl }) if (prm != null && !prm.IsReadOnly && Math.Abs(U.Mm(prm.AsDouble()) - w) < 0.5) prm.Set(U.Ft(w - r));
-            doc.Regenerate(); Place.Moved(st);
-            string note = $"Stiffeners kept clear of the {what} root radius (no corner snipes)";
-            if (!Flow.Warnings.Contains(note)) Flow.Warnings.Add(note);
-            return false;
-        }
-
         /// <summary>Column web stiffeners at the beam flange levels, both sides of the column web, between the column flanges.
-        /// Hosted on the beam flange outer face plane (horizontal) with an offset so they are centred on the flange; cut to fit
-        /// the column root radii by Revit coping (falls back to a plate kept clear of the radii).</summary>
+        /// Hosted on the beam flange outer face plane (horizontal) with an offset so they are centred on the flange; the corners
+        /// at the web are cut straight (RibCorner).</summary>
         internal static void Stiffeners(Document doc, BeamColumnCtx c, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes, int onlySide = 0, double outMm = 0, Element host = null,
             IList<(double yFace, double tf, XYZ n)> levels = null, bool hostless = false, ParamSet plan = null)
         {
@@ -527,7 +506,6 @@ namespace Ook.Steel.BeamColumn
             // tapered column flanges: the plate is made for the flange tips and cut to the slope with the root radii
             double slope = BuiltUp.ColTaper(c), less = BuiltUp.ColTipLess(c);
             double dLo = U.Mm(col.DMin + col.TfMin) - less, dHi = U.Mm(col.DMax - col.TfMax) + less, len = dHi - dLo;
-            double r = slope > 0 ? Math.Max(1, c.ColR) : c.ColR, rw = r + less;   // rw: where the flat web starts, from the plate end
             foreach (var (yFace, tf, n) in levels ?? new[] { (c.yTop, c.tfTop, Up), (c.yBot, c.tfBot, -Up) })
             {
                 double yMid = yFace - Math.Sign(n.DotProduct(Up)) * tf / 2;
@@ -539,7 +517,7 @@ namespace Ook.Steel.BeamColumn
                     double outM = outMm + shift * Math.Sign(n.DotProduct(Up));
                     var Wd = col.W * side;
                     double web = side > 0 ? U.Mm(col.Web2) : -U.Mm(col.Web1), tip = side > 0 ? U.Mm(col.WMax) : -U.Mm(col.WMin);
-                    double w = tip - web;
+                    double w = tip - web, cut = RibCorner.Leg(c.ColR, w), rw = cut + less;   // rw: where the web weld starts, from the plate end
                     var basePt = col.Origin + col.D * U.Ft(dLo) + Wd * U.Ft(web);
                     var hostPt = c.Pc + Up * U.Ft(yFace);
                     var o = basePt + Up * (hostPt - basePt).DotProduct(Up);
@@ -551,20 +529,18 @@ namespace Ook.Steel.BeamColumn
                     try { st = Place.Plate(doc, hostless ? null : host ?? c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), nOff).As(PartRole.Rib); }
                     catch (Exception ex) { Log.Write("Stiffener: " + ex); notes.Add("stiffener: " + ex.Message); continue; }
                     rec.Parts.Add(st.Id);
-                    bool coped = FitToRoot(doc, st, (FamilyInstance)c.Column, Wd, w, r, "column");
+                    RibCorner.Cut(doc, st, fs.P(0, 0, nOff + tst / 2), fs.P(len, 0, nOff + tst / 2), fs.U, rw); RibCorner.ToSlope(doc, st, (FamilyInstance)c.Column, slope);
                     if (!welds) continue;
                     // welds on the stiffener faces: to both column flanges and to the web
-                    double c0 = coped || r < 0.5 ? r : 0; // corner taken by the root radius
                     var top = fs.O + n * U.Ft(-(tf / 2 + tst / 2) + outM + tst); var bot = fs.O + n * U.Ft(-(tf / 2 + tst / 2) + outM);
                     foreach (var (face, nn) in new[] { (top, n), (bot, -n) })
                     {
-                        double ws = (coped || r < 0.5) ? r : r; // flange welds start beyond the root radius at the web
                         foreach (int e in new[] { 1, -1 })
                         {
                             XYZ On(double v) => face + Wd * U.Ft(v) + col.D * U.Ft(e > 0 ? slope * (w - v) : len - slope * (w - v));
-                            var (dir, sd, run) = BuiltUp.Along(On(ws), On(w), col.D * e); Weld(st, On(ws), dir, nn, sd, run);
+                            var (dir, sd, run) = BuiltUp.Along(On(cut), On(w), col.D * e); Weld(st, On(cut), dir, nn, sd, run);
                         }
-                        Weld(st, face + col.D * U.Ft(rw) + Wd * U.Ft(coped || r < 0.5 ? 0 : r), col.D, nn, Wd, len - 2 * rw);
+                        Weld(st, face + col.D * U.Ft(rw), col.D, nn, Wd, len - 2 * rw);
                     }
                 }
             }

@@ -1950,3 +1950,4 @@ must not be negative => не может быть отрицательным
 is far too large => слишком большое число
 Usual here => Обычно здесь
 the field is empty => поле пустое
+Stiffeners between tapered flanges: cut their edges to the slope of the flanges by hand => Рёбра между полками с уклоном: подрежьте их кромки по уклону полок вручную

@@ -45,7 +45,7 @@ namespace Ook.Steel.BeamColumn
 
         static void Stiff(Iso s, double z, double deg = 0)
         {
-            s.At(0, 0, 0, 0, deg, true); foreach (var q in new[] { -1, 1 }) s.Plate(-131, 131, q < 0 ? -150 : 5.5, q < 0 ? -5.5 : 150, z - 7, z + 7, Iso.Rib);
+            s.At(0, 0, 0, 0, deg, true); foreach (var q in new[] { -1, 1 }) s.RibLevel(-131, 131, q * 5.5, q * 150, z - 7, z + 7);
         }
 
         static void Main(Iso s, int k, bool top, int i, V v)
@@ -137,7 +137,7 @@ namespace Ook.Steel.BeamColumn
             double deg = v.Roof == 0 ? 0 : Deg, m = v.Roof == 0 ? 0 : M;
             s.At().ColumnI(Hc, Hc, Tfc, Twc, -480, -tc, false, x => x * m); s.At(0, 0, 0, 0, deg).Plate(-172, 172, -170, 170, -tc, z0, Iso.End).WeldY(Face, -tc, 9, -9, -150, 150);
             s.BeamI(-430, 430, H, H, B, Tf, Tw);
-            foreach (var x in new[] { -140.5, 140.5 }) s.Plate(x - 8, x + 8, -B / 2 + 2, -Tw / 2, Tf, H - Tf, Iso.Rib).Plate(x - 8, x + 8, Tw / 2, B / 2 - 2, Tf, H - Tf, Iso.Rib);
+            foreach (var x in new[] { -140.5, 140.5 }) s.RibUp(x - 8, x + 8, -Tw / 2, -B / 2 + 2, Tf, H - Tf).RibUp(x - 8, x + 8, Tw / 2, B / 2 - 2, Tf, H - Tf);
             foreach (var x in new[] { -60.0, 60 }) foreach (var y in new[] { -55.0, 55 }) s.Bolt('z', x, y, 0, Tf, -tc, 22);
             second:
             for (int i = v.Seconds - 1; i >= 0; i--)
@@ -159,7 +159,7 @@ namespace Ook.Steel.BeamColumn
             {
                 int n = i == 0 ? -1 : 1; s.At(0, 0, 0, i * 180, -deg, true).Plate(0, 172, -170, 170, -tc, 0, Iso.End);
                 if (v.Joined) s.Plate(0, 20, -B / 2 - 10, B / 2 + 10, 1, H, Iso.End);
-                s.BeamI(v.Joined ? 20 : 6, 440, H, H, B, Tf, Tw).Plate(132, 148, -B / 2 + 2, -Tw / 2, Tf, H - Tf, Iso.Rib).Plate(132, 148, Tw / 2, B / 2 - 2, Tf, H - Tf, Iso.Rib);
+                s.BeamI(v.Joined ? 20 : 6, 440, H, H, B, Tf, Tw).RibUp(132, 148, -Tw / 2, -B / 2 + 2, Tf, H - Tf).RibUp(132, 148, Tw / 2, B / 2 - 2, Tf, H - Tf);
                 if (v.Joined) s.WeldZ(20, n * Tw / 2, 8, n * 8, Tf, H - Tf);
                 foreach (var y in new[] { -55.0, 55 }) s.Bolt('z', 75, y, 0, Tf, -tc, 22);
             }
