@@ -68,6 +68,10 @@ If a new Revit version is installed later, run the pyRevit installer once more s
 
 Your connections and templates are stored in the project, so nothing is lost. The version is written at the top of the sizes window.
 
+## Remove
+
+Tab **pyRevit** → **pyRevit ▾** → **Extensions**, select **OokSteel** in the list and press **Remove Extension**. Installed from the ZIP: close Revit and delete the folder `OokSteel.extension`. The connections in your projects stay as ordinary families. **Disable** in the same window only switches the plugin off.
+
 ## Beam to Column
 
 1. Press **Beam to Column**.
