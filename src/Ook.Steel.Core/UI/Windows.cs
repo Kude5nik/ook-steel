@@ -300,6 +300,13 @@ namespace Ook.Steel.Core.UI
         Border _checksBox;
         // dimension sketches
         IList<(string name, Sketch sketch)> _views;
+        /// <summary>Numbers of the plates now in the pictures, and the labels that carry them.</summary>
+        Dictionary<string, int> _numbers = new Dictionary<string, int>(); readonly Dictionary<string, TextBlock> _names = new Dictionary<string, TextBlock>();
+        void Number()
+        {
+            _numbers = FieldDef.Numbers(_fields, Values, _views.SelectMany(v => v.sketch.WithCounts(CountOf).Plates));
+            foreach (var f in _fields) if (_names.TryGetValue(f.Key, out var t)) t.Text = f.Named(_numbers);
+        }
         int _view;
         string _active;
         Border _sketchHost;
@@ -500,7 +507,7 @@ namespace Ook.Steel.Core.UI
                     Grid.SetColumnSpan(h, 3); AddRow(h, null, null); _heads.Add((h, group));
                 }
                 var lblText = new TextBlock { Text = Lang.T(f.Label), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, FontWeight = f.Main ? FontWeights.SemiBold : FontWeights.Normal };
-                var lblRow = new DockPanel();
+                var lblRow = new DockPanel(); _names[f.Key] = lblText;
                 var sym = new TextBlock { Text = f.Sym ?? "", Width = 30, FontStyle = FontStyles.Italic, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0x1f, 0x4e, 0x79)), VerticalAlignment = VerticalAlignment.Center };
                 if (_views.Count > 0) { DockPanel.SetDock(sym, Dock.Left); lblRow.Children.Add(sym); }
                 lblRow.Children.Add(lblText);
@@ -601,10 +608,10 @@ namespace Ook.Steel.Core.UI
         void DrawSketch()
         {
             if (_views.Count == 0) return;
-            for (int i = 0; i < _tabs.Count; i++) _tabs[i].IsChecked = i == _view;
+            Number(); for (int i = 0; i < _tabs.Count; i++) _tabs[i].IsChecked = i == _view;
             // a long list of checks leaves less height: the whole drawing gets smaller, its lower half is not cut off
             _sketchHost.Child = new Viewbox { StretchDirection = StretchDirection.DownOnly, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-                Child = new Border { BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(1), Child = _views[_view].sketch.WithCounts(CountOf).ToElement(_sketchHost.Width - 2, _active, SizeOf) } };
+                Child = new Border { BorderBrush = Brushes.Gainsboro, BorderThickness = new Thickness(1), Child = _views[_view].sketch.WithCounts(CountOf).ToElement(_sketchHost.Width - 2, _active, SizeOf, id => _numbers.TryGetValue(id, out var no) ? no : (int?)null) } };
         }
 
         /// <summary>Present size of a field for the sketch ("70", "M20"); null when it is empty or not a size.</summary>
@@ -721,21 +728,21 @@ namespace Ook.Steel.Core.UI
                 // the plate takes the size that its bolts give; it stays a size set by hand
                 Mouse(false); _loading = true;
                 try { SetInput(plate.f, U.F(plate.real)); } finally { _loading = false; }
-                _fixNote.Foreground = Look.For(Severity.Ok); _fixNote.Text = Lang.T("Changed") + ": " + $"{Lang.T(plate.f.Label)} {U.F(plate.typed)} → {U.F(plate.real)}";
+                _fixNote.Foreground = Look.For(Severity.Ok); _fixNote.Text = Lang.T("Changed") + ": " + $"{plate.f.Named(_numbers)} {U.F(plate.typed)} → {U.F(plate.real)}";
                 _typed = null; Refresh(); _fixNote.Visibility = Visibility.Visible; return;
             }
             if (_slips.TryGetValue(text, out var slip))
             {
                 Mouse(false); string old = Values.S(slip.Key), usual = _usual.S(slip.Key); _loading = true;
                 try { SetInput(slip, usual); } finally { _loading = false; }
-                _typed = null; Solve(); _fixNote.Foreground = Look.For(Severity.Ok); _fixNote.Text = Lang.T("Changed") + ": " + $"{Lang.T(slip.Label)} {old} → {slip.Shown(usual)}"; _fixNote.Visibility = Visibility.Visible; return;
+                _typed = null; Solve(); _fixNote.Foreground = Look.For(Severity.Ok); _fixNote.Text = Lang.T("Changed") + ": " + $"{slip.Named(_numbers)} {old} → {slip.Shown(usual)}"; _fixNote.Visibility = Visibility.Visible; return;
             }
             List<Check> clash = null; var sets = new List<ParamSet>();
             try { sets = _size.Repair(new ParamSet(Values), text, AutoKeys, out clash); }
             catch (Exception ex) { Log.Write("Fix: " + ex); }
             finally { Mouse(false); }
             List<FieldDef> Moved(ParamSet p) => _fields.Where(f => f.Inner == null && (f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice) && !SameShown(Values.S(f.Key), p.S(f.Key))).ToList();
-            string Says(ParamSet p) => string.Join("; ", Moved(p).Select(f => $"{Lang.T(f.Label)} {Shown(Values.S(f.Key))} → {Shown(p.S(f.Key))}"));
+            string Says(ParamSet p) => string.Join("; ", Moved(p).Select(f => $"{f.Named(_numbers)} {Shown(Values.S(f.Key))} → {Shown(p.S(f.Key))}"));
             sets = sets.Where(p => Moved(p).Count > 0).ToList();
             if (sets.Count > 1)
             {
@@ -903,7 +910,7 @@ namespace Ook.Steel.Core.UI
             foreach (var f in _fields.Where(f => typed.ContainsKey(f.Key) && f.Applies(_fields, Values) && !(_auto.TryGetValue(f.Key, out var a) && a.IsChecked == true)).Reverse())
             {
                 double usual = _usual.D(f.Key); if (!(f.Slip(typed[f.Key], usual) is string what)) continue;
-                var c = new Check(Severity.Error, Lang.T(f.Label) + ": " + (string.IsNullOrWhiteSpace(typed[f.Key]) ? "" : "«" + typed[f.Key].Trim() + "» ") + Lang.T(what) + (f.Inner == null || usual > 0 ? ". " + Lang.T("Usual here") + ": " + U.F(usual) : ""));
+                var c = new Check(Severity.Error, f.Named(_numbers) + ": " + (string.IsNullOrWhiteSpace(typed[f.Key]) ? "" : "«" + typed[f.Key].Trim() + "» ") + Lang.T(what) + (f.Inner == null || usual > 0 ? ". " + Lang.T("Usual here") + ": " + U.F(usual) : ""));
                 checks.Insert(0, c); _slips[c.Text] = f;
             }
         }
@@ -915,7 +922,7 @@ namespace Ook.Steel.Core.UI
             {
                 double a = typed[f.Key], b = Values.D(f.Key);
                 if (Math.Abs(a - b) <= 1) continue;
-                var c = new Check(Severity.Error, Lang.T(f.Label) + " " + U.F(a) + ": " + Lang.T("the sizes set by hand do not add up, the bolts and edges give") + " " + U.F(b) + ". " + Lang.T("Change one of them or tick Auto."));
+                var c = new Check(Severity.Error, f.Named(_numbers) + " " + U.F(a) + ": " + Lang.T("the sizes set by hand do not add up, the bolts and edges give") + " " + U.F(b) + ". " + Lang.T("Change one of them or tick Auto."));
                 checks.Insert(0, c); _conflicts[c.Text] = (f, a, b);
             }
         }

@@ -51,7 +51,7 @@ namespace Ook.Steel.Core.UI
         enum K { Rect, Line, Dot, Tri }
         class Item
         {
-            public K Kind; public double X1, Y1, X2, Y2, R, Sw; public double[] Pts; public Ink3 C, FillC; public bool Fill, Dashed, Member; public double FillA;
+            public K Kind; public double X1, Y1, X2, Y2, R, Sw; public double[] Pts; public Ink3 C, FillC; public bool Fill, Dashed, Member; public double FillA; public string Plate;
         }
         readonly List<Item> _items = new List<Item>();
         bool _member;
@@ -156,6 +156,17 @@ namespace Ook.Steel.Core.UI
             _items.Add(new Item { Kind = K.Dot, X1 = cx - r, Y1 = cy - r, X2 = cx + r, Y2 = cy + r, R = r, C = c, Member = _member });
             return this;
         }
+
+        /// <summary>Number of a plate, drawn where the plate is seen from its face (Pavel 2026-12-25). plate = <see cref="FieldDef.Part"/> of its fields; the window gives
+        /// the numbers 1, 2, 3 in the order of the fields, a connection with one numbered plate shows none.</summary>
+        public Sketch PlateNo(string plate, double cx, double cy)
+        {
+            const double r = 7.5;
+            _items.Add(new Item { Kind = K.Dot, X1 = cx - r, Y1 = cy - r, X2 = cx + r, Y2 = cy + r, R = r, C = Plate, Plate = plate });
+            return this;
+        }
+        /// <summary>Plates with a number in the picture as it is drawn now.</summary>
+        public IEnumerable<string> Plates => _items.Where(i => i.Plate != null).Select(i => i.Plate).Distinct();
 
         // ---- dimensions for the dimensions window (key = parameter key; highlighted when its field has the focus) ----
         public static readonly Ink3 DimInk = Ink3.Hex(0x1f4e79), DimActive = Ink3.Hex(0xe8590c);
@@ -322,7 +333,7 @@ namespace Ook.Steel.Core.UI
             var res = new Sketch { _fixed = _fixed, OneImage = OneImage };
             foreach (var i in _items)
             {
-                var n = new Item { Kind = i.Kind, Y1 = i.Y1, Y2 = i.Y2, R = i.R, Sw = i.Sw, C = i.C, FillC = i.FillC, Fill = i.Fill, Dashed = i.Dashed, Member = i.Member, FillA = i.FillA };
+                var n = new Item { Kind = i.Kind, Y1 = i.Y1, Y2 = i.Y2, R = i.R, Sw = i.Sw, C = i.C, FillC = i.FillC, Fill = i.Fill, Dashed = i.Dashed, Member = i.Member, FillA = i.FillA, Plate = i.Plate };
                 if (i.Kind == K.Dot) { double c = X((i.X1 + i.X2) / 2) + dx; n.X1 = c - i.R; n.X2 = c + i.R; res._items.Add(n); continue; }
                 n.X1 = X(i.X1); n.X2 = X(i.X2);
                 if (i.Pts != null)
@@ -398,12 +409,12 @@ namespace Ook.Steel.Core.UI
 
         /// <summary>Places of all labels. value(key): present size of a field as text (null: the letter only). A size that finds no free
         /// place is left out (the letter stays), so labels never cover each other.</summary>
-        List<Tagged> Labels(string active, Func<string, string> value)
+        List<Tagged> Labels(string active, Func<string, string> value, Func<string, int?> number = null)
         {
             var notes = _dims.Where(d => d.Key == "").Select(d => (x: d.Lx, y: d.Ly - 8, w: TextW(d.Label, 8), h: 9.5)).ToList();
             var (vx, vy, k) = View();
             // bolts and welds: better not covered
-            var marks = _items.Where(i => !i.Member && (i.Kind == K.Dot || i.FillA >= 1 && i.Fill || i.Kind == K.Tri && i.FillA >= 1))
+            var marks = _items.Where(i => !i.Member && (i.Plate == null || number?.Invoke(i.Plate) != null) && (i.Kind == K.Dot || i.FillA >= 1 && i.Fill || i.Kind == K.Tri && i.FillA >= 1))
                 .Select(i => (x: (i.X1 - vx) * k, y: (i.Y1 - vy) * k, w: (i.X2 - i.X1) * k, h: (i.Y2 - i.Y1) * k)).ToList();
             // plate outlines: a label across one hides the edge and is hard to read (Pavel 2026-12-24)
             var edges = new List<(double x, double y, double w, double h)>();
@@ -436,7 +447,7 @@ namespace Ook.Steel.Core.UI
             double Soft(Tagged l, double x, double y)
             {
                 double c = 0;
-                foreach (var m in marks) c += 0.5 * Common(x, y, l.W, l.H, m.x, m.y, m.w, m.h);
+                foreach (var m in marks) c += (m.w > 14.5 * k ? 4 : 0.5) * Common(x, y, l.W, l.H, m.x, m.y, m.w, m.h);
                 foreach (var m in edges) c += 1.0 * Common(x, y, l.W, l.H, m.x, m.y, m.w, m.h);
                 foreach (var d in _dims)
                     if (d.Key != "") c += (d == l.D ? 0.8 : 1.2) * Common(x, y, l.W, l.H, Math.Min(d.X1, d.X2) - 0.5, Math.Min(d.Y1, d.Y2) - 0.5, Math.Abs(d.X2 - d.X1) + 1, Math.Abs(d.Y2 - d.Y1) + 1);
@@ -467,10 +478,15 @@ namespace Ook.Steel.Core.UI
             return (Math.Max(l.X, Math.Min(l.X + l.W, tx)), Math.Max(l.Y, Math.Min(l.Y + l.H, ty)), tx, ty);
         }
         /// <summary>Labels that still touch each other or leave the picture (picture sheets check this; 0 = fine), and sizes left out.</summary>
-        public (int touching, int leftOut) LabelProblems(string active, Func<string, string> value)
+        public (int touching, int leftOut) LabelProblems(string active, Func<string, string> value, Func<string, int?> number = null)
         {
-            if (_wide != null) return Laid().LabelProblems(active, value);
-            var l = Labels(active, value); int bad = 0;
+            if (_wide != null) return Laid().LabelProblems(active, value, number);
+            var l = Labels(active, value, number); int bad = 0;
+            foreach (var i in _items.Where(i => i.Plate != null && number?.Invoke(i.Plate) != null))
+            {
+                var (vx, vy, k) = View(); if (l.Any(t => Common(t.X, t.Y, t.W, t.H, (i.X1 - vx) * k, (i.Y1 - vy) * k, 2 * i.R * k, 2 * i.R * k) > 6)) bad++;
+                if (_items.Any(o => o.Plate == null && !o.Member && o.Kind == K.Dot && Common(o.X1, o.Y1, 2 * o.R, 2 * o.R, i.X1, i.Y1, 2 * i.R, 2 * i.R) > 1)) bad++;   // a bolt under the number
+            }
             for (int i = 0; i < l.Count; i++)
             {
                 if (l[i].X < 0 || l[i].Y < 0 || l[i].X + l[i].W > W || l[i].Y + l[i].H > H) bad++;
@@ -481,15 +497,15 @@ namespace Ook.Steel.Core.UI
 
         // ---- SVG (to show the same pictures outside Revit) ----
         static string F(double v) { var s = v.ToString("0.##", CultureInfo.InvariantCulture); return s == "-0" ? "0" : s; }
-        public string ToSvg(double width, string active = null, Func<string, string> value = null)
+        public string ToSvg(double width, string active = null, Func<string, string> value = null, Func<string, int?> number = null)
         {
-            if (_wide != null) return Laid().ToSvg(width, active, value);
+            if (_wide != null) return Laid().ToSvg(width, active, value, number);
             var (vx, vy, k) = View();
             double sw = Math.Min(k, 1.4);
             var sb = new StringBuilder();
             sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {F(W)} {F(H)}\" width=\"{F(width)}\" height=\"{F(width * H / W)}\">");
             sb.Append($"<rect width=\"{F(W)}\" height=\"{F(H)}\" fill=\"{Background.Css}\"/>");
-            foreach (var i in _items)
+            foreach (var i in _items.OrderBy(x => x.Plate != null))
             {
                 double X(double x) => (x - vx) * k; double Y(double y) => (y - vy) * k;
                 switch (i.Kind)
@@ -508,6 +524,11 @@ namespace Ook.Steel.Core.UI
                         var pp = string.Join(" ", Enumerable.Range(0, i.Pts.Length / 2).Select(j => $"{F(X(i.Pts[2 * j]))},{F(Y(i.Pts[2 * j + 1]))}"));
                         sb.Append($"<polygon points=\"{pp}\" fill=\"{i.FillC.Css}\"" + (i.FillA < 1 ? $" fill-opacity=\"{F(i.FillA)}\"" : "") + (i.Sw > 0 ? $" stroke=\"{i.C.Css}\" stroke-width=\"{F(i.Sw * sw)}\" stroke-linejoin=\"round\"" : "") + "/>");
                         break;
+                    case K.Dot when i.Plate != null:
+                        if (!(number?.Invoke(i.Plate) is int no)) break;
+                        sb.Append($"<circle cx=\"{F(X((i.X1 + i.X2) / 2))}\" cy=\"{F(Y((i.Y1 + i.Y2) / 2))}\" r=\"{F(i.R * k)}\" fill=\"#ffffff\" stroke=\"{i.C.Css}\" stroke-width=\"1.4\"/>"
+                            + $"<text x=\"{F(X((i.X1 + i.X2) / 2))}\" y=\"{F(Y((i.Y1 + i.Y2) / 2) + 3.8)}\" text-anchor=\"middle\" font-size=\"10.5\" font-weight=\"700\" fill=\"{i.C.Css}\" font-family=\"Segoe UI,Arial\">{no}</text>");
+                        break;
                     case K.Dot:
                         sb.Append($"<circle cx=\"{F(X((i.X1 + i.X2) / 2))}\" cy=\"{F(Y((i.Y1 + i.Y2) / 2))}\" r=\"{F(i.R * k)}\" fill=\"{i.C.Css}\"/>");
                         break;
@@ -522,7 +543,7 @@ namespace Ook.Steel.Core.UI
                 sb.Append($"<line x1=\"{F(d.X1 - d.Out / 4)}\" y1=\"{F(d.Y1)}\" x2=\"{F(d.X2 + d.Out)}\" y2=\"{F(d.Y2)}\" stroke=\"{c}\" stroke-width=\"{w}\"/>");
                 if (!d.Leader) foreach (var (x, y) in new[] { (d.X1, d.Y1), (d.X2, d.Y2) }) sb.Append($"<line x1=\"{F(x - 2.5)}\" y1=\"{F(y + 2.5)}\" x2=\"{F(x + 2.5)}\" y2=\"{F(y - 2.5)}\" stroke=\"{c}\" stroke-width=\"{w}\"/>");
             }
-            foreach (var l in Labels(active, value))
+            foreach (var l in Labels(active, value, number))
             {
                 bool on = l.D.Key == active; string c = (on ? DimActive : DimInk).Css;
                 if (l.Moved) { var (x1, y1, x2, y2) = Pointer(l); sb.Append($"<line x1=\"{F(x1)}\" y1=\"{F(y1)}\" x2=\"{F(x2)}\" y2=\"{F(y2)}\" stroke=\"{c}\" stroke-width=\"0.4\"/>"); }
@@ -564,16 +585,23 @@ namespace Ook.Steel.Core.UI
             return new Image { Source = img, Width = width, Height = width * H / W, Stretch = Stretch.Uniform };
         }
 
-        public FrameworkElement ToElement(double width, string active = null, Func<string, string> value = null)
+        public FrameworkElement ToElement(double width, string active = null, Func<string, string> value = null, Func<string, int?> number = null)
         {
-            if (_wide != null) return Laid().ToElement(width, active, value);
+            if (_wide != null) return Laid().ToElement(width, active, value, number);
             if (OneImage) return AsImage(width);
             var (vx, vy, k) = View();
             double sw = Math.Min(k, 1.4);
             var c = new Canvas { Width = W, Height = H, Background = new SolidColorBrush(C(Background)), ClipToBounds = true };
-            foreach (var i in _items)
+            foreach (var i in _items.OrderBy(x => x.Plate != null))
             {
                 double X(double x) => (x - vx) * k; double Y(double y) => (y - vy) * k;
+                if (i.Plate != null)
+                {
+                    if (!(number?.Invoke(i.Plate) is int no)) continue; var ink = new SolidColorBrush(C(i.C));
+                    var mark = new Border { Width = 2 * i.R * k, Height = 2 * i.R * k, CornerRadius = new CornerRadius(i.R * k), Background = Brushes.White, BorderBrush = ink, BorderThickness = new Thickness(1.4),
+                        Child = new TextBlock { Text = no.ToString(), FontSize = 10, FontWeight = FontWeights.Bold, Foreground = ink, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                    Canvas.SetLeft(mark, X(i.X1)); Canvas.SetTop(mark, Y(i.Y1)); c.Children.Add(mark); continue;
+                }
                 Shape s;
                 switch (i.Kind)
                 {
@@ -615,7 +643,7 @@ namespace Ook.Steel.Core.UI
                 c.Children.Add(new Line { X1 = d.X1 - d.Out / 4, Y1 = d.Y1, X2 = d.X2 + d.Out, Y2 = d.Y2, Stroke = br, StrokeThickness = w });
                 if (!d.Leader) foreach (var (x, y) in new[] { (d.X1, d.Y1), (d.X2, d.Y2) }) c.Children.Add(new Line { X1 = x - 2.5, Y1 = y + 2.5, X2 = x + 2.5, Y2 = y - 2.5, Stroke = br, StrokeThickness = w });
             }
-            foreach (var l in Labels(active, value))
+            foreach (var l in Labels(active, value, number))
             {
                 bool on = l.D.Key == active; var br = new SolidColorBrush(C(on ? DimActive : DimInk));
                 if (l.Moved) { var (x1, y1, x2, y2) = Pointer(l); c.Children.Add(new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = br, StrokeThickness = 0.4 }); }

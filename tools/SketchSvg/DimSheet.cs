@@ -36,7 +36,7 @@ static class DimSheet
             ("C1", DimSketches.FlangePlates(false, false, true, true)), ("C2", DimSketches.Welded(true, true)), ("C3", DimSketches.StubSplice(true, true)),
             ("T6", CapSketches.DimsEaves(DimSketches.WithSeat(DimSketches.ExtendedEndPlate(true, true)))) };
         foreach (var k in new[] { MemberKind.ColumnI, MemberKind.ColumnSquareTube, MemberKind.ColumnRoundTube })
-            foreach (int n in new[] { 1, 2, 3, 5 }) sets.Add(($"T{n} {k}", CapSketches.Dims(n, k)));
+            foreach (int n in new[] { 1, 2, 3, 5, 7 }) sets.Add(($"T{n} {k}", CapSketches.Dims(n, k)));
         sets.Add(("T4", CapSketches.Dims(4, MemberKind.ColumnI)));
         foreach (var (n, set) in sets) foreach (var (v, s) in set) yield return (n, v, s);
         foreach (var top in Tops()) yield return top;

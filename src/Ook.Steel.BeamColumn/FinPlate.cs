@@ -890,7 +890,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Bolts", "eb", "Bolt to beam end") { Sym = "eb" },
                 new FieldDef("Bolts", "e2", "Bolt to plate edge (horizontal)") { Sym = "e2" },
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
-                new FieldDef("Plate", "tp", "Thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList(), Sym = "tp" },
+                new FieldDef("Plate", "tp", "Plate thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList(), Sym = "tp" },
                 new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
                 c.Channel ? new FieldDef("Plate", "info_side", "Side of the web", FieldKind.Info) // always the flat back
                     : new FieldDef("Plate", "side", "Side of the web", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },

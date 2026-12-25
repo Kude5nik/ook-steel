@@ -51,6 +51,7 @@ namespace Ook.Steel.Core.UI
                     {
                         var h2 = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => AutoSize.Defaults(type, doc, ctx) };
                         ParamWindow W() => new ParamWindow(type, type.Fields(doc, ctx), h2.Defaults(), v => type.Evaluate(ctx, v), false, h2, ctx: ctx);
+                        var was = Lang.Code; try { foreach (var code in new[] { "ru", "de" }) { Lang.Set(code); Shot(W(), folder, n + "-names-" + code); } } finally { Lang.Set(was); }   // plate numbers in translated labels
                         Shot(W(), folder, n + "-typing", w => Log.Write("UI typing: " + ((ParamWindow)w).Type("info_W", "1", false)));
                         foreach (var (x, name) in new[] { ("abc", "letters"), ("-50", "negative"), ("100000", "slip"), ("", "empty") })
                             if (fields0().Any(f => f.Key == "gap")) Shot(W(), folder, n + "-" + name, w => Log.Write("UI typing gap: " + ((ParamWindow)w).Type("gap", x, true)));

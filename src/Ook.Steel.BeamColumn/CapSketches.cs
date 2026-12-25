@@ -273,7 +273,7 @@ public static class CapSketches
         if (tube && rigid)
         {
             foreach (var x in new[] { a3, 2 * m - a3 }) s.BoltV(x, bot - 8, u, 3.5);
-            s.When("gus", true, z => z.Tri(l, u, l - c + 5, u, l, u + 60, P).Tri(r, u, r + c - 5, u, r, u + 60, P).DimV(20, u, u + 60, "hg", "hg", l)).DimH(a2, a3, 24, "p1", "p1", bot - 12);
+            s.When("gus", true, z => z.Tri(l, u, l - c + 5, u, l, u + 60, P).Tri(r, u, r + c - 5, u, r, u + 60, P).PlateNo("gus", l - 16, u + 16).DimV(20, u, u + 60, "hg", "hg", l)).DimH(a2, a3, 24, "p1", "p1", bot - 12);
         }
         if (!tube) s.DimH(a1, r - tf, 24, "ai", "a1", bot - 12);
         if (tube || rigid) s.DimH(r, a2, tube && rigid ? 24 : 24, "ao", "a2", bot - 12);
@@ -292,7 +292,7 @@ public static class CapSketches
         if (tube) q.MemLine(l + 7, u, l + 7, 220, k, true).MemLine(r - 7, u, r - 7, 220, k, true); else q.MemLine(m - 3, u, m - 3, 220, k, true).MemLine(m + 3, u, m + 3, 220, k, true);
         Across(q, m, top, bot, 90, 8);
         q.Rect(l - 16, bot, r - l + 32, 12, P, true).Weld(l, u, -6, 6).Weld(r, u, 6, 6);
-        q.When("stiff", true, z => z.Rect(m - 43, top + 8, 39, bot - top - 16, P, true).Rect(m + 4, top + 8, 39, bot - top - 16, P, true).Solid(m - 7, top + 14, 3, bot - top - 28, I).Solid(m + 4, top + 14, 3, bot - top - 28, I)
+        q.When("stiff", true, z => z.Rect(m - 43, top + 8, 39, bot - top - 16, P, true).Rect(m + 4, top + 8, 39, bot - top - 16, P, true).PlateNo("bstiff", m - 25, 80).Solid(m - 7, top + 14, 3, bot - top - 28, I).Solid(m + 4, top + 14, 3, bot - top - 28, I)
             .Tag(m + 6, 70, 250, 60, "kfs", "kf2"));
         foreach (var x in new[] { m - 27, m + 27 }) q.BoltV(x, bot - 8, u, 3.5);
         if (rigid && tube) q.When("gus", true, z => z.Rect(m - 4, u, 8, 60, P, true).Tag(m, u + 45, 250, 190, "tg", "tg"));
@@ -300,7 +300,7 @@ public static class CapSketches
         var list = new List<(string, Sketch)> { ("Side", s), ("Across the beam", q) };
         if (joined)
         {
-            var z = Sketch.Plain().Rect(m - 52, top, 104, bot - top, P, true); Across(z, m, top, bot, 90, 8);
+            var z = Sketch.Plain().Rect(m - 52, top, 104, bot - top, P, true); Across(z, m, top, bot, 90, 8).PlateNo("joint", m - 42, 84);
             z.Repeat("nt", top + 18, top + 34, 2, true, (w, v) => w.Dot(m - 27, v, 4.5, B).Dot(m + 27, v, 4.5, B)).Dot(m - 27, bot - 22, 4.5, B).Dot(m + 27, bot - 22, 4.5, B);
             z.Rect(l - 16, bot, r - l + 32, 12, P, true).Mem(l, u, r - l, 220 - u, k).DimH(m - 27, m + 27, 16, "gj", "p3", top + 18).DimH(m - 52, m + 52, 200, "bj", "bp", bot);
             list.Insert(1, ("End plates", z)); if (!tube) list.Add(("Ridge", Ridge(true, true))); return list;
@@ -328,10 +328,10 @@ public static class CapSketches
         s.Rect(m - 6, u, 12, 62, P, true).Weld(m - 6, u, -5, 5).Weld(m + 6, u, 5, 5);
         s.DimV(300, 94, bot, "bb", "c", m + 20).DimV(300, bot, y, "ar", "ar", m + 50).DimH(m + 14, m + 38, 16, "a", "a1", bot - 12).DimH(m + 3, m + 14, 16, "tr", "tr", top)
          .DimH(m - 3, m + 3, 16, "gs", "g", top).DimH(r, r + 15, 212, "ox", "c1", u).DimV(20, y, u, "tc", "tc", l - 15).DimV(55, u, u + 62, "hrc", "hr", m - 6).Tag(m, u + 40, 200, 200, "trc", "ts").Tag(l - 3, u + 4, 70, 205, "kf", "kf1");
-        var q2 = Sketch.Plain().Mem(110, u, 110, 220 - u, k).MemLine(m - 3, u, m - 3, 220, k, true).MemLine(m + 3, u, m + 3, 220, k, true).Rect(m - 47, top, 94, y - top, P, true);
+        var q2 = Sketch.Plain().Mem(110, u, 110, 220 - u, k).MemLine(m - 3, u, m - 3, 220, k, true).MemLine(m + 3, u, m + 3, 220, k, true).Rect(m - 47, top, 94, y - top, P, true).PlateNo("bear", m - 27, 55);
         Across(q2, m, top, bot, 90, 8).Rect(94, y, 142, 12, P, true).Weld(110, u, -6, 6).Weld(220, u, 6, 6).Solid(m - 7, top + 12, 3, bot - top - 24, I).Solid(m + 4, top + 12, 3, bot - top - 24, I);
         q2.Repeat("rows", 75, 94, 2, true, (q, v) => q.Dot(m - 27, v, 4.5, B).Dot(m + 27, v, 4.5, B));
-        q2.Rect(m - 48, u, 45, 62, P, true).Rect(m + 3, u, 45, 62, P, true).Solid(m - 6, u + 5, 3, 57, I).Solid(m + 3, u + 5, 3, 57, I);
+        q2.Rect(m - 48, u, 45, 62, P, true).Rect(m + 3, u, 45, 62, P, true).PlateNo("ribs", m - 27, u + 30).Solid(m - 6, u + 5, 3, 57, I).Solid(m + 3, u + 5, 3, 57, I);
         q2.DimH(m - 27, m + 27, 16, "g", "p2", 75).DimH(220, 236, 212, "oy", "c2", u).Tag(m + 6, 50, 250, 45, "kr", "kf").Tag(m + 5, u + 45, 262, 190, "krc", "kf2");
         return new List<(string, Sketch)> { ("Side", s), ("Across the beam", q2) };
     }
@@ -342,7 +342,7 @@ public static class CapSketches
         var s = Sketch.Plain().Mem(l, top + 10, f - l, 210 - top, k).MemLine(l + 10, top + 10, l + 10, 220, k).MemLine(f - 10, top + 10, f - 10, 220, k)
             .Mem(f + 10, top, 200 - 10, bot - top, b).MemLine(f + 10, top + 8, 330, top + 8, b).MemLine(f + 10, bot - 8, 330, bot - 8, b)
             .Rect(l - 14, top, f - l + 14, 10, P, true).Weld(l, top + 10, -5, 5).Rect(f, top - 8, 10, pb - top + 8, P, true)
-            .Tri(f + 10, bot, f + 10, pb - 14, 290, bot, P).Rect(l + 10, pb - 14, f - l - 20, 8, P, true);
+            .Tri(f + 10, bot, f + 10, pb - 14, 290, bot, P).PlateNo("hweb", 185, bot + 20).Rect(l + 10, pb - 14, f - l - 20, 8, P, true);
         foreach (var y in new[] { 78.0, 96, 138, 170 }) s.BoltH(f + 10, f - 10, y, 3.5);
         s.DimV(30, top, top + 10, "tc", "tc", l - 14).DimH(l - 14, l, 30, "ox", "c1", top).DimH(f, f + 10, 16, "tp", "tp", top - 8).DimH(f + 10, 290, 214, "Lh", "Lh", bot).DimV(300, bot, pb - 6, "hH", "hH", 200)
          .Tag(l + 3, top + 14, 25, 100, "kf", "kf3").Tag((l + f) / 2, pb - 10, 40, 200, "tst", "ts");

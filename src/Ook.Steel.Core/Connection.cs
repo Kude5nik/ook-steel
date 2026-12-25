@@ -114,6 +114,43 @@ namespace Ook.Steel.Core
             if (v < 0 && usual >= 0) return "must not be negative";
             return !(Inner != null && usual <= 0) && v > System.Math.Max(10 * System.Math.Abs(usual), Count ? 20 : 1000) ? "is far too large" : null;
         }
+        /// <summary>The plate this size belongs to, by the name its number has in the pictures (Sketch.PlateNo); null: no plate, or one that is never seen from its face.</summary>
+        public string Part
+        {
+            get
+            {
+                switch (Key)
+                {
+                    case "tp": case "info_H": case "info_W": return Group == "Angles" ? null : "main";
+                    case "ft": case "fB": case "fBc": case "fL": case "info_fplate": return "flange";
+                    case "seT": case "seB": case "seH": return "seat";
+                    case "bs": case "hs": return Group == "Seat" ? "seat" : null;
+                    case "ts": return Group == "Seat" ? "seat" : Group == "Beam" ? "bstiff" : null;
+                    case "tr": case "br": return "bear";
+                    case "tj": case "bj": case "info_joint": return "joint";
+                    case "td": case "info_dia": return "dia";
+                    case "tg": case "hg": return "gus";
+                    case "trc": case "hrc": return "ribs";
+                    case "twH": return "hweb";
+                    case "tws": return "sweb";
+                    default: return null;
+                }
+            }
+        }
+        /// <summary>Numbers of the plates, 1, 2, 3 in the order of the fields (those behind "Show additional sizes" last), for those that have a number in a picture; empty when there is only one.</summary>
+        public static Dictionary<string, int> Numbers(IList<FieldDef> fields, ParamSet p, IEnumerable<string> inPictures)
+        {
+            var seen = new HashSet<string>(inPictures); var res = new Dictionary<string, int>();
+            foreach (var f in System.Linq.Enumerable.OrderBy(fields, x => x.Extra)) if (f.Part != null && seen.Contains(f.Part) && !res.ContainsKey(f.Part) && f.Applies(fields, p)) res[f.Part] = res.Count + 1;
+            if (res.Count < 2) res.Clear(); return res;
+        }
+        /// <summary>Label with the number of its plate: "Plate length 1 (from the column face)".</summary>
+        public string Named(IDictionary<string, int> numbers)
+        {
+            string t = Lang.T(Label); if (Part == null || numbers == null || !numbers.TryGetValue(Part, out var n)) return t;
+            int at = t.IndexOf(" (", System.StringComparison.Ordinal), by = t.IndexOf(" t ×", System.StringComparison.Ordinal); if (at < 0 || by >= 0 && by < at) at = by;
+            return at < 0 ? t + " " + n : t.Substring(0, at) + " " + n + t.Substring(at);
+        }
         /// <summary>A number of pieces (bolt rows): always whole.</summary>
         public bool Count => Kind == FieldKind.Number && Unit == "";
         public static FieldDef Size(string group, string key, string label, string sym, string centre, params string[] inner) =>
