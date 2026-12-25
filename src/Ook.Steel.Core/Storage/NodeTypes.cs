@@ -65,7 +65,7 @@ namespace Ook.Steel.Core.Storage
     /// <summary>A type that suits the selected members, and where.</summary>
     public class ReadyType
     {
-        public NodeType Type; public int Count; public string Why;
+        public NodeType Type; public int Count; public string Why, Sizes;
         /// <summary>Requirements of the norms that it does not meet here: it was built with "Build anyway".</summary>
         public List<string> Norms = new List<string>();
         /// <summary>For each place: turn of the type about the column (degrees) and the members of every connection, column first.</summary>
@@ -399,6 +399,41 @@ namespace Ook.Steel.Core.Storage
             Log.Write("Node types: " + string.Join(", ", changed.GroupBy(n => n.Type).Select(g => g.Key + " ×" + g.Count())));
         }
 
+        /// <summary>"Standard sizes", or what differs from those the plugin would choose for these members (Pavel 2026-12-25: K1-3 and K1-4 looked alike,
+        /// only one had other bolts). Empty: not known.</summary>
+        internal static string SizeText(Document doc, NodeType t, IList<IList<Element>> members)
+        {
+            try
+            {
+                var types = t.Slots.Select(s => Registry.Types[s.Kind]).ToList(); var ctxs = types.Select((x, i) => x.Analyze(doc, members[i])).ToList(); var diff = new List<string>();
+                for (int i = 0; i < types.Count; i++)
+                {
+                    var no = new Dictionary<IConnectionType, string>(); int me = i;
+                    Flow.TellBeside(doc, types[i], ctxs[i], Enumerable.Range(0, types.Count).Where(k => k != me).Select(k => (types[k], ctxs[k], t.Slots[k].Values)).ToList(), no, no);
+                    var def = AutoSize.Defaults(types[i], doc, ctxs[i]); var v = t.Slots[i].Values;
+                    foreach (var f in types[i].Fields(doc, ctxs[i]).Where(f => f.Kind != FieldKind.Info && f.Inner == null && v.ContainsKey(f.Key) && f.Applies(types[me].Fields(doc, ctxs[me]), v)))
+                    {
+                        string a = def.S(f.Key) ?? "", b = v.S(f.Key) ?? ""; if (a == b || U.TryParse(a, out var x) && U.TryParse(b, out var y) && Math.Abs(x - y) < 0.6) continue;
+                        diff.Add((f.Main ? "" : "~") + (types.Count > 1 ? (Registry.Code(types[i].Kind) ?? "") + " " : "") + Lang.T(f.Label) + (f.Kind == FieldKind.Bool ? " " + (v.B(f.Key) ? "✓" : "✗") : " " + a + " → " + b));
+                    }
+                }
+                if (diff.Count == 0) return Lang.T("Standard sizes");
+                diff = diff.OrderBy(d => d[0] == '~' ? 1 : 0).Select(d => d.TrimStart('~')).ToList();
+                return Lang.T("Changed sizes") + ": " + string.Join(", ", diff.Take(3)) + (diff.Count > 3 ? " (+" + (diff.Count - 3) + ")" : "");
+            }
+            catch (Exception ex) { Log.Write("Sizes of " + t.Name + ": " + ex.Message); return ""; }
+        }
+        /// <summary>The same for a type of the project, by its name, read at one of its nodes; in brackets, for a message.</summary>
+        internal static string About(Document doc, string name)
+        {
+            try
+            {
+                var t = All(doc).FirstOrDefault(x => x.Name == name); var n = t == null ? null : Nodes(doc).FirstOrDefault(x => x.Type == name && x.Recs.Count == t.Slots.Count); if (n == null) return "";
+                string s = SizeText(doc, t, n.Recs.Select(r => (IList<Element>)r.Members.Select(doc.GetElement).ToList()).ToList()); return s == "" ? "" : " (" + char.ToLower(s[0]) + s.Substring(1) + ")";
+            }
+            catch (Exception ex) { Log.Write("About " + name + ": " + ex.Message); return ""; }
+        }
+
         // ---------------- "Already in the project" ----------------
         /// <summary>The types that suit the selected members (column and beam pairs): a type for one beam at every place, a type for several beams at the
         /// columns where exactly its beams are selected. one: for one beam of several, only types that need nothing else.</summary>
@@ -434,7 +469,7 @@ namespace Ook.Steel.Core.Storage
                     }
                 // the first place is checked now, the others before they are built
                 foreach (var r in res.ToList())
-                    try { for (int i = 0; i < r.Type.Slots.Count && r.Why == null; i++) r.Why = Trouble(doc, r.Type.Slots[i], r.Places[0].members[i], out _, r.Norms); }
+                    try { r.Sizes = SizeText(doc, r.Type, r.Places[0].members); for (int i = 0; i < r.Type.Slots.Count && r.Why == null; i++) r.Why = Trouble(doc, r.Type.Slots[i], r.Places[0].members[i], out _, r.Norms); }
                     catch (OokException ex) { if (r.Places.Count == 1) { Log.Write("Node type " + r.Type.Name + " does not suit: " + ex.Message); res.Remove(r); } }
             }
             catch (Exception ex) { Log.Write("Node types for the selection: " + ex); }

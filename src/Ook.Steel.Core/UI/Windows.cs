@@ -83,7 +83,7 @@ namespace Ook.Steel.Core.UI
     }
 
     /// <summary>A node type of the project that suits the selected members (first row of the window).</summary>
-    public class ReadyCard { public string Name, Title, Count, Places, Why, Note; public bool ByHand; public Func<Sketch> Picture; public object Tag; }
+    public class ReadyCard { public string Name, Sizes, Title, Count, Places, Why, Note; public bool ByHand; public Func<Sketch> Picture; public object Tag; }
 
     /// <summary>Step 1: pick a connection subtype from preview pictures.</summary>
     public class SubtypeWindow : Window
@@ -112,6 +112,7 @@ namespace Ook.Steel.Core.UI
                 sp.Children.Add(new TextBlock { Text = c.Name, FontWeight = FontWeights.Bold, FontSize = 15, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(new TextBlock { Text = c.Title, TextWrapping = TextWrapping.Wrap, Width = 240 });
                 sp.Children.Add(new TextBlock { Text = c.Count + (c.Places == null ? "" : " · " + c.Places), Foreground = LastBrush, FontWeight = FontWeights.SemiBold, FontSize = 12, Width = 240, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
+                if (!string.IsNullOrEmpty(c.Sizes)) sp.Children.Add(new TextBlock { Text = c.Sizes, FontSize = 12, Width = 240, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
                 if (c.ByHand) sp.Children.Add(new TextBlock { Text = Lang.T("Corrected by hand"), Foreground = new SolidColorBrush(Color.FromRgb(0xa8, 0x5a, 0x00)), FontSize = 11, Width = 240, Margin = new Thickness(0, 4, 0, 0) });
                 if (c.Note != null) sp.Children.Add(new TextBlock { Text = Plain.Mark(Meaning.Norm) + " " + Lang.T(Plain.Word(Meaning.Norm)) + ": " + c.Note, Foreground = Look.For(Severity.Error), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });
                 if (c.Why != null) sp.Children.Add(new TextBlock { Text = Lang.T("Not here") + ": " + Lang.T(c.Why), Foreground = new SolidColorBrush(Color.FromRgb(0xb0, 0x30, 0x30)), TextWrapping = TextWrapping.Wrap, Width = 240, FontSize = 11, Margin = new Thickness(0, 4, 0, 0) });

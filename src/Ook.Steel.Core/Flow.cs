@@ -664,7 +664,7 @@ namespace Ook.Steel.Core
                 WeldSymbols.Refresh(doc, Views.Open(doc));
                 tg.Assimilate(); BatchNotes.Clear();
                 var missed = Enumerable.Range(0, n).Where(k => !Taken(k)).Select(k => Pairs.Where(sets[k])).ToList();
-                msg = Lang.T("Connections built") + ": " + (order.Count - failed) + " (" + string.Join(", ", order.Select(k => Registry.Code(picks[k].Type.Kind) ?? Lang.T(picks[k].Type.Title))) + ")" + (named.Count > 0 ? ". " + Lang.T("Node type") + ": " + string.Join(", ", named) : "");
+                msg = Lang.T("Connections built") + ": " + (order.Count - failed) + " (" + string.Join(", ", order.Select(k => Registry.Code(picks[k].Type.Kind) ?? Lang.T(picks[k].Type.Title))) + ")" + (named.Count > 0 ? ". " + Lang.T("Node type") + ": " + string.Join(", ", named.Select(x => x + NodeTypes.About(doc, x))) : "");
                 Log.Write(msg + "; " + string.Join("; ", notes));
                 if (notes.Count == 0 && missed.Count == 0) Msg.Toast(msg + ". " + Lang.T("Undo: Ctrl+Z"));
                 else Msg.Info(msg + (missed.Count > 0 ? "\n\n" + Lang.T("These beams stay as they were") + ":\n" + string.Join("\n", missed) : "")
@@ -821,7 +821,8 @@ namespace Ook.Steel.Core
                 using (Prof.Step("assimilate")) tg.Assimilate();
             }
             Native.Rest();
-            ShowWarnings(type, old != null, result.Params.S(NodeTypes.TypeKey));
+            string tk = result.Params.S(NodeTypes.TypeKey) ?? "";
+            ShowWarnings(type, old != null, tk == "" || Batch || Quiet ? tk : tk + NodeTypes.About(doc, tk));
             return result;
         }
 
