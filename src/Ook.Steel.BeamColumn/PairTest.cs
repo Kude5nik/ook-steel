@@ -115,11 +115,11 @@ namespace Ook.Steel.BeamColumn
         public static void Run(UIApplication ui, string arg)
         {
             var doc = ui.ActiveUIDocument.Document; var a = arg.Split(';').Select(x => x.Trim()).ToArray();
-            var groups = a[0].Split(',').Select(x => x.Trim()).ToList(); bool img = a.Contains("img"), seat = a.Contains("seat"), top = a.Contains("top");   /* seat: bearing seat ticked; top: the column ends at the beam top */
+            var groups = a[0].Split(',').Select(x => x.Trim()).ToList(); bool img = a.Contains("img"), seat = a.Contains("seat"), top = a.Contains("top"), side = a.Contains("side");   /* side: the beam is moved across, flush with the edge of the column; seat: bearing seat ticked; top: the column ends at the beam top */
             // slope=20: the beams rise from the column by 20°, slope=-20: they fall; skew=20: turned in plan
             double Option(string key) { var w = a.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal)); return w == null ? 0 : double.Parse(w.Substring(key.Length + 1), System.Globalization.CultureInfo.InvariantCulture); }
             double slope = Option("slope"), skew = Option("skew"); var seen = new HashSet<string>();
-            var kinds = a.Skip(1).Where(x => x.IndexOf('=') < 0 && x != "img" && x != "seat" && x != "top" && x != "").SelectMany(x => x.Split(',')).Select(x => x.Trim()).ToList();
+            var kinds = a.Skip(1).Where(x => x.IndexOf('=') < 0 && x != "img" && x != "seat" && x != "top" && x != "side" && x != "").SelectMany(x => x.Split(',')).Select(x => x.Trim()).ToList();
             void Say(string s) => Log.Write("PAIR " + s);
             // cols=2: only the first two column sizes of a size group (the smallest and the largest); beams=100,600: only these depths; until=10:36: stops then
             string Text(string key) => a.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal))?.Substring(key.Length + 1);
@@ -201,6 +201,11 @@ namespace Ook.Steel.BeamColumn
                                     doc.Regenerate();
                                     // beam tops at one level
                                     var bb = b.get_BoundingBox(null); ElementTransformUtils.MoveElement(doc, b.Id, XYZ.BasisZ * (from.Z - bb.Max.Z + Math.Max(0, d.Z) * U.Ft(2500)));
+                                    if (side && c.Shape != "round")
+                                    {
+                                        doc.Regenerate(); var r = XYZ.BasisZ.CrossProduct(d).Normalize(); var (_, cm) = GeoUtil.Extents(col, axis, r, d, XYZ.BasisZ); var (_, bm) = GeoUtil.Extents(b, axis, r, d, XYZ.BasisZ);
+                                        if (cm[0] > bm[0]) ElementTransformUtils.MoveElement(doc, b.Id, r * (cm[0] - bm[0]));
+                                    }
                                     members.Add(b);
                                 }
                                 if (members.Count < 2) { t.RollBack(); continue; }
@@ -210,7 +215,7 @@ namespace Ook.Steel.BeamColumn
                             }
                             if (c.Group.StartsWith("size", StringComparison.Ordinal) || c.Group.StartsWith("edge", StringComparison.Ordinal))
                                 if (!seen.Add(c.Web + string.Join("+", members.Select(e => Ids.Value(e.GetTypeId()))))) { Say($"SKIP {c.Name}: the same sections again"); continue; }
-                            if (slope != 0) c.Name += $" slope {slope}"; if (skew != 0) c.Name += $" skew {skew}";
+                            if (slope != 0) c.Name += $" slope {slope}"; if (skew != 0) c.Name += $" skew {skew}"; if (side) c.Name += " side";
                             Say($"=== {c.Name}: column {BeamColumnAnalysis.TypeName(members[0])}, beam(s) {string.Join(" + ", members.Skip(1).Select(BeamColumnAnalysis.TypeName))}");
                             foreach (var type in Registry.Types.Values.Where(x => x.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal) && (x is IAllMembers && !x.Kind.StartsWith("BeamColumn.Cap", StringComparison.Ordinal)) == c.Multi))
                             {
@@ -247,6 +252,7 @@ namespace Ook.Steel.BeamColumn
                                     var errs = Flow.Warnings.Where(w => w.Contains("not created")).ToList();
                                     foreach (var w in Flow.Warnings.Except(errs).Distinct()) Say($"NOTE {c.Name} {code}: {w}");
                                     errs.AddRange(SelfTest.Verify(doc, rec, "create"));
+                                    if (side) Beyond(doc, rec, s => Say($"EDGE {c.Name} {code}: {s}"));
                                     foreach (var o in JointTest.Open(doc, rec, out _)) Say($"OPEN {c.Name} {code}: {o.key}, {o.what}");
                                     if (errs.Count > 0)
                                     {
@@ -279,6 +285,18 @@ namespace Ook.Steel.BeamColumn
                 finally { Flow.Quiet = false; Flow.Warnings.Clear(); Flow.BatchNotes.Clear(); if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack(); }
             }
             Say($"DONE {arg}: {built} built, {bad} bad, {refused} refused, {time.ElapsedMilliseconds / 1000} s. The model was not changed.");
+        }
+
+        /// <summary>Plates and angles that stand out sideways beyond the column and the beam, mm.</summary>
+        static void Beyond(Document doc, ConnectionRecord rec, Action<string> say)
+        {
+            var col = doc.GetElement(rec.Members[0]); var beam = doc.GetElement(rec.Members[1]); var line = (beam.Location as LocationCurve).Curve; var d = line.GetEndPoint(1) - line.GetEndPoint(0);
+            var r = XYZ.BasisZ.CrossProduct(d).Normalize(); var o = line.GetEndPoint(0); var (cl, ch) = GeoUtil.Extents(col, o, r, XYZ.BasisZ, d.Normalize()); var (bl, bh) = GeoUtil.Extents(beam, o, r, XYZ.BasisZ, d.Normalize()); double most = double.MinValue; string who = "";
+            foreach (var e in rec.Parts.Select(doc.GetElement).Where(e => e?.Category != null && Ids.Value(e.Category.Id) == (long)BuiltInCategory.OST_StructuralFraming))
+            {
+                var (lo, hi) = GeoUtil.Extents(e, o, r, XYZ.BasisZ, d.Normalize()); double q = U.Mm(Math.Max(hi[0] - Math.Max(ch[0], bh[0]), Math.Min(cl[0], bl[0]) - lo[0])); if (q > most) { most = q; who = Ids.Value(e.Id) + " " + (e as FamilyInstance)?.Symbol.Name; }
+            }
+            if (most > double.MinValue) say($"{(most > 0.1 ? "OVER" : "inside")} {U.F(Math.Round(most, 2))} mm, {who}");
         }
 
         static HashSet<string> Autos(IConnectionType type, Document doc, object ctx) => new HashSet<string>(type.Fields(doc, ctx).Where(f => f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice).Select(f => f.Key));

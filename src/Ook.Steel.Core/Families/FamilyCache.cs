@@ -38,6 +38,9 @@ namespace Ook.Steel.Core.Families
             Log.Write($"Family cache: {n} of {Files.Length} files put into {Shipped}"); return Autodesk.Revit.UI.Result.Succeeded;
         }
 
+        /// <summary>Developer command "FamilyCacheIdle": forgets the copies of this Revit version, so the next idle moment makes them as after an installation.</summary>
+        internal static void Forget() { foreach (var f in Files) File.Delete(PathOf(f)); _done = false; }
+
         static readonly Dictionary<string, string> _paths = new Dictionary<string, string>();
         /// <summary>Upgraded copy of a file inside the plugin; the name holds a check sum, so a changed file gets a copy of its own.</summary>
         static string PathOf(string res)

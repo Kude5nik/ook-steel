@@ -229,7 +229,7 @@ namespace Ook.Steel.Core
 
         // ---------- smallest change that passes ----------
 
-        class State { public ParamSet P; public int Bad; public double Cost; public List<Check> Checks; }
+        class State { public ParamSet P; public int Bad; public double Cost; public List<Check> Checks; public double By => _by ?? (_by = Math.Round(Checks.Sum(c => c.By), 2)).Value; double? _by; }
 
         static bool IsCount(FieldDef f) => f.Kind == FieldKind.Number && f.Unit == "";
         static bool IsLeg(FieldDef f) => f.Kind == FieldKind.Number && (f.Key.StartsWith("kf", StringComparison.Ordinal) || f.Label.StartsWith("Weld leg", StringComparison.Ordinal));
@@ -271,7 +271,16 @@ namespace Ook.Steel.Core
         /// cannot be met by sizes, the set with the fewest violations is returned.</summary>
         public ParamSet Tune(ParamSet start, ICollection<string> free, int maxMs = MaxMs)
         {
-            var p = Search(start, free, maxMs); int slack = Eval(p, out _).Count(c => c.Slack); if (slack == 0) return p;
+            var p = Search(start, free, maxMs); var end = Eval(p, out _);
+            // a plate over the column edge: a smaller bolt can need a narrower plate, several sizes away from the present ones (P5 with a beam at the edge, 2026-12-25)
+            if (end.Any(c => c.Over) && _fields.FirstOrDefault(f => IsBolt(f) && free.Contains(f.Key)) is FieldDef bolt)
+                foreach (var m in bolt.Options.TakeWhile(o => o != p.S(bolt.Key)).Reverse().ToList())
+                {
+                    var q = Search(new ParamSet(p) { [bolt.Key] = m }, free, Math.Min(maxMs, 400)); var l = Eval(q, out _);
+                    if (Bad(l) < Bad(end)) { p = q; end = l; }
+                    if (!end.Any(c => c.Over)) break;
+                }
+            if (!end.Any(c => c.Slack)) return p;
             // a plate up to 2 mm over the column edge passes, but where a length can do it the plate ends at the edge (Pavel 2026-12-25)
             _exact = true;
             try
@@ -298,7 +307,7 @@ namespace Ook.Steel.Core
             // 14 rounds always, up to 50 while it is quick: D1 beside R4w stopped one step short (Pavel 2026-12-25)
             for (int round = 0; round < (time.ElapsedMilliseconds < 300 ? 50 : 14) && open.Count > 0 && best.Bad > 0 && time.ElapsedMilliseconds < maxMs; round++)
             {
-                var s = open.OrderBy(x => x.Bad).ThenBy(x => x.Cost).First(); open.Remove(s);
+                var s = open.OrderBy(x => x.Bad).ThenBy(x => x.By).ThenBy(x => x.Cost).First(); open.Remove(s);
                 var failing = new HashSet<string>(s.Checks.Where(Fails).Select(c => c.Text));
                 foreach (var f in movable)
                 {
@@ -321,12 +330,12 @@ namespace Ook.Steel.Core
                         if (!seen.Add(Id(t))) continue;
                         var l = Eval(t, out var after);
                         var n = new State { P = after, Bad = Bad(l), Cost = s.Cost + cost, Checks = l };
-                        if (n.Bad < best.Bad || (n.Bad == best.Bad && n.Cost < best.Cost - 1e-9)) best = n;
+                        if (n.Bad < best.Bad || n.Bad == best.Bad && (n.By < best.By - 1e-6 || n.By < best.By + 1e-6 && n.Cost < best.Cost - 1e-9)) best = n;
                         if (n.Bad <= s.Bad + 1) open.Add(n);
                     }
                 }
                 // keep the search narrow
-                if (open.Count > 40) open = open.OrderBy(x => x.Bad).ThenBy(x => x.Cost).Take(40).ToList();
+                if (open.Count > 40) open = open.OrderBy(x => x.Bad).ThenBy(x => x.By).ThenBy(x => x.Cost).Take(40).ToList();
             }
             return best.P;
         }

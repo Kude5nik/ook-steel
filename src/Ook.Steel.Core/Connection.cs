@@ -17,7 +17,7 @@ namespace Ook.Steel.Core
         /// <summary>Marks a failed rule as a matter of the norm when the parts can be modelled.</summary>
         public Check NormIf(bool canBuild) { Norm = canBuild && Level == Severity.Error; return this; }
         /// <summary>The same check with a word in front (a part of a larger joint).</summary>
-        public Check With(string prefix) => new Check(Level, prefix + Text) { Norm = Norm, Slack = Slack };
+        public Check With(string prefix) => new Check(Level, prefix + Text) { Norm = Norm, Slack = Slack, Over = Over, By = By };
         /// <summary>Stored with a connection that was built although a norm is not met.</summary>
         public const string ForceKey = "force";
         /// <summary>The first check that stops the building; null: it can be built. Forced connections stop only at what cannot be built.</summary>
@@ -35,9 +35,13 @@ namespace Ook.Steel.Core
         public static Check Width(double free, bool forced, string text, string why = "the bolts need this width", bool slack = false)
         {
             if (free >= -1e-6) return new Check(Severity.Ok, text);
-            if (free >= -2.01) return new Check(Severity.Ok, Negate(text) + " (within 2 mm)") { Slack = slack };
-            return forced ? new Check(Severity.Info, Negate(text) + ": normal here, " + why) : Rule(false, Severity.Warning, text);
+            if (free >= -2.01) return new Check(Severity.Ok, Negate(text) + " (within 2 mm)") { Slack = slack, By = slack ? -free : 0 };
+            var no = forced ? new Check(Severity.Info, Negate(text) + ": normal here, " + why) : Rule(false, Severity.Warning, text); if (slack && !forced) { no.Over = true; no.By = -free; } return no;
         }
+        /// <summary>A part that stands over the edge of the column by more than the 2 mm.</summary>
+        public bool Over;
+        /// <summary>By how much it stands over, mm: the smaller, the better, while the sizes are searched.</summary>
+        public double By;
         public static string Negate(string text)
         {
             int i = text.IndexOfAny(new[] { '≥', '≤' });
