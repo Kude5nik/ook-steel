@@ -744,6 +744,7 @@ namespace Ook.Steel.Core
                 {
                     Begin(t);
                     if (old != null) using (Prof.Step("old removed")) { type.Restore(doc, old); DeleteParts(doc, old); doc.Regenerate(); }
+                    else ClearLost(doc, members);
                     object ctx; using (Prof.Step("analyze")) ctx = type.Analyze(doc, members);
                     var rec = new ConnectionRecord { Id = old?.Id ?? Guid.NewGuid().ToString("N"), Kind = type.Kind, Params = p, Members = members.Select(m => m.Id).ToList() };
                     if (old != null) rec.State = old.State; // keep original member state from the first build
@@ -943,6 +944,16 @@ namespace Ook.Steel.Core
             if (r.State != null && r.State.TryGetValue(WorkPlanesKey, out var wp) && !string.IsNullOrEmpty(wp))
                 foreach (var v in wp.Split(',')) if (long.TryParse(v, out var n)) { var id = Ids.Make(n); var e = doc.GetElement(id); if (e is ReferencePlane || Families.CutterFamily.Is(e)) ids.Add(id); }
             if (ids.Count > 0) doc.Delete(ids);
+            ConnectionStore.DropKeeper(doc, r);
+        }
+
+        /// <summary>Of an earlier connection between the same members every part was deleted by hand: the members get back what it took from them.</summary>
+        static void ClearLost(Document doc, IList<Element> members)
+        {
+            foreach (var r in ConnectionStore.Lost(doc).Where(r => r.Members[0] == members[0].Id && r.Members.Skip(1).Any(m => members.Any(x => x.Id == m)) && Registry.Types.ContainsKey(r.Kind)))
+            {
+                Registry.Types[r.Kind].Restore(doc, r); DeleteParts(doc, r); doc.Regenerate(); Log.Write("Rest of a connection deleted by hand cleared: " + r.Kind);
+            }
         }
 
         /// <summary>The connection of the selected element, or of one the user picks (any part, or a member with a single connection).</summary>
@@ -959,6 +970,7 @@ namespace Ook.Steel.Core
                 {
                     var list = ConnectionStore.ConnectionsOfMember(doc, e.Id);
                     if (list.Count == 1) id = list[0];
+                    else if (list.Count == 0 && ConnectionStore.Lost(doc).FirstOrDefault(r => r.Members.Contains(e.Id)) is ConnectionRecord lost) { AskLost(doc, new List<ConnectionRecord> { lost }); return null; }
                     else if (list.Count > 1) throw new OokException("This member has several connections. Select a plate, bolt or weld of the one to edit.");
                 }
             }

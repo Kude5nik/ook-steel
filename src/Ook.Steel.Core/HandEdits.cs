@@ -321,9 +321,9 @@ namespace Ook.Steel.Core
             catch (Exception ex) { Log.Write("Parts to their places: " + ex); }
         }
 
-        /// <summary>A plate was deleted by hand: its welds go with it (Pavel 2026-12-24). A weld belongs to it when it stands at the deleted plate and
-        /// no longer joins two parts.</summary>
-        internal static void DropLooseWelds(Document doc, ConnectionRecord rec)
+        /// <summary>A plate was deleted by hand: its welds (Pavel 2026-12-24) and bolts (2026-12-25) go with it. One belongs to it when it stands at the
+        /// deleted plate and no longer joins two parts: a bolt through three parts stays when one of them is deleted.</summary>
+        internal static void DropLoose(Document doc, ConnectionRecord rec)
         {
             if (!Read(rec, out _, out _, out var built)) return;
             double Size(Pose p) { var l = p.Values.Values.Where(v => v > U.Ft(20)).OrderByDescending(v => v).Take(2).ToList(); return l.Count == 0 ? U.Ft(200) : Math.Sqrt(l.Sum(v => v * v)); }
@@ -337,8 +337,15 @@ namespace Ook.Steel.Core
                 bool host = w.Host != null && left.Contains(w.Host.Id);
                 if (!host || Marks.Other(doc, w, left.Where(i => i != w.Host.Id).ToList()) == null) drop.Add(w.Id);
             }
+            int welds = drop.Count;
+            // a bolt cuts its hole in every part it passes: that tells what it joins
+            foreach (var b in rec.Parts.Select(doc.GetElement).OfType<FamilyInstance>().Where(e => Families.FamilyService.HoleBolts.Contains(e.Symbol.FamilyName)))
+            {
+                var o = b.GetTransform().Origin; if (!gone.Any(p => p.O.DistanceTo(o) < Size(p) + U.Ft(30))) continue;
+                if (InstanceVoidCutUtils.GetElementsBeingCut(b).Count(i => doc.GetElement(i) != null) < 2) drop.Add(b.Id);
+            }
             if (drop.Count == 0) return;
-            doc.Delete(drop); rec.Parts = rec.Parts.Where(id => !drop.Contains(id)).ToList(); Log.Write($"Hand edits: {drop.Count} weld(s) of deleted plates removed");
+            doc.Delete(drop); rec.Parts = rec.Parts.Where(id => !drop.Contains(id)).ToList(); Log.Write($"Hand edits: {welds} weld(s) and {drop.Count - welds} bolt(s) of deleted plates removed");
         }
         static bool WeldName(FamilySymbol s) => s.FamilyName.IndexOf("Weld", StringComparison.OrdinalIgnoreCase) >= 0 || s.FamilyName.IndexOf("Bolt", StringComparison.OrdinalIgnoreCase) >= 0;
 
@@ -347,7 +354,7 @@ namespace Ook.Steel.Core
         {
             if (!Read(rec, out _, out _, out var built)) return;
             rec.Parts = rec.Parts.Concat(Extra(doc, rec, built)).Distinct().Where(id => doc.GetElement(id) != null).ToList();
-            if (rec.Parts.All(rec.Members.Contains)) throw new OokException("Every part of this connection was deleted by hand. Undo with Ctrl+Z and use Delete connection.");
+            if (rec.Parts.All(rec.Members.Contains)) throw new NothingLeftException();
             foreach (var n in BoltHoles.Cut(doc, rec)) Log.Write("Hand edits: " + n);   // bolts that were added
             rec.Copies.Clear();
             rec.State[HandKey] = Diff(doc, rec).Serialize();

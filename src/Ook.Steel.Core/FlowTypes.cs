@@ -192,11 +192,44 @@ namespace Ook.Steel.Core
 
         static void Settled(Document doc, Node node, HandChoice choice)
         {
-            var (msg, failed) = SettleByHand(doc, node, choice);
+            string msg; List<string> failed;
+            try { (msg, failed) = SettleByHand(doc, node, choice); }
+            catch (NothingLeftException) { AskLost(doc, node.Recs.Where(r => HandEdits.Pending(doc, r)).ToList()); return; }
             if (failed.Count > 0) Msg.Info(msg + "\n\n" + Lang.T("Left unchanged") + ":\n" + string.Join("\n", failed.Take(30))); else Msg.Toast(msg + ". " + Lang.T("Undo: Ctrl+Z"));
         }
 
         internal enum HandChoice { All, New, Back }
+
+        /// <summary>No part is left after the changes made by hand: the members are still cut to length for the connection. Deletes it or builds it again.</summary>
+        static void AskLost(Document doc, List<ConnectionRecord> recs)
+        {
+            var td = new TaskDialog("Ook") { MainInstruction = Lang.T("Nothing is left of this connection."), CommonButtons = TaskDialogCommonButtons.Cancel };
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Delete the connection here"), Lang.T("The beam and the column get their length back. Other nodes of this type are not changed."));
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Put it back as it was"), Lang.T("The changes made by hand are removed."));
+            var a = td.Show();
+            if (a == TaskDialogResult.CommandLink1 || a == TaskDialogResult.CommandLink2) SettleLost(doc, recs, a == TaskDialogResult.CommandLink2);
+        }
+
+        /// <summary>Deletes connections that have lost their parts, or builds them again.</summary>
+        internal static void SettleLost(Document doc, List<ConnectionRecord> recs, bool back)
+        {
+            recs = recs.Where(r => Registry.Types.ContainsKey(r.Kind)).ToList(); if (recs.Count == 0) return;
+            using (var tg = new TransactionGroup(doc, back ? "Ook: connection put back" : "Ook: delete connection"))
+            {
+                tg.Start(); Batch = true; BatchNotes.Clear();
+                try
+                {
+                    foreach (var r in recs)
+                        if (back) Run(doc, Registry.Types[r.Kind], r.Members.Select(doc.GetElement).ToList(), new ParamSet(r.Params), r, Registry.Types[r.Kind].Title, HandMode.Accepted);
+                        else Remove(doc, Registry.Types[r.Kind], r);
+                }
+                finally { Batch = false; }
+                tg.Assimilate();
+            }
+            var notes = BatchNotes.Distinct().Select(n => Lang.T(n)).ToList(); BatchNotes.Clear(); if (Quiet) return;
+            string msg = Lang.T(back ? "The connection is put back" : "The connection is deleted") + ". " + Lang.T("Undo: Ctrl+Z");
+            if (notes.Count > 0) Msg.Info(msg + "\n\n" + string.Join("\n", notes)); else Msg.Toast(msg);
+        }
 
         /// <summary>Does it, as one undo step.</summary>
         internal static (string msg, List<string> failed) SettleByHand(Document doc, Node node, HandChoice choice)
@@ -214,7 +247,7 @@ namespace Ook.Steel.Core
                             foreach (var r in pend) Run(doc, Registry.Types[r.Kind], r.Members.Select(doc.GetElement).ToList(), new ParamSet(r.Params), r, Registry.Types[r.Kind].Title, HandMode.Accepted);
                         else
                         {
-                            using (var t = new Transaction(doc, "Ook: corrections")) { Begin(t); foreach (var r in pend) { HandEdits.DropLooseWelds(doc, r); HandEdits.Accept(doc, r); } Commit(t); }
+                            using (var t = new Transaction(doc, "Ook: corrections")) { Begin(t); foreach (var r in pend) { HandEdits.DropLoose(doc, r); HandEdits.Accept(doc, r); } Commit(t); }
                             foreach (var r in pend) NodeTypes.Touch(doc, r);
                             foreach (var o in follow)
                                 {
@@ -260,7 +293,10 @@ namespace Ook.Steel.Core
             var mark = new Highlight(uidoc);
             try
             {
-                foreach (var id in connections.ToList())
+                // connections without any part first: only "delete" and "put back" are offered for them
+                var wanted = connections.ToList(); var lost = ConnectionStore.Lost(doc).Where(r => wanted.Contains(r.Id)).ToList();
+                if (lost.Count > 0) { SettleLost(doc, lost, choice == HandChoice.Back); return Result.Succeeded; }
+                foreach (var id in wanted)
                 {
                     if (!(ConnectionStore.Load(doc, id) is ConnectionRecord rec)) continue;
                     var node = NodeTypes.Of(doc, rec); if (!seen.Add(node.Id == "" ? id : node.Id) || !node.Recs.Any(r => HandEdits.Pending(doc, r))) continue;

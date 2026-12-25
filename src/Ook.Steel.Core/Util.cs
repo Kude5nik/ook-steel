@@ -84,6 +84,9 @@ namespace Ook.Steel.Core
 
     public class OokException : Exception { public OokException(string m) : base(m) { } }
 
+    /// <summary>After the corrections made by hand no part of the connection is left.</summary>
+    public class NothingLeftException : OokException { public NothingLeftException() : base("Nothing is left of this connection.") { } }
+
     /// <summary>Members no connection type is made for yet (tube beams, a beam beside the column, a column leaning sideways): when nothing fits, one
     /// short notice is shown instead of the reasons of every type (Pavel 2026-12-25). The message stays on the greyed card and in the log.</summary>
     public class NotReadyException : OokException

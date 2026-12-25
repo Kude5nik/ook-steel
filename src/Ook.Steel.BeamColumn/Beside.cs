@@ -14,19 +14,6 @@ namespace Ook.Steel.BeamColumn
         const string Cat = "BeamColumn.";
         static string Short(string kind) => kind.StartsWith(Cat, StringComparison.Ordinal) ? kind.Substring(Cat.Length) : kind;
 
-        /// <summary>The subtype for several beams made of the same joints; null when there is none.</summary>
-        static string ForMany(string kind)
-        {
-            switch (Short(kind))
-            {
-                case "ExtendedEndPlate": return Cat + "TwoSidedExtended";
-                case "EndPlateWeb": return Cat + "TwoSidedWebEndPlates";
-                case "TubeExternalDiaphragms": case "TubeThroughDiaphragms": case "TubeStubSplice":
-                case "RoundExternalRing": case "RoundThroughDiaphragms": case "RoundStubSplice": return kind + "Multi";
-                default: return null;
-            }
-        }
-
         /// <summary>Joints between the column flanges: the beam runs up to the web.</summary>
         static readonly HashSet<string> Web = new HashSet<string> { "EndPlateWeb", "EndPlateFullWeb", "SeatWeb", "SeatAnglesWeb", "AngleCleatsWeb", "TwoSidedWebEndPlates" };
         internal static bool AtWeb(string kind) => Web.Contains(Short(kind));

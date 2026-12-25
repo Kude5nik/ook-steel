@@ -99,7 +99,7 @@ namespace Ook.Steel.Core.Storage
         {
             var sc = GetSchema(); int spare = 0; if (doc.Equals(_doc)) _dirty.UnionWith(r.Parts);
             var parts = r.Parts.Distinct().Where(id => doc.GetElement(id) != null).ToList();
-            r.State[IdsKey] = Join(parts);
+            r.State[IdsKey] = Join(parts); Keep(doc, r);
             foreach (var id in parts)
             {
                 var e = doc.GetElement(id);
@@ -118,8 +118,66 @@ namespace Ook.Steel.Core.Storage
             }
         }
 
+        // ---- the record outside of the parts: it stays when the last part is deleted by hand (Pavel 2026-12-25) ----
+        /// <summary>Its own schema: builds before v128 do not see it and take nothing for a part.</summary>
+        static readonly Guid KeepGuid = new Guid("0f3b7a52-6d1e-4b3c-8a47-5c9e21d6b8f0");
+        /// <summary>State key: the element (DataStorage) that holds the record.</summary>
+        const string KeepKey = "keep";
+
+        static Schema KeepSchema()
+        {
+            var s = Schema.Lookup(KeepGuid); if (s != null) return s;
+            var b = new SchemaBuilder(KeepGuid); b.SetSchemaName("OokSteelRecord");
+            b.SetReadAccessLevel(AccessLevel.Public); b.SetWriteAccessLevel(AccessLevel.Public); b.SetDocumentation("Ook steel connection data, kept when its parts are deleted");
+            foreach (var f in new[] { FId, FKind, FParams, FState, FMembers }) b.AddSimpleField(f, typeof(string));
+            return b.Finish();
+        }
+
+        /// <summary>The keeper of this connection; null when it has none (built before v128) or when the state was copied from another one.</summary>
+        static DataStorage KeeperOf(Document doc, ConnectionRecord r)
+        {
+            var sc = Schema.Lookup(KeepGuid); if (sc == null || !long.TryParse(r.State.S(KeepKey), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) return null;
+            if (!(doc.GetElement(Ids.Make(n)) is DataStorage ds)) return null;
+            var ent = ds.GetEntity(sc); return ent.IsValid() && ent.Get<string>(FId) == r.Id ? ds : null;
+        }
+
+        static void Keep(Document doc, ConnectionRecord r)
+        {
+            var ds = KeeperOf(doc, r) ?? DataStorage.Create(doc); r.State[KeepKey] = Ids.Value(ds.Id).ToString(CultureInfo.InvariantCulture);
+            var ent = new Entity(KeepSchema()); ent.Set(FId, r.Id); ent.Set(FKind, r.Kind);
+            ent.Set(FParams, r.Params.Serialize()); ent.Set(FState, r.State.Serialize()); ent.Set(FMembers, Join(r.Members)); ds.SetEntity(ent);
+        }
+
+        /// <summary>The connection is taken away by the plugin: its record goes too (inside the transaction).</summary>
+        internal static void DropKeeper(Document doc, ConnectionRecord r) { if (KeeperOf(doc, r) is DataStorage ds) doc.Delete(ds.Id); }
+
+        static IEnumerable<(string id, Entity ent)> Keepers(Document doc)
+        {
+            var sc = Schema.Lookup(KeepGuid); if (sc == null) yield break;
+            foreach (var e in new FilteredElementCollector(doc).OfClass(typeof(DataStorage)).WherePasses(new ExtensibleStorageFilter(KeepGuid)).ToList())
+            {
+                var ent = e.GetEntity(sc); if (ent.IsValid()) yield return (ent.Get<string>(FId), ent);
+            }
+        }
+
+        static ConnectionRecord FromKeeper(string id, Entity ent) => new ConnectionRecord { Id = id, Kind = ent.Get<string>(FKind), Params = ParamSet.Parse(ent.Get<string>(FParams)),
+            State = ParamSet.Parse(ent.Get<string>(FState)), Members = Split(ent.Get<string>(FMembers)), FromSpare = true };
+
+        /// <summary>Connections of which every part was deleted by hand while the members are still there, cut to length for them.</summary>
+        internal static List<ConnectionRecord> Lost(Document doc)
+        {
+            var res = new List<ConnectionRecord>(); var kept = Keepers(doc).ToList(); if (kept.Count == 0) return res;
+            var sc = Schema.Lookup(SchemaGuid); var have = sc == null ? new HashSet<string>() : new HashSet<string>(Marks(doc, sc).Select(m => m.mark.Id));
+            foreach (var (id, ent) in kept.Where(k => !have.Contains(k.id)))
+            {
+                var r = FromKeeper(id, ent); if (r.Members.Count > 0 && r.Members.All(m => doc.GetElement(m) != null)) res.Add(r);
+            }
+            return res;
+        }
+
         static void Update(Document doc, ConnectionRecord r, string field, string value)
         {
+            if (KeeperOf(doc, r) is DataStorage ds) { var k = ds.GetEntity(Schema.Lookup(KeepGuid)); k.Set(field, value); ds.SetEntity(k); }
             var sc = Schema.Lookup(SchemaGuid); if (sc == null) return;
             if (doc.Equals(_doc)) _dirty.UnionWith(r.Parts);
             foreach (var id in r.Parts)
@@ -204,6 +262,7 @@ namespace Ook.Steel.Core.Storage
                 l.Add(part);
                 if (Carries(mark.Role)) heads[id].Add((part, mark.Role == "main", mark));
             }
+            Dictionary<string, Entity> kept = null;
             foreach (var kv in heads)
             {
                 // the original among copies: its own id is in its list. No list (older connections, ids changed by worksharing): every part belongs to it
@@ -214,6 +273,12 @@ namespace Ook.Steel.Core.Storage
                     if (best != null && !original) continue;
                     best = new ConnectionRecord { Id = kv.Key, Kind = mark.Kind, Params = ParamSet.Parse(mark.Params), State = state, Members = Split(mark.Members), FromSpare = !main };
                     if (original) { ids = own; break; }
+                }
+                if (ids == null)
+                {
+                    // the parts with the record were deleted by hand, others are left
+                    if (kept == null) { kept = new Dictionary<string, Entity>(); foreach (var (k, ent) in Keepers(doc)) kept[k] = ent; }
+                    if (kept.TryGetValue(kv.Key, out var own)) { best = FromKeeper(kv.Key, own); ids = Split(best.State.S(IdsKey)); }
                 }
                 if (best == null) continue;
                 var all = parts[kv.Key];
