@@ -542,6 +542,13 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 - New developer commands: `JointTest [codes]` (contacts without weld or bolt), `NamesTest`, `Gallery` options `lean=`, `round`, `types=`, `notice`; `SelfTestPairs` groups `size*`, `edge*` and options `slope=`, `cols=`, `beams=`, `until=10:36`.
 - A command file that waits for minutes with "Revit is busy": Revit shows its own window "Project Not Saved Recently". Press Cancel.
 
+### v127, size combinations in Revit 2027 (25 Dec, ended 10:40 Kyiv)
+
+- About 760 nodes built with beams 100 to 600 on I, square and round columns, level and rising 20°, middle and top, 2 to 4 beams.
+- Real faults found and fixed: wrench room in R4, R4w and in P7 on slopes, T types across the web, no weld between haunch flange and beam in tube nodes with several beams. Rechecked with the installed DLL: 13 nodes, 0 bad.
+- The other overlaps: the toe weld of the haunch flange (designed, tolerance only) and the round tube 152x5 whose family has its own head plate switched on.
+- Left out to end in time: edge sizes with beams falling 20°, beams 400 on all columns, beams 200 on tubes. Never run: slanted square tube, v127 in Revit 2022.
+
 ## v126 (2026-12-24, same thread): run in Revit 2027, installed for 2022–2027 on 25 Dec 01:29, not published
 17 points of Pavel, approved together 24 Dec 20:41 Kyiv.
 - **Flow**: a beam at the joint of two stacked columns goes to the column of its storey (`Pairs`); a second node over an existing one asks first: edit, one more, cancel (`Flow.AskConnected`); mass placement, templates and "all the same" have a progress window with Stop; equal reasons "does not fit" are one line.
@@ -622,10 +629,3 @@ Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:4
   5. One Regenerate per bolt and up to four per plate (`Place`).
   6. OokSteel.log is never cut (18 MB on HOME-PC).
 - Proposal: nodes copied with Revit together with their members (Copy, Array) are taken over as real connections.
-
-### v127, size combinations in Revit 2027 (25 Dec, ended 10:40 Kyiv)
-
-- About 760 nodes built with beams 100 to 600 on I, square and round columns, level and rising 20°, middle and top, 2 to 4 beams.
-- Real faults found and fixed: wrench room in R4, R4w and in P7 on slopes, T types across the web, no weld between haunch flange and beam in tube nodes with several beams. Rechecked with the installed DLL: 13 nodes, 0 bad.
-- The other overlaps: the toe weld of the haunch flange (designed, tolerance only) and the round tube 152x5 whose family has its own head plate switched on.
-- Left out to end in time: edge sizes with beams falling 20°, beams 400 on all columns, beams 200 on tubes. Never run: slanted square tube, v127 in Revit 2022.
