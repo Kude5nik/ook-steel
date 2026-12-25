@@ -92,6 +92,9 @@ namespace Ook.Steel.Core
         HashSet<string> _known;
         int Bad(List<Check> l) => l.Sum(c => _known != null && _known.Contains(Rule(c)) ? 0 : c.Level == Severity.Error ? 1000 : c.Level == Severity.Warning ? 1 : 0);
 
+        /// <summary>The usual values for these members: Fix also tries to put a changed value back.</summary>
+        public Func<ParamSet> Usual;
+
         /// <summary>"Fix" next to a failed check (Pavel 2026-12-25: it found too little, a leg typed as 20 where 9.6 is allowed was called impossible):
         /// up to three sets of sizes with which this check passes and nothing new fails, the smallest change first. Three ways are searched: small steps
         /// from the present sizes, every value of every single field, and every bolt size with every plate thickness, its distances following the bolt.
@@ -118,6 +121,7 @@ namespace Ook.Steel.Core
                     if (s.Bad == 0) good.Add(s); else if (!l.Any(c => c.Level >= Severity.Warning && Rule(c) == rule)) near.Add(s);
                 }
                 foreach (var free in new[] { auto, keys }) Try(Tune(now, free, 600));
+                if (Usual?.Invoke() is ParamSet usual) foreach (var f in all.Where(f => usual.ContainsKey(f.Key))) Try(Put(now, f, usual[f.Key], keys));
                 // a plate that grows stays centred, or keeps its place: the one that fits between the flanges counts
                 foreach (var f in all) foreach (var v in Values(f, now, text)) { Try(Put(now, f, v, keys)); Try(new ParamSet(now) { [f.Key] = v }); }
                 var bolts = all.Where(IsBolt).ToList(); var plates = all.Where(IsThickness).ToList();

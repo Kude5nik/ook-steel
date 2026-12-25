@@ -188,12 +188,13 @@ namespace Ook.Steel.Core
                                         var had = new HashSet<string>(ConnectionStore.All(doc).Select(r => r.Id)); List<ConnectionRecord> Mine() => ConnectionStore.All(doc).Where(r => !had.Contains(r.Id)).ToList();
                                         int failed; using (NodeTypes.Hold(doc)) failed = Flow.BuildEach(doc, todo, code).failed;
                                         if (failed > 0) continue;
-                                        Say(code + " is one node", Mine().Select(r => r.Params.S(NodeTypes.TypeKey)).Distinct().SequenceEqual(new[] { code + "-1" }) && NodeTypes.Of(doc, Mine()[0]).Recs.Count == todo.Count, string.Join(", ", Mine().Select(Name)));
+                                        var given = Mine().Select(r => r.Params.S(NodeTypes.TypeKey)).Distinct().ToList();   // the model may have types of this code already
+                                        Say(code + " is one node", given.Count == 1 && given[0].StartsWith(code + "-", StringComparison.Ordinal) && NodeTypes.Of(doc, Mine()[0]).Recs.Count == todo.Count, string.Join(", ", Mine().Select(Name)));
                                         Say(code + " untouched is not changed by hand", !Mine().Any(r => HandEdits.Pending(doc, r)), string.Join(" / ", Mine().Select(r => HandEdits.Diff(doc, r)?.Serialize())));
-                                        Manager.RemoveRecords(doc, Mine()); var ready = NodeTypes.Suitable(doc, sets.Select(m => (IList<Element>)m.Select(e => doc.GetElement(e.Id)).ToList()).ToList()).FirstOrDefault(r => r.Type.Name == code + "-1");
+                                        Manager.RemoveRecords(doc, Mine()); var ready = NodeTypes.Suitable(doc, sets.Select(m => (IList<Element>)m.Select(e => doc.GetElement(e.Id)).ToList()).ToList()).FirstOrDefault(r => r.Type.Name == given[0]);
                                         if (ready == null) { Say(code + " is offered again", false); return; }
                                         using (NodeTypes.Hold(doc)) Flow.BuildReady(doc, ready.Type, ready.Places[0].rot, ready.Places[0].members);
-                                        Say(code + " placed as a type", Mine().Count == todo.Count && Mine().All(r => Name(r) == code + "-1"), string.Join(", ", Mine().Select(Name))); return;
+                                        Say(code + " placed as a type", Mine().Count == todo.Count && Mine().All(r => Name(r) == given[0]), string.Join(", ", Mine().Select(Name))); return;
                                     }
                                     finally { tg.RollBack(); Flow.Warnings.Clear(); }
                                 }

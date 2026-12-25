@@ -346,7 +346,7 @@ namespace Ook.Steel.Core.UI
         public ParamWindow(IConnectionType type, List<FieldDef> fields, ParamSet initial, Func<ParamSet, List<Check>> evaluate, bool edit, TemplateHost host = null, int places = 0, string templateNote = null, int same = 0, bool replacing = false, object ctx = null, bool back = false)
         {
             _fields = fields; _evaluate = evaluate; _host = host; Values = new ParamSet(initial); _mass = places > 0; _edit = edit; _tplEdit = templateNote != null;
-            _size = new AutoSize(fields, evaluate); _rigid = Registry.IsRigid(type);
+            _size = new AutoSize(fields, evaluate) { Usual = () => _host.Defaults() }; _rigid = Registry.IsRigid(type);
             _limiting.Tick += (s, e) => { _limiting.Stop(); ShowLimits(); };
             Closed += (s, e) => _limiting.Stop();
             Look.OwnByRevit(this);
