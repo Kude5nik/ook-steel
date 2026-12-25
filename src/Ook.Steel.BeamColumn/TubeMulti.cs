@@ -621,7 +621,7 @@ namespace Ook.Steel.BeamColumn
             }
             for (int i = 1; i < lv.Count; i++)
                 L.Add(Check.Rule(lv[i].lvl - lv[i - 1].lvl >= dH - 1e-6, Severity.Error, $"Distance between bottom diaphragms {U.F(lv[i].lvl - lv[i - 1].lvl)} ≥ {U.F(dH)}"));
-            if (p.B("welds")) Detailing.FilletWeld(L, "Haunch web weld", HaunchLeg(p), tw, t.C.Min(c => c.tfBot), 100);
+            if (p.B("welds")) Detailing.FilletWeld(L, "Haunch web weld", HaunchLeg(p), tw, Math.Min(tf, t.C.Min(c => c.tfBot)), 100);
             L.Add(new Check(Severity.Info, "Beams of different depth: tops at one level, one top diaphragm; a shallower beam gets a haunch down to the lowest bottom diaphragm (shop welded" + (Stub ? " to the stub" : " to the beam") + "), or with a large difference a bottom diaphragm of its own"));
             p["info_haunch"] = string.Join("\n", info);
         }
@@ -857,6 +857,7 @@ namespace Ook.Steel.BeamColumn
             // haunch flange to the diaphragm edge (outer side), web to the beam (stub) flange along the beam, both sides
             if (c.Node.Bot != null) TubeDiaphragm.FlangeToDiaphragm(doc, c, c.Node.Bot, yD, -Up, pr, fl, fh, root, tfv, site, rec, notes);
             int kw = HaunchLeg(p);
+            if (web != null && fla != null) HaunchedEndPlate.WebToFlange(doc, web, C, B, Nx, Uv, tw / 2, kw * hw / Lh + 1, kw, false, rec, notes);
             foreach (var sd in new[] { -1, 1 })
             {
                 var face = Uv * U.Ft(sd * tw / 2);

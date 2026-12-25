@@ -115,7 +115,7 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(p.D("bb") >= low - 1e-6, Severity.Error, $"Lowest bolts clear the bottom flange and the bolts to the cap plate: {U.F(p.D("bb"))} ≥ {U.F(low)}"));
             L.Add(Check.Rule(p.D("bt") >= high - 1e-6, Severity.Error, $"Upper bolts clear the top flange: {U.F(p.D("bt"))} ≥ {U.F(high)}"));
             double sLow = SocketLow(t, d, dm, tj) - 1, sHigh = SocketHigh(t, d, dm, tj) - 1;
-            if (t.S.Any(s => !s.Flat)) L.Add(Check.Rule(p.D("bb") >= sLow - 1e-6 && p.D("bt") >= sHigh - 1e-6, Severity.Warning, $"Room for the socket wrench beside the beam flanges: below {U.F(p.D("bb"))} ≥ {U.F(sLow)}, above {U.F(p.D("bt"))} ≥ {U.F(sHigh)}"));
+            if (t.S.Any(s => !s.Flat)) L.Add(Check.Rule(p.D("bb") >= sLow - 1e-6 && p.D("bt") >= sHigh - 1e-6, Severity.Warning, $"Room for the socket wrench beside the beam flanges (below / above): {U.F(p.D("bb"))} ≥ {U.F(sLow)} / {U.F(p.D("bt"))} ≥ {U.F(sHigh)}"));
             L.Add(Check.Rule(rows[1] - rows[0] >= 2.2 * d0 - 1e-6, Severity.Error, $"Lowest row to the upper rows {U.F(rows[1] - rows[0])} ≥ 2.2·d0 = {U.F(2.2 * d0)}"));
             double inner = Inner(t, p) - tj - kj;
             L.Add(Check.Rule(inner >= nut - 1e-6, Severity.Error, $"Bolts to the cap plate clear the end plate{(kj > 0 ? " and its weld" : "")}: {U.F(inner)} ≥ {U.F(nut)}"));

@@ -140,7 +140,7 @@ namespace Ook.Steel.BeamColumn
             double above = zC - tfH - ColumnEnd(c0);
             L.Add(Check.Rule(above >= (welds ? p.D("kfw") : 0), Severity.Warning, $"Haunch flange above the column end: {U.F(above)} ≥ {U.F(welds ? p.D("kfw") : 0)} (smaller haunch depth)"));
             if (welds)
-                Detailing.FilletWeld(L, "Haunch web weld", p.D("kfw"), twH, Math.Min(tp, c.tfBot), hH);
+                Detailing.FilletWeld(L, "Haunch web weld", p.D("kfw"), twH, Math.Min(Math.Min(tp, tfH), c.tfBot), hH);
             if (welds)
             {
                 var (g, t) = Seam(tanA, tfH);
@@ -152,6 +152,18 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>The wedge between the end plate and the square end of the haunch flange: its largest width and its height on the plate, mm.</summary>
         static (double g, double t) Seam(double tanA, double tf) { double a = Math.Atan(Math.Max(0, tanA)); return (tf * Math.Sin(a), tf * Math.Cos(a)); }
+
+        /// <summary>Haunch web to haunch flange (Pavel 2026-12-25): fillet welds on both sides of the web along the slope from C, the deep end, to B under the
+        /// beam. along: the beam underside from C toward B; from: clear length at C, mm. At B it ends where the weld under the beam would run into it.</summary>
+        internal static void WebToFlange(Document doc, Element web, XYZ C, XYZ B, XYZ along, XYZ uv, double half, double from, int leg, bool site, ConnectionRecord rec, List<string> notes)
+        {
+            var d = (B - C).Normalize(); var n = uv.CrossProduct(d).Normalize(); if (n.DotProduct(along) > 0) n = -n;     // into the web: away from the flange, back toward the column
+            double cos = d.DotProduct(along.Normalize()), sin = Math.Sqrt(Math.Max(1e-6, 1 - cos * cos)), len = U.Mm((B - C).GetLength()) - from - leg * (1 + cos) / sin - 1;
+            if (len < 10) return;
+            foreach (int s in new[] { -1, 1 })
+                try { rec.Parts.Add(Place.Weld(doc, web, C + d * U.Ft(from) + uv * U.Ft(s * half), d, uv * s, n, len, leg, site).Id); }
+                catch (Exception ex) { Log.Write("Haunch web to flange weld: " + ex.Message); notes.Add(ex.Message); }
+        }
 
         protected override void BuildExtra(Document doc, BeamColumnCtx c, BeamColumnCtx c0, ParamSet p, ConnectionRecord rec, FamilyInstance plate, List<string> notes)
         {
@@ -199,6 +211,7 @@ namespace Ook.Steel.BeamColumn
                     Weld(web, A + face, Ub, Uv * s, Vd, Lb - kfw * (Lb - uC) / Math.Max(1, vC) - 1, kfw);
                 }
             }
+            if (welds) WebToFlange(doc, web, C, B, Ub, Uv, twH / 2, kfw * (1 + Math.Sin(Math.Atan(tanA))) / Math.Cos(Math.Atan(tanA)) + 1, kfw, site, rec, notes);
             if (welds)
                 try
                 {

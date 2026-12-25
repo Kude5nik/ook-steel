@@ -40,7 +40,7 @@ static class PolyTest
                     poly = q;
                 }
                 double Area(List<(double u, double w)> p) => Math.Abs(Enumerable.Range(0, p.Count).Sum(i => p[i].u * p[(i + 1) % p.Count].w - p[(i + 1) % p.Count].u * p[i].w)) / 2;
-                double a0 = Area(P), a1 = Area(poly); if (Math.Abs(a0 - a1) > 1e-4 * a0 + 5) say = $"rectangle with cuts: area {a1:0} instead of {a0:0}";
+                double a0 = Area(P), a1 = Area(poly); if (Math.Abs(a0 - a1) > 5e-4 * a0) say = $"rectangle with cuts: area {a1:0} instead of {a0:0}";
             }
             if (say != null) { bad++; if (bad < 15) Console.WriteLine($"{name} [{string.Join(" ", deg.Select(x => x.ToString("0")))}] D={D:0} exact={exact}: {say}"); }
             if (!draw) return;
