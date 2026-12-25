@@ -109,9 +109,10 @@ namespace Ook.Steel.BeamColumn
         /// <summary>K6 (Pavel 2026-12-24): a fin plate for every beam round a tube, one step for all.</summary>
         static CommonPlan OnTube(Document doc, IList<IList<Element>> sets, IList<Dictionary<IConnectionType, object>> ctxs, BeamColumnCtx[] side)
         {
-            var c0 = side[0]; var v = new CommonView { Tube = true, Round = c0.Round, Yaws = side.Select(c => Math.Atan2(-c.Oh.Y, -c.Oh.X) * 180 / Math.PI).ToArray() };
+            var c0 = side[0]; var v = new CommonView { Tube = true, Round = c0.Round, Yaws = side.Select(c => Math.Atan2(-c.Oh.Y, -c.Oh.X) * 180 / Math.PI).ToArray(), Slopes = side.Select(c => c.SlopeDeg < 0.5 ? 0 : -c.O.DotProduct(c.Up) > 0 ? c.SlopeDeg : -c.SlopeDeg).ToArray(), Top = Capped.AtTop(side) };
             var plan = new CommonPlan { Node = K6, View = v }; var t = T(c0.Round ? "FinPlate" : "FinPlateTube");
-            for (int i = 0; i < side.Length; i++)
+            // the highest beam first: its connection gets the cap plate
+            foreach (int i in Enumerable.Range(0, side.Length).OrderByDescending(k => Math.Round(Between.Z(side[k], side[k].Pc) + side[k].yTop)))
             {
                 if (ctxs[i].ContainsKey(t)) plan.Add(i, t);
                 else if (plan.Why == null) plan.Why = $"{Registry.Code(t.Kind)} does not suit beam {Ids.Value(sets[i][1].Id)}: {Why(doc, t, sets[i])}";
@@ -179,7 +180,7 @@ namespace Ook.Steel.BeamColumn
             var w = side[web[0]]; v.Channel = w.Channel; v.Falls = w.SlopeDeg < 0.5 ? 0 : w.O.DotProduct(w.Up) > 0 ? 1 : -1; double Top(BeamColumnCtx c) => Between.Z(c, c.Pc) + c.yTop;
             var ms = main.Select(i => side[i]).ToList(); if (ms.Count == 0) return v;
             v.Lower = Top(w) < ms.Max(Top) - 30;
-            var t = CapCtx.Of(ms[0]); v.Top = t.Top < U.Mm((ms[0].Pc - t.Cx).DotProduct(t.Up)) + ms[0].yTop + 100;
+            v.Top = Capped.AtTop(ms);
             var rise = ms.Select(c => c.SlopeDeg < 0.5 ? 0 : -c.O.DotProduct(c.Up) > 0 ? 1 : -1).ToList();
             v.Roof = rise.All(r => r == 0) ? 0 : rise.Count == 2 && rise[0] * rise[1] < 0 ? 2 : rise.Count == 1 ? 2 : rise.All(r => r < 0) ? 1 : 0;
             return v;

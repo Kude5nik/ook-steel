@@ -114,7 +114,7 @@ namespace Ook.Steel.BeamColumn
             double tf = Math.Max(c.tfTop, c.tfBot);
             p["fbolt"] = "M" + d; p.Set("fg", g); p.Set("frows", c.hb >= 500 ? 4 : c.hb >= 300 ? 3 : 2);
             p.Set("fp", Detailing.DefaultPitch(d, Math.Min(c.tfTop, c.tfBot))); p.Set("feb", Detailing.DefaultEdge(d, Math.Min(c.tfTop, c.tfBot))); p.Set("fe1", Detailing.DefaultEdge(d));
-            p["ft"] = U.F(Thick(tf + 2)); p.Set("fB", Web ? BetweenFlanges(c) : Math.Round(bf, 1));
+            p["ft"] = U.F(Thick(tf + 2)); p.Set("fB", Web ? BetweenFlanges(c) : Math.Max(Math.Round(bf, 1), WeldedPl ? 0 : U.Ceil5(g + 2 * Detailing.Cut * Detailing.D0(d))));
             // to the column web the beam ends outside the column flanges, like P1w: all bolts can be tightened (Pavel's 250 mm plate, 2026-12-23;
             // before: 10 mm, and the plugin itself moved it to about 120 only sometimes)
             p.Set("kfp", Detailing.DefaultLeg(Thick(tf + 2), c.ColFaceTf));
@@ -131,7 +131,7 @@ namespace Ook.Steel.BeamColumn
             {
                 // the taper is no more than about 1:2 on each side over a plate of the usual length
                 double face = 2 * Math.Min(c.ColAMax - Middle(c), Middle(c) - c.ColAMin) - 2 * (p.D("kfp") + 3);
-                p.Set("wide", false); p.Set("fBc", Math.Max(Math.Round(bf, 1), Math.Floor(Math.Min(face, 1.5 * bf) / 5) * 5));
+                p.Set("wide", false); p.Set("fBc", Math.Max(Math.Max(Math.Round(bf, 1), p.D("fB")), Math.Floor(Math.Min(face, 1.5 * bf) / 5) * 5));
             }
             p.Set("stiff", !TubeCol && c.Near?.NoStiff != true); p["tst"] = U.F(Thick(tf)); p.Set("stiffBy", c.Near?.StiffBy == true); if (!TubeCol && c.Near?.Ribs != null) p[RibPlan.Key] = c.Near.Ribs;
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
@@ -251,7 +251,7 @@ namespace Ook.Steel.BeamColumn
             if (n >= 2) Detailing.Pitch(L, "Pitch along the beam", fp, d, false, Math.Min(ft, tf));
             Detailing.ClearOfRoot(L, "Beam web", g / 2 - c.tw / 2 - c.r, d, nut);
             if (Web) { fB = BetweenFlanges(c); p.Set("fB", fB); }
-            else L.Add(Check.Rule(fB <= bf + 1e-6, Severity.Warning, $"Flange plate width {U.F(fB)} ≤ beam flange width {U.F(bf)}"));
+            else L.Add(Check.Width(bf - fB, fB <= U.Ceil5(g + 2 * Detailing.Cut * Detailing.D0(d)) + 1e-6, $"Flange plate width {U.F(fB)} ≤ beam flange width {U.F(bf)}"));
             L.Add(Check.Rule(ft >= tf - 1e-6, Severity.Warning, $"Flange plate t = {U.F(ft)} ≥ beam flange t = {U.F(tf)}"));
             double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA), pc = c.BeamLineOnColA + sgn * webC;
             double m = p.B("welds") ? kfp : 0;

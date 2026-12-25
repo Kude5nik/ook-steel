@@ -28,6 +28,14 @@ namespace Ook.Steel.Core
         /// <summary>A rule written as the requirement ("a ≥ b"). When it fails, the first comparison sign is turned round
         /// so the text states what was found: "Not met: a &lt; b".</summary>
         public static Check Rule(bool ok, Severity failLevel, string text) => new Check(ok ? Severity.Ok : failLevel, ok ? text : "Not met: " + Negate(text));
+        /// <summary>A width that is a matter of good looks and practice (free ≥ 0: met). Up to 2 mm short is met too: rolled sections differ by that much (a beam
+        /// 200 wide on a column 199 wide). forced: the bolts need this width whatever the sizes are, a note and no warning (Pavel 2026-12-25).</summary>
+        public static Check Width(double free, bool forced, string text, string why = "the bolts need this width")
+        {
+            if (free >= -1e-6) return new Check(Severity.Ok, text);
+            if (free >= -2.01) return new Check(Severity.Ok, Negate(text) + " (within 2 mm)");
+            return forced ? new Check(Severity.Info, Negate(text) + ": normal here, " + why) : Rule(false, Severity.Warning, text);
+        }
         public static string Negate(string text)
         {
             int i = text.IndexOfAny(new[] { '≥', '≤' });

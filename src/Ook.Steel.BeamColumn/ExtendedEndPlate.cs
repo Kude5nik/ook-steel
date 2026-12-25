@@ -346,7 +346,7 @@ namespace Ook.Steel.BeamColumn
             double inner = g / 2 - c.tw / 2 - Math.Max(kfWb, c.r);
             L.Add(Check.Rule(inner >= nut + 2 - 1e-6, Severity.Warning, $"Inner nuts clear the beam web{(welds ? " weld" : "")} and root radius: {U.F(inner)} ≥ {U.F(nut + 2)}"));
             double bfMin = 2 * Math.Min(HalfL(c), HalfR(c));
-            L.Add(Check.Rule(B >= bfMin - 1e-6, Severity.Warning, $"Plate width {U.F(B)} ≥ beam flange width {U.F(bfMin)} (flange welded over its full width)"));
+            L.Add(Check.Width(B - bfMin, false, $"Plate width {U.F(B)} ≥ beam flange width {U.F(bfMin)} (flange welded over its full width)"));
 
             // column side
             if (BoltsToColumn)

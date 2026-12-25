@@ -38,7 +38,8 @@ namespace Ook.Steel.BeamColumn
             var v = new IsoView(); string node = kind.Substring(kind.IndexOf('.') + 1);
             MemberKind Col(BeamColumnCtx c) => c.Round ? MemberKind.ColumnRoundTube : c.Box ? MemberKind.ColumnSquareTube : MemberKind.ColumnI;
             double Rise(BeamColumnCtx c) => many ? 0 : -c.O.DotProduct(c.Up) > 0 ? c.SlopeDeg : -c.SlopeDeg;   // + = up from the column
-            var side = ctx as BeamColumnCtx ?? (ctx as TwoSidedCtx)?.C1 ?? (ctx as TubeMultiCtx)?.C[0];
+            var side = ctx as BeamColumnCtx ?? (ctx as TwoSidedCtx)?.C1 ?? (ctx as TubeMultiCtx)?.C.OrderByDescending(c => Between.Z(c, c.Pc) + c.yTop).First();   // the highest beam decides on the column top
+            if (ctx is TwoSidedCtx pair && Between.Z(pair.C2, pair.C2.Pc) + pair.C2.yTop > Between.Z(pair.C1, pair.C1.Pc) + pair.C1.yTop + 5) side = pair.C2;
             if (side != null && !node.StartsWith("Cap", System.StringComparison.Ordinal))
                 try { (v.Top, v.Level, v.Far) = Capped.Ends(side, IsoCards.HasCap(node)); }
                 catch (OokException) { }   // the card is only a picture: a column that cannot be read shows running on

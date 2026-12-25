@@ -689,6 +689,7 @@ namespace Ook.Steel.BeamColumn
         public static void OnColumnFace(List<Check> L, BeamColumnCtx c, bool web, string what, double lo, double hi, bool bolted = false)
         {
             double room = Math.Min(lo - c.ColAMin, c.ColAMax - hi);
+            if (bolted && !web) { L.Add(Check.Width(room, false, $"{what} within the column flange width {U.F(c.ColAMax - c.ColAMin)}: free edge {U.F(room)} ≥ 0")); return; }
             L.Add(Check.Rule(room >= -1e-6, bolted && !web ? Severity.Warning : Severity.Error, web
                 ? $"{what} on the flat part of the column web (clear of root radii): free {U.F(room)} ≥ 0"
                 : $"{what} within the column flange width {U.F(c.ColAMax - c.ColAMin)}: free edge {U.F(room)} ≥ 0"));

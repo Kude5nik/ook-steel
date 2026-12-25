@@ -127,7 +127,7 @@ namespace Ook.Steel.BeamColumn
             Detailing.EdgeMin(L, "Bolt to beam end", ws - gap, d);
             if (top) Detailing.EdgeMin(L, "Top angle bolt to beam end", wt - gap, d);
             Detailing.EdgeMin(L, "Bolt to angle end", (Ls - Math.Max(g, gc)) / 2, d);
-            L.Add(Check.Rule(Ls <= bf + 2 * 20 + 1e-6, Severity.Warning, $"Angle length {U.F(Ls)} ≤ beam flange {U.F(bf)} + 40"));
+            L.Add(Check.Width(bf + 40 - Ls, Ls <= U.Ceil5(Math.Max(g, gc) + 2 * Detailing.Cut * Detailing.D0(d)) + 1e-6, $"Angle length {U.F(Ls)} ≤ beam flange {U.F(bf)} + 40"));
             // seat angle
             AngleRules.LegBolt(L, "Seat angle, leg under the beam", sa.B, ws, sa, d, nut);
             L.Add(Check.Rule(sa.B - gap >= 60, Severity.Warning, $"Bearing length of the beam on the seat {U.F(sa.B - gap)} ≥ 60"));

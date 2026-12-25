@@ -48,9 +48,9 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Secondary beams: 1 they fall away from the column, -1 they rise.</summary>
         public int Falls;
         /// <summary>K6: a round or square tube with beams in these plan directions, degrees.</summary>
-        public bool Tube, Round; public double[] Yaws;
+        public bool Tube, Round; public double[] Yaws, Slopes;
         public CommonView On(bool joined) { var v = (CommonView)MemberwiseClone(); v.Ends = true; v.Joined = joined; return v; }
-        public override string ToString() => $"{Mains}{Seconds}{Top}{Channel}{Lower}{Roof}{Joined}{Ends}{Falls}" + (Tube ? $"{Round}{string.Join(",", (Yaws ?? new double[0]).Select(y => Math.Round(y)))}" : "");
+        public override string ToString() => $"{Mains}{Seconds}{Top}{Channel}{Lower}{Roof}{Joined}{Ends}{Falls}" + (Tube ? $"{Round}{string.Join(",", (Yaws ?? new double[0]).Select(y => Math.Round(y)))}{string.Join(",", (Slopes ?? new double[0]).Select(IsoView.Sign))}" : "");
     }
 
     /// <summary>Isometric cards of all beam-column subtypes (style and colours approved by Pavel 2026-12-23): one viewpoint, colours by part role.
@@ -162,7 +162,12 @@ namespace Ook.Steel.BeamColumn
         }
         /// <summary>The subtype can close the column with a cap plate.</summary>
         internal static bool HasCap(string kind) => EndOf(kind, false, MemberKind.ColumnI).end != ColumnEnd.Bare || Diaphragms(kind);
-        static void Lid(Iso s, MemberKind col, double z) { double o = (col == MemberKind.ColumnRoundTube ? R : Hc / 2) + 20; s.At().Plate(-o, o, -o, o, z, z + Cap, Iso.End); }
+        static void Lid(Iso s, MemberKind col, double z)
+        {
+            bool round = col == MemberKind.ColumnRoundTube; double o = (round ? R : Hc / 2) + 20, w = o * Math.Tan(Math.PI / 8);
+            if (round) s.At().PlateXY(z, z + Cap, Iso.End, new[] { o, -w, o, w, w, o, -w, o, -o, w, -o, -w, -w, -o, w, -o });   // an octagon, as it is built
+            else s.At().Plate(-o, o, -o, o, z, z + Cap, Iso.End);
+        }
         /// <summary>S and C types: at the column top the upper diaphragm is a full plate on the end of the tube (Pavel 2026-12-24).</summary>
         static bool Diaphragms(string kind) => kind.StartsWith("Tube", StringComparison.Ordinal) || kind.StartsWith("Round", StringComparison.Ordinal);
 
@@ -187,7 +192,7 @@ namespace Ook.Steel.BeamColumn
             switch (kind)
             {
                 case "K1": case "K2": case "K3": case "K4": case "K5": case "K5s": return IsoCommon.Card(kind, v.Common);
-                case "K6": return Fins(v.Common?.Round != false, Turned(v.Common?.Yaws, new[] { 0.0, -72, -144, 144, 72 }), v.Common?.Top == true);
+                case "K6": return Fins(v.Common?.Round != false, Turned(v.Common?.Yaws, new[] { 0.0, -72, -144, 144, 72 }), v.Common?.Top == true, v.Common?.Slopes);
                 case "FinPlate": return Fin(New(v).Column(), 10);
                 case "FinPlateWeb": return Fin(New(v, true, ic).Column(), 160);
                 case "FinPlateTube": return Fin(New(v, false, sq).Column(), 10);
@@ -419,7 +424,7 @@ namespace Ook.Steel.BeamColumn
         static void Tube(Iso s, bool round, double z0, double z1) { s.At(); if (round) s.ColumnRound(2 * R, 9, z0, z1); else s.ColumnTube(Hc, 12, z0, z1); }
 
         /// <summary>K6: every beam round the tube on its own fin plate.</summary>
-        static Sketch Fins(bool round, double[] yaws, bool top)
+        static Sketch Fins(bool round, double[] yaws, bool top, double[] slopes = null)
         {
             var s = new Iso(); Tube(s, round, -390, top ? Top + 40 : 390); if (top) Lid(s, round ? MemberKind.ColumnRoundTube : MemberKind.ColumnSquareTube, Top + 40); double f = round ? R : Hc / 2;
             foreach (var a in BackToFront(yaws))
@@ -429,8 +434,9 @@ namespace Ook.Steel.BeamColumn
                 double x0 = Math.Max(f + 10, near < 89 ? (B / 2 + 25 / Math.Cos(near * Math.PI / 360)) / Math.Tan(near * Math.PI / 360) : 0), r = a * Math.PI / 180;
                 int n = -Math.Sin(r) - Math.Cos(r) > 0 ? 1 : -1;   // the plate is on the side of the web that looks to the viewer
                 double yo = n * (Tw / 2 + 10);
-                s.At(0, 0, 0, a).BeamI(x0, x0 + 400, Top, H, B, Tf, Tw).Plate(f - (round ? 2 : 0), x0 + 105, Math.Min(yo, n * Tw / 2), Math.Max(yo, n * Tw / 2), -115, 115, Iso.Cover).WeldZ(f, yo, 9, n * 9, -115, 115);
-                foreach (var z in Three) s.Bolt('y', x0 + 50, 0, z, -n * Tw / 2, yo, 22);
+                int at = Array.IndexOf(yaws, a); double up = slopes != null && at < slopes.Length ? IsoView.Sign(slopes[at]) * Show : 0;
+                s.At(f * Math.Cos(r), f * Math.Sin(r), 0, a, up, true).BeamI(x0 - f, x0 - f + 400, Top, H, B, Tf, Tw).Plate(round ? -2 : 0, x0 - f + 105, Math.Min(yo, n * Tw / 2), Math.Max(yo, n * Tw / 2), -115, 115, Iso.Cover).WeldZ(0, yo, 9, n * 9, -115, 115);
+                foreach (var z in Three) s.Bolt('y', x0 - f + 50, 0, z, -n * Tw / 2, yo, 22);
             }
             return s.ToSketch();
         }

@@ -82,7 +82,7 @@ namespace Ook.Steel.BeamColumn
             double gB = Sloped.Is(c) ? Math.Ceiling(End(c, gap, false)) : gap;
             double a = Math.Max(120, gB + e + e);
             p["bolt"] = "M" + d; p.Set("g", g); p.Set("eb", e); p.Set("gap", gap);
-            p["ts"] = "20"; p.Set("a", a); p.Set("bs", Math.Round(Bf(c)));
+            p["ts"] = "20"; p.Set("a", a); p.Set("bs", Math.Max(Math.Round(Bf(c)), U.Ceil5(g + 2 * Detailing.Cut * d0)));
             p["tst"] = "12"; p.Set("hs", StiffH(c, a));
             p.Set("top", true); p["tt"] = "8"; p.Set("et", e);
             p.Set("welds", true); p.Set("kf", Detailing.DefaultLeg(Math.Min(8, c.ColFaceTf), Math.Max(12, c.ColFaceTf))); p["weldType"] = "Shop";
@@ -180,7 +180,7 @@ namespace Ook.Steel.BeamColumn
                 Detailing.EdgeMin(L, "Bolt to seat side edge", eOpen, d);
                 L.Add(Check.Rule(Math.Abs(over) <= 2 * kf + 1e-6, Severity.Warning, $"Seat edge from the channel flange tips {U.F(Math.Abs(over))} ≤ 2·kf"));
             }
-            else L.Add(Check.Rule(bs <= bf + 2 * kf + 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≤ beam flange {U.F(bf)} + 2·kf"));
+            else L.Add(Check.Width(bf + 2 * kf - bs, bs <= U.Ceil5(g + 2 * Detailing.Cut * Detailing.D0(d)) + 1e-6, $"Seat width {U.F(bs)} ≤ beam flange {U.F(bf)} + 2·kf"));
             if (!c.Channel) Detailing.EdgeMin(L, "Bolt to seat side edge", (bs - g) / 2, d);
             L.Add(Check.Rule(hs >= a - 1e-6, Severity.Warning, $"Stiffener height {U.F(hs)} ≥ seat projection {U.F(a)} (1.0…1.5×)"));
             L.Add(Check.Rule(tst >= Math.Min(0.8 * ts, 10) - 1e-6, Severity.Warning, $"Stiffener thickness {U.F(tst)} ≥ min(0.8·ts; 10) = {U.F(Math.Min(0.8 * ts, 10))}"));

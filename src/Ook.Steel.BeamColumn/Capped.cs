@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Ook.Steel.Core;
+using Ook.Steel.Core.Geometry;
 using Ook.Steel.Core.Families;
 using Ook.Steel.Core.Storage;
 using Sketch = Ook.Steel.Core.UI.Sketch;
@@ -66,6 +67,13 @@ namespace Ook.Steel.BeamColumn
             var doc = c.Beam.Document; var t = CapCtx.Of(c);
             return (AtColumnTop(doc, t) && (plate || t.Top - BeamTop(t, 0) <= 60), c.SlopeDeg >= 0.5 && !FlushCap.Inclined(doc, c), c.ToFlange && !c.Box && !c.Round && c.Col != null ? FlushCap.Far(c) : null);
         });
+
+        /// <summary>The pictures of a joint with several beams: the column ends at the highest of them, by the same rule as the build.</summary>
+        internal static bool AtTop(IEnumerable<BeamColumnCtx> beams)
+        {
+            var c = beams.OrderByDescending(b => Between.Z(b, b.Pc) + b.yTop).FirstOrDefault(); if (c == null) return false;
+            try { return Ends(c, true).top; } catch (OokException) { return false; }   // the card is only a picture
+        }
 
         public virtual ParamSet Defaults(Document doc, object ctx)
         {
@@ -149,6 +157,15 @@ namespace Ook.Steel.BeamColumn
             CapParts.FitColumn(doc, t, new[] { lv }, tc, rec);
             var main = Inner.Build(doc, ctx, p, rec);
             var cap = CapParts.Cap(doc, lv, -t.CD / 2 - o, t.CD / 2 + o, -t.CW / 2 - o, t.CW / 2 + o, tc, rec);
+            if (t.C.Round)
+            {
+                // a round column: the four corners go, an octagon follows the tube with the same edge all round (Pavel 2026-12-25)
+                double half = t.CD / 2 + o, leg = half * (2 - Math.Sqrt(2));
+                foreach (int a in new[] { -1, 1 })
+                    foreach (int r in new[] { -1, 1 })
+                        try { Place.Chamfer(doc, cap, lv.P(a * half, r * (t.CW / 2 + o), -tc / 2), lv.A * -a, leg, leg); }
+                        catch (Exception ex) { Log.Write("Cap plate corner: " + ex.Message); notes.Add(ex.Message); }
+            }
             if (p.B("welds")) CapParts.ColumnWelds(doc, t, lv, tc, cap, -1e6, 1e6, p.I("capK"), p.S("weldType") == "Site", rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return main;
