@@ -110,7 +110,7 @@ namespace Ook.Steel.BeamColumn
         {
             var q = Copy(p);
             q["webRf"] = "None"; q[RibPlan.Key] = p.S(RibPlan.Key2) ?? "";
-            if (CommonBolts) { q.Set("noBolts", true); q.Set("gripAdd", 0); }
+            if (CommonBolts) { q.Set("noBolts", true); q.Set("gripAdd", 0); if (Deeper(t) == 2) OwnRows(t, p, q); }
             Cap(t, p, q, 2);
             if (!CommonBolts && p.B("stiff"))
             {
@@ -120,6 +120,23 @@ namespace Ook.Steel.BeamColumn
                 if (dTop <= tst && dBot <= tst) q.Set("stiff", false);
             }
             return q;
+        }
+
+        /// <summary>D2, beams of different depth: the side of the deeper one, 0: equal.</summary>
+        int Deeper(TwoSidedCtx t) => !CommonBolts || Math.Abs(t.C1.hb - t.C2.hb) < 20 ? 0 : t.C1.hb > t.C2.hb ? 1 : 2;
+        /// <summary>D2: the plate of the deeper beam runs on below the common bolts, with rows of its own under the bottom flange of the shallower beam
+        /// on the other side of the web (Pavel 2026-12-25: a plate under 0.6 of the beam depth).</summary>
+        void OwnRows(TwoSidedCtx t, ParamSet p, ParamSet q)
+        {
+            int n = p.I("rows"), m = p.I("rowsD"); if (m <= n) return;
+            var low = Deeper(t) == 1 ? t.C2 : t.C1; double nut = BeamColumnAnalysis.Dims(low, BeamColumnAnalysis.BoltD(p)).e / 2;
+            q.Set("rows", m); q.Set("common", n); q.Set("jump", Math.Max(0, U.Ceil5(low.hb + nut + 5 - p.D("top") - p.D("e1") - n * p.D("p1"))));
+        }
+        /// <summary>Values of the first beam: the shown ones, with its own rows when it is the deeper one.</summary>
+        ParamSet First(TwoSidedCtx t, ParamSet p)
+        {
+            Side1(t, p); if (Deeper(t) != 1) return p;
+            var q = Copy(p); OwnRows(t, p, q); return q;
         }
 
         /// <summary>Column stiffeners built with the first and with the second beam.</summary>
@@ -155,6 +172,18 @@ namespace Ook.Steel.BeamColumn
             // own bolts (D1): plate width, thicknesses and rows suit the larger beam, whichever of the two was picked first
             var p = Inner.Defaults(doc, (CommonBolts ? t.C2.hb < t.C1.hb : t.C2.hb * U.Mm(t.C2.Bm.B) > t.C1.hb * U.Mm(t.C1.Bm.B)) ? t.C2 : t.C1);
             if (t.Near?.Ribs2 != null) p[RibPlan.Key2] = t.Near.Ribs2;
+            if (Deeper(t) > 0)
+            {
+                // the deeper beam: rows until its plate is 0.75 of the depth, as many as fit between its flanges
+                var c = Deeper(t) == 1 ? t.C1 : t.C2; int n = p.I("rows"), best = n; double free = c.hb - c.tfBot - c.r;
+                for (int m = n + 1; m <= n + 12; m++)
+                {
+                    p.Set("rowsD", m); var q = Copy(p); OwnRows(t, p, q); double H = 2 * p.D("e1") + (m - 1) * p.D("p1") + q.D("jump");
+                    if (p.D("top") + H > free + 1e-6) break;
+                    best = m; if (H >= BeamColumnAnalysis.WebPlateDepth * c.hb) break;
+                }
+                p.Set("rowsD", best);
+            }
             Evaluate(ctx, p);
             return p;
         }
@@ -163,17 +192,19 @@ namespace Ook.Steel.BeamColumn
         {
             var L = Inner.Fields(doc, ((TwoSidedCtx)ctx).C1);
             L.Insert(1, new FieldDef("Members", "info_beam2", "Opposite beam", FieldKind.Info));
+            if (Deeper((TwoSidedCtx)ctx) > 0) { int at = L.FindIndex(f => f.Key == "rows"); if (at >= 0) L.Insert(at + 1, new FieldDef("Bolts", "rowsD", "Bolt rows of the deeper beam", FieldKind.Number, "")); }
             return L;
         }
 
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var t = (TwoSidedCtx)ctx;
-            Side1(t, p);
+            var p1 = First(t, p);
             // the bolts of each side clear the stiffeners of the other one, not only their own (Pavel 2026-12-23: beams 600 and 400)
             var sides = Plates(t, p);
             t.C1.Near = Near.With(t.Near, sides.two); t.C2.Near = Near.With(t.Near, sides.one);
-            var L = Inner.Evaluate(t.C1, p);
+            var L = Inner.Evaluate(t.C1, p1);
+            if (p1 != p) foreach (var kv in p1.Where(kv => kv.Key.StartsWith("info_", StringComparison.Ordinal) || kv.Key == "sloped").ToList()) p[kv.Key] = kv.Value;
             if (CommonBolts) BuiltUp.Note(L, t.C1); // D1: the inner R1 has it already
             var q = Side2(t, p);
             var L2 = Inner.Evaluate(t.C2, q);
@@ -193,6 +224,11 @@ namespace Ook.Steel.BeamColumn
             }
             if (CommonBolts)
             {
+                if (Deeper(t) > 0)
+                {
+                    if (p.I("rowsD") > 0) L.Add(Check.Rule(p.I("rowsD") >= p.I("rows"), Severity.Error, $"Bolt rows of the deeper beam {p.I("rowsD")} ≥ common rows {p.I("rows")}"));
+                    if (p.I("rowsD") > p.I("rows")) L.Add(new Check(Severity.Info, $"Beams of different depth: {p.I("rows")} common bolt rows, {p.I("rowsD") - p.I("rows")} more under the shallower beam for the deeper one"));
+                }
                 double dz = U.Mm((t.C2.Pc - t.C1.Pc).DotProduct(t.C1.Up)) + t.C2.yTop - t.C1.yTop;
                 L.Add(Check.Rule(Math.Abs(dz) <= 1, Severity.Error, $"Common bolts: beam tops at the same level, difference {U.F(Math.Abs(dz))} ≤ 1"));
                 double da = Math.Abs(t.C2.BeamLineOnColA + BeamColumnAnalysis.WebCenterRight(t.C2) * t.C2.Right.DotProduct(t.C2.ColA)
@@ -208,7 +244,7 @@ namespace Ook.Steel.BeamColumn
         {
             var t = (TwoSidedCtx)ctx;
             Evaluate(ctx, p);
-            var main = Inner.Build(doc, t.C1, p, rec);
+            var main = Inner.Build(doc, t.C1, First(t, p), rec);
             var q = Side2(t, p);
             Inner.Evaluate(t.C2, q);
             var rec2 = new ConnectionRecord { Id = rec.Id, Kind = rec.Kind, Params = q, Members = new List<ElementId> { t.C1.Column.Id, t.Beam2.Id } };

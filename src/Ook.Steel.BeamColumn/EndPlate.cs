@@ -167,6 +167,10 @@ namespace Ook.Steel.BeamColumn
 
         public IList<(string name, Sketch sketch)> DimViews => DimSketches.EndPlate(Web, Full, false, Tube);
 
+        /// <summary>Row i below the top edge of the plate (P7: below the beam top). D2: the own rows of the deeper beam start under the bottom flange of the
+        /// shallower one on the other side of the web ("common": rows through both plates, "jump": how much lower the next one is).</summary>
+        static double RowAt(ParamSet p, int i) => p.D("e1") + i * p.D("p1") + (p.I("common") > 0 && i >= p.I("common") ? p.D("jump") : 0);
+
         public List<Check> Evaluate(object ctx, ParamSet p)
         {
             var c = ((BeamColumnCtx)ctx).Plumb(p.D("tp")); var L = new List<Check>();
@@ -176,7 +180,7 @@ namespace Ook.Steel.BeamColumn
             int n = p.I("rows"); double p1 = p.D("p1"), e1 = p.D("e1"), g = p.D("g"), e2 = p.D("e2"), tp = p.D("tp"), top = p.D("top"), kf = p.D("kf");
             double ov = Overhang(p); // P7: plate edge beyond the beam; connections made before v86 have none and stay as they are
             if (Full) { top = -ov; p.Set("top", top); p.Set("ov", ov); e1 = Math.Round((c.hb - (n - 1) * p1) / 2, 1); p.Set("e1", e1); }
-            double H = Full ? Math.Ceiling(c.hb + 2 * ov - 0.01) : 2 * e1 + (n - 1) * p1, B = g + 2 * e2; // whole mm (full depth: under 1 mm below the beam)
+            double H = Full ? Math.Ceiling(c.hb + 2 * ov - 0.01) : e1 + RowAt(p, n - 1), B = g + 2 * e2; // whole mm (full depth: under 1 mm below the beam)
             var dims = Dims(c, d);
             double nut = dims.e / 2, ctr = Centre(c, g, p.B("welds") ? kf : 0, nut);
             double onCol = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * ctr - (Web || Tube ? 0 : ColWebC(c)); // plate centre from the column web
@@ -306,18 +310,23 @@ namespace Ook.Steel.BeamColumn
             rec.Parts.Add(plate.Id);
             doc.Regenerate();
 
-            for (int i = 0; i < n && !p.B("noBolts"); i++) // D2: the opposite plate shares the bolts of the first one
+            for (int i = 0; i < n; i++)
+            {
+                // D2: the opposite plate shares the bolts of the first one; the lower rows of a deeper beam only clamp its own plate
+                bool own = p.I("common") > 0 && i >= p.I("common"); if (p.B("noBolts") && !own) continue;
+                double grip = p.D("grip") - (own ? p.D("gripAdd") : 0), boltL = own && p.D("gripAdd") > 0 ? Length(c, d, grip + BuiltUp.ColWash(c)) : p.D("boltL");
                 foreach (var s in new[] { -1, 1 })
                 {
                     if (Tube)
                     {
                         // head on the plate, the shank ends inside the tube: placed from the inner side of the wall
-                        rec.Parts.Add(Place.Bolt(doc, c.Column, f.P(B / 2 + s * g / 2, hT - e1 - i * p1, -c.ColFaceTf), -N, c.V, d, p.D("grip"), p.D("boltL"), true).Id);
+                        rec.Parts.Add(Place.Bolt(doc, c.Column, f.P(B / 2 + s * g / 2, hT - RowAt(p, i), -c.ColFaceTf), -N, c.V, d, p.D("grip"), p.D("boltL"), true).Id);
                         continue;
                     }
-                    var pt = f.P(B / 2 + s * g / 2, hT - e1 - i * p1, tp);
-                    rec.Parts.Add(Place.Bolt(doc, plate, pt, N, c.V, d, p.D("grip"), p.D("boltL")).Id);
+                    var pt = f.P(B / 2 + s * g / 2, hT - RowAt(p, i), tp);
+                    rec.Parts.Add(Place.Bolt(doc, plate, pt, N, c.V, d, grip, boltL).Id);
                 }
+            }
 
             if (p.B("welds"))
             {

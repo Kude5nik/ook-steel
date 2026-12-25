@@ -54,7 +54,7 @@ namespace Ook.Steel.Core
         public bool Main => Inner != null || MainKeys.Contains(Key);
         /// <summary>Bolt size and rows, thickness of the main plate, angle size, length and depth of haunch, stub and seat, shared by all subtypes.</summary>
         static readonly HashSet<string> MainKeys = new HashSet<string> {
-            "bolt", "fbolt", "rows", "frows", "mid", "ns",
+            "bolt", "fbolt", "rows", "rowsD", "frows", "mid", "ns",
             "tp", "ft", "tc", "td", "tr", "angle", "seat", "topAngle",
             "hH", "Lh", "Ls", "ts", "bs", "hr" };
         /// <summary>Fields that must be on for this one to matter (a tick, or a choice other than "None"), besides those of Parents.</summary>

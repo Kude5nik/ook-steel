@@ -818,6 +818,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); if (c.Near != null) p.Set("gap", Math.Max(p.D("gap"), Math.Max(c.Near.MinGap, c.Near.GoodGap))); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", PlateLeg(tp, c.ColWallT)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
+            if (Web && InRigidJoint) { p.Set("ribs", true); Fit(c, p); Evaluate(ctx, p); return p; }   // R4w: a step in the plate where the stiffeners of the main beams are closer together
             if (CanJoinRibs(c)) { p.Set("ribs", true); Fit(c, p); if (Ribs(c, Geom(c, p)) == null) p.Set("ribs", false); }
             if (!p.B("ribs")) Fit(c, p);
             Evaluate(ctx, p);
@@ -990,10 +991,16 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Gap that the plate needs to a column stiffener of a neighbouring connection: both welds.</summary>
         static double Gap(ColumnPlate r, ParamSet p) => p.B("ribs") && !r.OfBeam ? 0 : r.Leg + (p.B("welds") ? p.D("kf") : 0) + 2 + (r.Leans ? Math.Ceiling(Math.Max(Math.Abs(r.M), Math.Abs(r.M2)) * (p.D("tp") + 5)) : 0);   // a leaning plate: the fin plate stands beside the axis
 
+        /// <summary>The bolted part stands outside the column flanges and may go past this stiffener: the plate gets a step there, only the part inside
+        /// the column ends at the stiffener (Pavel 2026-12-25: a plate of two bolts at a beam 550 deep). A cap plate may stand out past the flanges.</summary>
+        static bool Passes(BeamColumnCtx c, ColumnPlate r, ParamSet p) => p.B("ribs") && !r.OfBeam && !r.Cap && !c.Round && !c.Box && c.SkewDeg < 0.5 && p.D("gap") >= c.ColOutstand + 10 - 1e-6;
+        /// <summary>Least height of the plate at the column web, mm (practice: two bolts of the usual size).</summary>
+        const double LeastAtWeb = 120;
+
         /// <summary>P1w beside column stiffeners of another connection: the largest free height between them within the beam depth.</summary>
         static (double, double)? Room(BeamColumnCtx c, ParamSet p)
         {
-            var ribs = Between.Plates(c); if (ribs.Count == 0) return null;
+            var ribs = Between.Plates(c).Where(r => !Passes(c, r, p)).ToList(); if (ribs.Count == 0) return null;
             double z = Between.Z(c, c.Pc), lo = z + c.yBot, hi = z + c.yTop, from = lo; var best = (lo, lo);
             if (!ribs.Any(r => r.Hi + Gap(r, p) > lo && r.Lo - Gap(r, p) < hi)) return null;   // all of them far above or below: the plate stays centred on its beam
             void Take(double a, double b) { if (b - a > best.Item2 - best.Item1) best = (a, b); }
@@ -1105,11 +1112,11 @@ namespace Ook.Steel.BeamColumn
                     : $"Plate end to be cut at {U.F(c.SkewDeg)}° to fit the column face (square cut leaves a gap up to {U.F(g.Bevel)})"));
 
             var ribs = Between.Plates(c);
-            if (ribs.Count > 0)
+            if (ribs.Any(r => !Passes(c, r, p)))
             {
                 var (lo, hi) = AtColumn(c, g);
                 double Free(ColumnPlate r) => Math.Max(lo - r.Hi, r.Lo - hi);
-                var near = ribs.OrderBy(r => Free(r) - Gap(r, p)).First(); double free = Free(near);
+                var near = ribs.Where(r => !Passes(c, r, p)).OrderBy(r => Free(r) - Gap(r, p)).First(); double free = Free(near);
                 L.Add(Check.Rule(free >= Gap(near, p) - 1e-6, free < 0 ? Severity.Error : Severity.Warning, $"Plate clears the column stiffeners beside it: free {U.F(free)} ≥ {U.F(Gap(near, p))}"));
             }
             if (c.Near != null && c.Near.MinGap > 0) L.Add(Check.Rule(gap >= c.Near.MinGap - 1e-6, Severity.Error, $"Beam end clears the connections beside it: {U.F(gap)} ≥ {U.F(c.Near.MinGap)}"));
@@ -1146,7 +1153,7 @@ namespace Ook.Steel.BeamColumn
             if (Tube > 0) BeamColumnAnalysis.TubeWall(L, c, "Plate", tp, Tube == 2);
             if (Tube == 2 && p.B("welds"))
                 L.Add(Check.Rule(p.D("pr") >= kf - 1e-6, Severity.Error, $"Projection beyond the far wall a = {U.F(p.D("pr"))} ≥ kf = {U.F(kf)} (room for the weld)"));
-            double z = g.FarX;
+            double z = g.FarX, weldH = H;
             if (InRigidJoint)
                 L.Add(new Check(Severity.Info, $"Bolt line from the weld z = {U.F(z)}: the beam flanges are connected, the plate only carries shear (the SCI P358 limit z ≤ tp / 0.15 for pinned fin plates does not apply)"));
             if (Web && p.B("ribs") && !c.Round && !c.Box && ribs.Count > 0 && Ribs(c, g) is ValueTuple<double, double, double> rb)
@@ -1154,6 +1161,10 @@ namespace Ook.Steel.BeamColumn
                 // held by the stiffeners as far as the flange tips: only the part outside them can buckle
                 double free = z - c.ColOutstand;
                 L.Add(new Check(Severity.Info, double.IsNaN(rb.Item1) || double.IsNaN(rb.Item2) ? "Plate welded to one column stiffener" : $"Plate from stiffener to stiffener, {U.F(Math.Round(rb.Item2 - rb.Item1, 1))} high at the column web"));
+                double most = c.hb, least = !double.IsNaN(rb.Item1) && !double.IsNaN(rb.Item2) ? rb.Item2 - rb.Item1 : AtColumn(c, g) is var (al, ah) ? (double.IsNaN(rb.Item2) ? ah : rb.Item2) - (double.IsNaN(rb.Item1) ? al : rb.Item1) : 0;
+                weldH = least - 40; double must = Math.Min(LeastAtWeb, 0.6 * most);
+                L.Add(Check.Rule(least >= must - 1e-6, Severity.Warning, $"Plate height at the column web between the stiffeners {U.F(Math.Round(least, 1))} ≥ {U.F(must)} (practice, not a norm)"));
+                if (least < H - 1) L.Add(new Check(Severity.Info, $"Stepped plate: {U.F(H)} high outside the column flanges, {U.F(Math.Round(least, 1))} at the column web: check the weld at the web by calculation"));
                 L.Add(Check.Rule(free <= tp / 0.15 + 1e-9, Severity.Warning, $"Bolt line from the column stiffeners z = {U.F(free)} ≤ tp / 0.15 = {U.F(tp / 0.15)}; longer plates need a lateral-torsional buckling check (SCI P358)"));
             }
             else if (!InRigidJoint)
@@ -1161,7 +1172,7 @@ namespace Ook.Steel.BeamColumn
 
             if (p.B("welds"))
             {
-                Detailing.FilletWeld(L, "Plate-to-column weld", kf, tp, c.ColWallT, H);
+                Detailing.FilletWeld(L, "Plate-to-column weld", kf, tp, c.ColWallT, weldH);
                 if (!ButtWeb) L.Add(Check.Rule(kf < gap, Severity.Warning, $"Weld leg {U.F(kf)} < gap {U.F(gap)} (weld next to the beam web must not hit the beam end)"));
                 L.Add(Check.Rule(g.NearX - nut >= kf + 2, Severity.Warning, "Nut/head clears the weld at the column face"));
             }
@@ -1262,15 +1273,15 @@ namespace Ook.Steel.BeamColumn
             double at = U.Mm((c.Pc - g.Pw).DotProduct(c.Up)), reach = c.ColOutstand;
             var r = new RibCtx { Up = true, Dn = true, Lo = at + c.yBot, Hi = at + c.yTop, Out = reach, Base = U.Mm((g.Low(g.X0, 0) - g.Pw).DotProduct(c.Up)) };
             // a stiffener of the main beams that stands in for a flange plate lies a little inside of it: the web plate ends at that stiffener
-            const double Near = 60; double top = r.Hi, bot = r.Lo, low = Math.Max(U.Mm((g.Low(g.X0, 0) - g.Pw).DotProduct(c.Up)), U.Mm((g.Low(g.X0 + reach, 0) - g.Pw).DotProduct(c.Up))), high = low + g.He;
+            const double Near = 60; double top = r.Hi, bot = r.Lo, low = Math.Max(U.Mm((g.Low(g.X0, 0) - g.Pw).DotProduct(c.Up)), U.Mm((g.Low(g.X0 + reach, 0) - g.Pw).DotProduct(c.Up))), high = low + g.He, mid = (low + high) / 2;
             foreach (var (e, _) in Neighbours.Ribs(doc, c.Column.Id))
             {
                 var (mn, mx) = GeoUtil.Extents(e, g.Pw, g.Ux, c.Up, g.Nv); if (mn[0] > mx[0]) continue;
                 double lo = U.Mm(mn[1]), hi = U.Mm(mx[1]);
                 if (hi - lo > 45 || U.Mm(mx[0]) < reach * 0.6 || U.Mm(mn[0]) > reach * 0.4 || U.Mm(mn[2]) > 0 || U.Mm(mx[2]) < 0) continue;   // upright, inclined or on the other side of the web
                 // also one further inside, when the main beams are shallower: above or below the bolted part (Pavel's model 2026-12-24)
-                if (lo < r.Hi - 0.5 && (hi > top - Near || lo > high - 1)) { r.Hi = lo; Neighbours.Claim(e); }
-                else if (hi > r.Lo + 0.5 && (lo < bot + Near || hi < low + 1)) { r.Lo = hi; Neighbours.Claim(e); }
+                if (lo < r.Hi - 0.5 && (hi > top - Near || lo > mid)) { r.Hi = lo; Neighbours.Claim(e); }
+                else if (hi > r.Lo + 0.5 && (lo < bot + Near || hi < mid)) { r.Lo = hi; Neighbours.Claim(e); }
             }
             return r;
         }
@@ -1300,8 +1311,8 @@ namespace Ook.Steel.BeamColumn
                     }
                 }
                 double z = (b + t) / 2; if (double.IsNaN(z)) continue;
-                if (z > mid && b > hi - 1 && b - hi < RibReach && (up == null || b < r.Hi)) { up = e; r.Hi = b; r.Hi0 = bs[0]; r.Hi1 = bs[1]; r.UpFace = Math.Abs(bs[0] - bs[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(bs[0]), -bn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
-                if (z < mid && t < lo + 1 && lo - t < RibReach && (dn == null || t > r.Lo)) { dn = e; r.Lo = t; r.Lo0 = ts[0]; r.Lo1 = ts[1]; r.DnFace = Math.Abs(ts[0] - ts[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(ts[0]), -tn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
+                if (z > mid && b - hi < RibReach && (up == null || b < r.Hi)) { up = e; r.Hi = b; r.Hi0 = bs[0]; r.Hi1 = bs[1]; r.UpFace = Math.Abs(bs[0] - bs[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(bs[0]), -bn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
+                if (z < mid && lo - t < RibReach && (dn == null || t > r.Lo)) { dn = e; r.Lo = t; r.Lo0 = ts[0]; r.Lo1 = ts[1]; r.DnFace = Math.Abs(ts[0] - ts[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(ts[0]), -tn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
             }
             r.Up = up != null; r.Dn = dn != null; if (!r.Up && !r.Dn || !r.Dn && r.Hi - hi > RibReachOne || !r.Up && lo - r.Lo > RibReachOne) return null;
             Neighbours.Claim(up); Neighbours.Claim(dn);
@@ -1321,7 +1332,7 @@ namespace Ook.Steel.BeamColumn
             var f = new LocalFrame { O = At(g.X0, yLo), U = g.Ux, V = c.Up, N = g.Nv };
             var plate = Place.Plate(doc, c.Beam, f, W, yHi - yLo, tp, g.Bolts[g.Bolts.Count / 2]);
             rec.Parts.Add(plate.Id); doc.Regenerate();
-            double xN = Math.Min(r.Out, X(g.Pend) - 8);
+            double xN = Math.Min(r.Out + 5, X(g.Pend) - 5);
             // outside the flanges: parallel to the beam, at the height of the bolted part; inside: at the stiffeners
             void Cut(XYZ q, XYZ n, XYZ dir, string what) { if (!Place.CutByPlane(doc, plate, q + g.Nv * U.Ft(tp / 2), n, dir, true)) Flow.Warnings.Add($"Fin plate: Revit did not cut the {what} outside the column flanges, cut it by hand."); }
             var al = g.F.U; var up = g.F.V; double cs = al.DotProduct(g.Ux);
@@ -1336,6 +1347,10 @@ namespace Ook.Steel.BeamColumn
             // corner cuts for the welds of the stiffeners to the web
             if (r.Up && yHi <= y0 + H + 0.5) Place.Chamfer(doc, plate, At(g.X0, yHi), g.Ux, r.Snip(r.Up), r.Snip(r.Up));
             if (r.Dn && yLo >= y0 - 0.5) Place.Chamfer(doc, plate, At(g.X0, yLo), g.Ux, r.Snip(r.Dn), r.Snip(r.Dn));
+            // the same corner below (above) a step: a cut across it, the plate family only cuts its outer corners
+            void Snip(double y, int s) { var n = (c.Up * s - g.Ux).Normalize(); var dir = (-g.Ux - c.Up * s).Normalize(); if (!Place.CutByPlane(doc, plate, At(g.X0 + 20, y) + g.Nv * U.Ft(tp / 2), n, dir, true)) Log.Write("Corner of the stepped plate not cut"); }
+            if (r.Up && yHi > y0 + H + 0.5) Snip(r.UpFace == null ? y0 + H : r.Hi, 1);
+            if (r.Dn && yLo < y0 - 0.5) Snip(r.DnFace == null ? y0 : r.Lo, -1);
             Log.Write($"Fin plate between stiffeners: {U.F(H)} high at the web, {U.F(W)} long, notch at {U.F(xN)}");
             return plate;
         }

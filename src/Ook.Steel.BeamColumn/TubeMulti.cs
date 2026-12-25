@@ -355,7 +355,7 @@ namespace Ook.Steel.BeamColumn
                     double m = p.D("kfd"), top = TubeDiaphragm.InnerDepth(p.D("td"), t.C.Max(c => c.tfTop)) + m;
                     double hi = t.C1.yTop - Math.Max(top, t.C.Max(c => c.tfTop + c.r));
                     double lo = Math.Max(Levels(t, p).Max(l => LevelInner(t, p, l)) + m, t.C.Max(c => Dz(t.C1, c) + c.yBot + c.tfBot + c.r));
-                    TubeDiaphragm.FitFin(p, t.C1.yTop, lo, hi);
+                    TubeDiaphragm.FitFin(p, t.C1.yTop, lo, hi, false, 0.6 * t.C.Min(c => c.hb));
                 }
             }
             if (External)

@@ -172,13 +172,18 @@ namespace Ook.Steel.BeamColumn
         double Lean(CapSide s, ParamSet p) => PlumbEnd(s) || EndPlateT(p) > 0 ? Math.Max(0, s.C.hb * s.M) : 0;
         /// <summary>From the end of the beam (or the weld of its end plate) to the stiffener, mm.</summary>
         double StiffRoom(CapCtx t, CapSide s, ParamSet p) => s.Us(StiffAt(t, p), p.D("tc")) - p.D("ts") / 2 - Lean(s, p) - EndU(t, s, p) - EndPlateWeld(p);
+        bool NoStiffRoom(CapCtx t, ParamSet p)
+        {
+            if (!Two || t.Cross) return false;
+            var q = new ParamSet(p); q.Set("sx", RibPlan.Most); return t.S.Any(s => StiffRoom(t, s, q) < (p.B("welds") ? p.D("kfs") : 0));
+        }
         double EndU(CapCtx t, CapSide s, ParamSet p) => double.IsNaN(s.EndS) ? double.NaN : EndPlateT(p) > 0 ? EndPlateT(p) / s.K : Two ? GapEnd(s, p.D("gap")) : -(t.CD / 2 + p.D("be")) / s.K;
 
         /// <summary>Room needed beside a wall: nut under the plate (it leans with the plate), bolt head over the flange beside a stiffener.</summary>
         double Clear(CapCtx t, ParamSet p, double nut, double tall)
         {
             double lean = t.S.Max(s => Math.Abs(s.M)) * tall, kf = p.B("welds") ? p.D("kf") : 0, ks = p.B("welds") ? p.D("kfs") : 0;
-            return Math.Max(kf + nut + 2 + lean, p.B("stiff") ? (t.Cross && Two ? StiffAt(t, p) + (p.D("ts") - t.Tw) / 2 : Math.Max(0, (p.D("ts") - (t.Cross ? t.Tw : t.Tf)) / 2)) + ks + nut + 2 : 0);
+            return Math.Max(kf + nut + 2 + lean, p.B("stiff") ? (t.Cross && Two ? StiffAt(t, p) + (p.D("ts") - t.Tw) / 2 : Math.Max(0, (p.D("ts") - (t.Cross ? t.Tw : t.Tf)) / 2 + p.D("sx"))) + ks + nut + 2 : 0);
         }
 
         /// <summary>Sloped plate: distance of the bolts from the column wall for the socket over the nut, which leans with the plate; 0 when level.</summary>
@@ -212,6 +217,8 @@ namespace Ook.Steel.BeamColumn
             // beam across the web: the socket goes over the nuts beside the column flanges
             if (t.Cross && !ch) p.Set("g", Math.Min(p.D("g"), Math.Max(U.Ceil5(gMin), Math.Floor(2 * (t.CW / 2 - t.Tf - off - Erection.WrenchRadius(dm.e * Math.Sqrt(3) / 2) - 1) / 5) * 5)));
             JointDefaults(t, p); double tj = EndPlateT(p), near = tj > 0 ? tj + EndPlateWeld(p) + dm.e / 2 + 2 : 0;   // the bolts to the cap plate start beside the end plates
+            // two deep, steep beams on a narrow column: the stiffeners step out from the column walls until they clear the beam ends (Pavel 2026-12-25)
+            if (Two && !t.Cross) for (int x = 5; x <= RibPlan.Most && t.S.Any(s => StiffRoom(t, s, p) < p.D("kfs")); x += 5) p.Set("sx", x);
             double a = U.Ceil5(Math.Max(Clear(t, p, dm.e / 2, dm.m + dm.h + 8), Socket(t, d, dm))), edge = U.Ceil5(1.5 * d0), ox = Math.Max(15, kf + 5);
             p.Set("ai", Rigid ? a : U.Ceil5(Math.Max(a, Math.Min(0.3 * t.CD, t.CD / 2 - t.Tf - (tj > 0 ? near + 5 : Two ? 10 + edge : 1.6 * d0))))); p.Set("ao", a); p.Set("p1", U.Ceil5(2.5 * d0));
             if (!Rigid && !t.Tube && !t.Cross) { double most = Math.Floor((t.CD / 2 - t.Tf - (tj > 0 ? near : Two ? 5 + 1.2 * d0 : 1.1 * d0)) / 5) * 5; if (p.D("ai") > most && most >= a) p.Set("ai", most); }
@@ -229,8 +236,8 @@ namespace Ook.Steel.BeamColumn
             p.Set("oy", Math.Max(Math.Max(15, kf + 5), U.Ceil5(t.S.SelectMany(s => Lines(s, p.D("g"))).Max(Math.Abs) + 1.5 * d0 - t.CW / 2)));
             p.Set("gus", Rigid && t.Tube); p["tg"] = U.F(CapParts.Thick(Math.Max(10, tw))); p.Set("hg", Math.Round(1.2 * p.D("ox") / 10) * 10);
             p["weldType"] = "Shop"; JointRowDefaults(t, p);
-            // a deep, steep beam on a narrow column: no room for stiffeners over the column walls, the checks say so
-            if (Two && !t.Cross && t.S.Any(s => StiffRoom(t, s, p) < p.D("kfs"))) p.Set("stiff", false);
+            // no room for stiffeners even beside the column walls: the checks name the reason
+            if (Two && !t.Cross && t.S.Any(s => StiffRoom(t, s, p) < p.D("kfs"))) { p.Set("stiff", false); p.Set("sx", 0); }
             Evaluate(ctx, p);
             return p;
         }
@@ -254,6 +261,7 @@ namespace Ook.Steel.BeamColumn
                 Two ? new FieldDef("Beam", "gap", "Gap between the beam ends") { Sym = "g" } : !double.IsNaN(t.S[0].EndS) ? new FieldDef("Beam", "be", "Beam end beyond the column") { Sym = "u" } : null,
                 new FieldDef("Beam", "stiff", t.Cross ? "Web stiffeners over the column web" : "Web stiffeners over the column flanges / walls", FieldKind.Bool),
                 new FieldDef("Beam", "ts", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
+                Two && !t.Cross ? new FieldDef("Beam", "sx", "Stiffeners outside the column walls by") { Needs = new[] { "stiff" } } : null,
                 Rigid && tube ? new FieldDef("Gussets", "gus", "Gussets under the cap plate", FieldKind.Bool) : null,
                 Rigid && tube ? new FieldDef("Gussets", "tg", "Gusset thickness", FieldKind.Choice) { Options = th, Sym = "tg" } : null,
                 Rigid && tube ? new FieldDef("Gussets", "hg", "Gusset height") { Sym = "hg" } : null,
@@ -346,10 +354,12 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(wmin <= 14 * ts + 1e-6, Severity.Warning, $"Stiffener width {U.F(wmin)} ≤ 14·t = {U.F(14 * ts)} (local buckling)"));
                 if (!Two && !t.Cross && !double.IsNaN(t.S[0].EndS))
                     L.Add(Check.Rule(p.D("be") + t.Tf / 2 - ts / 2 >= (welds ? kfs : 0) - 1e-6, Severity.Error, $"Beam end beyond the column {U.F(p.D("be"))} leaves room for the stiffener{(welds ? " weld" : "")}"));
+                if (!t.Cross && p.D("sx") > 0) L.Add(Check.Rule(p.D("sx") <= RibPlan.Most, Severity.Warning, $"Stiffeners {U.F(p.D("sx"))} ≤ {U.F(RibPlan.Most)} outside the column walls, clear of the beam ends: check the eccentricity by calculation"));
                 if (Two) foreach (var s in t.S)
                     { double room = StiffRoom(t, s, p); L.Add(Check.Rule(room >= (welds ? kfs : 0) - 1e-6, Severity.Error, $"Stiffener clear of the beam end: {U.F(room)} ≥ {U.F(welds ? kfs : 0)}")); }
                 if (welds) Detailing.FilletWeld(L, "Stiffener weld", kfs, ts, t.S.Min(s => s.C.tw), wmin - Math.Max(t.S.Max(s => s.C.Channel ? s.C.RootR : s.C.r), kfs + 1));
             }
+            else if (NoStiffRoom(t, p)) L.Add(new Check(Severity.Warning, "No room for web stiffeners over the column: the steep beam ends take it, also 50 mm outside the column walls. Take a wider column or a flatter beam, or check the beam web under the reaction by calculation (EN 1993-1-5 6)"));
             else L.Add(new Check(Severity.Warning, "No web stiffeners over the column: check the beam web under the reaction by calculation (EN 1993-1-5 6)"));
             if (Rigid && t.Tube)
             {
@@ -409,7 +419,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>Beam stiffeners: over the column flanges or walls; beam across the column web: one pair over the web, two beam ends each beside its gap.</summary>
-        double StiffAt(CapCtx t, ParamSet p) => !t.Cross ? t.CD / 2 - t.Tf / 2 : !Two ? 0 : (EndPlateT(p) > 0 ? EndPlateT(p) + EndPlateWeld(p) : p.D("gap") / 2) + (p.B("welds") ? p.D("kfs") : 0) + p.D("ts") / 2 + 2 + t.S.Max(s => Math.Max(0, (s.C.hb + p.D("tc")) * s.M * s.K));
+        double StiffAt(CapCtx t, ParamSet p) => !t.Cross ? t.CD / 2 - t.Tf / 2 + p.D("sx") : !Two ? 0 : (EndPlateT(p) > 0 ? EndPlateT(p) + EndPlateWeld(p) : p.D("gap") / 2) + (p.B("welds") ? p.D("kfs") : 0) + p.D("ts") / 2 + 2 + t.S.Max(s => Math.Max(0, (s.C.hb + p.D("tc")) * s.M * s.K));
 
         /// <summary>Triangular gusset under the plate outside the tube, in the plane of the beam web.</summary>
         static void Gusset(Document doc, CapCtx t, CapSide s, int e, ParamSet p, Element cap, bool site, ConnectionRecord rec, List<string> notes)

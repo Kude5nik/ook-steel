@@ -539,7 +539,7 @@ namespace Ook.Steel.BeamColumn
         /// <summary>Default fin plate between lo and hi (mm from the beam line, free zone): fewer rows, then smaller edge distances and pitch
         /// (down to the EN 1993-1-8 minimum) until it fits, then centred. Leaves the values alone when the plate already fits.
         /// False: no two bolts fit.</summary>
-        public static bool FitFin(ParamSet p, double yTop, double lo, double hi, bool centre = false)
+        public static bool FitFin(ParamSet p, double yTop, double lo, double hi, bool centre = false, double want = 0)
         {
             double d0 = Detailing.D0(BeamColumnAnalysis.BoltD(p));
             double H() => Math.Ceiling(2 * p.D("e1") + (p.I("rows") - 1) * p.D("p1") - 0.01);
@@ -552,6 +552,10 @@ namespace Ook.Steel.BeamColumn
             while (H() > room && p.D("e1") - 1 >= eDbn) p.Set("e1", p.D("e1") - 1);
             while (H() > room && Less(p.D("p1")) >= pMin - 1e-6) p.Set("p1", Less(p.D("p1")));
             while (H() > room && p.D("e1") - 1 >= eMin) p.Set("e1", p.D("e1") - 1);
+            // a plate of at least "want" (0.6 of the beam depth) where the free height allows it: the rows wider apart, then larger edges
+            double pMax = Detailing.MaxPitch(BeamColumnAnalysis.BoltD(p), p.D("tp")), eMax = Math.Floor(Detailing.MaxEdge(BeamColumnAnalysis.BoltD(p), p.D("tp")));
+            while (H() < want && H() + (p.I("rows") - 1) * 5 <= room && p.D("p1") + 5 <= pMax) p.Set("p1", p.D("p1") + 5);
+            while (H() < want && H() + 2 <= room && p.D("e1") + 1 <= Math.Min(eMax, 2 * d0)) p.Set("e1", p.D("e1") + 1);
             p.Set("top", Math.Round((yTop - (lo + hi) / 2 - H() / 2) * 2) / 2);
             return H() <= room;
         }

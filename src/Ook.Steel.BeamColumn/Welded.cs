@@ -76,7 +76,7 @@ namespace Ook.Steel.BeamColumn
                 p["weldTypeB"] = "Site";
                 p.Set("stiff", false); p["webRf"] = ColumnWeb.None;
                 TubeDiaphragm.FitFin(p, c.yTop, c.yBot + Math.Max(TubeDiaphragm.InnerDepth(td, c.tfBot) + p.D("kfd"), c.tfBot + c.r),
-                    c.yTop - Math.Max(TubeDiaphragm.InnerDepth(td, c.tfTop) + p.D("kfd"), c.tfTop + c.r));
+                    c.yTop - Math.Max(TubeDiaphragm.InnerDepth(td, c.tfTop) + p.D("kfd"), c.tfTop + c.r), false, 0.6 * c.hb);
                 if (!CapTop) TubeTop.Default(doc, c, p);
                 Evaluate(ctx, p);
                 return p;
