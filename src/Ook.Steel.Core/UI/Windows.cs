@@ -716,10 +716,22 @@ namespace Ook.Steel.Core.UI
                 _fixNote.Foreground = Look.For(Severity.Ok); _fixNote.Text = Lang.T("Changed") + ": " + $"{Lang.T(plate.f.Label)} {U.F(plate.typed)} → {U.F(plate.real)}";
                 _typed = null; Refresh(); _fixNote.Visibility = Visibility.Visible; return;
             }
-            try { q = _size.Repair(new ParamSet(Values), text, AutoKeys); }
+            List<Check> clash = null; var sets = new List<ParamSet>();
+            try { sets = _size.Repair(new ParamSet(Values), text, AutoKeys, out clash); }
             catch (Exception ex) { Log.Write("Fix: " + ex); }
             finally { Mouse(false); }
-            var changed = q == null ? new List<FieldDef>() : _fields.Where(f => f.Inner == null && (f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice) && !SameShown(Values.S(f.Key), q.S(f.Key))).ToList();
+            List<FieldDef> Moved(ParamSet p) => _fields.Where(f => f.Inner == null && (f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice) && !SameShown(Values.S(f.Key), p.S(f.Key))).ToList();
+            string Says(ParamSet p) => string.Join("; ", Moved(p).Select(f => $"{Lang.T(f.Label)} {Shown(Values.S(f.Key))} → {Shown(p.S(f.Key))}"));
+            sets = sets.Where(p => Moved(p).Count > 0).ToList();
+            if (sets.Count > 1)
+            {
+                // several ways: the user takes the one that suits
+                int pick = Remedy.Choose(this, _evaluate(new ParamSet(Values)).FirstOrDefault(c => c.Text == text), sets.Select(Says).ToList());
+                if (pick < 0) return;
+                q = sets[pick];
+            }
+            else q = sets.FirstOrDefault();
+            var changed = q == null ? new List<FieldDef>() : Moved(q);
             if (changed.Count == 0)
             {
                 _fixNote.Foreground = Look.For(Severity.Warning); _fixNote.Text = Lang.T("Sizes alone cannot fix this: change the option it names or the subtype.");
@@ -727,14 +739,14 @@ namespace Ook.Steel.Core.UI
                 if (bad != null && !_tplEdit)
                 {
                     _stuck.Add(AutoSize.Rule(bad)); Refresh(); _fixNote.Visibility = Visibility.Visible;
-                    if (Remedy.Ask(this, bad, _host, _rigid) is IConnectionType go) { Go = go; Result = _edit ? ParamResult.Replace : ParamResult.Back; DialogResult = true; }
+                    if (Remedy.Ask(this, bad, _host, _rigid, clash) is IConnectionType go) { Go = go; Result = _edit ? ParamResult.Replace : ParamResult.Back; DialogResult = true; }
                     return;
                 }
             }
             else
             {
                 _fixNote.Foreground = Look.For(Severity.Ok);
-                _fixNote.Text = Lang.T("Changed") + ": " + string.Join("; ", changed.Select(f => $"{Lang.T(f.Label)} {Shown(Values.S(f.Key))} → {Shown(q.S(f.Key))}"));
+                _fixNote.Text = Lang.T("Changed") + ": " + Says(q);
                 _loading = true; _typed = null;
                 try
                 {

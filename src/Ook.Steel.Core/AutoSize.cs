@@ -92,24 +92,109 @@ namespace Ook.Steel.Core
         HashSet<string> _known;
         int Bad(List<Check> l) => l.Sum(c => _known != null && _known.Contains(Rule(c)) ? 0 : c.Level == Severity.Error ? 1000 : c.Level == Severity.Warning ? 1 : 0);
 
-        /// <summary>"Fix" next to a failed check: the nearest sizes with which this check passes and nothing new fails. The values marked Auto
-        /// move first, then also those typed by hand. Null when sizes alone cannot do it.</summary>
-        public ParamSet Repair(ParamSet now, string text, ICollection<string> auto)
+        /// <summary>"Fix" next to a failed check (Pavel 2026-12-25: it found too little, a leg typed as 20 where 9.6 is allowed was called impossible):
+        /// up to three sets of sizes with which this check passes and nothing new fails, the smallest change first. Three ways are searched: small steps
+        /// from the present sizes, every value of every single field, and every bolt size with every plate thickness, its distances following the bolt.
+        /// Values marked Auto cost less to move than those typed by hand. None found: clash = what fails instead once this check passes.</summary>
+        public List<ParamSet> Repair(ParamSet now, string text, ICollection<string> auto, out List<Check> clash)
         {
-            var failed = Eval(now, out _).Where(c => c.Level >= Severity.Warning).ToList();
-            var one = failed.FirstOrDefault(c => c.Text == text); if (one == null) return null;
+            clash = null; var none = new List<ParamSet>();
+            var failed = Eval(now, out var start).Where(c => c.Level >= Severity.Warning).ToList();
+            var one = failed.FirstOrDefault(c => c.Text == text); if (one == null) return none;
             string rule = Rule(one);
             _known = new HashSet<string>(failed.Select(Rule).Where(r => r != rule));
+            var time = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                foreach (var free in new[] { auto, _fields.Where(f => f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice).Select(f => f.Key).ToList() })
+                var all = _fields.Where(f => f.Inner == null && (f.Kind == FieldKind.Number || f.Kind == FieldKind.Choice) && f.Applies(_fields, now)).ToList();
+                var keys = all.Select(f => f.Key).ToList(); var good = new List<State>(); var near = new List<State>(); var seen = new HashSet<string>();
+                string Id(ParamSet p) => string.Join("|", all.Select(f => p.S(f.Key)));
+                void Try(ParamSet p)
                 {
-                    var q = Tune(now, free);
-                    if (Bad(Eval(q, out var after)) == 0) return after;
+                    if (!seen.Add(Id(p))) return;
+                    List<Check> l; ParamSet after;
+                    try { l = Eval(p, out after); } catch (OokException) { return; }
+                    var s = new State { P = after, Bad = Bad(l), Checks = l, Cost = Way(start, after, all, auto) };
+                    if (s.Bad == 0) good.Add(s); else if (!l.Any(c => c.Level >= Severity.Warning && Rule(c) == rule)) near.Add(s);
                 }
-                return null;
+                foreach (var free in new[] { auto, keys }) Try(Tune(now, free, 600));
+                foreach (var f in all) foreach (var v in Values(f, now, text)) Try(Put(now, f, v, keys));
+                var bolts = all.Where(IsBolt).ToList(); var plates = all.Where(IsThickness).ToList();
+                foreach (var b in bolts)
+                    foreach (var m in b.Options)
+                    {
+                        double d0 = Diameter(now.S(b.Key)), d1 = Diameter(m); if (d0 <= 0 || d1 <= 0) continue;
+                        // the distances grow and shrink with the bolt
+                        var scaled = new ParamSet(now) { [b.Key] = m };
+                        if (d0 != d1) foreach (var f in all.Where(IsDistance)) scaled.Set(f.Key, U.Ceil5(now.D(f.Key) * d1 / d0));
+                        foreach (var q in new[] { new ParamSet(now) { [b.Key] = m }, scaled })
+                        {
+                            Try(q);
+                            foreach (var t in plates) foreach (var v in t.Options) if (time.ElapsedMilliseconds < MaxMs) Try(new ParamSet(q) { [t.Key] = v });
+                        }
+                    }
+                // sets with which this check passes but another one fails: small steps from there
+                foreach (var s in near.OrderBy(s => s.Bad).ThenBy(s => s.Cost).Take(16).ToList())
+                {
+                    if (time.ElapsedMilliseconds > 2 * MaxMs) break;
+                    Try(Tune(s.P, keys, 250));
+                }
+                if (good.Count == 0)
+                {
+                    var best = near.OrderBy(s => s.Bad).ThenBy(s => s.Cost).FirstOrDefault();
+                    clash = best?.Checks.Where(c => c.Level >= Severity.Warning && !_known.Contains(Rule(c))).OrderByDescending(c => c.Level).ToList();
+                    return none;
+                }
+                // one set for each group of fields that change; a set that changes more fields than another one, those included, says nothing new
+                var res = new List<State>();
+                foreach (var s in good.OrderBy(s => s.Cost))
+                {
+                    var c = Changed(s.P); if (c.Count == 0 || res.Any(r => !Changed(r.P).Except(c).Any())) continue;
+                    res.Add(s); if (res.Count == 3) break;
+                }
+                List<string> Changed(ParamSet p) => all.Where(f => !Same(start.S(f.Key), p.S(f.Key))).Select(f => f.Key).ToList();
+                return res.Select(s => s.P).ToList();
             }
-            finally { _known = null; }
+            finally { Log.Write($"Fix: {text}: {Count} checks, {time.ElapsedMilliseconds} ms"); _known = null; }
+        }
+        static bool Same(string a, string b) => U.TryParse(a, out var x) && U.TryParse(b, out var y) ? Math.Abs(x - y) < 0.0051 : (a ?? "") == (b ?? "");
+        static bool IsBolt(FieldDef f) => f.Kind == FieldKind.Choice && f.Options.Count > 0 && f.Options.All(o => Diameter(o) > 0);
+        static bool IsThickness(FieldDef f) => f.Kind == FieldKind.Choice && f.Options.Count > 0 && f.Options.All(o => U.TryParse(o, out _));
+        static double Diameter(string m) => m != null && m.StartsWith("M", StringComparison.Ordinal) && U.TryParse(m.Substring(1), out var d) ? d : 0;
+        /// <summary>Bolt pitch, gauge and edge distances by their letters on the sketch (p1, p2, g, e1, e2, eb, ex, mx…).</summary>
+        static bool IsDistance(FieldDef f) => f.Kind == FieldKind.Number && !IsCount(f) && !IsLeg(f) && f.Sym.Length > 0 && f.Sym.Length <= 3 && (f.Sym == "g" ? f.Key.StartsWith("p", StringComparison.Ordinal) : "epm".IndexOf(f.Sym[0]) >= 0) && f.Sym != "pr";
+        /// <summary>One value put in; a plate that grows or shrinks stays centred.</summary>
+        ParamSet Put(ParamSet s, FieldDef f, string v, ICollection<string> free)
+        {
+            var t = new ParamSet(s) { [f.Key] = v };
+            foreach (var size in _fields.Where(x => x.Inner != null && x.Centre != null && x.Centre != f.Key && x.Inner.Contains(f.Key) && free.Contains(x.Centre)))
+                try { Recentre(t, size, Size(s, size), Size(t, size)); } catch (OokException) { }
+            return t;
+        }
+        /// <summary>All values worth trying for one field: every option, bolt numbers up to 14, legs up to 25, lengths in 5 mm steps and the numbers of the failed check.</summary>
+        static IEnumerable<string> Values(FieldDef f, ParamSet p, string text)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (f.Kind == FieldKind.Choice) return IsBolt(f) || IsThickness(f) ? f.Options : Enumerable.Empty<string>();
+            if (IsCount(f)) return Enumerable.Range(Math.Min(1, p.I(f.Key)), 15).Select(i => i.ToString(inv));
+            if (IsLeg(f)) return Enumerable.Range(3, 23).Select(i => i.ToString(inv));
+            double v = p.D(f.Key), top = Math.Max(2 * v, v + 150), step = top > 1000 ? U.Ceil5(top / 200) : 5;
+            var l = Enumerable.Range(1, (int)(top / step)).Select(i => i * step).Where(x => Math.Abs(x - v) > 1e-6);
+            if (!IsPitch(f)) l = l.Concat(Plain.Numbers(text).SelectMany(x => new[] { Math.Ceiling(x), Math.Floor(x) }).Where(x => x > 0 && x <= top));
+            return l.Distinct().Select(x => x.ToString("R", inv));
+        }
+        /// <summary>How far a set is from the present one: the same measure as for the small steps; a value typed by hand counts one more.</summary>
+        static double Way(ParamSet a, ParamSet b, List<FieldDef> fields, ICollection<string> auto)
+        {
+            double sum = 0;
+            foreach (var f in fields)
+            {
+                if (Same(a.S(f.Key), b.S(f.Key))) continue;
+                if (!auto.Contains(f.Key)) sum += 1;
+                if (f.Kind == FieldKind.Choice) sum += (IsBolt(f) ? 2 : 0.4) * Math.Abs(f.Options.IndexOf(a.S(f.Key)) - f.Options.IndexOf(b.S(f.Key)));
+                else { double x = a.D(f.Key), y = Math.Abs(b.D(f.Key) - x); sum += IsCount(f) ? 0.3 * y : IsLeg(f) ? 0.1 * y : y / Math.Max(x, 25); }
+            }
+            return sum;
         }
         /// <summary>The fields that a failed check follows, the one that helps most first (at most three): each is moved a little and the check is read again.</summary>
         public List<string> Causes(ParamSet now, Check check)
@@ -179,7 +264,7 @@ namespace Ook.Steel.Core
 
         /// <summary>Moves the free values by the smallest steps until the checks pass; values that are not free never change. When a check
         /// cannot be met by sizes, the set with the fewest violations is returned.</summary>
-        public ParamSet Tune(ParamSet start, ICollection<string> free)
+        public ParamSet Tune(ParamSet start, ICollection<string> free, int maxMs = MaxMs)
         {
             var l0 = Eval(start, out var a0);
             var best = new State { P = a0, Bad = Bad(l0), Cost = 0, Checks = l0 };
@@ -189,7 +274,7 @@ namespace Ook.Steel.Core
             string Id(ParamSet p) => string.Join("|", movable.Select(f => p.S(f.Key)));
             seen.Add(Id(best.P));
             var time = System.Diagnostics.Stopwatch.StartNew();
-            for (int round = 0; round < 14 && open.Count > 0 && best.Bad > 0 && time.ElapsedMilliseconds < MaxMs; round++)
+            for (int round = 0; round < 14 && open.Count > 0 && best.Bad > 0 && time.ElapsedMilliseconds < maxMs; round++)
             {
                 var s = open.OrderBy(x => x.Bad).ThenBy(x => x.Cost).First(); open.Remove(s);
                 var failing = new HashSet<string>(s.Checks.Where(c => c.Level >= Severity.Warning).Select(c => c.Text));

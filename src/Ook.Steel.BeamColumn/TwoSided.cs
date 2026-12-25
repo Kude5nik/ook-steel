@@ -109,7 +109,7 @@ namespace Ook.Steel.BeamColumn
         protected virtual ParamSet Side2(TwoSidedCtx t, ParamSet p)
         {
             var q = Copy(p);
-            q["webRf"] = "None";
+            q["webRf"] = "None"; q[RibPlan.Key] = p.S(RibPlan.Key2) ?? "";
             if (CommonBolts) { q.Set("noBolts", true); q.Set("gripAdd", 0); }
             Cap(t, p, q, 2);
             if (!CommonBolts && p.B("stiff"))
@@ -154,6 +154,7 @@ namespace Ook.Steel.BeamColumn
             // common bolts: the plates suit the shallower beam (the beam tops are at one level)
             // own bolts (D1): plate width, thicknesses and rows suit the larger beam, whichever of the two was picked first
             var p = Inner.Defaults(doc, (CommonBolts ? t.C2.hb < t.C1.hb : t.C2.hb * U.Mm(t.C2.Bm.B) > t.C1.hb * U.Mm(t.C1.Bm.B)) ? t.C2 : t.C1);
+            if (t.Near?.Ribs2 != null) p[RibPlan.Key2] = t.Near.Ribs2;
             Evaluate(ctx, p);
             return p;
         }

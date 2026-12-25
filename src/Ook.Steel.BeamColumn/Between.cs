@@ -11,6 +11,9 @@ namespace Ook.Steel.BeamColumn
     public class ColumnPlate
     {
         public double Z, T, Leg;
+        /// <summary>Stiffener opposite a beam flange: 1 top, -1 bottom; 0: another plate.</summary>
+        public int Level;
+        public ColumnPlate Copy() => (ColumnPlate)MemberwiseClone();
         /// <summary>Tube column: projection of the diaphragm beyond the tube, mm (I column: 0).</summary>
         public double Out;
         /// <summary>Side of the column web along Col.W: +1, -1, 0 = both.</summary>
@@ -43,6 +46,10 @@ namespace Ook.Steel.BeamColumn
         public bool NoStiff;
         /// <summary>Flange plates of a beam on the other side of the web stand where the stiffeners would.</summary>
         public bool StiffBy;
+        /// <summary>Where the column stiffeners stand beside the neighbours (RibPlan); 2: those of the second beam of D1.</summary>
+        public string Ribs, Ribs2;
+        /// <summary>A cap plate instead of the top stiffener would meet a neighbour.</summary>
+        public bool NoCapS;
         /// <summary>Another connection has a cap plate on this column.</summary>
         public bool Capped;
         /// <summary>P1, H1: the beam ends at least this far from the column face, clear of diaphragms and beams beside it; 0: free.</summary>
@@ -53,7 +60,7 @@ namespace Ook.Steel.BeamColumn
         public string NoCap;
 
         internal static Near With(Near n, List<ColumnPlate> more) => new Near
-        { Plates = (n?.Plates ?? new List<ColumnPlate>()).Concat(more).ToList(), Beams = n?.Beams ?? new List<(double, double, int, string)>(), NoStiff = n?.NoStiff == true, StiffBy = n?.StiffBy == true, Capped = n?.Capped == true };
+        { Plates = (n?.Plates ?? new List<ColumnPlate>()).Concat(more).ToList(), Beams = n?.Beams ?? new List<(double, double, int, string)>(), NoStiff = n?.NoStiff == true, StiffBy = n?.StiffBy == true, Ribs = n?.Ribs, Ribs2 = n?.Ribs2, NoCapS = n?.NoCapS == true, NoCap = n?.NoCap, Capped = n?.Capped == true };
     }
 
     /// <summary>Connections on the flanges and at the web of one I column share the space between its flanges (Pavel 2026-12-23: the recommended types
@@ -70,7 +77,7 @@ namespace Ook.Steel.BeamColumn
 
         /// <summary>A plate centred on a beam flange (yFace: its outer face, tf: its thickness, n: outward). tf = -t: a plate on the outer face.</summary>
         internal static ColumnPlate Plate(BeamColumnCtx c, double yFace, double tf, XYZ n, double t, double leg, int side = 0, bool ofBeam = false) => new ColumnPlate
-        { Z = Z(c, c.Pc) + yFace - Math.Sign(n.DotProduct(c.V)) * tf / 2, T = t, Leg = leg, Side = side, OfBeam = ofBeam };
+        { Z = Z(c, c.Pc) + yFace - Math.Sign(n.DotProduct(c.V)) * tf / 2, T = t, Leg = leg, Side = side, OfBeam = ofBeam, Level = ofBeam ? 0 : Math.Sign(n.DotProduct(c.V)) };
 
         /// <summary>Plates of the neighbours on this beam's side of the column web.</summary>
         internal static List<ColumnPlate> Plates(BeamColumnCtx c) => c.Near == null ? new List<ColumnPlate>() : c.Box || c.Round ? c.Near.Plates : c.Col == null || c.ToFlange ? new List<ColumnPlate>() : c.Near.Plates.Where(r => r.Side == 0 || r.Side == Side(c)).ToList();
@@ -277,7 +284,7 @@ namespace Ook.Steel.BeamColumn
                     foreach (var y in FlangeRows(t, b, p)) { double half = BeamColumnAnalysis.Dims(b, d).e / 2 + 2; foreach (int s in new[] { 1, -1 }) near.Beams.Add((zb + y - half, zb + y + half, s, Registry.Code(t.Kind))); }
                 }
                 // a fin plate that is only set moves clear of the stiffeners, one in the model stays where it is
-                if (p.B(Flow.InModel) && t.Kind == "BeamColumn.FinPlateWeb" && cx is BeamColumnCtx fc) { var (lo, hi) = FinPlate.TakesAtWeb(t, fc, p); near.Beams.Add((lo, hi, Side(fc), Registry.Code(t.Kind))); }
+                if (p.B(Flow.InModel) && t.Kind == "BeamColumn.FinPlateWeb" && cx is BeamColumnCtx fc) { var (lo, hi) = FinPlate.TakesAtWeb(t, fc, p); if (p.B("ribs")) { double at = (lo + hi) / 2; lo = at - 40; hi = at + 40; } near.Beams.Add((lo, hi, Side(fc), Registry.Code(t.Kind))); }   // with "ribs" its plate follows the stiffeners
                 near.Beams.AddRange(plates.Where(r => r.OfBeam).Select(r => (r.Lo, r.Hi, r.Side, r.Code)));
             }
             // a plate of P1w that runs from stiffener to stiffener takes the whole height between them
@@ -343,8 +350,25 @@ namespace Ook.Steel.BeamColumn
                 own = own.Where(r => !r.OfBeam).ToList();   // its stiffeners on the other side of the web
             }
             if (!(Meets(near, own) is string code)) return (null, null);
-            near.NoStiff = true; near.StiffBy = InPlace(own, near.Plates.Where(r => r.OfBeam).ToList()); Set(near);
-            return (null, near.StiffBy ? null : $"Built without column stiffeners, they would meet {code}: check the column web and flange by calculation");
+            if (own.Any(r => r.Cap) && Meets(near, own.Where(r => r.Cap).ToList()) != null)
+            {
+                // the cap plate cannot stand there: a stiffener under it instead
+                near.NoCapS = true; Set(near); def = type.Defaults(doc, ctx); own = PlatesOf(type, ctx, def).Where(r => !r.OfBeam).ToList();
+                if (Meets(near, own) == null) return (null, null);
+            }
+            var cc = Each(ctx).First(); double z0 = Z(cc, cc.ColAxisPt), end = z0 + ColumnTop.Height(cc, cc.Up, cc.ColAxisPt), low = z0 - ColumnTop.Height(cc, -cc.Up, cc.ColAxisPt); string plan, plan2 = null;
+            if (type is TwoSided pair && ctx is TwoSidedCtx both)
+            {
+                var (one1, two2) = pair.Plates(both, def);
+                plan = RibPlan.Make(one1, near, low, end); plan2 = RibPlan.Make(two2, near, low, end);
+                var (n1, r1) = RibPlan.None(one1, plan); var (n2, r2) = RibPlan.None(two2, plan2); bool none2 = n2 || two2.All(r => r.Level == 0);
+                if (n1 && none2) { near.NoStiff = true; near.StiffBy = r1 && (r2 || plan2 == null); }
+            }
+            else { plan = RibPlan.Make(own, near, low, end); var (none, replaced) = RibPlan.None(own, plan); if (none) { near.NoStiff = true; near.StiffBy = replaced; } }
+            if (!near.NoStiff) { near.Ribs = plan; near.Ribs2 = plan2; }
+            Set(near);
+            if (near.NoStiff) return (null, near.StiffBy ? null : $"Built without column stiffeners, they would meet {code}: check the column web and flange by calculation");
+            return (null, RibPlan.Lost(plan) || RibPlan.Lost(plan2) ? $"Some column stiffeners are left out, they would meet {code}: check the column web and flange by calculation" : null);
         }
 
         /// <summary>Every plate of a has one of b at its height.</summary>

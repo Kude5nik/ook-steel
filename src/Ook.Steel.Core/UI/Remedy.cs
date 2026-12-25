@@ -29,7 +29,7 @@ namespace Ook.Steel.Core.UI
         }
 
         /// <summary>The window. Returns the type to go to, or null: the sizes window stays.</summary>
-        internal static IConnectionType Ask(Window owner, Check check, TemplateHost host, bool rigid)
+        internal static IConnectionType Ask(Window owner, Check check, TemplateHost host, bool rigid, List<Check> clash = null)
         {
             var others = new List<(IConnectionType type, string why)>(); double? depth = null;
             try { System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait; if (host.Others != null) others = host.Others(check); depth = host.Deeper?.Invoke(check); }
@@ -46,6 +46,11 @@ namespace Ook.Steel.Core.UI
             }
             sp.Children.Add(Look.Said(check));
             Line(Lang.T("No sizes of this type meet the requirement for these members."), 6);
+            if (clash != null && clash.Count > 0)
+            {
+                Line(Lang.T("Sizes that meet it break another requirement:"), 6);
+                foreach (var c in clash.Take(2)) sp.Children.Add(Look.Said(c));
+            }
             if (depth is double h) Line(Lang.T("This type fits a beam from about") + " " + U.F(h) + " " + Lang.T("mm deep. The plugin does not change the beam."), 6);
 
             Line("1. " + Lang.T("Take another type"), 14, true);
@@ -66,6 +71,26 @@ namespace Ook.Steel.Core.UI
             var keep = new Button { Content = Lang.T("Back to the sizes"), IsCancel = true, IsDefault = true, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
             sp.Children.Add(keep); w.Content = sp;
             return w.ShowDialog() == true ? go : null;
+        }
+
+        /// <summary>"Fix" has found several ways: the user takes one. Returns its number, -1: none.</summary>
+        internal static int Choose(Window owner, Check check, List<string> ways)
+        {
+            int pick = -1;
+            var w = new Window { Title = Lang.T("Fix"), Owner = owner, Width = 560, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = owner.FontFamily, FontSize = owner.FontSize };
+            var sp = new StackPanel { Margin = new Thickness(16) };
+            if (check != null) sp.Children.Add(Look.Said(check));
+            sp.Children.Add(new TextBlock { Text = Lang.T("Each of these changes meets the requirement and breaks no other one:"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
+            for (int i = 0; i < ways.Count; i++)
+            {
+                int n = i;
+                var b = new Button { Content = new TextBlock { Text = ways[i], TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(10, 6, 10, 6), HorizontalContentAlignment = HorizontalAlignment.Left };
+                b.Click += (s, e) => { pick = n; w.DialogResult = true; };
+                sp.Children.Add(b);
+            }
+            sp.Children.Add(new Button { Content = Lang.T("Cancel"), IsCancel = true, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Right });
+            w.Content = sp; w.ShowDialog();
+            return pick;
         }
     }
 }

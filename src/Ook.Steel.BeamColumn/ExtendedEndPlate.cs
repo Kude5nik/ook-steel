@@ -101,12 +101,12 @@ namespace Ook.Steel.BeamColumn
                 var c0 = (BeamColumnCtx)ctx; var t = CapCtx.Of(c0); double tc = Thick(Math.Max(12, Math.Max(c.tfTop, c.tfBot))), top = Between.Z(c0, c0.Pc) + c0.yTop;
                 bool beside = c.Near != null && c.Near.Plates.Any(r => r.Cap && Math.Abs(r.At(c0) + r.T / 2 - top) < 30);   // the plate of the beam at the other flange
                 p["capST"] = U.F(tc); p.Set("capSK", Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT)));
-                p.Set("capS", beside || c.Near?.Capped != true && c.Near?.NoCap == null && c.Near?.NoStiff != true && Capped.AtColumnTop(doc, t));
+                p.Set("capS", beside || c.Near?.Capped != true && c.Near?.NoCap == null && c.Near?.NoStiff != true && c.Near?.NoCapS != true && Capped.AtColumnTop(doc, t));
                 p.Set("capOwn", !beside); p.Set("capI", beside ? c.Near.Plates.Any(r => r.Cap && r.Leans) : FlushCap.Inclined(doc, c0));
             }
             p["tp"] = U.F(tp);
             if (GetType() == typeof(ExtendedEndPlate) && InclinedRib.Suits(doc, (BeamColumnCtx)ctx)) p.Set("stI", true);
-            p.Set("stiff", c.Near?.NoStiff != true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
+            p.Set("stiff", c.Near?.NoStiff != true); p.Set("stiffBy", c.Near?.StiffBy == true); if (c.Near?.Ribs != null) p[RibPlan.Key] = c.Near.Ribs; p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("welds", true); p.Set("kff", kff); p.Set("kfw", kfw); p["weldType"] = "Shop";
             p.Set("mx", Math.Max(p.D("mx"), U.Ceil5(SocketMx((BeamColumnCtx)ctx, p, p.B("capS") && p.B("capOwn") && p.B("capI") ? p.D("capST") : 0))));
             p["webRf"] = "None"; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
@@ -246,9 +246,9 @@ namespace Ook.Steel.BeamColumn
             if (TopFlush(p) && p.B("capOwn")) res.Add(FlushCap.Plate(ctx, p, p.D("capST"), p.B("welds") ? p.D("capSK") : 0));
             if (!p.B("stiff")) return res;
             var c = AtColumn(View(ctx, p.D("tp")));
-            if (p.B("stI")) { res.AddRange(StiffLevels(c, p).Select(l => InclinedRib.Plate(ctx, l.Item3.DotProduct(c.V) > 0, p.D("tst"), p.B("welds") ? p.D("kfw") : 0))); return res; }
+            if (p.B("stI")) { res.AddRange(StiffLevels(c, p).Select(l => InclinedRib.Plate(ctx, l.Item3.DotProduct(c.V) > 0, p.D("tst"), p.B("welds") ? p.D("kfw") : 0))); return RibPlan.Of(res, p); }
             res.AddRange(StiffLevels(c, p).Select(l => Between.Plate(c, l.Item1, l.Item2, l.Item3, p.D("tst"), p.B("welds") ? p.D("kfw") : 0)));
-            return res;
+            return RibPlan.Of(res, p);
         }
         /// <summary>The beam as the end plate sees it (R6: the face moved out to the stub end).</summary>
         protected virtual BeamColumnCtx AtPlate(BeamColumnCtx c, ParamSet p) => c;
@@ -374,7 +374,7 @@ namespace Ook.Steel.BeamColumn
             }
 
             if (BoltsToColumn && !(c.Box || c.Round)) Between.Bolts(L, c, BoltRows(c, p).Where(y => !double.IsNaN(y)), nut);
-            if (ColumnStiffening) Between.Stiffeners(L, c, ColumnPlates((BeamColumnCtx)ctx, p));
+            if (ColumnStiffening) { var own = ColumnPlates((BeamColumnCtx)ctx, p); Between.Stiffeners(L, c, own); RibPlan.Evaluate(L, c, p, own, BoltsToColumn ? BoltRows(c, p) : null, nut); }
             if (TopFlush(p))
             {
                 double tc = p.D("capST"), kc = welds ? p.D("capSK") : 0;
@@ -394,6 +394,7 @@ namespace Ook.Steel.BeamColumn
                 double outst = U.Mm(Math.Min(c.Col.WMax - c.Col.Web2, c.Col.Web1 - c.Col.WMin));
                 L.Add(Check.Rule(outst - c.ColR >= 30, Severity.Error, $"Column flange outstand {U.F(outst)} leaves room for a stiffener"));
             }
+            else if (p.B("stiffBy")) L.Add(new Check(Severity.Info, "The flange plates of the beam on the other side of the column web work as column stiffeners"));
             else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
             if (ColumnStiffening) ColumnWeb.Evaluate(L, ForColumnWeb(c, p), p, stiff);
 
@@ -446,7 +447,7 @@ namespace Ook.Steel.BeamColumn
             var notes = new List<string>();
             if (welds) PlateWelds(doc, c, p, plate, f, B, yPB, UnderFlangeGap(c, p), tanS, rec, notes);
 
-            if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) { var cc = AtColumn(c); if (p.B("stI")) foreach (var l in StiffLevels(cc, p)) InclinedRib.Build(doc, c0, l.Item3.DotProduct(cc.V) > 0, tst, welds, kfw, site, rec, notes); else Stiffeners(doc, cc, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, StiffLevels(cc, p), cc.PlumbCut && !c.PlumbCut); }
+            if (ColumnStiffening && p.B("stiff") && TopFlangeStiffener) { var cc = AtColumn(c); if (p.B("stI")) foreach (var l in StiffLevels(cc, p)) InclinedRib.Build(doc, c0, l.Item3.DotProduct(cc.V) > 0, tst, welds, kfw, site, rec, notes, p); else Stiffeners(doc, cc, tst, welds, kfw, site, rec, notes, 0, 0, c.PlumbCut ? plate : null, StiffLevels(cc, p), cc.PlumbCut && !c.PlumbCut, p); }
             if (TopFlush(p) && p.B("capOwn")) FlushCap.Build(doc, c0, p, p.D("capST"), p.I("capSK"), rec, notes);
             BuildExtra(doc, c, c0, p, rec, plate, notes);
             if (CanSeat && p.B("seat")) ShearSeat.Build(doc, c, f.P(B / 2, 0, 0), Uv, Up, N, p.D("seB"), p.D("seH"), p.D("seT"), welds, p.I("seK"), site, rec, notes);
@@ -520,7 +521,7 @@ namespace Ook.Steel.BeamColumn
         /// Hosted on the beam flange outer face plane (horizontal) with an offset so they are centred on the flange; cut to fit
         /// the column root radii by Revit coping (falls back to a plate kept clear of the radii).</summary>
         internal static void Stiffeners(Document doc, BeamColumnCtx c, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes, int onlySide = 0, double outMm = 0, Element host = null,
-            IList<(double yFace, double tf, XYZ n)> levels = null, bool hostless = false)
+            IList<(double yFace, double tf, XYZ n)> levels = null, bool hostless = false, ParamSet plan = null)
         {
             var col = c.Col; var Up = c.V;
             // tapered column flanges: the plate is made for the flange tips and cut to the slope with the root radii
@@ -533,6 +534,9 @@ namespace Ook.Steel.BeamColumn
                 foreach (var side in new[] { 1, -1 })
                 {
                     if (onlySide != 0 && side != onlySide) continue;
+                    // beside another connection it may stand off the beam flange, or not at all
+                    if (!(RibPlan.Shift(plan, Math.Sign(n.DotProduct(Up)), side) is double shift)) continue;
+                    double outM = outMm + shift * Math.Sign(n.DotProduct(Up));
                     var Wd = col.W * side;
                     double web = side > 0 ? U.Mm(col.Web2) : -U.Mm(col.Web1), tip = side > 0 ? U.Mm(col.WMax) : -U.Mm(col.WMin);
                     double w = tip - web;
@@ -541,7 +545,7 @@ namespace Ook.Steel.BeamColumn
                     var o = basePt + Up * (hostPt - basePt).DotProduct(Up);
                     var fs = new LocalFrame { O = o, U = col.D, V = Wd, N = n };
                     // a neighbouring connection may have the stiffener here already: one for both (Pavel 2026-12-23)
-                    double nOff = -(tf / 2 + tst / 2) + outMm;
+                    double nOff = -(tf / 2 + tst / 2) + outM;
                     if (Neighbours.UseShared(doc, c.Column.Id, fs.P(len / 2, w / 2, 0) + n * U.Ft(nOff + tst / 2), fs.U, fs.V, n, len, w, tst, welds ? kf : 0)) continue;
                     FamilyInstance st;
                     try { st = Place.Plate(doc, hostless ? null : host ?? c.Beam, fs, len, w, tst, fs.P(len / 2, w / 2, 0), nOff).As(PartRole.Rib); }
@@ -551,7 +555,7 @@ namespace Ook.Steel.BeamColumn
                     if (!welds) continue;
                     // welds on the stiffener faces: to both column flanges and to the web
                     double c0 = coped || r < 0.5 ? r : 0; // corner taken by the root radius
-                    var top = fs.O + n * U.Ft(-(tf / 2 + tst / 2) + outMm + tst); var bot = fs.O + n * U.Ft(-(tf / 2 + tst / 2) + outMm);
+                    var top = fs.O + n * U.Ft(-(tf / 2 + tst / 2) + outM + tst); var bot = fs.O + n * U.Ft(-(tf / 2 + tst / 2) + outM);
                     foreach (var (face, nn) in new[] { (top, n), (bot, -n) })
                     {
                         double ws = (coped || r < 0.5) ? r : r; // flange welds start beyond the root radius at the web

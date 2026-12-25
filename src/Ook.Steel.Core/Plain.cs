@@ -232,6 +232,9 @@ namespace Ook.Steel.Core
         /// <summary>The rule without its numbers and signs: the same for the passed and the failed check.</summary>
         internal static string Topic(string text) => Regex.Replace(text.Replace(Failed, ""), @"[\d.\-≥≤<>\s]", "");
 
+        /// <summary>The numbers in the text of a check.</summary>
+        internal static IEnumerable<double> Numbers(string text) => Number.Matches(text).Cast<Match>().Select(m => double.Parse(m.Value, System.Globalization.CultureInfo.InvariantCulture));
+
         /// <summary>How far a check is from passing, as a part of what is needed; 0: it passes or has no numbers.</summary>
         internal static double Miss(Check c)
         {

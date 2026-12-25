@@ -56,7 +56,7 @@ namespace Ook.Steel.BeamColumn
         {
             if (TubeCol || !p.B("stiff")) return new List<ColumnPlate>();
             var c = ctx.Plumb(0); double leg = p.B("welds") ? p.D("kfw") : 0;
-            return new List<ColumnPlate> { Between.Plate(c, c.yTop, c.tfTop, c.V, p.D("tst"), leg), Between.Plate(c, c.yBot, c.tfBot, -c.V, p.D("tst"), leg) };
+            return RibPlan.Of(new List<ColumnPlate> { Between.Plate(c, c.yTop, c.tfTop, c.V, p.D("tst"), leg), Between.Plate(c, c.yBot, c.tfBot, -c.V, p.D("tst"), leg) }, p);
         }
 
         static double Thick(double min) => BeamColumnAnalysis.Thicknesses.Where(t => t >= min - 1e-9).DefaultIfEmpty(BeamColumnAnalysis.Thicknesses.Last()).First();
@@ -88,7 +88,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("gap", TubeDiaphragm.Root);   // root gap of the butt welds
             p.Set("top", Math.Round((c.hb - (ends + (p.I("rows") - 1) * p1)) / 2 * 2) / 2);
             p.Set("erection", true);
-            p.Set("stiff", c.Near?.NoStiff != true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
+            p.Set("stiff", c.Near?.NoStiff != true); p.Set("stiffBy", c.Near?.StiffBy == true); if (c.Near?.Ribs != null) p[RibPlan.Key] = c.Near.Ribs; p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("kfw", Detailing.DefaultLeg(p.D("tst"), Math.Min(U.Mm(c.Col.Tw), c.ColFaceTf)));
             p["weldTypeB"] = "Site";   // beam welded to the column on site; erection plate and stiffeners in the shop
             p["webRf"] = ColumnWeb.None; p["trf"] = U.F(Thick(U.Mm(c.Col.Tw)));
@@ -158,8 +158,9 @@ namespace Ook.Steel.BeamColumn
             }
             if (p.B("stiff"))
                 L.Add(Check.Rule(tst >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stiffener t = {U.F(tst)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
+            else if (p.B("stiffBy")) L.Add(new Check(Severity.Info, "The flange plates of the beam on the other side of the column web work as column stiffeners"));
             else L.Add(new Check(Severity.Warning, "No column stiffeners: check the column web and flange by calculation (EN 1993-1-8 6.2.6)"));
-            Between.Stiffeners(L, c, ColumnPlates(c, p));
+            Between.Stiffeners(L, c, ColumnPlates(c, p)); RibPlan.Evaluate(L, c, p, ColumnPlates(c, p));
             ColumnWeb.Evaluate(L, c, p, p.B("stiff"));
             BuiltUp.Note(L, c);
             return L;
@@ -226,7 +227,7 @@ namespace Ook.Steel.BeamColumn
                 double w0 = cw.yBot + cw.tfBot + cw.r;
                 W(w0, wL, Up, R, cw.yTop - cw.tfTop - cw.r - w0, cw.tw);
             }
-            if (p.B("stiff")) ExtendedEndPlate.Stiffeners(doc, c, p.D("tst"), welds, p.I("kfw"), site, rec, notes, hostless: c.PlumbCut);
+            if (p.B("stiff")) ExtendedEndPlate.Stiffeners(doc, c, p.D("tst"), welds, p.I("kfw"), site, rec, notes, hostless: c.PlumbCut, plan: p);
             ColumnWeb.Build(doc, c, p, welds, p.I("kfw"), site, rec, notes);
             if (notes.Count > 0) Flow.Warnings.Add("Some parts were not created: " + notes.First());
             return main ?? (rec.Parts.Count > 0 ? doc.GetElement(rec.Parts[0]) : c.Beam);

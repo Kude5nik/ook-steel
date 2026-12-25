@@ -29,15 +29,16 @@ namespace Ook.Steel.BeamColumn
         public static ColumnPlate Plate(BeamColumnCtx c, bool top, double tst, double leg)
         {
             var t = CapCtx.Of(c); var s = Mid(t, top);
-            return new ColumnPlate { Z = s.Z0 + Between.Z(c, t.Cx), T = tst / s.K, Leg = leg, Along = s.Ah, M = s.M };
+            return new ColumnPlate { Z = s.Z0 + Between.Z(c, t.Cx), T = tst / s.K, Leg = leg, Along = s.Ah, M = s.M, Level = top ? 1 : -1 };
         }
 
-        public static void Build(Document doc, BeamColumnCtx c, bool top, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes)
+        public static void Build(Document doc, BeamColumnCtx c, bool top, double tst, bool welds, int kf, bool site, ConnectionRecord rec, List<string> notes, ParamSet plan = null)
         {
             var t = CapCtx.Of(c); var s = Mid(t, top); var col = c.Col; double slope = BuiltUp.ColTaper(c), less = BuiltUp.ColTipLess(c), r = slope > 0 ? Math.Max(1, c.ColR) : c.ColR, m = Math.Abs(s.M);
             double half = t.CD / 2 - t.Tf + less, lean = s.Vb.DotProduct(s.Ah), len = Math.Ceiling(2 * half / s.K + tst * m + 2);   // the ends are cut plumb, along the column flanges
             foreach (int side in new[] { 1, -1 })
             {
+                if (RibPlan.Shift(plan, top ? 1 : -1, side) == null) continue;
                 var Wd = col.W * side; double web = U.Mm(side > 0 ? col.Web2 : -col.Web1), w = U.Mm(side > 0 ? col.WMax : -col.WMin) - web;
                 var o = s.B0 - s.A * U.Ft(len / 2) - s.Vb * U.Ft(tst / 2); o += Wd * (U.Ft(web) - (o - col.Origin).DotProduct(Wd));
                 var f = new LocalFrame { O = o, U = s.A, V = Wd, N = s.Vb };

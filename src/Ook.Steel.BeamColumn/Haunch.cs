@@ -60,7 +60,7 @@ namespace Ook.Steel.BeamColumn
             var l = base.ColumnPlates(ctx, p);
             if (!p.B("stiff") || !p.ContainsKey("hH")) return l;
             var c = ctx.Plumb(p.D("tp")); var (zC, _, _) = Geo(ctx, c, p); double tf = p.D("tfH");
-            l.Add(Between.Plate(c, zC - tf, tf, -c.V, p.D("tst"), p.B("welds") ? p.D("kfw") : 0));
+            l.AddRange(RibPlan.Of(new List<ColumnPlate> { Between.Plate(c, zC - tf, tf, -c.V, p.D("tst"), p.B("welds") ? p.D("kfw") : 0) }, p));
             return l;
         }
         protected override BeamColumnCtx ForColumnWeb(BeamColumnCtx c, ParamSet p) =>
@@ -227,7 +227,7 @@ namespace Ook.Steel.BeamColumn
                 }
                 catch (Exception ex) { Log.Write("Haunch flange weld: " + ex.Message); notes.Add(ex.Message); }
             if (p.B("stiff"))
-                Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, plate, new[] { (zC - tfH, tfH, -Up) }); // carried by the end plate bottom face
+                Stiffeners(doc, c, tst, welds, kfw, site, rec, notes, 0, 0, plate, new[] { (zC - tfH, tfH, -Up) }, false, p); // carried by the end plate bottom face
 
             void Weld(Element host, XYZ start, XYZ dir, XYZ n, XYZ side, double len, int leg)
             {
