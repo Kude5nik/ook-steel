@@ -172,6 +172,10 @@ namespace Ook.Steel.BeamColumn
             // own bolts (D1): plate width, thicknesses and rows suit the larger beam, whichever of the two was picked first
             var p = Inner.Defaults(doc, (CommonBolts ? t.C2.hb < t.C1.hb : t.C2.hb * U.Mm(t.C2.Bm.B) > t.C1.hb * U.Mm(t.C1.Bm.B)) ? t.C2 : t.C1);
             if (t.Near?.Ribs2 != null) p[RibPlan.Key2] = t.Near.Ribs2;
+            // one weld leg for both beams: not more than the thinner flange and web take (1.2·t)
+            if (!CommonBolts)
+                foreach (var (leg, thin) in new[] { ("kff", Math.Min(Math.Min(t.C1.tfTop, t.C1.tfBot), Math.Min(t.C2.tfTop, t.C2.tfBot))), ("kfw", Math.Min(t.C1.tw, t.C2.tw)) })
+                    if (p.D(leg) > 1.2 * thin && Math.Floor(1.2 * thin) >= 3) p.Set(leg, Math.Floor(1.2 * thin));
             if (Deeper(t) > 0)
             {
                 // the common part lies between the flanges of both beams: the deeper one may have the thicker flange and the larger root radius at the top
@@ -179,7 +183,7 @@ namespace Ook.Steel.BeamColumn
                 double hole = Detailing.D0(BeamColumnAnalysis.BoltD(p)); double Tall() => 2 * p.D("e1") + (p.I("rows") - 1) * p.D("p1");
                 while (Tall() > room && p.D("e1") - 5 >= 1.5 * hole) p.Set("e1", p.D("e1") - 5);
                 while (Tall() > room && p.I("rows") > 1 && p.D("p1") - 5 >= 2.5 * hole) p.Set("p1", p.D("p1") - 5);
-                if (p.D("top") < up || p.D("top") + Tall() > up + room) p.Set("top", up + Math.Max(0, Math.Floor(room - Tall()) / 2));
+                if (p.D("top") < up || p.D("top") + Tall() > up + room) p.Set("top", Math.Ceiling((up + Math.Max(0, Math.Floor(room - Tall()) / 2)) * 10 - 1e-6) / 10);
                 // the deeper beam: rows until its plate is 0.75 of the depth, as many as fit between its flanges
                 var c = Deeper(t) == 1 ? t.C1 : t.C2; int n = p.I("rows"), best = n; double free = c.hb - c.tfBot - c.r;
                 for (int m = n + 1; m <= n + 12; m++)

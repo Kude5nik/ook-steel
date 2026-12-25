@@ -275,7 +275,8 @@ namespace Ook.Steel.Core
             string Id(ParamSet p) => string.Join("|", movable.Select(f => p.S(f.Key)));
             seen.Add(Id(best.P));
             var time = System.Diagnostics.Stopwatch.StartNew();
-            for (int round = 0; round < 14 && open.Count > 0 && best.Bad > 0 && time.ElapsedMilliseconds < maxMs; round++)
+            // 14 rounds always, up to 50 while it is quick: D1 beside R4w stopped one step short (Pavel 2026-12-25)
+            for (int round = 0; round < (time.ElapsedMilliseconds < 300 ? 50 : 14) && open.Count > 0 && best.Bad > 0 && time.ElapsedMilliseconds < maxMs; round++)
             {
                 var s = open.OrderBy(x => x.Bad).ThenBy(x => x.Cost).First(); open.Remove(s);
                 var failing = new HashSet<string>(s.Checks.Where(c => c.Level >= Severity.Warning).Select(c => c.Text));
