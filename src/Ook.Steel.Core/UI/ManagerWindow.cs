@@ -7,7 +7,7 @@ using System.Windows.Media;
 
 namespace Ook.Steel.Core.UI
 {
-    /// <summary>One line of the Connection Manager tree: a template of a subtype, the subtype's connections without a template,
+    /// <summary>One line of the Node Manager tree: a template of a subtype, the subtype's connections without a template,
     /// or the connections whose member was deleted.</summary>
     public class MgrRow
     {
@@ -22,7 +22,7 @@ namespace Ook.Steel.Core.UI
 
     public class MgrGroup { public string Title; public List<MgrRow> Rows = new List<MgrRow>(); }
 
-    /// <summary>Connection Manager: subtype → template → count; actions on the selected line.</summary>
+    /// <summary>Node Manager: subtype → template → count; actions on the selected line.</summary>
     public class ManagerWindow : Window
     {
         readonly Func<List<MgrGroup>> _load;
@@ -36,7 +36,7 @@ namespace Ook.Steel.Core.UI
         {
             _load = load; _act = act; _selected = selectedInModel; int picked = _selected();
             Look.OwnByRevit(this);
-            Title = Lang.T("Connection Manager"); FontFamily = Look.Font; Width = 780; Height = 580;
+            Title = Lang.T("Node Manager"); FontFamily = Look.Font; Width = 780; Height = 580;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
             var root = new DockPanel { Margin = new Thickness(12) };
@@ -185,10 +185,10 @@ namespace Ook.Steel.Core.UI
             Show("remove", any || r == null && Only);   // no line picked: all connections selected in the model
             _info.Text = r == null && Only ? Lang.T("Select a line on the left, or delete all connections selected in the model.")
                 : r == null ? Lang.T("Select a line on the left.")
-                : node ? Lang.T(r.Count == 0 ? "No node of this type is in the model. It is offered when you place a connection." : "A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Connection.")
+                : node ? Lang.T(r.Count == 0 ? "No node of this type is in the model. It is offered when you place a connection." : "A node type: sections, all connections of the node and their sizes. To change all its nodes, open one of them with Edit Node; another connection type for all of them: Replace node….")
                 : r.Orphans ? Lang.T("A beam or column of these connections was deleted. Their plates, bolts and welds are still in the model.")
                 : r.IsTemplate ? (r.Count == 0 ? Lang.T("No connection uses this template yet. Give it to connections with Replace with…") : Lang.T("Edit the template to rebuild all its connections at once."))
-                : Lang.T("Connections without a template. Each one is edited on its own (Edit Connection).");
+                : Lang.T("Connections without a template. Each one is edited on its own (Edit Node).");
         }
     }
 

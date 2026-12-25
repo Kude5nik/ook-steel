@@ -1,4 +1,4 @@
-title: "Connection\nManager"
+title: "Node\nManager"
 tooltip:
   en_us: "Check of all connections with colours, on and off. Schedules of bolts, plates, angles and welds. Templates and their connections: edit a template (all its connections are rebuilt), replace, select, detach, rename."
   ru: "Проверка всех узлов цветом, включить и выключить. Спецификации болтов, пластин, уголков и швов. Шаблоны и их узлы: изменить шаблон (все его узлы перестроятся), заменить, выделить, отвязать, переименовать."

@@ -133,7 +133,7 @@ namespace Ook.Steel.Core
                     if (sets.Count == 0 && Pairs.Close(doc, pre)) throw new NotReadyException();
                     if (sets.Count == 0) throw new OokException("No column and beam that meet were found in the selection. Select a column and a beam that ends at it (a gap of up to 250 mm is fine). A vertical beam counts as a column.");
                     if (fresh.Count == 0 && AskAgain(doc, title, list, sets, mark) is Result again) return again;
-                    if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection. To change one, use Edit Connection.");
+                    if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection. To change one, use Edit Node.");
                     if (AskPlace(doc, title, list, fresh, mark) is Result placed) return placed;
                     if (fresh.Count > 1 && fresh.Count <= 6 && fresh.All(m => m[0].Id == fresh[0][0].Id)) return CreateEach(doc, title, list, fresh, mark);
                     if (fresh.Count > 1 || sets.Count > 1) return CreateMany(doc, title, list, fresh, sets.Count - fresh.Count, mark);

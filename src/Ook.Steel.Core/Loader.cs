@@ -37,6 +37,7 @@ namespace Ook.Steel.Core
                 try { if (CommandFile.DevMode(folder)) CommandFile.Ensure(folder); } catch (Exception ex) { Log.Write("Command watcher not started: " + ex.Message); }
                 Lang.Init(ui.Application, folder, AppDomain.CurrentDomain.GetData("OokSteel.Locale") as string);
                 try { EditWatch.Ensure(ui); } catch (Exception ex) { Log.Write("Edit watch not started: " + ex.Message); }
+                if (command == "Watch") UI.RibbonLook.Watch(folder); else UI.RibbonLook.Apply(folder);
                 if (command.StartsWith("SelfTestNodes ", StringComparison.Ordinal))   // only the subtypes a change touches (Pavel 2026-12-22)
                 {
                     SelfTest.Nodes = new HashSet<string>(command.Substring(14).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0)); SelfTest.IgnoreSelection = true;
@@ -69,7 +70,7 @@ namespace Ook.Steel.Core
             _init = true;
             Log.SetFolder(folder);
             Installation.RemoveRetired(folder);
-            Commands["Edit"] = Flow.Edit; Commands["SelectNode"] = Flow.SelectNode; Commands["TypesTest"] = TypesTest.Run;
+            ArgCommands["FixTest"] = FixTest.Run; Commands["Edit"] = Flow.Edit; Commands["SelectNode"] = Flow.SelectNode; Commands["TypesTest"] = TypesTest.Run;
             Commands["SelfTest"] = SelfTest.Run;
             Commands["Watch"] = ui => Result.Succeeded; // the watcher starts in Run for every command
             Commands["SelfTestFile"] = ui => { SelfTest.IgnoreSelection = true; try { return SelfTest.Run(ui, false); } finally { SelfTest.IgnoreSelection = false; } };

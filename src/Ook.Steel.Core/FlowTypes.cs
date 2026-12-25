@@ -16,7 +16,7 @@ namespace Ook.Steel.Core
     /// <summary>Node types in the workflow (Pavel 2026-12-24): placing a type of the project, the question after a change, corrections made by hand.</summary>
     public static partial class Flow
     {
-        const string ByHandText = "It was corrected by hand. Open it with Edit Connection to change it.";
+        const string ByHandText = "It was corrected by hand. Open it with Edit Node to change it.";
         internal static bool IsByHand(Document doc, ConnectionRecord r) => HandEdits.Accepted(r).Any || HandEdits.Pending(doc, r);
 
         /// <summary>Types of the nodes that these beams have at the column.</summary>
@@ -171,7 +171,7 @@ namespace Ook.Steel.Core
             return (recs, whole);
         }
 
-        /// <summary>The three ways to go on after corrections made by hand. Closed without an answer: everything stays, the question comes back with Edit Connection.</summary>
+        /// <summary>The three ways to go on after corrections made by hand. Closed without an answer: everything stays, the question comes back with Edit Node.</summary>
         static Result AskByHand(Document doc, Node node, Highlight mark = null)
         {
             var pend = node.Recs.Where(r => HandEdits.Pending(doc, r)).ToList(); if (pend.Count == 0) return Result.Succeeded;

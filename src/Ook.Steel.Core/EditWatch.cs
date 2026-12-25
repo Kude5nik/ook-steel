@@ -128,7 +128,7 @@ namespace Ook.Steel.Core
             try { if (Look.RevitHwnd != IntPtr.Zero) new System.Windows.Interop.WindowInteropHelper(w).Owner = Look.RevitHwnd; } catch { }
             var all = new StackPanel { Margin = new Thickness(14, 10, 14, 12), MaxWidth = 380 };
             var top = new DockPanel();
-            var x = new Button { Content = "✕", Width = 22, Height = 22, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Brushes.Gray, Focusable = false, VerticalAlignment = VerticalAlignment.Top, ToolTip = Lang.T("Hide. The choices come later with Edit Connection.") };
+            var x = new Button { Content = "✕", Width = 22, Height = 22, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = Brushes.Gray, Focusable = false, VerticalAlignment = VerticalAlignment.Top, ToolTip = Lang.T("Hide. The choices come later with Edit Node.") };
             x.Click += (s, e) => { _muted.UnionWith(_found); Close(); };
             DockPanel.SetDock(x, Dock.Right); top.Children.Add(x);
             _text = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 0) }; top.Children.Add(_text); all.Children.Add(top);

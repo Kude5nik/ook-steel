@@ -589,7 +589,7 @@ namespace Ook.Steel.Core
             return noAxes;
         }
 
-        const string OldBolts = "The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Connection, press Rebuild, then add the dimensions again.";
+        const string OldBolts = "The bolts of this node were made by an older version and cannot be dimensioned. Open the node with Edit Node, press Rebuild, then add the dimensions again.";
 
         /// <summary>The open view, when it is a section made by the tool (also one that the user renamed).</summary>
         static Made Opened(Document doc)

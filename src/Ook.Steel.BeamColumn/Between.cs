@@ -325,7 +325,7 @@ namespace Ook.Steel.BeamColumn
             bool High(IConnectionType t, object cx, ParamSet p, double level) => Each(cx).Any(c => { double hi = Takes(t, c, p).hi; return hi > level && hi < level + 600; });
             near.NoCap = others.Where(o => Registry.IsRigid(o.type) && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600) || Above(o.type, o.ctx, o.p)).Select(o => Registry.Code(o.type.Kind)).FirstOrDefault();
             if (Registry.IsRigid(type) && others.FirstOrDefault(o => o.p.B(Flow.InModel) && o.p.B("cap") && Each(o.ctx).Any(c => Math.Abs(Z(c, c.Pc) + c.yTop - top) < 600)) is var capped && capped.type != null)
-                return ($"Its plates rise above the beam, into the cap plate of {Registry.Code(capped.type.Kind)}. Switch the cap plate off there first (Edit Connection)", null);
+                return ($"Its plates rise above the beam, into the cap plate of {Registry.Code(capped.type.Kind)}. Switch the cap plate off there first (Edit Node)", null);
             void Set(Near n) { if (ctx is TwoSidedCtx tc) tc.Near = tc.C1.Near = tc.C2.Near = n; else foreach (var c in Each(ctx)) c.Near = n; }
             Set(near);
             if ((one.Box || one.Round) && !IsFin(type.Kind))
@@ -333,7 +333,7 @@ namespace Ook.Steel.BeamColumn
                 var me = new List<(IConnectionType, object, ParamSet)> { (type, ctx, type.Defaults(doc, ctx)) };
                 foreach (var (t, cx, p) in others.Where(o => o.p.B(Flow.InModel) && IsFin(o.type.Kind)))
                     if (Each(cx).FirstOrDefault() is BeamColumnCtx fc && GapFor(fc, me) > p.D("gap") + 1)
-                        return ($"Its plates would meet the beam of {Registry.Code(t.Kind)}, which ends too close to the column. Give that beam a gap of {U.F(GapFor(fc, me))} mm first (Edit Connection)", null);
+                        return ($"Its plates would meet the beam of {Registry.Code(t.Kind)}, which ends too close to the column. Give that beam a gap of {U.F(GapFor(fc, me))} mm first (Edit Node)", null);
             }
             if (others.Where(o => o.p.B(Flow.InModel) && o.p.B("cap")).ToList() is var caps && caps.Count > 0)
             {
@@ -342,7 +342,7 @@ namespace Ook.Steel.BeamColumn
                     // P1w: the beam ends outside the column, only its plate stands under the cap plate
                     if (type.Kind == "BeamColumn.FinPlateWeb" && ctx is BeamColumnCtx fin ? Each(o.ctx).Any(c => { double hi = FinPlate.TakesAtWeb(type, fin, sizes).hi, level = o.p.B("capF") && c.ToFlange ? FlushCap.Plate(c, o.p, o.p.D("capT"), 0).Lo : Z(c, c.Pc) + c.Plumb(0).yTop - (o.p.B("capF") ? o.p.D("capT") : -o.p.D("capZ")); return Over(hi, level); })
                         : Each(o.ctx).Any(c => High(type, ctx, sizes, Z(c, c.Pc) + c.Plumb(0).yTop + (o.p.B("capF") ? 0.5 : o.p.D("capZ")))))
-                        return ($"Its parts rise above the beam, into the cap plate of {Registry.Code(o.type.Kind)}. Switch the cap plate off there first (Edit Connection)", null);
+                        return ($"Its parts rise above the beam, into the cap plate of {Registry.Code(o.type.Kind)}. Switch the cap plate off there first (Edit Node)", null);
             }
             if (one.Box || one.Round) return (IsFin(type.Kind) ? null : OnTube(type, ctx, type.Defaults(doc, ctx), near, others), null);
             var def = type.Defaults(doc, ctx); var mineAtWeb = BoltedToWeb(type, ctx, def).ToList();

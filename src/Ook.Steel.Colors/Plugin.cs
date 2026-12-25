@@ -64,7 +64,8 @@ namespace Ook.Steel.Colors
                     if (m == (now ?? m)) { var keys = new HashSet<string>(targets.Select(t => t.Key)); orphans = map.Values.Where(v => !keys.Contains(v.Key) && !PartRole.All.Contains(v.Key.StartsWith("R|", StringComparison.Ordinal) ? v.Key.Substring(2) : "")).ToList(); }
                     return RowsOf(doc, m, now, map);
                 }
-                var win = new ColorsWindow(Rows, now, map.Count > 0);
+                var open = Views.Open(doc); bool can = ColorService.CanColor(open); var holder = can ? ColorService.FilterHolder(doc, open) : null;
+                var win = new ColorsWindow(Rows, now, map.Count > 0, can, holder != null && holder.Id != open.Id ? holder.Name : null);
                 win.PickColor = start =>
                 {
                     using (var dlg = new ColorSelectionDialog())

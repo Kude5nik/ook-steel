@@ -10,7 +10,7 @@ using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.Core
 {
-    /// <summary>Connection Manager: templates and their connections in the model. Edit a template (all its connections are
+    /// <summary>Node Manager: templates and their connections in the model. Edit a template (all its connections are
     /// rebuilt), replace connections with another subtype or template, detach, rename, delete, export and import.</summary>
     public static class Manager
     {

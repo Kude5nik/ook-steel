@@ -105,7 +105,7 @@ namespace Ook.Steel.Core
                 foreach (var p in picks.Where(p => p != null)) p.Common = Registry.Code(node.Kind);
                 string name = Registry.Code(node.Kind) + " · " + Lang.T(node.Title);
                 var td = new TaskDialog("Ook") { MainInstruction = name, MainContent = string.Join("\n", picks.Select((p, i) => (p, i)).Where(x => x.p != null).Select(x => $"{Lang.T("Beam")} {x.i + 1}: {Registry.Code(x.p.Type.Kind)} · {Lang.T(x.p.Type.Title)}")), CommonButtons = TaskDialogCommonButtons.Cancel };
-                td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Build all with automatic sizes"), Lang.T("Every connection can be changed afterwards with Edit Connection."));
+                td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, Lang.T("Build all with automatic sizes"), Lang.T("Every connection can be changed afterwards with Edit Node."));
                 td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, Lang.T("Look at the sizes of every beam first"));
                 var a = td.Show();
                 if (a == TaskDialogResult.CommandLink1) return (picks, null, false, null);

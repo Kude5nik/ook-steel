@@ -350,7 +350,7 @@ namespace Ook.Steel.Core.UI
             _limiting.Tick += (s, e) => { _limiting.Stop(); ShowLimits(); };
             Closed += (s, e) => _limiting.Stop();
             Look.OwnByRevit(this);
-            bool tplEdit = templateNote != null; // editing a template itself (Connection Manager)
+            bool tplEdit = templateNote != null; // editing a template itself (Node Manager)
             Title = tplEdit ? Lang.T("Template") + " " + Values.S(Templates.Key) + " · " + Lang.T(type.Title) :
                 Lang.T(replacing ? "Replace with:" : edit ? "Edit connection:" : places > 0 ? "New connections:" : "New connection:") + " " + (places > 0 ? places + " × " : "") + (host?.Code != null ? host.Code + " · " : "") + Registry.TitleFor(type, ctx);
             if (host?.Step != null) Title = host.Step + " · " + Title;
@@ -432,7 +432,7 @@ namespace Ook.Steel.Core.UI
                 DockPanel.SetDock(bar, Dock.Top);
                 root.Children.Add(bar);
                 FillTemplates(Values.S(Templates.Key));
-                // templates live in Connection Manager, node types do their work here (Pavel 2026-12-24): only a connection that follows one shows it
+                // templates live in Node Manager, node types do their work here (Pavel 2026-12-24): only a connection that follows one shows it
                 bar.Visibility = CurrentTemplate != null ? Visibility.Visible : Visibility.Collapsed;
                 _tplBox.SelectionChanged += (s, e) => { if (!_loading) ApplyTemplate(_tplBox.SelectedItem as string); };
             }

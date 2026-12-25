@@ -116,7 +116,7 @@ namespace Ook.Steel.Core
                     var members = r.Members.Select(doc.GetElement).ToList();
                     if (members.Any(m => m == null)) continue;
                     try { Flow.Batch = true; Flow.Run(doc, type, members, r.Params, r, type.Title); }
-                    catch (Exception ex) { Log.Write("Neighbour " + r.Id + ": " + ex); failed.Add($"The neighbouring connection {Code(r)} lost a shared column stiffener and was not rebuilt: rebuild it with Edit Connection"); }
+                    catch (Exception ex) { Log.Write("Neighbour " + r.Id + ": " + ex); failed.Add($"The neighbouring connection {Code(r)} lost a shared column stiffener and was not rebuilt: rebuild it with Edit Node"); }
                 }
             }
             finally

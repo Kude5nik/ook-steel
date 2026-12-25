@@ -39,7 +39,7 @@ namespace Ook.Steel.Core.UI
             _close = new Button { Content = Lang.T("Close"), Padding = new Thickness(16, 4, 16, 4), IsCancel = true, IsDefault = true }; _close.Click += (s, e) => Close();
             DockPanel.SetDock(_close, Dock.Right); foot.Children.Add(_close);
             foot.Children.Add(new TextBlock { Foreground = Brushes.DimGray, FontSize = 11, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0),
-                Text = Lang.T(coloured ? "To remove the colours, open Connection Manager again." : "The active view cannot show colours; status and marks were written to the parameters.") });
+                Text = Lang.T(coloured ? "To remove the colours, open Node Manager again." : "The active view cannot show colours; status and marks were written to the parameters.") });
             root.Children.Add(foot);
             DockPanel.SetDock(_head, Dock.Top); root.Children.Add(_head);
             var hint = new TextBlock { Text = Lang.T("Click a connection to see it in the model."), Foreground = Brushes.DimGray, FontSize = 11, Margin = new Thickness(0, 2, 0, 6) }; DockPanel.SetDock(hint, Dock.Top); root.Children.Add(hint);
