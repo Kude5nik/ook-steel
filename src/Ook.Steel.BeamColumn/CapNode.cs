@@ -209,6 +209,8 @@ namespace Ook.Steel.BeamColumn
             double ts = CapParts.Thick(Math.Max(tw, Math.Min(t.Tf, 20))); p["ts"] = U.F(ts);
             p.Set("kfs", Detailing.DefaultLeg(ts, t.S.Min(s => s.C.tw)));
             p.Set("g", ch ? Math.Min(Math.Max(U.Ceil5(gMin), U.Ceil5(0.55 * bf)), Math.Max(U.Ceil5(gMin), Math.Floor(bf - 1.2 * d0))) : Math.Max(U.Ceil5(gMin), Math.Min(U.Ceil5(0.55 * bf), Math.Floor((bf - 2 * 1.5 * d0) / 5) * 5)));
+            // beam across the web: the socket goes over the nuts beside the column flanges
+            if (t.Cross && !ch) p.Set("g", Math.Min(p.D("g"), Math.Max(U.Ceil5(gMin), Math.Floor(2 * (t.CW / 2 - t.Tf - off - Erection.WrenchRadius(dm.e * Math.Sqrt(3) / 2) - 1) / 5) * 5)));
             JointDefaults(t, p); double tj = EndPlateT(p), near = tj > 0 ? tj + EndPlateWeld(p) + dm.e / 2 + 2 : 0;   // the bolts to the cap plate start beside the end plates
             double a = U.Ceil5(Math.Max(Clear(t, p, dm.e / 2, dm.m + dm.h + 8), Socket(t, d, dm))), edge = U.Ceil5(1.5 * d0), ox = Math.Max(15, kf + 5);
             p.Set("ai", Rigid ? a : U.Ceil5(Math.Max(a, Math.Min(0.3 * t.CD, t.CD / 2 - t.Tf - (tj > 0 ? near + 5 : Two ? 10 + edge : 1.6 * d0))))); p.Set("ao", a); p.Set("p1", U.Ceil5(2.5 * d0));

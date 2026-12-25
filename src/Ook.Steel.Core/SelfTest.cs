@@ -777,9 +777,9 @@ namespace Ook.Steel.Core
                 return v * Math.Pow(U.MmPerFt, 3); // mm³
             }
             string N(Element e) => $"{(e as FamilyInstance)?.Symbol.FamilyName ?? e.Name} {Ids.Value(e.Id)}";
-            // the weld at the far end of a sloped haunch flange starts at the root under its square end and runs into it: up to a quarter of leg² × length
+            // the weld at the far end of a sloped haunch flange starts at the root under its square end and runs into it: up to 0.4 × leg² × length
             double Toe(Element w, Element q) => Probe.IsWeld(w) && !Families.WeldButtFamily.IsButt((w as FamilyInstance).Symbol.FamilyName) && q.get_Parameter(ShopParams.RoleGuid)?.AsString() == PartRole.Haunch
-                ? 0.25 * Math.Pow(U.Mm(w.LookupParameter("Leg")?.AsDouble() ?? 0), 2) * U.Mm(w.LookupParameter("Length")?.AsDouble() ?? 0) : 0;
+                ? 0.4 * Math.Pow(U.Mm(w.LookupParameter("Leg")?.AsDouble() ?? 0), 2) * U.Mm(w.LookupParameter("Length")?.AsDouble() ?? 0) : 0;
             var all = parts.Concat(members).ToList();
             foreach (var p in parts)
             {
