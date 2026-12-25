@@ -27,8 +27,11 @@ namespace Ook.Steel.Core
             if (arg?.Trim() == "views") { Views(ui); return; }
             var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; Log.Write("GALLERY in " + doc.Title); if (doc.Title.IndexOf("test", StringComparison.OrdinalIgnoreCase) < 0) { Log.Write("GALLERY only in a test model"); return; }   // never into a real project
             bool quiet = Flow.Quiet, batch = Flow.Batch; int done = 0; var failed = new List<string>(); ElementId view = null; var views = new List<ElementId>();
+            // "Gallery ways=1,3": only these positions; "Gallery round": only this kind of column
+            var ways = new[] { 0, 1, 2, 3 }; string only = arg?.Trim() ?? "";
+            if (only.StartsWith("ways=", StringComparison.Ordinal)) { ways = only.Substring(5).Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); only = ""; }
             var parts = Pairs.Parts(doc); var busy = new HashSet<ElementId>(Core.Storage.ConnectionStore.All(doc).SelectMany(r => r.Members));
-            var beam = Symbol(doc, parts); var columns = Columns(doc, busy).Where(c => string.IsNullOrWhiteSpace(arg) || c.kind.StartsWith(arg.Trim(), StringComparison.OrdinalIgnoreCase)).ToList(); Log.Write($"GALLERY model: {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().GetElementCount()} columns, {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().GetElementCount()} framing"); Log.Write("GALLERY columns: " + string.Join(", ", columns.Select(c => c.kind + " " + Ids.Value(c.col.Id)))); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
+            var beam = Symbol(doc, parts); var columns = Columns(doc, busy).Where(c => c.kind.StartsWith(only, StringComparison.OrdinalIgnoreCase)).ToList(); Log.Write($"GALLERY model: {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().GetElementCount()} columns, {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().GetElementCount()} framing"); Log.Write("GALLERY columns: " + string.Join(", ", columns.Select(c => c.kind + " " + Ids.Value(c.col.Id)))); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
             using (new Unattended(ui))
             using (var tg = new TransactionGroup(doc, "Ook: all node types"))
             {
@@ -42,7 +45,7 @@ namespace Ook.Steel.Core
                     using (var win = new ProgressWindow(100, "Ook node types"))
                         foreach (var (kind, col) in columns)
                         {
-                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-200000), 0)); var spots = Choose(doc, configs); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + Signs[s.Way] + "." + s.Place)));
+                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-300000), 0), ways); var spots = Choose(doc, configs); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + Signs[s.Way] + "." + s.Place)));
                             int n = 0; Log.Write($"GALLERY count {kind}: " + string.Join(", ", spots.GroupBy(s => s.Place + " " + Ways[s.Way]).Select(g => g.Key + " " + g.Count())));
                             foreach (var s in spots)
                             {
@@ -89,7 +92,7 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>The arrangements of beams that some type may want, far from each other.</summary>
-        static List<Config> Configs(Document doc, Element from, FamilySymbol sym, XYZ at)
+        static List<Config> Configs(Document doc, Element from, FamilySymbol sym, XYZ at, int[] ways)
         {
             var res = new List<Config>(); int n = 0; var zero = Middle(from, out _, out _);
             using (var t = new Transaction(doc, "samples"))
@@ -97,6 +100,7 @@ namespace Ook.Steel.Core
                 SelfTest.Quiet(t); t.Start(); if (!sym.IsActive) sym.Activate();
                 void Make(string place, int way, Func<XYZ, XYZ, IEnumerable<(XYZ dir, double drop, int on, double slope)>> beams)
                 {
+                    if (!ways.Contains(way)) return;
                     var goal = at + new XYZ(U.Ft(12000 * n++), 0, 0); var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, from.Id, new XYZ(goal.X - zero.X, goal.Y - zero.Y, 0)).First()); doc.Regenerate();
                     var mid = Middle(col, out double lo, out double hi); XYZ d = XYZ.BasisX, w = XYZ.BasisY; try { var s = Section.Read(col); d = s.D; w = s.W; } catch (OokException) { }
                     var list = new List<Element> { col };
@@ -254,7 +258,7 @@ namespace Ook.Steel.Core
                     }
                 x += step;
             }
-            var ds = DirectShape.CreateElement(doc, new ElementId(BuiltInCategory.OST_GenericModel)); ds.SetShape(L); ds.Name = "Ook " + text; return ds.Id;
+            var ds = DirectShape.CreateElement(doc, new ElementId(BuiltInCategory.OST_GenericModel)); ds.SetShape(L); ds.Name = "Ook " + text.Replace("<", " angle").Replace("/", " rising").Replace("\\", " falling");   /* Revit refuses < and \ in a name */ return ds.Id;
         }
 
         /// <summary>"Gallery views": one 3D view with the nodes at the middle of a column only, one with the nodes at its top only.</summary>
