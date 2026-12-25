@@ -5,7 +5,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 
 ## Current state (2026-12-23 18:20 Kyiv; update this section first)
 - Work goes on in the thread "Закончить правки v114", branch `claude/project-thread-vv7jnu` (start new work from it). `main` is far behind; merge only when Pavel asks.
-- v127 = NEWEST, installed on HOME-PC for Revit 2022–2027 and published on GitHub (2026-12-25 10:45 Kyiv, commit 01267e7 of `SemkoPaulo/OokSteel`), `/mnt/project-files/code/deploy/v127/` (see "v127"). Run in 2027 only.
+- v128 = NEWEST, installed on HOME-PC for Revit 2022–2027 and published on GitHub (2026-12-25 17:45 Kyiv, commit f73d48f of `SemkoPaulo/OokSteel`), `/mnt/project-files/code/deploy/v128/` (see "v128"). Run in 2027 only.
+- v127, was installed on HOME-PC for Revit 2022–2027 and published on GitHub (2026-12-25 10:45 Kyiv, commit 01267e7 of `SemkoPaulo/OokSteel`), `/mnt/project-files/code/deploy/v127/` (see "v127"). Run in 2027 only.
 - v125, was installed on HOME-PC for Revit 2022–2027 and published on GitHub (2026-12-24 18:00 Kyiv, commit 5346d9d of `SemkoPaulo/OokSteel`), `/mnt/project-files/code/deploy/v125/` (see "v125"). Run in 2027 only; Pavel's PC has only 2022 and 2027.
 - v122, was installed on HOME-PC for Revit 2022–2027 (2026-12-24 04:25 Kyiv) and published on GitHub, `/mnt/project-files/code/deploy/v122/` (see "v122"). Run in 2027 only.
 - v121, was installed on HOME-PC for Revit 2022–2027 (2026-12-23 23:25 Kyiv) and published on GitHub, `/mnt/project-files/code/deploy/v121/` (see "v121" and "v121, third part"). Run in 2027 only.
@@ -631,7 +632,7 @@ Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:4
   6. OokSteel.log is never cut (18 MB on HOME-PC).
 - Proposal: nodes copied with Revit together with their members (Copy, Array) are taken over as real connections.
 
-## v128 (2026-12-25, thread "Продолжить правки узлов балка-колонна"): 26 points of Pavel, run in Revit 2027, installed for 2022–2027
+## v128 (2026-12-25, thread "Продолжить правки узлов балка-колонна"): 26 points of Pavel, run in Revit 2027, installed for 2022–2027, published on GitHub 25 Dec (f73d48f)
 
 Rule from Pavel (15:11): a defect found in one node is looked for in all nodes and fixed for all at once.
 
