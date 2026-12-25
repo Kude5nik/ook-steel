@@ -71,10 +71,9 @@ namespace Ook.Steel.Core.Families
             foreach (var m in masks) Line($"{name}: region {m.Id} mask {m.IsMasking} " + string.Join(" | ", m.GetBoundaries().SelectMany(l => l).Select(l => Log.P(l.GetEndPoint(0)))));
             foreach (var d in new FilteredElementCollector(nd).OfClass(typeof(Dimension))) Line($"{name}: dimension {d.Id}");
             var mask = masks.Where(m => m.IsMasking).ToList(); if (mask.Count == 0) return false;
-            // the border of the mask is made of lines of its own: only what does not lie on it is a tooth
-            var border = mask.SelectMany(m => m.GetBoundaries()).SelectMany(l => l).ToList(); double eps = U.Ft(0.01);
-            bool On(XYZ p) => border.Any(b => b.Distance(p) < eps);
-            var teeth = curves.Where(c => !On(c.GeometryCurve.GetEndPoint(0)) || !On(c.GeometryCurve.GetEndPoint(1)) || !On(c.GeometryCurve.Evaluate(0.5, true))).Select(c => c.GeometryCurve).ToList();
+            // the border of the mask is drawn with invisible lines, the teeth with visible ones; both may lie on the border
+            double eps = U.Ft(0.01); int hide = (int)BuiltInCategory.OST_InvisibleLines;
+            var teeth = curves.Where(c => !((c.LineStyle as GraphicsStyle)?.GraphicsStyleCategory is Category k && Ids.Value(k.Id) == hide)).Select(c => c.GeometryCurve).ToList();
             if (teeth.Count(t => Math.Abs(t.GetEndPoint(0).Y - t.GetEndPoint(1).Y) > eps) < 2) return false;     // the end piece ("Конец") has no teeth
             // one line from left to right
             var left = teeth.ToList(); var ends = teeth.SelectMany(t => new[] { t.GetEndPoint(0), t.GetEndPoint(1) }).ToList(); var at = ends.OrderBy(p => p.X).ThenBy(p => Math.Abs(p.Y)).First(); var way = new List<XYZ> { at };
@@ -111,6 +110,7 @@ namespace Ook.Steel.Core.Families
                 {
                     var r = FilledRegion.Create(nd, type, view, new List<CurveLoop> { l }); if (hidden != null) r.SetLineStyleId(hidden);
                     if (!r.IsMasking) throw new OokException("The new region does not mask.");
+                    try { DetailElementOrderUtils.SendToBack(nd, (View)nd.GetElement(view), r.Id); } catch (Exception ex) { Line("order: " + ex.Message); }   // under the lines of the teeth
                 }
             });
             Line($"{name}: {way.Count - 1} lines, mask replaced by {loops.Count} regions"); return true;

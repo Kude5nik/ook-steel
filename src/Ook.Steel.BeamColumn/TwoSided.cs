@@ -162,6 +162,9 @@ namespace Ook.Steel.BeamColumn
             if (no == 2) lower = -lower;   // of this side
             bool level = Math.Abs(lower) <= 5; side.Set("capOwn", !p.B("capNo") && (level ? no == 1 : lower < 0));   // capNo: the flange plates of R4w close the column top
             side.Set("capLow", !level && lower > 0); side.Set("capOff", !level && lower > p.D("mx") + p.D("ex") + p.D("capST") + 20);
+            // the flange of the lower beam lies so near that its stiffener would run into the plate: the plate stiffens the column for both beams
+            var (dTop, _) = Apart(t, p); double thick = no == 1 ? t.C2.tfTop : t.C1.tfTop;
+            side.Set("capJoin", side.B("capLow") && (dTop <= p.D("tst") || dTop + thick / 2 - p.D("tst") / 2 < p.D("capST")));
         }
 
         public ParamSet Defaults(Document doc, object ctx)

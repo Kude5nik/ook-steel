@@ -209,7 +209,7 @@ namespace Ook.Steel.BeamColumn
         protected virtual bool BoltsToColumn => true;
         /// <summary>The tick "Cap plate instead of the top stiffener" (Pavel 2026-12-24), column that ends at the beam top: the plate is flush with the beam top,
         /// so there is no bolt row above the beam and the end plate runs on below it. R1 and D1.
-        /// capOwn: this side builds the plate; capLow: the beam lies lower and keeps its stiffener; capOff: so much lower that nothing changes (D1).</summary>
+        /// capOwn: this side builds the plate; capLow: the beam lies lower and keeps its stiffener; capJoin: a little lower, the plate serves as its stiffener too; capOff: so much lower that nothing changes (D1).</summary>
         bool CanCapTop(BeamColumnCtx c) => GetType() == typeof(ExtendedEndPlate) && BoltsToColumn && c.Col != null && !c.Box && !c.Round;
         internal static bool TopFlush(ParamSet p) => p.B("capS") && !p.B("capOff");
         /// <summary>Clamped thickness of the bolts (mm).</summary>
@@ -221,7 +221,7 @@ namespace Ook.Steel.BeamColumn
         IList<(double, double, XYZ)> StiffLevels(BeamColumnCtx c, ParamSet p)
         {
             var l = new List<(double, double, XYZ)>();
-            if (!p.B("skipTop") && (!TopFlush(p) || p.B("capLow"))) l.Add((c.yTop, c.tfTop, c.V));
+            if (!p.B("skipTop") && (!TopFlush(p) || p.B("capLow") && !p.B("capJoin"))) l.Add((c.yTop, c.tfTop, c.V));
             if (BottomFlangeStiffener && !p.B("skipBot")) l.Add((c.yBot, c.tfBot, -c.V));
             return l;
         }
