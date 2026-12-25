@@ -631,7 +631,7 @@ Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:4
   6. OokSteel.log is never cut (18 MB on HOME-PC).
 - Proposal: nodes copied with Revit together with their members (Copy, Array) are taken over as real connections.
 
-## v128 (2026-12-25, thread "Продолжить правки узлов балка-колонна"): 26 points of Pavel, coded and built for 2022–2027, NOT run in Revit, not installed
+## v128 (2026-12-25, thread "Продолжить правки узлов балка-колонна"): 26 points of Pavel, run in Revit 2027, installed for 2022–2027
 
 Rule from Pavel (15:11): a defect found in one node is looked for in all nodes and fixed for all at once.
 
@@ -644,12 +644,23 @@ Rule from Pavel (15:11): a defect found in one node is looked for in all nodes a
 - **Cards**: column top by the rule of the build (`Capped.AtTop`, the highest beam); cap plate of a round column is an octagon; types say "Standard sizes" or what differs.
 - **Record outside the parts** (`ConnectionStore.Keep`, own DataStorage schema): the connection is known also when every part was deleted by hand; the panel then offers "Delete the connection here" or "Put it back". A deleted plate takes its bolts along unless they still join two parts.
 - **Sketches**: `Sketch.Wide` stretches the column and cuts the beam; every tick of the window is followed, also "welds".
-- **Node views**: reference planes and levels hidden, section marks stay and end 9 mm (paper) short of the corners; dimension rows are shared by chains that only touch; overall section sizes where a member is cut; the dimension type is asked once per opening of a file.
-- **Break line**: `BreakLineFix` must be run once in Revit 2022; its result replaces `Resources/BreakLine.rfa`, then rebuild. Until then the old family is shipped.
+- **Node views**: reference planes and levels hidden, section marks stay; the cutting planes stand 15 mm (paper) inside the box of the node (`MarkGap`), so that the marks do not meet in the corners (their ends follow the crop, the API cannot move them); views made before v128 keep their planes; dimension rows are shared by chains that only touch; overall section sizes where a member is cut; the dimension type is asked once per opening of a file.
+- **Break line**: made anew by `BreakLineFix` in Revit 2022 (17:29) and put into `Resources/BreakLine.rfa`: thin mask along the axis, both teeth drawn as lines, no white square. The command expects the ORIGINAL family (commit 455f871), not its own result. 2022 has no API for masking regions: an opaque filled region without a pattern does it.
 - **Section Colors**: the ribbon shows the colours of the model and changes them; only the open view is ticked; the window names the view template that controls the filters. Going to the other scheme and back keeps the changes.
 - **Names**: Edit Node, Select Node, Node Views, Node Manager; folders and command names are unchanged. **Buttons** (`UI/RibbonLook.cs`): least width 68, icon of Dimensions 32 px, set through AdWindows by names, for 90 s after each pyRevit load and at every click.
 - Developer commands: `FixTest [min=] [places=] [types=]` (fix.log), `MarksTest` (nodeviews/marks-*), `BreakLineFix`.
 
 Checked without Revit: 18144 cards, 4806 outlines of plates round a tube, all size sketches with every tick turned round, call graph (no endless recursion), translations ru de fr pl.
 
-To run in Revit 2027: FixTest; MarksTest; NodeViewsShot; DimsTest; Gallery of K1–K4, D1, D2, S and C types with unequal beams, T7, P1 round a tube; JointTest; TypesTest; whole-node replacement and Cancel; panel after the last part is deleted; ribbon after a pyRevit Reload. In 2022: BreakLineFix.
+Run in Revit 2027 on "test 27" (not saved), found and fixed:
+
+- FixTest: 508 of 509 spoiled sizes brought back (first run 289 of 308). `Repair` also puts a value in without re-centring the plate, and tries the usual value.
+- D2: the common plate lies between the flanges of both beams. S2m, C2m: the deeper beam has bolt rows of its own (`TubeMulti.OwnRows`). D1: one weld leg for both beams, at most 1.2 t of the thinner flange and web; when the flange of the lower beam lies at the cap plate, the plate serves as its stiffener too (`capJoin`; before, stiffener and cap plate ran through each other).
+- Edge sizes (columns 20К1, 40К2 / 150, 400 / d168, d530, beams 160 and 500), level, slope 20 and -20, column top: 356 built. Left, known since v127: toe weld of the haunch flange in T6, R5 at a 160 beam (664 mm³), and the round tube family with its own head plate.
+- ComboTest roof on column 2765710: 64 pass, 1 fail, kept: K3 in a valley, both main beams rise at 10°. The upper weld of the fin plate on one side lies under the open groove between the two cap plates; the groove gets a butt weld, which is not modelled (the window says so).
+- ComboTest common, all types K1–K4, K6: pass; K6 with five beams 200/300 round a 219 tube fails, the beams themselves meet.
+- TypesTest: 97 pass; its 2 failures were the test itself (it expected number 1 in a model that has such types), corrected, rerun after it.
+- JointTest: 19 of 358 contacts without weld or bolt, all bearing faces (cap plate against end plate, seats). Not looked at one by one.
+- Whole-node replacement, Cancel and Undo by hand; ribbon; node views, marks and dimensions looked at.
+
+NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel after the last part is deleted by hand; dimension of 5-5: the side of its number follows from the view direction and cannot be set by the API.
