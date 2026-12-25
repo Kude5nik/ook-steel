@@ -530,6 +530,18 @@ Approved by Pavel 06:50 and 06:57 Kyiv ("согласен со всем, дел�
 - Results in Revit 2027: K1–K5 34 of 34 at the places of test 27, combinations 143 of 145 (the cause of the two, P1w under a cap plate already in the model, is fixed and rerun), RecommendTest 251 nodes without errors, slopes and ridge without errors. Not run in 2022–2026. Not tested: editing and deleting the new parts by hand, `ComboTest sizes` with K nodes.
 - Next: no new category (Pavel 24 Dec 08:07), fixes of the existing nodes go on in a new thread. Order of later categories: project memory, roadmap.
 
+## v127 (2026-12-25, thread "Продолжить правки узлов балка-колонна"): run in Revit 2027, installed for 2022–2027, not published
+- **"All connection types"**: switches Place (middle / top) and Beam (level / angle in plan / rising / falling); types that cannot do it are grey with the reason. The single beam of P1, P1w, H1 is drawn turned in plan.
+- **Not ready yet** (Pavel's text): tube beam, beam beside the column, column that leans sideways to the beam. Reasons the user can remove (slope, skew) stay. A column that leans along the beam works (8° tried, all types built).
+- **Room for the socket wrench** in the automatic sizes: all T types, R1, R2, D1, P3w, R4 (gauge clear of the fin plate where the flange is wide enough; IPE 200 with M12 cannot, the note stays), T types across the web, P7 at a sloped beam (bolt size by the real beam depth).
+- **K4 with two equal web beams**: the flange plates of each R4w act as column stiffeners for the other (`CommonNodes.Facing`, `Between.InPlace`, `Near.StiffBy`).
+- **Diaphragm round a tube**: outline in `RoundPolygon.cs`, the corners between beams at uneven angles are cut; ring edge of C1m, S1m as wide as the arm.
+- **Haunch**: web to haunch flange welded on both sides; in the nodes of several beams the haunch flange is welded to the beam too. The fillet at its toe runs into the square flange end on purpose (`Toe` in SelfTest).
+- **Schedules**: grouped by mass too, no `<varies>`; round welds are listed and tie their parts to a ship mark; bolt mass by EN ISO 4014 with the thread at stress area. Existing Ook schedules keep the old grouping: delete and add again.
+- **Names in an empty project**: English. While another project with the same GUID is open in the same Revit session, Revit shows its name (Мрк.МаркаКонструкции, Мтрл.КлассПрочности): Revit's own behaviour, tested with `NamesTest`.
+- New developer commands: `JointTest [codes]` (contacts without weld or bolt), `NamesTest`, `Gallery` options `lean=`, `round`, `types=`, `notice`; `SelfTestPairs` groups `size*`, `edge*` and options `slope=`, `cols=`, `beams=`, `until=10:36`.
+- A command file that waits for minutes with "Revit is busy": Revit shows its own window "Project Not Saved Recently". Press Cancel.
+
 ## v126 (2026-12-24, same thread): run in Revit 2027, installed for 2022–2027 on 25 Dec 01:29, not published
 17 points of Pavel, approved together 24 Dec 20:41 Kyiv.
 - **Flow**: a beam at the joint of two stacked columns goes to the column of its storey (`Pairs`); a second node over an existing one asks first: edit, one more, cancel (`Flow.AskConnected`); mass placement, templates and "all the same" have a progress window with Stop; equal reasons "does not fit" are one line.
