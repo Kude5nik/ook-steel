@@ -622,3 +622,10 @@ Review of the plugin as a new user sees it; Pavel approved all 15 points at 12:4
   5. One Regenerate per bolt and up to four per plate (`Place`).
   6. OokSteel.log is never cut (18 MB on HOME-PC).
 - Proposal: nodes copied with Revit together with their members (Copy, Array) are taken over as real connections.
+
+### v127, size combinations in Revit 2027 (25 Dec, ended 10:40 Kyiv)
+
+- About 760 nodes built with beams 100 to 600 on I, square and round columns, level and rising 20°, middle and top, 2 to 4 beams.
+- Real faults found and fixed: wrench room in R4, R4w and in P7 on slopes, T types across the web, no weld between haunch flange and beam in tube nodes with several beams. Rechecked with the installed DLL: 13 nodes, 0 bad.
+- The other overlaps: the toe weld of the haunch flange (designed, tolerance only) and the round tube 152x5 whose family has its own head plate switched on.
+- Left out to end in time: edge sizes with beams falling 20°, beams 400 on all columns, beams 200 on tubes. Never run: slanted square tube, v127 in Revit 2022.
