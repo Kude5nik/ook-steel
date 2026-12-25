@@ -707,7 +707,7 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - Lesson: after a change in shared code run one node on EVERY kind of column (I, square, round) before a release. The runs of v131 had no round column.
 - Gallery: `GALLERY BAD / open / check` lines after every node; an error keeps what is built. It has no pair of beams in one sloped line (only ridge and valley): add it with the T3/T7 change.
 
-## v133 (Pavel 2026-12-25 21:21, errors on a friend's PC with Revit 2022)
+## v133 (Pavel 2026-12-25 21:21, errors on a friend's PC with Revit 2022), published on GitHub 25 Dec 22:10
 - Copings made with Revit (Tools > Coping) between members of the node: taken away before a beam is trimmed (`BeamColumnAnalysis.TakeCopings` in MoveBeamEnd), ids kept in the state "copes", given back when the connection is deleted (`GiveCopings`). A coped beam hid a part of itself from our cutters: a step stayed in the beam end (T3). Copings by members that only pass, or at the other end, stay.
 - T3 and T7, two beams in ONE sloped line (`CapCtx.InLine`): both ends, the end plates, bolts and welds stand square to the beams, with an even gap (his red line). Upright ends only at a ridge or valley. The card shows the same.
 - P3, P3w, H3 at a sloped beam: the outer edge of the rib under the seat is upright (his blue line).
