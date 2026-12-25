@@ -99,17 +99,27 @@ namespace Ook.Steel.Core.Families
             }
             if (way[way.Count - 1].Y <= 0) low.Add(way[way.Count - 1]); Close();
             double x0 = way.Min(p => p.X), x1 = way.Max(p => p.X), h = U.Ft(Hair); var z = way[0].Z;
-            var c4 = new[] { new XYZ(x0, -h, z), new XYZ(x1, -h, z), new XYZ(x1, h, z), new XYZ(x0, h, z) };
+            double sl = U.Ft(0.42);   // slanted ends: Revit draws no line shorter than 0.8 mm
+            var c4 = new[] { new XYZ(x0 - sl, -h, z), new XYZ(x1 - sl, -h, z), new XYZ(x1 + sl, h, z), new XYZ(x0 + sl, h, z) };
             Do(nd, "mask", () =>
             {
-                var type = mask[0].GetTypeId(); var view = mask[0].OwnerViewId; if (!(nd.GetElement(view) is View)) view = new FilteredElementCollector(nd).OfClass(typeof(View)).Cast<View>().First(v => !v.IsTemplate).Id;
+                // Revit 2022 cannot make a masking region by its API (2024 and later can): an opaque filled region without a pattern, or a white one, does the same
+                var any = new FilteredElementCollector(nd).OfClass(typeof(FilledRegionType)).Cast<FilledRegionType>().FirstOrDefault() ?? throw new OokException("No filled region type in the family.");
+                var type = (FilledRegionType)any.Duplicate("Ook Mask"); type.IsMasking = true;
+                try { type.ForegroundPatternId = ElementId.InvalidElementId; type.BackgroundPatternId = ElementId.InvalidElementId; Line("mask without a pattern"); }
+                catch (Exception ex)
+                {
+                    Line("white pattern: " + ex.Message); var white = new Color(255, 255, 255);
+                    type.ForegroundPatternId = new FilteredElementCollector(nd).OfClass(typeof(FillPatternElement)).Cast<FillPatternElement>().First(f => f.GetFillPattern().IsSolidFill).Id;
+                    type.ForegroundPatternColor = white; type.BackgroundPatternColor = white;
+                }
+                var view = mask[0].OwnerViewId; if (!(nd.GetElement(view) is View)) view = new FilteredElementCollector(nd).OfClass(typeof(View)).Cast<View>().First(v => !v.IsTemplate).Id;
                 var hidden = Category.GetCategory(nd, BuiltInCategory.OST_InvisibleLines)?.GetGraphicsStyle(GraphicsStyleType.Projection)?.Id;
                 nd.Delete(mask.Select(m => m.Id).ToList());
                 loops.Add(CurveLoop.Create(Enumerable.Range(0, 4).Select(i => (Curve)Autodesk.Revit.DB.Line.CreateBound(c4[i], c4[(i + 1) % 4])).ToList()));
                 foreach (var l in loops)
                 {
-                    var r = FilledRegion.Create(nd, type, view, new List<CurveLoop> { l }); if (hidden != null) r.SetLineStyleId(hidden);
-                    if (!r.IsMasking) throw new OokException("The new region does not mask.");
+                    var r = FilledRegion.Create(nd, type.Id, view, new List<CurveLoop> { l }); if (hidden != null) r.SetLineStyleId(hidden);
                     try { DetailElementOrderUtils.SendToBack(nd, (View)nd.GetElement(view), r.Id); } catch (Exception ex) { Line("order: " + ex.Message); }   // under the lines of the teeth
                 }
             });
