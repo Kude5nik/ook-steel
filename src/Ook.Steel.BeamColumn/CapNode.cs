@@ -218,7 +218,7 @@ namespace Ook.Steel.BeamColumn
             if (t.Cross && !ch) p.Set("g", Math.Min(p.D("g"), Math.Max(U.Ceil5(gMin), Math.Floor(2 * (t.CW / 2 - t.Tf - off - Erection.WrenchRadius(dm.e * Math.Sqrt(3) / 2) - 1) / 5) * 5)));
             JointDefaults(t, p); double tj = EndPlateT(p), near = tj > 0 ? tj + EndPlateWeld(p) + dm.e / 2 + 2 : 0;   // the bolts to the cap plate start beside the end plates
             // two deep, steep beams on a narrow column: the stiffeners step out from the column walls until they clear the beam ends (Pavel 2026-12-25)
-            if (Two && !t.Cross) for (int x = 5; x <= RibPlan.Most && t.S.Any(s => StiffRoom(t, s, p) < p.D("kfs")); x += 5) p.Set("sx", x);
+            p.Set("sx", 0); if (Two && !t.Cross) for (int x = 5; x <= RibPlan.Most && t.S.Any(s => StiffRoom(t, s, p) < p.D("kfs")); x += 5) p.Set("sx", x);
             double a = U.Ceil5(Math.Max(Clear(t, p, dm.e / 2, dm.m + dm.h + 8), Socket(t, d, dm))), edge = U.Ceil5(1.5 * d0), ox = Math.Max(15, kf + 5);
             p.Set("ai", Rigid ? a : U.Ceil5(Math.Max(a, Math.Min(0.3 * t.CD, t.CD / 2 - t.Tf - (tj > 0 ? near + 5 : Two ? 10 + edge : 1.6 * d0))))); p.Set("ao", a); p.Set("p1", U.Ceil5(2.5 * d0));
             if (!Rigid && !t.Tube && !t.Cross) { double most = Math.Floor((t.CD / 2 - t.Tf - (tj > 0 ? near : Two ? 5 + 1.2 * d0 : 1.1 * d0)) / 5) * 5; if (p.D("ai") > most && most >= a) p.Set("ai", most); }
@@ -264,7 +264,7 @@ namespace Ook.Steel.BeamColumn
                 Two && !t.Cross ? new FieldDef("Beam", "sx", "Stiffeners outside the column walls by") { Needs = new[] { "stiff" } } : null,
                 Rigid && tube ? new FieldDef("Gussets", "gus", "Gussets under the cap plate", FieldKind.Bool) : null,
                 Rigid && tube ? new FieldDef("Gussets", "tg", "Gusset thickness", FieldKind.Choice) { Options = th, Sym = "tg" } : null,
-                Rigid && tube ? new FieldDef("Gussets", "hg", "Gusset height") { Sym = "hg" } : null,
+                Rigid && tube ? new FieldDef("Gussets", "hg", "Gusset length") { Sym = "hg" } : null,
                 new FieldDef("Column", "info_col", "Column length", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kf", "Weld leg, column to cap plate") { Sym = "kf1" },
@@ -367,7 +367,7 @@ namespace Ook.Steel.BeamColumn
                 {
                     double tg = p.D("tg"), free = g / 2 - tg / 2 - (welds ? kfs : 0);
                     L.Add(Check.Rule(free >= nut - 1e-6, Severity.Error, $"Nuts clear the gusset{(welds ? " weld" : "")}: {U.F(free)} ≥ {U.F(nut)}"));
-                    L.Add(Check.Rule(p.D("hg") >= 0.8 * ox, Severity.Warning, $"Gusset height {U.F(p.D("hg"))} ≥ 0.8 of its length = {U.F(0.8 * ox)}"));
+                    L.Add(Check.Rule(p.D("hg") >= 0.8 * ox, Severity.Warning, $"Gusset length {U.F(p.D("hg"))} ≥ 0.8 of its width = {U.F(0.8 * ox)}"));
                     if (welds) Detailing.FilletWeld(L, "Gusset weld", kfs, tg, Math.Min(t.Tf, tc), Math.Min(p.D("hg"), ox) - 2 * kf);
                 }
                 else L.Add(new Check(Severity.Warning, "No gussets under the cap plate: the plate cantilevers beyond the tube, check it by calculation"));

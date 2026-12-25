@@ -135,7 +135,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Bolts", "mid", "Middle bolt rows", FieldKind.Number, ""),
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
                 new FieldDef("Plate", "tp", "End plate thickness", FieldKind.Choice) { Options = th, Sym = "tp" },
-                FieldDef.Size("Plate", "info_H", "Plate height", "", null, "ex", "mx"),
+                FieldDef.Size("Plate", "info_H", "Plate length", "", null, "ex", "mx"),
                 FieldDef.Size("Plate", "info_W", "Plate width", "", null, "e2", "g"),
                 CanCapTop(c) ? new FieldDef("Column top", "capS", "Cap plate instead of the top stiffener, flush with the beam", FieldKind.Bool) : null,
                 CanCapTop(c) ? new FieldDef("Column top", "capST", "Cap plate thickness", FieldKind.Choice) { Options = th, Needs = new[] { "capS" } } : null,
@@ -157,9 +157,9 @@ namespace Ook.Steel.BeamColumn
                 L.InsertRange(L.FindIndex(f => f.Group == "Welds"), new[]
                 {
                     new FieldDef("Bearing seat", "seat", "Bearing seat under the end plate", FieldKind.Bool),
-                    new FieldDef("Bearing seat", "seT", "Seat thickness (projection from the column)", FieldKind.Choice) { Options = th, Sym = "ts" },
+                    new FieldDef("Bearing seat", "seT", "Seat thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
                     new FieldDef("Bearing seat", "seB", "Seat width") { Sym = "bs" },
-                    new FieldDef("Bearing seat", "seH", "Seat height") { Sym = "hs" },
+                    new FieldDef("Bearing seat", "seH", "Seat length") { Sym = "hs" },
                 });
                 L.Insert(L.FindIndex(f => f.Key == "weldType"), new FieldDef("Welds", "seK", "Weld leg, seat to column") { Sym = "kfs" });
             }
@@ -364,7 +364,7 @@ namespace Ook.Steel.BeamColumn
                 double ts = p.D("seT"), bs = p.D("seB"), hs = p.D("seH"), ks = p.D("seK"), m = welds ? ks : 0;
                 double webC = BeamColumnAnalysis.WebCenterRight(c), pc = c.BeamLineOnColA + c.Right.DotProduct(c.ColA) * webC;
                 L.Add(Check.Rule(ts >= tp + 10 - 1e-6, ts < tp ? Severity.Error : Severity.Warning, $"Seat projects beyond the end plate: t seat {U.F(ts)} ≥ t plate + 10 = {U.F(tp + 10)}"));
-                L.Add(Check.Rule(hs >= 100 - 1e-6, Severity.Warning, $"Seat height {U.F(hs)} ≥ 100 (weld length)"));
+                L.Add(Check.Rule(hs >= 100 - 1e-6, Severity.Warning, $"Seat length {U.F(hs)} ≥ 100 (weld length)"));
                 L.Add(Check.Rule(bs >= g + d - 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≥ p2 + d = {U.F(g + d)} (even bearing under the end plate)"));
                 BeamColumnAnalysis.OnColumnFace(L, c, false, welds ? "Seat + welds" : "Seat", pc - bs / 2 - m, pc + bs / 2 + m);
                 double above = PlateBottom(c, p) - hs - m - ColumnEnd((BeamColumnCtx)ctx);

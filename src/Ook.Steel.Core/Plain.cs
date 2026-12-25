@@ -110,7 +110,7 @@ namespace Ook.Steel.Core
             ("([Pp]itch|[Gg]auge|\\bp[123]\\b|\\bbp\\b|[Rr]ows?\\b.*apart|Lowest (bolt )?row|cross centres|Inner bolt rows).*·d0", "The bolts are too close to each other", null),
             ("[<>] [\\d.]+·d0", "The bolts are too close to the edge", null),
             // plates by themselves
-            ("Plate (height|depth) .*0\\.6·h", "The plate is low for this beam", null),
+            ("Plate length .*0\\.6·h", "The plate is short for this beam", null),
             ("Bolt line from", "The bolts are far from the support of the plate", null),
             ("Plate t = .*0\\.5d", "The plate is thick for a pinned connection", null),
             ("End plate t = .*0\\.8·d", "The end plate is thin for these bolts", null),

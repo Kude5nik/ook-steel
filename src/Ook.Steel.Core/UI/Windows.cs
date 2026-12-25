@@ -512,7 +512,7 @@ namespace Ook.Steel.Core.UI
                 switch (f.Kind)
                 {
                     case FieldKind.Choice:
-                        var cb = new ComboBox { ItemsSource = f.Options.Select(Lang.T).ToList(), SelectedIndex = f.Options.Contains(val) ? f.Options.IndexOf(val) : (f.Options.Count > 0 ? 0 : -1), Margin = new Thickness(0, 2, 0, 2) };
+                        var cb = new ComboBox { ItemsSource = f.Options.Select(Lang.T).ToList(), SelectedIndex = f.Pick(val), Margin = new Thickness(0, 2, 0, 2) };
                         cb.SelectionChanged += (s, e) => UserChanged(key); input = cb; break;
                     case FieldKind.Bool:
                         var ch = new CheckBox { IsChecked = Values.B(f.Key), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 0, 4) };
@@ -674,7 +674,7 @@ namespace Ook.Steel.Core.UI
         {
             switch (_inputs[f.Key])
             {
-                case ComboBox cb: cb.SelectedIndex = f.Options.Contains(val) ? f.Options.IndexOf(val) : (f.Options.Count > 0 ? 0 : -1); break;
+                case ComboBox cb: cb.SelectedIndex = f.Pick(val); break;
                 case CheckBox ch: ch.IsChecked = val == "1" || val.Equals("true", StringComparison.OrdinalIgnoreCase); break;
                 case TextBox tb: tb.Text = U.TryParse(val, out var d) ? U.F(d) : val; break;
             }
@@ -702,7 +702,14 @@ namespace Ook.Steel.Core.UI
         }
 
         /// <summary>Takes over the number that was typed: fits the Auto values to it and checks everything.</summary>
-        void Take() { if (_pending) Solve(); }
+        void Take()
+        {
+            if (!_pending) return;
+            // bolt rows are whole: what is built is what the field says
+            if (_typed != null && _fields.First(f => f.Key == _typed).Count && _inputs[_typed] is TextBox tb && U.TryParse(tb.Text, out var n) && Math.Abs(n) < 1e6 && tb.Text != U.F(Math.Round(n)))
+            { bool was = _loading; _loading = true; try { tb.Text = U.F(Math.Round(n)); } finally { _loading = was; } }
+            Solve();
+        }
 
         /// <summary>Button beside a failed check: moves the nearest sizes until it passes and says what was changed.</summary>
         void Fix(string text)
@@ -716,6 +723,12 @@ namespace Ook.Steel.Core.UI
                 try { SetInput(plate.f, U.F(plate.real)); } finally { _loading = false; }
                 _fixNote.Foreground = Look.For(Severity.Ok); _fixNote.Text = Lang.T("Changed") + ": " + $"{Lang.T(plate.f.Label)} {U.F(plate.typed)} → {U.F(plate.real)}";
                 _typed = null; Refresh(); _fixNote.Visibility = Visibility.Visible; return;
+            }
+            if (_slips.TryGetValue(text, out var slip))
+            {
+                Mouse(false); string old = Values.S(slip.Key), usual = _usual.S(slip.Key); _loading = true;
+                try { SetInput(slip, usual); } finally { _loading = false; }
+                _typed = null; Solve(); _fixNote.Foreground = Look.For(Severity.Ok); _fixNote.Text = Lang.T("Changed") + ": " + $"{Lang.T(slip.Label)} {old} → {slip.Shown(usual)}"; _fixNote.Visibility = Visibility.Visible; return;
             }
             List<Check> clash = null; var sets = new List<ParamSet>();
             try { sets = _size.Repair(new ParamSet(Values), text, AutoKeys, out clash); }
@@ -882,6 +895,18 @@ namespace Ook.Steel.Core.UI
 
         /// <summary>Text of a failed "sizes add up" check → the plate size, what was typed and what the bolts give.</summary>
         readonly Dictionary<string, (FieldDef f, double typed, double real)> _conflicts = new Dictionary<string, (FieldDef, double, double)>();
+        /// <summary>Text of a failed check about a number that cannot be a size → its field.</summary>
+        readonly Dictionary<string, FieldDef> _slips = new Dictionary<string, FieldDef>(); ParamSet _usual;
+        void Slips(List<Check> checks, Dictionary<string, string> typed)
+        {
+            _slips.Clear(); if (_host == null) return; _usual = _usual ?? _host.Defaults();
+            foreach (var f in _fields.Where(f => typed.ContainsKey(f.Key) && f.Applies(_fields, Values) && !(_auto.TryGetValue(f.Key, out var a) && a.IsChecked == true)).Reverse())
+            {
+                double usual = _usual.D(f.Key); if (!(f.Slip(typed[f.Key], usual) is string what)) continue;
+                var c = new Check(Severity.Error, Lang.T(f.Label) + ": «" + typed[f.Key] + "» " + Lang.T(what) + (f.Inner == null || usual > 0 ? ". " + Lang.T("Usual here") + ": " + U.F(usual) : ""));
+                checks.Insert(0, c); _slips[c.Text] = f;
+            }
+        }
         /// <summary>Plate sizes set by hand that differ from what the bolt rows, pitches and edges give.</summary>
         void Conflicts(List<Check> checks, Dictionary<string, double> typed)
         {
@@ -909,7 +934,7 @@ namespace Ook.Steel.Core.UI
         {
             Take(); Read(); List<string> keys;
             Mouse(true);
-            try { keys = _conflicts.TryGetValue(c.Text, out var plate) ? new List<string> { plate.f.Key } : _size.Causes(new ParamSet(Values), c); }
+            try { keys = _slips.TryGetValue(c.Text, out var slip) ? new List<string> { slip.Key } : _conflicts.TryGetValue(c.Text, out var plate) ? new List<string> { plate.f.Key } : _size.Causes(new ParamSet(Values), c); }
             finally { Mouse(false); }
             Unlit();
             if (keys.Count == 0)
@@ -938,8 +963,10 @@ namespace Ook.Steel.Core.UI
                 Read();
                 List<Check> checks;
                 var typed = _host == null ? new Dictionary<string, double>() : _fields.Where(x => x.Inner != null && _auto.TryGetValue(x.Key, out var ta) && ta.IsChecked != true && U.TryParse(Values.S(x.Key), out _)).ToDictionary(x => x.Key, x => Values.D(x.Key));
+                var numbers = _fields.Where(x => x.Kind == FieldKind.Number).ToDictionary(x => x.Key, x => ((TextBox)_inputs[x.Key]).Text);
                 try { checks = _evaluate(Values); Conflicts(checks, typed); }
                 catch (Exception ex) { checks = new List<Check> { new Check(Severity.Error, ex.Message) }; }
+                Slips(checks, numbers);
                 ShowRows();
                 foreach (var f in _fields.Where(x => x.Kind == FieldKind.Info))
                     ((TextBlock)_inputs[f.Key]).Text = U.TryParse(Values.S(f.Key), out var v) ? U.F(v) : Lang.T(Values.S(f.Key)); // 357.99999 → 358

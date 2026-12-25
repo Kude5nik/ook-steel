@@ -681,7 +681,7 @@ namespace Ook.Steel.BeamColumn
             double plateBot = c.hb - top - H, botInner = c.tfBot + c.r;
             L.Add(Check.Rule(top >= c.tfTop + c.r - 1e-9, Severity.Error, $"Plate top clears top flange and root radius (≥ {U.F(c.tfTop + c.r)} below beam top)"));
             L.Add(Check.Rule(plateBot >= botInner - 1e-9, Severity.Error, $"Plate bottom clears bottom flange and root radius (plate bottom {U.F(plateBot)} ≥ {U.F(botInner)} above beam bottom)"));
-            L.Add(Check.Rule(H >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate height {U.F(H)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (needed for nominal torsional restraint of the beam end, SCI P358)"));
+            L.Add(Check.Rule(H >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate length {U.F(H)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (needed for nominal torsional restraint of the beam end, SCI P358)"));
         }
 
         /// <summary>Part placed on the column face between lo and hi (along ColA, mm, welds included) stays on the flange width / flat part of the web.
@@ -898,7 +898,7 @@ namespace Ook.Steel.BeamColumn
                 CanCut(c) ? new FieldDef("Plate", "fc", "Cut the flange corners beside the next beam", FieldKind.Bool) : null,
                 CanJoinRibs(c) ? new FieldDef("Plate", "ribs", "Plate up to the column stiffeners, welded to them", FieldKind.Bool) : null,
                 Tube == 2 ? new FieldDef("Plate", "pr", "Projection beyond the far wall") { Sym = "a" } : null,
-                FieldDef.Size("Plate", "info_H", "Plate height", "", "top", "rows", "p1", "e1"),
+                FieldDef.Size("Plate", "info_H", "Plate length", "", "top", "rows", "p1", "e1"),
                 FieldDef.Size("Plate", "info_W", "Plate width", "", null, "e2", "eb"),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kf", "Weld leg") { Sym = "kf" },
@@ -1128,7 +1128,7 @@ namespace Ook.Steel.BeamColumn
                 L.Add(Check.Rule(fb >= -1e-6, Severity.Error, $"Plate clears the beam bottom flange and root radius: free {U.F(fb)} ≥ 0"));
             }
             double depth = (n - 1) * p1 + 2 * e1;
-            L.Add(Check.Rule(depth >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate depth {U.F(depth)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (needed for nominal torsional restraint of the beam end, SCI P358)"));
+            L.Add(Check.Rule(depth >= 0.6 * c.hb - 1e-9, Severity.Warning, $"Plate length {U.F(depth)} ≥ 0.6·h = {U.F(0.6 * c.hb)} (needed for nominal torsional restraint of the beam end, SCI P358)"));
             double nt = g.Bolts.Min(b => topIn - V(b)), nb = g.Bolts.Min(b => V(b) - botIn);
             L.Add(Check.Rule(nt >= nut, Severity.Warning, $"Nut/head clears top flange root: {U.F(nt)} ≥ {U.F(nut)}"));
             L.Add(Check.Rule(nb >= nut, Severity.Warning, $"Nut/head clears bottom flange root: {U.F(nb)} ≥ {U.F(nut)}"));
@@ -1202,11 +1202,11 @@ namespace Ook.Steel.BeamColumn
             {
                 // held by the stiffeners as far as the flange tips: only the part outside them can buckle
                 double free = z - c.ColOutstand;
-                L.Add(new Check(Severity.Info, double.IsNaN(rb.Item1) || double.IsNaN(rb.Item2) ? "Plate welded to one column stiffener" : $"Plate from stiffener to stiffener, {U.F(Math.Round(rb.Item2 - rb.Item1, 1))} high at the column web"));
+                L.Add(new Check(Severity.Info, double.IsNaN(rb.Item1) || double.IsNaN(rb.Item2) ? "Plate welded to one column stiffener" : $"Plate from stiffener to stiffener, {U.F(Math.Round(rb.Item2 - rb.Item1, 1))} long at the column web"));
                 double most = c.hb, least = !double.IsNaN(rb.Item1) && !double.IsNaN(rb.Item2) ? rb.Item2 - rb.Item1 : AtColumn(c, g) is var (al, ah) ? (double.IsNaN(rb.Item2) ? ah : rb.Item2) - (double.IsNaN(rb.Item1) ? al : rb.Item1) : 0;
                 weldH = least - 40; double must = Math.Min(LeastAtWeb, 0.6 * most);
-                L.Add(Check.Rule(least >= must - 1e-6, Severity.Warning, $"Plate height at the column web between the stiffeners {U.F(Math.Round(least, 1))} ≥ {U.F(must)} (practice, not a norm)"));
-                if (least < H - 1) L.Add(new Check(Severity.Info, $"Stepped plate: {U.F(H)} high outside the column flanges, {U.F(Math.Round(least, 1))} at the column web: check the weld at the web by calculation"));
+                L.Add(Check.Rule(least >= must - 1e-6, Severity.Warning, $"Plate length at the column web between the stiffeners {U.F(Math.Round(least, 1))} ≥ {U.F(must)} (practice, not a norm)"));
+                if (least < H - 1) L.Add(new Check(Severity.Info, $"Stepped plate: {U.F(H)} long outside the column flanges, {U.F(Math.Round(least, 1))} at the column web: check the weld at the web by calculation"));
                 L.Add(Check.Rule(free <= tp / 0.15 + 1e-9, Severity.Warning, $"Bolt line from the column stiffeners z = {U.F(free)} ≤ tp / 0.15 = {U.F(tp / 0.15)}; longer plates need a lateral-torsional buckling check (SCI P358)"));
             }
             else if (!InRigidJoint)

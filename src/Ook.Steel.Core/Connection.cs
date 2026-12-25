@@ -92,6 +92,29 @@ namespace Ook.Steel.Core
             "gap", "top", "side", "ov", "pr", "root", "eb", "e2", "feb", "fLw", "w1", "pb", "et", "ws", "wsv", "wt", "wtv", "wb", "wc", "gc", "weldType", "weldTypeB",
             "seB", "seH", "capZ", "capO", "exH", "mxH", "midH", "tfH", "twH", "dHmax", "hA", "fin2", "tfs", "tws",
             "ox", "oy", "be", "ar", "gs", "bb", "bt", "bp", "trc", "hrc", "tg", "hg" };
+        /// <summary>Place of a value in the list. One that is not offered here (a node type or an older node with other members) stands on the nearest size,
+        /// not on the first one, which would be the thinnest plate.</summary>
+        public int Pick(string val)
+        {
+            int i = Options.IndexOf(val ?? ""); if (i >= 0 || Options.Count == 0) return i;
+            double Num(string s) => U.TryParse((s ?? "").TrimStart('M'), out var v) ? v : double.NaN;
+            double want = Num(val); if (double.IsNaN(want)) return 0;
+            for (int k = 0; k < Options.Count; k++) if (!double.IsNaN(Num(Options[k])) && (i < 0 || System.Math.Abs(Num(Options[k]) - want) < System.Math.Abs(Num(Options[i]) - want))) i = k;
+            return i < 0 ? 0 : i;
+        }
+        /// <summary>A value as the user reads it: two decimals, ticks as signs, options in the language of the window.</summary>
+        public string Shown(string v) => Kind == FieldKind.Bool ? (v == "1" || string.Equals(v, "true", System.StringComparison.OrdinalIgnoreCase) ? "✓" : "✗") : U.TryParse(v, out var d) ? U.F(d) : Lang.T(v ?? "");
+        /// <summary>What is wrong with a number typed for this field; null: it can be a size. The checks of a type look at sizes that make sense: an empty field
+        /// counted as 0 and a slip like 100000 only gave a warning (test of all fields, v129). usual: what the plugin takes for these members.</summary>
+        public string Slip(string typed, double usual)
+        {
+            if (Kind != FieldKind.Number) return null;
+            if (!U.TryParse(typed, out var v) || double.IsNaN(v) || double.IsInfinity(v)) return "is not a number";
+            if (v < 0 && usual >= 0) return "must not be negative";
+            return !(Inner != null && usual <= 0) && v > System.Math.Max(10 * System.Math.Abs(usual), Count ? 20 : 1000) ? "is far too large" : null;
+        }
+        /// <summary>A number of pieces (bolt rows): always whole.</summary>
+        public bool Count => Kind == FieldKind.Number && Unit == "";
         public static FieldDef Size(string group, string key, string label, string sym, string centre, params string[] inner) =>
             new FieldDef(group, key, label) { Sym = sym, Centre = centre, Inner = inner };
         public FieldDef(string group, string key, string label, FieldKind kind = FieldKind.Number, string unit = "mm")

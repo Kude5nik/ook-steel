@@ -157,7 +157,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Bolts", "info_boltL", "Bolt length", FieldKind.Info),
                 new FieldDef("Plate", "tp", "Thickness", FieldKind.Choice) { Options = BeamColumnAnalysis.Thicknesses.Select(U.F).ToList(), Sym = "tp" },
                 Full ? new FieldDef("Plate", "ov", "Plate beyond the beam (top and bottom)") { Sym = "u" } : new FieldDef("Plate", "top", "Top below beam top") { Sym = "c" },
-                Full ? FieldDef.Size("Plate", "info_H", "Plate height", "", null, "ov") : FieldDef.Size("Plate", "info_H", "Plate height", "", "top", "rows", "p1", "e1"),
+                Full ? FieldDef.Size("Plate", "info_H", "Plate length", "", null, "ov") : FieldDef.Size("Plate", "info_H", "Plate length", "", "top", "rows", "p1", "e1"),
                 FieldDef.Size("Plate", "info_W", "Plate width", "", null, "e2", "g"),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kf", Full ? "Weld leg (plate to beam web and flanges)" : "Weld leg (plate to beam web, both sides)") { Sym = "kf" },

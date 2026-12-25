@@ -94,7 +94,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Stub", "Ls", "Stub length from the column face") { Sym = "Ls" },
                 new FieldDef("Stub", "tfs", "Stub flange thickness", FieldKind.Choice) { Options = th, Sym = "tfs" },
                 new FieldDef("Stub", "tws", "Stub web thickness", FieldKind.Choice) { Options = th, Sym = "tws" },
-                new FieldDef("Stub", "info_stub", "Stub plates: 2 flanges + web (t × b × L)", FieldKind.Info),
+                new FieldDef("Stub", "info_stub", "Stub plates: 2 flanges + web (t × width × length)", FieldKind.Info),
             });
             var tp = L.FirstOrDefault(f => f.Key == "tp"); if (tp != null) tp.Label = "End plate thickness (both plates)";
             return L;
@@ -115,7 +115,7 @@ namespace Ook.Steel.BeamColumn
             L.Add(Check.Rule(Ls <= 1500 + 1e-6, Severity.Warning, $"Stub length {U.F(Ls)} ≤ 1500 (longer stubs: check transport of the column)"));
             L.Add(Check.Rule(tfs >= Math.Max(c.tfTop, c.tfBot) - 1e-6, Severity.Warning, $"Stub flange t = {U.F(tfs)} ≥ beam flange t = {U.F(Math.Max(c.tfTop, c.tfBot))}"));
             L.Add(Check.Rule(tws >= c.tw - 1e-6, Severity.Warning, $"Stub web t = {U.F(tws)} ≥ beam web t = {U.F(c.tw)}"));
-            L.Add(Check.Rule(hw >= 50, Severity.Error, $"Stub web height {U.F(hw)} ≥ 50"));
+            L.Add(Check.Rule(hw >= 50, Severity.Error, $"Stub web width {U.F(hw)} ≥ 50"));
             double sgn = c.Right.DotProduct(c.ColA);
             double a1 = c.BeamLineOnColA - sgn * HalfL(c), a2 = c.BeamLineOnColA + sgn * HalfR(c);
             if (!OnTube) BeamColumnAnalysis.OnColumnFace(L, c, false, "Stub", Math.Min(a1, a2), Math.Max(a1, a2));

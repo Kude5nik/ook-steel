@@ -71,11 +71,11 @@ namespace Ook.Steel.Core
                     if (dz > limit)
                     {
                         double room = Math.Ceiling(limit + 2 * legMm + 50);
-                        if (dz < room) Note($"Column stiffeners of this connection and of {Code(r)} only {U.F(Math.Round(dz, 1))} mm apart (< {U.F(room)}, no room to weld): use beams of one depth or a haunch");
+                        if (dz < room) Note($"Column stiffeners of this connection and of {Code(r)}: close together, {U.F(Math.Round(dz, 1))} mm apart (< {U.F(room)}, no room to weld): use beams of one depth or a haunch");
                         continue;
                     }
                     _claims.Add(e.Id);
-                    if (dz > limit / 2) Note($"Column stiffener shared with {Code(r)}, flanges {U.F(Math.Round(dz, 1))} mm apart: check the eccentricity");
+                    if (dz > limit / 2) Note($"Column stiffener shared with {Code(r)}, levels of the beam flanges differ by {U.F(Math.Round(dz, 1))} mm: check the eccentricity");
                     if (t < tMm - 0.5) Note($"The column stiffener shared with {Code(r)} is {U.F(Math.Round(t, 1))} mm thick, this beam needs {U.F(tMm)} mm: change it in that connection");
                     return true;
                 }

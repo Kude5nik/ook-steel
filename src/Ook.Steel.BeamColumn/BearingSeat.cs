@@ -67,9 +67,9 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Bearing stiffener", "tr", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "tr" },
                 new FieldDef("Bearing stiffener", "br", "Stiffener width") { Sym = "br" },
                 new FieldDef("Bearing stiffener", "ar", "Projection below the beam (planed end)") { Sym = "ar" },
-                new FieldDef("Seat", "ts", "Seat thickness (projection from the column)", FieldKind.Choice) { Options = th, Sym = "ts" },
+                new FieldDef("Seat", "ts", "Seat thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
                 new FieldDef("Seat", "bs", "Seat width") { Sym = "bs" },
-                new FieldDef("Seat", "hs", "Seat height") { Sym = "hs" },
+                new FieldDef("Seat", "hs", "Seat length") { Sym = "hs" },
                 new FieldDef("Erection bolts", "bolt", "Bolt size", FieldKind.Choice) { Options = BeamColumnAnalysis.SizeOptions(c), Sym = "d" },
                 new FieldDef("Erection bolts", "g", "Gauge") { Sym = "p2" },
                 new FieldDef("Erection bolts", "bt", "Top row below the beam top") { Sym = "c" },
@@ -112,7 +112,7 @@ namespace Ook.Steel.BeamColumn
             // seat
             L.Add(Check.Rule(ts >= tr + 10 - 1e-6, ts < tr ? Severity.Error : Severity.Warning, $"Seat projects beyond the stiffener: t seat {U.F(ts)} ≥ t stiffener + 10 = {U.F(tr + 10)}"));
             L.Add(Check.Rule(bs >= br + 20 - 1e-6, Severity.Warning, $"Seat width {U.F(bs)} ≥ stiffener width + 20 = {U.F(br + 20)}"));
-            L.Add(Check.Rule(hs >= 100, Severity.Warning, $"Seat height {U.F(hs)} ≥ 100 (weld length)"));
+            L.Add(Check.Rule(hs >= 100, Severity.Warning, $"Seat length {U.F(hs)} ≥ 100 (weld length)"));
             double webC = BeamColumnAnalysis.WebCenterRight(c), sgn = c.Right.DotProduct(c.ColA), pc = c.BeamLineOnColA + sgn * webC;
             BeamColumnAnalysis.OnColumnFace(L, c, false, welds ? "Seat + welds" : "Seat", pc - bs / 2 - (welds ? kfs : 0), pc + bs / 2 + (welds ? kfs : 0));
             BeamColumnAnalysis.OnColumnFace(L, c, false, "Stiffener", pc - br / 2, pc + br / 2, true);

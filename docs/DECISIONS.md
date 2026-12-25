@@ -666,3 +666,12 @@ Run in Revit 2027 on "test 27" (not saved), found and fixed:
 - Whole-node replacement, Cancel and Undo by hand; ribbon; node views, marks and dimensions looked at.
 
 NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel after the last part is deleted by hand; dimension of 5-5: the side of its number follows from the view direction and cannot be set by the API.
+
+## v129 (2026-12-25, same thread): audit at Pavel's word (17:48)
+
+- **RULE, plates**: always length, width, thickness, never "height", in every window, message, card and language. Kept: haunch depth (a zone, not a plate), "full depth end plate" (name of the joint type), positions.
+- **Typed numbers** (`FieldDef.Slip`, `ParamWindow.Slips`, common for all types): empty, not a number, negative where the usual value is not, or far beyond the usual (more than 10 times and more than 1000 mm; 20 pieces) → "cannot be built", Create stays off, the message names the field and the usual value, a click on it puts the usual value in. Before, such a number gave only a warning in some fields.
+- `FieldDef.Pick`: a value that is not in a list stands on the nearest size (was the first, thinnest one). Bolt rows are rounded in the field too. All weld legs move in 1 mm steps in Auto and Fix.
+- Translations: four texts that stayed partly English; new tool `tools/untranslated.py <lang>` (expands texts put together in code; the remaining lines are developer commands).
+- Developer command `FixTest odd`: every field of every type gets "", letters, 0, -50, 0.4, 7.3, 100000, every option, every tick.
+- OPEN, not changed: "Ook Plates" takes the length from the plate family, which for end plates and fin plates is the horizontal size, while the window calls the vertical one length. To make both equal the family has to be turned at placement.

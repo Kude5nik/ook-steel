@@ -116,10 +116,10 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Bolts", "info_boltL", "Bolt length (seat / top)", FieldKind.Info),
                 new FieldDef("Seat", "gap", "Gap to column") { Sym = "g" },
                 new FieldDef("Seat", "ts", "Seat thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
-                new FieldDef("Seat", "a", "Seat projection from the column") { Sym = "a" },
+                new FieldDef("Seat", "a", "Seat length from the column") { Sym = "a" },
                 new FieldDef("Seat", "bs", "Seat width") { Sym = "bs" },
                 new FieldDef("Seat", "tst", "Stiffener thickness", FieldKind.Choice) { Options = th, Sym = "tst" },
-                new FieldDef("Seat", "hs", "Stiffener height") { Sym = "hs" },
+                new FieldDef("Seat", "hs", "Stiffener length") { Sym = "hs" },
                 new FieldDef("Top restraint", "top", "Top plate on the top flange", FieldKind.Bool),
                 new FieldDef("Top restraint", "tt", "Top plate thickness", FieldKind.Choice) { Options = th, Sym = "tt" },
                 new FieldDef("Top restraint", "et", "Top plate end distance past the bolts") { Sym = "et" },
@@ -182,7 +182,7 @@ namespace Ook.Steel.BeamColumn
             }
             else L.Add(Check.Width(bf + 2 * kf - bs, bs <= U.Ceil5(g + 2 * Detailing.Cut * Detailing.D0(d)) + 1e-6, $"Seat width {U.F(bs)} ≤ beam flange {U.F(bf)} + 2·kf"));
             if (!c.Channel) Detailing.EdgeMin(L, "Bolt to seat side edge", (bs - g) / 2, d);
-            L.Add(Check.Rule(hs >= a - 1e-6, Severity.Warning, $"Stiffener height {U.F(hs)} ≥ seat projection {U.F(a)} (1.0…1.5×)"));
+            L.Add(Check.Rule(hs >= a - 1e-6, Severity.Warning, $"Stiffener length {U.F(hs)} ≥ seat length {U.F(a)} (1.0…1.5×)"));
             L.Add(Check.Rule(tst >= Math.Min(0.8 * ts, 10) - 1e-6, Severity.Warning, $"Stiffener thickness {U.F(tst)} ≥ min(0.8·ts; 10) = {U.F(Math.Min(0.8 * ts, 10))}"));
             double nutStiff = Math.Abs(lines[0] - BeamColumnAnalysis.WebCenterRight(c)) - tst / 2 - (welds ? kf : 0);
             L.Add(Check.Rule(nutStiff >= nut + 2, Severity.Warning, $"Seat nuts clear the stiffener{(welds ? " welds" : "")}: {U.F(nutStiff)} ≥ {U.F(nut + 2)}"));

@@ -52,6 +52,8 @@ namespace Ook.Steel.Core.UI
                         var h2 = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => AutoSize.Defaults(type, doc, ctx) };
                         ParamWindow W() => new ParamWindow(type, type.Fields(doc, ctx), h2.Defaults(), v => type.Evaluate(ctx, v), false, h2, ctx: ctx);
                         Shot(W(), folder, n + "-typing", w => Log.Write("UI typing: " + ((ParamWindow)w).Type("info_W", "1", false)));
+                        foreach (var (x, name) in new[] { ("abc", "letters"), ("-50", "negative"), ("100000", "slip"), ("", "empty") })
+                            if (fields0().Any(f => f.Key == "gap")) Shot(W(), folder, n + "-" + name, w => Log.Write("UI typing gap: " + ((ParamWindow)w).Type("gap", x, true)));
                         Shot(W(), folder, n + "-typed", w => { foreach (var x in new[] { "250", "145", "250", "300", "250" }) Log.Write($"UI typing {Registry.Code(type.Kind)}: " + ((ParamWindow)w).Type("info_W", x, true)); });
                     }
 

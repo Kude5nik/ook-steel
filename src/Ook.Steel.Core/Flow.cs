@@ -457,7 +457,7 @@ namespace Ook.Steel.Core
                 foreach (var key in new[] { Templates.Key, Check.ForceKey }) if (pick.P.ContainsKey(key)) p[key] = pick.P[key]; else p.Remove(key);
                 if (pick.Fixed != null) foreach (var kv in pick.Fixed) p[kv.Key] = kv.Value;
                 Log.Write($"Beside others, {Registry.Code(pick.Type.Kind)}: " + string.Join("; ", p.Where(kv => pick.P.S(kv.Key) != kv.Value).Select(kv => $"{kv.Key} {pick.P.S(kv.Key)}→{kv.Value}")) + " for " + string.Join("; ", now.Except(before)));
-                var changed = pick.Type.Fields(doc, ctx).Where(f => f.Kind != FieldKind.Info && f.Inner == null && (pick.P.S(f.Key) ?? "") != (p.S(f.Key) ?? "")).Select(f => Lang.T(f.Label) + " " + pick.P.S(f.Key) + " → " + p.S(f.Key)).ToList();
+                var changed = pick.Type.Fields(doc, ctx).Where(f => f.Kind != FieldKind.Info && f.Inner == null && !ParamWindow.SameShown(pick.P.S(f.Key), p.S(f.Key))).Select(f => Lang.T(f.Label) + " " + f.Shown(pick.P.S(f.Key)) + " → " + f.Shown(p.S(f.Key))).ToList();
                 if (changed.Count > 0) told.Add(Lang.T("Beam") + " " + (k + 1) + ", " + Lang.T("fitted to the connections beside it") + ": " + string.Join(", ", changed.Take(6)));
                 pick.P = p;
             }

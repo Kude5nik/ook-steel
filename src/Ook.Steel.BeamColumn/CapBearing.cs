@@ -82,7 +82,7 @@ namespace Ook.Steel.BeamColumn
                 new FieldDef("Cap plate", "oy", "Beyond the column, across") { Sym = "c2" },
                 new FieldDef("Cap plate", "info_cap", "Cap plate", FieldKind.Info),
                 new FieldDef("Column", "trc", "Ribs under the cap plate, thickness", FieldKind.Choice) { Options = th, Sym = "ts" },
-                new FieldDef("Column", "hrc", "Ribs under the cap plate, height") { Sym = "hr" },
+                new FieldDef("Column", "hrc", "Ribs under the cap plate, length") { Sym = "hr" },
                 new FieldDef("Column", "info_col", "Column length", FieldKind.Info),
                 new FieldDef("Welds", "welds", "Build welds", FieldKind.Bool),
                 new FieldDef("Welds", "kr", "Weld leg, end plate to beam") { Sym = "kf" },
@@ -149,7 +149,7 @@ namespace Ook.Steel.BeamColumn
             double wr = RibWidth(t);
             L.Add(Check.Rule(wr >= 40, Severity.Error, $"Rib width {U.F(wr)} ≥ 40"));
             L.Add(Check.Rule(wr <= 14 * trc + 1e-6, Severity.Warning, $"Rib width {U.F(wr)} ≤ 14·t = {U.F(14 * trc)} (local buckling)"));
-            L.Add(Check.Rule(hrc >= wr, Severity.Warning, $"Rib height {U.F(hrc)} ≥ its width {U.F(wr)}"));
+            L.Add(Check.Rule(hrc >= wr, Severity.Warning, $"Rib length {U.F(hrc)} ≥ its width {U.F(wr)}"));
             if (welds)
             {
                 Detailing.FilletWeld(L, "End plate to beam web weld", kr, tr, tw, hb - 2 * tf - 2 * r);

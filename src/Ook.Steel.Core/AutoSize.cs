@@ -232,7 +232,7 @@ namespace Ook.Steel.Core
         class State { public ParamSet P; public int Bad; public double Cost; public List<Check> Checks; }
 
         static bool IsCount(FieldDef f) => f.Kind == FieldKind.Number && f.Unit == "";
-        static bool IsLeg(FieldDef f) => f.Key.StartsWith("kf", StringComparison.Ordinal);
+        static bool IsLeg(FieldDef f) => f.Kind == FieldKind.Number && (f.Key.StartsWith("kf", StringComparison.Ordinal) || f.Label.StartsWith("Weld leg", StringComparison.Ordinal));
         /// <summary>Distance between bolts (EN letters p1, p2): kept in 5 mm steps, never 33.33 (Pavel 2026-12-23).</summary>
         static bool IsPitch(FieldDef f) => f.Kind == FieldKind.Number && (f.Sym == "p1" || f.Sym == "p2");
         static bool On5(double v) => Math.Abs(v / 5 - Math.Round(v / 5)) < 1e-6;

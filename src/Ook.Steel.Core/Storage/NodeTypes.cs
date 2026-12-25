@@ -414,7 +414,7 @@ namespace Ook.Steel.Core.Storage
                     foreach (var f in types[i].Fields(doc, ctxs[i]).Where(f => f.Kind != FieldKind.Info && f.Inner == null && v.ContainsKey(f.Key) && f.Applies(types[me].Fields(doc, ctxs[me]), v)))
                     {
                         string a = def.S(f.Key) ?? "", b = v.S(f.Key) ?? ""; if (a == b || U.TryParse(a, out var x) && U.TryParse(b, out var y) && Math.Abs(x - y) < 0.6) continue;
-                        diff.Add((f.Main ? "" : "~") + (types.Count > 1 ? (Registry.Code(types[i].Kind) ?? "") + " " : "") + Lang.T(f.Label) + (f.Kind == FieldKind.Bool ? " " + (v.B(f.Key) ? "✓" : "✗") : " " + a + " → " + b));
+                        diff.Add((f.Main ? "" : "~") + (types.Count > 1 ? (Registry.Code(types[i].Kind) ?? "") + " " : "") + Lang.T(f.Label) + (f.Kind == FieldKind.Bool ? " " + f.Shown(b) : " " + f.Shown(a) + " → " + f.Shown(b)));
                     }
                 }
                 if (diff.Count == 0) return Lang.T("Standard sizes");
@@ -429,7 +429,7 @@ namespace Ook.Steel.Core.Storage
             try
             {
                 var t = All(doc).FirstOrDefault(x => x.Name == name); var n = t == null ? null : Nodes(doc).FirstOrDefault(x => x.Type == name && x.Recs.Count == t.Slots.Count); if (n == null) return "";
-                string s = SizeText(doc, t, n.Recs.Select(r => (IList<Element>)r.Members.Select(doc.GetElement).ToList()).ToList()); return s == "" ? "" : " (" + char.ToLower(s[0]) + s.Substring(1) + ")";
+                string s = SizeText(doc, t, n.Recs.Select(r => (IList<Element>)r.Members.Select(doc.GetElement).ToList()).ToList()); return s == "" ? "" : " (" + (Lang.Code == "de" ? s : char.ToLower(s[0]) + s.Substring(1)) + ")";
             }
             catch (Exception ex) { Log.Write("About " + name + ": " + ex.Message); return ""; }
         }
