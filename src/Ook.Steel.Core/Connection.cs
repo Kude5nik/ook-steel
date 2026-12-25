@@ -205,6 +205,8 @@ namespace Ook.Steel.Core
         public static System.Func<Document, IConnectionType, object, IList<(IConnectionType type, object ctx, ParamSet p)>, (string hard, string soft)> Beside;
         /// <summary>Set by a category: the depth of beam (mm) from which on a failed check passes with automatic sizes; null: the depth is not the cause.</summary>
         public static System.Func<Document, IConnectionType, object, Check, double?> Deeper;
+        /// <summary>The next beams, not set yet, count for this type as if they got the same type (P1 round a tube): the first window already shows the room they need.</summary>
+        public static System.Func<IConnectionType, object, bool> SameBeside;
         /// <summary>Line on a subtype card: "Slope up to 30°; your beam: 5° up from the column".</summary>
         public static string SlopeText(string kind, object ctx)
         {

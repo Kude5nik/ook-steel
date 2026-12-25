@@ -815,7 +815,7 @@ namespace Ook.Steel.BeamColumn
             double H = 2 * e1 + (n - 1) * pitch;
             p["bolt"] = "M" + d; p.Set("rows", n); p.Set("p1", pitch); p.Set("e1", e1); p.Set("eb", Detailing.DefaultEdge(d, c.tw));
             p.Set("e2", Math.Max(e, Math.Min(100 - 10 - e, Math.Floor(Detailing.MaxEdge(d, tp) / 5) * 5)));   // plate at least 100 wide (gap 10 + eb + e2) while the edge distance stays within its upper limit
-            p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); if (c.Near != null) p.Set("gap", Math.Max(p.D("gap"), Math.Max(c.Near.MinGap, c.Near.GoodGap))); p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
+            p.Set("gap", Web ? U.Ceil5(c.ColOutstand / Math.Cos(c.SkewDeg * Math.PI / 180) + 10) : 10); if (c.Near != null) { p.Set("fc", CutPays(c, p, tp)); p.Set("gap", Math.Max(p.D("gap"), p.B("fc") ? c.Near.MinGapCut : Math.Max(c.Near.MinGap, c.Near.GoodGap))); } p["tp"] = U.F(tp); p.Set("top", Math.Round((c.hb - H) / 2 * 2) / 2);
             p["side"] = Side(c, null); p.Set("welds", true); p.Set("kf", PlateLeg(tp, c.ColWallT)); p["weldType"] = "Shop";
             if (Tube == 2) p.Set("pr", Math.Max(25, U.Ceil5(p.D("kf") + 5)));
             if (Web && InRigidJoint) { p.Set("ribs", true); Fit(c, p); Evaluate(ctx, p); return p; }   // R4w: a step in the plate where the stiffeners of the main beams are closer together
@@ -823,6 +823,39 @@ namespace Ook.Steel.BeamColumn
             if (!p.B("ribs")) Fit(c, p);
             Evaluate(ctx, p);
             return p;
+        }
+
+        // ---- P1 at a round tube, beams at a sharp angle in plan (Pavel 2026-12-25): the flange corners are cut and the beams end near the tube ----
+        static bool CanCut(BeamColumnCtx c) => c.Round && c.Near != null && c.Near.Corners.Count > 0;
+        /// <summary>By default the corners are cut only where the plate would else be too long for a pinned one (z over tp / 0.15).</summary>
+        bool CutPays(BeamColumnCtx c, ParamSet p, double tp)
+        {
+            if (!CanCut(c) || InRigidJoint) return false;
+            double Line(double gap) => gap + p.D("eb");
+            return Line(Math.Max(c.Near.MinGap, c.Near.GoodGap)) > tp / 0.15 && Line(Math.Max(10, c.Near.MinGapCut)) <= tp / 0.15 && CutRoom(c, p, Math.Max(10, c.Near.MinGapCut)) >= 0;
+        }
+        /// <summary>The narrowest place between the web with its plate and bolts and the cut line, mm.</summary>
+        static double CutRoom(BeamColumnCtx c, ParamSet p, double gap)
+        {
+            var dm = BeamColumnAnalysis.Dims(c, BoltD(p)); var end = BeamColumnAnalysis.BeamEnd(c, gap) + c.Right * U.Ft(BeamColumnAnalysis.WebCenterRight(c)); double tp = p.D("tp"), res = double.MaxValue;
+            foreach (var (q, n) in c.Near.Corners)
+            {
+                double s = Math.Sign(c.Right.DotProduct(n)); bool plate = (s < 0) == (p.S("side") == "Left");
+                double To(double u, double v) => -U.Mm((end - c.Oh * U.Ft(u) + c.Right * U.Ft(s * v) - q).DotProduct(n));
+                res = Math.Min(res, Math.Min(To(0, c.tw / 2 + (plate ? tp : 0)), To(p.D("eb") - dm.e / 2, c.tw / 2 + (plate ? tp : 0) + dm.m + dm.h + 8)));
+            }
+            return res;
+        }
+        /// <summary>The largest piece cut off a flange: along the beam and across it, mm.</summary>
+        static (double along, double across) CutSize(BeamColumnCtx c, double gap)
+        {
+            var end = BeamColumnAnalysis.BeamEnd(c, gap); double a = 0, w = 0;
+            foreach (var (q, n) in c.Near.Corners)
+            {
+                double s = Math.Sign(c.Right.DotProduct(n)), half = U.Mm(c.Bm.Outer(c.Right * s)), over = U.Mm((end + c.Right * U.Ft(s * half) - q).DotProduct(n)); if (over <= 0) continue;
+                w = Math.Max(w, over / Math.Abs(c.Right.DotProduct(n))); a = Math.Max(a, over / Math.Max(0.05, Math.Abs(c.Oh.DotProduct(n))));
+            }
+            return (a, w);
         }
 
         // ---- P1w welded to column stiffeners that are already there (Pavel 2026-12-24: "пластина от ребра до ребра") ----
@@ -861,6 +894,7 @@ namespace Ook.Steel.BeamColumn
                 c.Channel ? new FieldDef("Plate", "info_side", "Side of the web", FieldKind.Info) // always the flat back
                     : new FieldDef("Plate", "side", "Side of the web", FieldKind.Choice) { Options = new List<string> { "Right", "Left" } },
                 new FieldDef("Plate", "gap", "Gap to column") { Sym = "g" },
+                CanCut(c) ? new FieldDef("Plate", "fc", "Cut the flange corners beside the next beam", FieldKind.Bool) : null,
                 CanJoinRibs(c) ? new FieldDef("Plate", "ribs", "Plate up to the column stiffeners, welded to them", FieldKind.Bool) : null,
                 Tube == 2 ? new FieldDef("Plate", "pr", "Projection beyond the far wall") { Sym = "a" } : null,
                 FieldDef.Size("Plate", "info_H", "Plate height", "", "top", "rows", "p1", "e1"),
@@ -1119,8 +1153,15 @@ namespace Ook.Steel.BeamColumn
                 var near = ribs.Where(r => !Passes(c, r, p)).OrderBy(r => Free(r) - Gap(r, p)).First(); double free = Free(near);
                 L.Add(Check.Rule(free >= Gap(near, p) - 1e-6, free < 0 ? Severity.Error : Severity.Warning, $"Plate clears the column stiffeners beside it: free {U.F(free)} ≥ {U.F(Gap(near, p))}"));
             }
-            if (c.Near != null && c.Near.MinGap > 0) L.Add(Check.Rule(gap >= c.Near.MinGap - 1e-6, Severity.Error, $"Beam end clears the connections beside it: {U.F(gap)} ≥ {U.F(c.Near.MinGap)}"));
-            if (c.Near != null && c.Near.GoodGap > c.Near.MinGap && gap >= c.Near.MinGap - 1e-6) L.Add(Check.Rule(gap >= c.Near.GoodGap - 1e-6, Severity.Warning, $"Room for bolting between the beam flanges: gap to column {U.F(gap)} ≥ {U.F(c.Near.GoodGap)} (practice, not a norm)"));
+            bool cut = p.B("fc") && CanCut(c); double minGap = c.Near == null ? 0 : cut ? c.Near.MinGapCut : c.Near.MinGap;
+            if (cut)
+            {
+                double room = CutRoom(c, p, gap); var (along, across) = CutSize(c, gap);
+                L.Add(Check.Rule(room >= -1e-6, Severity.Error, $"Web, plate and bolts clear the cut of the flange corners: {U.F(Math.Round(room, 1))} ≥ 0"));
+                if (across > 0.5) L.Add(new Check(Severity.Info, $"Flange corners beside the next beam are cut {U.F(Math.Round(along))} × {U.F(Math.Round(across))} mm: check the weakened beam end by calculation"));
+            }
+            if (minGap > 0) L.Add(Check.Rule(gap >= minGap - 1e-6, Severity.Error, $"Beam end clears the connections beside it: {U.F(gap)} ≥ {U.F(minGap)}"));
+            if (!cut && c.Near != null && c.Near.GoodGap > c.Near.MinGap && gap >= c.Near.MinGap - 1e-6) L.Add(Check.Rule(gap >= c.Near.GoodGap - 1e-6, Severity.Warning, $"Room for bolting between the beam flanges: gap to column {U.F(gap)} ≥ {U.F(c.Near.GoodGap)} (practice, not a norm)"));
 
             if (Web)
             {
@@ -1179,7 +1220,7 @@ namespace Ook.Steel.BeamColumn
             return L;
         }
 
-        public void Prepare(Document doc, ParamSet p) { Sloped.Prepare(doc, p); if (p.B("ribs")) CutterFamily.Ensure(doc); }
+        public void Prepare(Document doc, ParamSet p) { Sloped.Prepare(doc, p); if (p.B("ribs") || p.B("fc")) CutterFamily.Ensure(doc); }
 
         public Element Build(Document doc, object ctx, ParamSet p, ConnectionRecord rec)
         {
@@ -1190,6 +1231,12 @@ namespace Ook.Steel.BeamColumn
 
             if (PlumbEnd && Sloped.Is(c)) BeamColumnAnalysis.TrimBeamPlumb(doc, c, gap, rec);
             else BeamColumnAnalysis.TrimBeam(doc, c, gap, rec);
+            if (p.B("fc") && CanCut(c) && CutSize(c, gap).across > 0.5)
+                foreach (var (q, n) in c.Near.Corners)
+                {
+                    if (U.Mm((BeamColumnAnalysis.BeamEnd(c, gap) + c.Right * U.Ft(Math.Sign(c.Right.DotProduct(n)) * U.Mm(c.Bm.Outer(c.Right * Math.Sign(c.Right.DotProduct(n))))) - q).DotProduct(n)) <= 0.5) continue;
+                    if (!Place.CutByPlane(doc, c.Beam, q, n, c.Up, false)) Flow.Warnings.Add($"Revit did not cut the flange corners of beam {Ids.Value(c.Beam.Id)}: cut them by hand, or switch the tick off.");
+                }
             var g = Geom(c, p);
             var f = g.F;
             Log.Write($"Frame O={Log.P(f.O)} U={f.U} V={f.V} N={f.N} W={U.F(g.W)} H={U.F(g.H)} x0={U.F(g.X0)}");

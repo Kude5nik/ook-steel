@@ -476,8 +476,10 @@ namespace Ook.Steel.Core
 
         /// <summary>CreateEach, all types are chosen: a connection set before the others does not know them yet. Where its sizes do not keep clear of
         /// them, its Auto values are fitted once more; typed values stay.</summary>
-        internal static void FitBeside(Document doc, IList<Pick> picks, IList<Dictionary<IConnectionType, object>> ctxs, IList<(IConnectionType, object, ParamSet)> built)
+        /// <returns>What was changed, one line for each beam, for the message after the build.</returns>
+        internal static List<string> FitBeside(Document doc, IList<Pick> picks, IList<Dictionary<IConnectionType, object>> ctxs, IList<(IConnectionType, object, ParamSet)> built)
         {
+            var told = new List<string>();
             for (int k = 0; k < picks.Count; k++)
             {
                 var pick = picks[k]; if (pick == null || !pick.Set || !ctxs[k].TryGetValue(pick.Type, out var ctx)) continue;
@@ -493,8 +495,11 @@ namespace Ook.Steel.Core
                 foreach (var key in new[] { Templates.Key, Check.ForceKey }) if (pick.P.ContainsKey(key)) p[key] = pick.P[key]; else p.Remove(key);
                 if (pick.Fixed != null) foreach (var kv in pick.Fixed) p[kv.Key] = kv.Value;
                 Log.Write($"Beside others, {Registry.Code(pick.Type.Kind)}: " + string.Join("; ", p.Where(kv => pick.P.S(kv.Key) != kv.Value).Select(kv => $"{kv.Key} {pick.P.S(kv.Key)}→{kv.Value}")) + " for " + string.Join("; ", now.Except(before)));
+                var changed = pick.Type.Fields(doc, ctx).Where(f => f.Kind != FieldKind.Info && f.Inner == null && (pick.P.S(f.Key) ?? "") != (p.S(f.Key) ?? "")).Select(f => Lang.T(f.Label) + " " + pick.P.S(f.Key) + " → " + p.S(f.Key)).ToList();
+                if (changed.Count > 0) told.Add(Lang.T("Beam") + " " + (k + 1) + ", " + Lang.T("fitted to the connections beside it") + ": " + string.Join(", ", changed.Take(6)));
                 pick.P = p;
             }
+            return told;
         }
 
         /// <summary>One column with 2 to 6 beams (Pavel 2026-12-23): type and sizes are set beam after beam, then everything is built together
@@ -561,7 +566,15 @@ namespace Ook.Steel.Core
                 mark.Show(sets[i]);
                 // what the beams set so far have between the column flanges decides which types can stand beside them (Pavel 2026-12-23)
                 var why = new Dictionary<IConnectionType, string>(reasons[i]); var notes = new Dictionary<IConnectionType, string>();
-                foreach (var kv in ctxs[i]) TellBeside(doc, kv.Key, kv.Value, Others(picks, ctxs, BeamsOf(kv.Key, kv.Value, sets[i]).Concat(new[] { keys[i] }), built), why, notes);
+                foreach (var kv in ctxs[i])
+                {
+                    var others = Others(picks, ctxs, BeamsOf(kv.Key, kv.Value, sets[i]).Concat(new[] { keys[i] }), built);
+                    TellBeside(doc, kv.Key, kv.Value, others, why, notes);
+                    if (why.ContainsKey(kv.Key) || Registry.SameBeside?.Invoke(kv.Key, kv.Value) != true) continue;
+                    // the beams that are not set yet, as if they got the same type (Pavel 2026-12-25: beam 1 was green alone and changed after beam 2)
+                    var next = Enumerable.Range(0, n).Where(k => k != i && !Taken(k) && ctxs[k].ContainsKey(kv.Key)).Select(k => { try { return (kv.Key, ctxs[k][kv.Key], kv.Key.Defaults(doc, ctxs[k][kv.Key])); } catch (Exception) { return (null, null, null); } }).Where(x => x.Item1 != null).ToList();
+                    if (next.Count > 0) TellBeside(doc, kv.Key, kv.Value, others.Concat(next).ToList(), new Dictionary<IConnectionType, string>(), new Dictionary<IConnectionType, string>());
+                }
                 foreach (var kv in ctxs[i]) TellTakesOver(kv.Key, kv.Value, sets[i], picks, notes);
                 var before = Enumerable.Range(0, i).Reverse().Select(k => picks[k]).FirstOrDefault(p => p != null && p.Set && ctxs[i].ContainsKey(p.Type) && !why.ContainsKey(p.Type));   // the last beam whose type fits this one too
                 var go = jump; jump = null;
@@ -618,7 +631,7 @@ namespace Ook.Steel.Core
             }
 
             mark.Clear();
-            FitBeside(doc, picks, ctxs, built);
+            var told = FitBeside(doc, picks, ctxs, built);
             var order = Enumerable.Range(0, n).Where(k => picks[k] != null && picks[k].Set).ToList(); string msg;
             using (var tg = new TransactionGroup(doc, "Ook: " + title + " ×" + order.Count))
             {
@@ -647,7 +660,7 @@ namespace Ook.Steel.Core
                     if (a1 == TaskDialogResult.CommandLink2) { foreach (var p in picks.Where(p => p != null)) p.Set = false; goto analyse; }
                     if (a1 != TaskDialogResult.CommandLink3) return Result.Cancelled;
                 }
-                var notes = BatchNotes.Distinct().ToList();
+                var notes = told.Concat(BatchNotes).Distinct().ToList();
                 WeldSymbols.Refresh(doc, Views.Open(doc));
                 tg.Assimilate(); BatchNotes.Clear();
                 var missed = Enumerable.Range(0, n).Where(k => !Taken(k)).Select(k => Pairs.Where(sets[k])).ToList();

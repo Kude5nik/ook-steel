@@ -56,11 +56,14 @@ namespace Ook.Steel.BeamColumn
         public double MinGap;
         /// <summary>P1 at a round tube: the gap that leaves room for a spanner between the flanges of neighbouring beams.</summary>
         public double GoodGap;
+        /// <summary>P1 at a round tube with the flange corners cut: the least gap that the other connections still ask for, and the upright planes between this
+        /// beam and those beside it (point, direction toward the neighbour).</summary>
+        public double MinGapCut; public List<(XYZ p, XYZ n)> Corners = new List<(XYZ, XYZ)>();
         /// <summary>A rigid connection stands beside the beam: its plates rise above the beam top, no cap plate by default. The code of that connection.</summary>
         public string NoCap;
 
         internal static Near With(Near n, List<ColumnPlate> more) => new Near
-        { Plates = (n?.Plates ?? new List<ColumnPlate>()).Concat(more).ToList(), Beams = n?.Beams ?? new List<(double, double, int, string)>(), NoStiff = n?.NoStiff == true, StiffBy = n?.StiffBy == true, Ribs = n?.Ribs, Ribs2 = n?.Ribs2, NoCapS = n?.NoCapS == true, NoCap = n?.NoCap, Capped = n?.Capped == true };
+        { Plates = (n?.Plates ?? new List<ColumnPlate>()).Concat(more).ToList(), Beams = n?.Beams ?? new List<(double, double, int, string)>(), NoStiff = n?.NoStiff == true, MinGap = n?.MinGap ?? 0, GoodGap = n?.GoodGap ?? 0, MinGapCut = n?.MinGapCut ?? 0, Corners = n?.Corners ?? new List<(XYZ, XYZ)>(), StiffBy = n?.StiffBy == true, Ribs = n?.Ribs, Ribs2 = n?.Ribs2, NoCapS = n?.NoCapS == true, NoCap = n?.NoCap, Capped = n?.Capped == true };
     }
 
     /// <summary>Connections on the flanges and at the web of one I column share the space between its flanges (Pavel 2026-12-23: the recommended types
@@ -150,7 +153,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>P1, H1: the shortest distance of the beam end from the column at which it meets neither the diaphragms nor the beams of the others.</summary>
-        static double GapFor(BeamColumnCtx c, IList<(IConnectionType type, object ctx, ParamSet p)> others)
+        static double GapFor(BeamColumnCtx c, IList<(IConnectionType type, object ctx, ParamSet p)> others, bool cut = false)
         {
             double z = Z(c, c.Pc), k = Math.Max(0.1, Math.Cos(c.SlopeDeg * Math.PI / 180)), rise = c.O.DotProduct(c.Up) / k;
             // heights of this beam over the first 300 mm from the column
@@ -164,7 +167,8 @@ namespace Ook.Steel.BeamColumn
                     if (zo + o.yBot / ko > hi || zo + o.yTop / ko < lo) continue;
                     double half = Math.Max(U.Mm(o.Bm.B), IsFin(t.Kind) ? 0 : p.D("B")) / 2 + 5, mid = BeamColumnAnalysis.WebCenterRight(o);
                     // a fin plate that is only set makes room too: both beams end where their flanges part
-                    double from = !IsFin(t.Kind) ? 0 : p.B(Flow.InModel) ? p.D("gap") : Math.Max(p.D("gap"), Parted(o, c));
+                    double from = !IsFin(t.Kind) ? 0 : p.B(Flow.InModel) && !p.B("fc") ? p.D("gap") : Math.Max(p.D("gap"), Parted(o, c));
+                    if (cut && Shares(t, p, o, c)) continue;   // each beam stays on its side of the plane between them
                     if (IsFin(t.Kind) && !p.B(Flow.InModel)) least = Math.Max(least, U.Ceil5(Parted(c, o)));
                     zones.Add(Quad(o, from, 2000, mid - half, mid + half));
                 }
@@ -188,6 +192,27 @@ namespace Ook.Steel.BeamColumn
             double cos = a.Oh.DotProduct(b.Oh), sin = Math.Sqrt(Math.Max(0, 1 - cos * cos)); if (cos < 0.05 || sin < 0.17) return 0;
             double ha = U.Mm(a.Bm.B) / 2 + 5, hb = U.Mm(b.Bm.B) / 2 + 5;
             return Math.Max(0, (hb + ha * cos) / sin - U.Mm((a.Pc - a.ColAxisPt).DotProduct(-a.Oh)));
+        }
+
+        /// <summary>The fin plate beam o keeps to its side of the plane between it and beam c: it ends where the flanges part, or its corners are cut too.</summary>
+        static bool Shares(IConnectionType t, ParamSet p, BeamColumnCtx o, BeamColumnCtx c) => IsFin(t.Kind) && o.Round && Math.Abs(o.Oh.DotProduct(c.Oh)) < 0.985 && (!p.B(Flow.InModel) || p.B("fc") || p.D("gap") >= Parted(o, c) - 1);
+        /// <summary>Half of the clear distance between two beams whose flange corners are cut, mm.</summary>
+        internal const double CutAir = 10;
+        /// <summary>The upright planes along which the flange corners of beam c are cut: halfway to each fin plate beam beside it at a sharp angle, less CutAir.</summary>
+        static List<(XYZ p, XYZ n)> Corners(BeamColumnCtx c, IList<(IConnectionType type, object ctx, ParamSet p)> others)
+        {
+            var res = new List<(XYZ, XYZ)>(); double z = Z(c, c.Pc);
+            foreach (var (t, cx, p) in others.Where(o => IsFin(o.type.Kind)))
+                foreach (var o in Each(cx).Where(o => !o.Over))
+                {
+                    double zo = Z(o, o.Pc); if (zo + o.yBot > z + c.yTop || zo + o.yTop < z + c.yBot) continue;
+                    XYZ a = -c.Oh, b = -o.Oh; double cos = a.DotProduct(b), sin = Math.Sqrt(Math.Max(0, 1 - cos * cos)); if (cos < -0.5 || sin < 0.17 || !Shares(t, p, o, c)) continue;
+                    // where the axes of the two beams cross in plan
+                    var d = o.Pc - c.Pc; d -= c.Up * d.DotProduct(c.Up); var side = (b - a * cos).Normalize();
+                    double s = d.DotProduct(a) - d.DotProduct(side) / sin * cos;
+                    var n = (b - a).Normalize(); res.Add((c.Pc + a * s - n * U.Ft(CutAir), n));
+                }
+            return res;
         }
 
         /// <summary>P1 round a tube: clear distance between the flanges of neighbouring beams, mm (Pavel 2026-12-24; practice, not a norm).</summary>
@@ -291,7 +316,7 @@ namespace Ook.Steel.BeamColumn
             if (!one.Box && !one.Round)
                 foreach (var (t, cx, p) in others.Where(o => o.type.Kind == "BeamColumn.FinPlateWeb" && o.p.B("ribs")))
                     if (cx is BeamColumnCtx fw && FinPlate.RibsAtWeb(t, fw, p, near.Plates.Where(r => !r.OfBeam && (r.Side == 0 || r.Side == Side(fw)))) is ValueTuple<double, double> rw) near.Beams.Add((rw.Item1, rw.Item2, Side(fw), Registry.Code(t.Kind)));
-            if (IsFin(type.Kind)) { near.MinGap = GapFor(one, others); near.GoodGap = one.Round ? GoodGap(one, others) : 0; }
+            if (IsFin(type.Kind)) { near.MinGap = GapFor(one, others); near.GoodGap = one.Round ? GoodGap(one, others) : 0; if (one.Round && Math.Max(near.GoodGap, near.MinGap) > 10) { near.Corners = Corners(one, others); near.MinGapCut = GapFor(one, others, true); } }
             double top = Z(one, one.Pc) + one.yTop;
             bool Over(double hi, double level) => hi > level && hi < level + 600;
             // P1w: its beam ends outside the column flanges, only its plate stands under the cap plate of the main beam (Pavel 2026-12-25)
