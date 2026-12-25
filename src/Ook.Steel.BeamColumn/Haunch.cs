@@ -165,10 +165,13 @@ namespace Ook.Steel.BeamColumn
                 catch (Exception ex) { Log.Write("Haunch web to flange weld: " + ex.Message); notes.Add(ex.Message); }
         }
 
-        /// <summary>The far end of the haunch flange to the beam flange: a fillet from the root B. The square end of the flange leans over the root, so the weld
-        /// runs a little into it (allowed in SelfTest, Toe).</summary>
-        internal static void FlangeToBeam(Document doc, Element beam, XYZ start, XYZ dir, XYZ down, XYZ away, double width, int leg, bool site, ConnectionRecord rec) =>
-            rec.Parts.Add(Place.Weld(doc, beam, start, dir, down, away, width, leg, site).Id);
+        /// <summary>The far end of the haunch flange to the beam flange: a fillet beside the end of the flange. That end is square to the flange (slope: its direction, up
+        /// to the beam) and leans over B, so the weld starts farther out, where the tip of its leg meets the end (v134; before it ran into the flange).</summary>
+        internal static void FlangeToBeam(Document doc, Element beam, XYZ start, XYZ dir, XYZ down, XYZ away, XYZ slope, double tf, double width, int leg, bool site, ConnectionRecord rec)
+        {
+            double sin = Math.Abs(slope.DotProduct(down)), cos = Math.Max(0.1, Math.Abs(slope.DotProduct(away)));
+            rec.Parts.Add(Place.Weld(doc, beam, start + away * U.Ft(Math.Min(leg * sin / cos, tf * sin)), dir, down, away, width, leg, site).Id);
+        }
 
         protected override void BuildExtra(Document doc, BeamColumnCtx c, BeamColumnCtx c0, ParamSet p, ConnectionRecord rec, FamilyInstance plate, List<string> notes)
         {
@@ -223,7 +226,7 @@ namespace Ook.Steel.BeamColumn
                     var side = Uv * U.Ft(-HalfL(c) - webC); var (g, t) = Seam(tanA, tfH);
                     var seam = g < 1 ? null : Place.WeldButt(doc, plate, C + side, Uv, Nx, -Up, bH, g, t, site, true); if (seam != null) rec.Parts.Add(seam.Id);
                     // at the far end, on the beam flange; the haunch flange is not wider than it
-                    FlangeToBeam(doc, c.Beam, B + side, Uv, Vd, Ub, bH, kff, site, rec);
+                    FlangeToBeam(doc, c.Beam, B + side, Uv, Vd, Ub, Uf, tfH, bH, kff, site, rec);
                 }
                 catch (Exception ex) { Log.Write("Haunch flange weld: " + ex.Message); notes.Add(ex.Message); }
             if (p.B("stiff"))

@@ -777,9 +777,6 @@ namespace Ook.Steel.Core
                 return v * Math.Pow(U.MmPerFt, 3); // mm³
             }
             string N(Element e) => $"{(e as FamilyInstance)?.Symbol.FamilyName ?? e.Name} {Ids.Value(e.Id)}";
-            // the weld at the far end of a sloped haunch flange starts at the root under its square end and runs into it: up to 0.4 × leg² × length
-            double Toe(Element w, Element q) => Probe.IsWeld(w) && !Families.WeldButtFamily.IsButt((w as FamilyInstance).Symbol.FamilyName) && q.get_Parameter(ShopParams.RoleGuid)?.AsString() == PartRole.Haunch
-                ? 0.4 * Math.Pow(U.Mm(w.LookupParameter("Leg")?.AsDouble() ?? 0), 2) * U.Mm(w.LookupParameter("Length")?.AsDouble() ?? 0) : 0;
             var all = parts.Concat(members).ToList();
             foreach (var p in parts)
             {
@@ -794,7 +791,7 @@ namespace Ook.Steel.Core
                     if (boltPair) continue; // checked below
                     // a declared penetration (through plate in a column that cannot be cut): allowed up to its expected volume
                     bool pen = members.Contains(q) && rec.State.S("pen") == Ids.Value(p.Id).ToString() && v <= rec.State.D("penMax");
-                    if (v > (Probe.IsWeld(p) || Probe.IsWeld(q) ? 100 : 50) && !pen && !(v <= Math.Max(Toe(p, q), Toe(q, p)))) errs.Add($"{stage}: {N(p)} overlaps {N(q)} by {U.F(v)} mm³");
+                    if (v > (Probe.IsWeld(p) || Probe.IsWeld(q) ? 100 : 50) && !pen) errs.Add($"{stage}: {N(p)} overlaps {N(q)} by {U.F(v)} mm³");
                 }
             }
             // every weld must touch two parts: a line from inside the weld through each of its two faces runs into the part welded there

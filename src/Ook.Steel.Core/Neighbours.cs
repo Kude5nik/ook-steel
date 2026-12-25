@@ -22,6 +22,9 @@ namespace Ook.Steel.Core
         public const string SharedKey = "shared";
         /// <summary>Smallest overlap volume that counts, mm³ (parts that only touch have none).</summary>
         const double MinVolume = 1000;
+        /// <summary>Beam flanges at this distance or less have one column stiffener in common (Pavel 2026-12-25: two of them at one place, no room to weld).
+        /// The same limit as for a stiffener moved off its flange (RibPlan.Most: AISC Design Guide 13, 2 in.).</summary>
+        public const double Together = 50;
 
         static List<ConnectionRecord> _others = new List<ConnectionRecord>();
         static readonly List<ElementId> _claims = new List<ElementId>();
@@ -67,8 +70,8 @@ namespace Ook.Steel.Core
                     if (Over(0, lenMm) < 0.8 * lenMm || Over(1, widMm) < 0.6 * widMm) continue;   // another place, or a part plate only
                     double t = U.Mm(mx[2] - mn[2]), dz = Math.Abs(U.Mm((mx[2] + mn[2]) / 2));
                     if (t > 2 * tMm + 40) continue;                                              // not parallel to the wanted one
-                    double limit = Math.Max(t, tMm);
-                    if (dz > limit)
+                    double limit = Math.Max(t, tMm), most = IsCap(e) ? limit : Math.Max(limit, Together);
+                    if (dz > most)
                     {
                         double room = Math.Ceiling(limit + 2 * legMm + 50);
                         if (dz < room) Note($"Column stiffeners of this connection and of {Code(r)}: close together, {U.F(Math.Round(dz, 1))} mm apart (< {U.F(room)}, no room to weld): use beams of one depth or a haunch");

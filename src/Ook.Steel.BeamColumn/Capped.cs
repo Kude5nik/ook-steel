@@ -75,6 +75,13 @@ namespace Ook.Steel.BeamColumn
             try { return Ends(c, true).top; } catch (OokException) { return false; }   // the card is only a picture
         }
 
+        /// <summary>Underside of the cap plate, mm above c.Pc along the column (a level plate).</summary>
+        internal static double Under(BeamColumnCtx c, ParamSet p)
+        {
+            var t = CapCtx.Of(c); double pc = U.Mm((c.Pc - t.Cx).DotProduct(t.Up)), tc = p.D("capT");
+            return p.B("capF") ? FlushCap.Planes(t, p.B("capI")).Min(s => s.Z0 - tc / s.K) - pc : BeamTop(t, p.D("capO")) + p.D("capZ") - pc;
+        }
+
         public virtual ParamSet Defaults(Document doc, object ctx)
         {
             var p = Inner.Defaults(doc, ctx); var t = CapCtx.Of((BeamColumnCtx)ctx);

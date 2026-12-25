@@ -957,6 +957,8 @@ namespace Ook.Steel.BeamColumn
         sealed class Geo
         {
             public LocalFrame F; public double W, H, X0, Bevel, NearX, FarX;
+            /// <summary>Beam at an angle in plan: the plate runs up to the column with both its faces and its end is cut along the column (v134).</summary>
+            public bool Cut; public Func<double, double> Face = _ => 0;   // x where the plate face z off the beam web ends at the column
             public double He, Tan;   // length of the edge at the column; slope (+: the beam rises away from the column)
             public Func<double, double, XYZ> Low;   // lower end of the vertical line across the plate at x (along Ux from Pw), z off the web face
             public XYZ InCol;   // corner of the rectangle cut off along the column (sloped beam)
@@ -987,8 +989,10 @@ namespace Ook.Steel.BeamColumn
             else
             {
                 double un = g.Ux.DotProduct(c.N), d1 = tp * g.Nv.DotProduct(c.N);
-                g.X0 = -Math.Min(0, d1) / un; g.Bevel = Math.Abs(d1) / un;
+                g.X0 = -Math.Min(0, d1) / un; g.Bevel = Math.Abs(d1) / un; g.Cut = Tube != 2 && g.Bevel > 0.5;
+                double nvn = g.Nv.DotProduct(c.N); if (g.Cut) g.Face = z => -z * nvn / un;
             }
+            if (!g.Cut) { double x0 = g.X0; g.Face = _ => x0; }
             // axes of the plate: along the beam and square to it
             double sn = Sloped.Sin(c), cs = Sloped.Cos(c), tan = sn / cs;
             XYZ Al = tan == 0 ? g.Ux : -c.O, Vv = tan == 0 ? Up : c.V;
@@ -1004,11 +1008,11 @@ namespace Ook.Steel.BeamColumn
             double Y(XYZ q) => U.Mm((q - g.Pw).DotProduct(Vv));
             for (int i = 0; i < n; i++)
                 g.Bolts.Add(g.Pend - c.O * U.Ft(eb) + c.V * U.Ft(c.yTop - top - e1 - i * p1) + g.Nv * U.Ft(g.Zin));
-            double xA = g.X0 - (Tube == 2 ? c.ColDepthN + p.D("pr") : 0), yA = g.Bolts.Min(Y) - e1, yB = g.Bolts.Max(Y) + e1;
+            double xA = g.X0 - (Tube == 2 ? c.ColDepthN + p.D("pr") : g.Cut ? g.Bevel : 0), yA = g.Bolts.Min(Y) - e1, yB = g.Bolts.Max(Y) + e1;
             // whole millimetres (the far edge / the top edge take the rounding; e2, e1 grow by under 1 mm)
             yB = yA + Math.Ceiling(yB - yA - 0.01);
             double AtX(double x, double y) => x / cs + y * tan;   // along the beam, of a point at x (horizontal) and depth y
-            double uA = Math.Min(AtX(xA, yA), AtX(xA, yB)) + Sloped.Sliver * Math.Abs(tan);
+            double uA = Math.Min(AtX(xA, yA), AtX(xA, yB)) + (g.Cut ? 0 : Sloped.Sliver * Math.Abs(tan));
             g.W = Math.Ceiling(g.Bolts.Max(Uu) + e2 - uA - 0.01); g.H = yB - yA; g.He = g.H / cs; g.Tan = tan;
             g.Low = (x, z) => g.Pw + Al * U.Ft(AtX(x, yA)) + Vv * U.Ft(yA) + g.Nv * U.Ft(z);
             g.NearX = g.Bolts.Min(X) - g.X0; g.FarX = g.Bolts.Max(X) - g.X0;
@@ -1049,6 +1053,14 @@ namespace Ook.Steel.BeamColumn
             var g = f.Geom(c, p); var (lo, hi) = AtColumn(c, g);
             return Ribs(c, g, plates.ToList()) is ValueTuple<double, double, double> r ? (double.IsNaN(r.Item1) ? lo : r.Item1, double.IsNaN(r.Item2) ? hi : r.Item2) : ((double, double)?)null;
         }
+
+        /// <summary>Level (mm above c.Pc along the column) that the plate and its welds at the column stay below: under the own cap plate and its welds. A plate that
+        /// falls away from the column is highest at the column web, or on the far side of a tube (Pavel 2026-12-25). No cap plate: no limit.</summary>
+        double Ceiling(BeamColumnCtx c, ParamSet p, Geo g) => InRigidJoint || !Web && Tube != 2 || !p.B("cap") ? double.MaxValue : Capped.Under(c, p) - (p.B("welds") ? p.D("capK") : 0) - 5;
+        /// <summary>By how much the plate corner at the column (far side of a tube) stands above that level, mm.</summary>
+        double Corner(Geo g, BeamColumnCtx c, double ceil) => ceil == double.MaxValue || g.Tan >= 0 ? 0 : U.Mm((g.F.P(0, g.H, 0) - c.Pc).DotProduct(c.Up)) - ceil;
+        /// <summary>From the lower end of the plate edge at x (Geo.Low) up to that level, mm; it may lie above the edge.</summary>
+        static double WeldTop(BeamColumnCtx c, Geo g, double ceil, double x) => ceil == double.MaxValue ? ceil : ceil - U.Mm((g.Low(x, 0) - c.Pc).DotProduct(c.Up));
 
         /// <summary>P1w: lowest and highest point of the plate between the column flanges, mm along the column.</summary>
         static (double lo, double hi) AtColumn(BeamColumnCtx c, Geo g)
@@ -1138,7 +1150,7 @@ namespace Ook.Steel.BeamColumn
             p["info_H"] = U.F(H);
             p["info_W"] = U.F(W);   // from the column face (H2: through the tube) along the beam, whole mm
             p["info_boltL"] = U.F(boltL);
-            p.Set("sloped", Sloped.Is(c));
+            p.Set("sloped", Sloped.Is(c) || g.Cut);   // both need the cutter
             p.Set("H", H); p.Set("W", W); p.Set("boltL", boltL); p.Set("grip", Math.Round(grip, 2));
 
             BeamColumnAnalysis.BoltAvailable(L, c, d);
@@ -1172,13 +1184,22 @@ namespace Ook.Steel.BeamColumn
 
             // plate on the column face
             double margin = p.B("welds") ? kf : 0;
-            var qa = g.Low(g.X0, 0); var qb = qa + g.Nv * U.Ft(tp);
+            var qa = g.Low(g.Face(0), 0); var qb = g.Low(g.Face(tp), tp);
             double a1 = U.Mm((qa - c.ColAxisPt).DotProduct(c.ColA)), a2 = U.Mm((qb - c.ColAxisPt).DotProduct(c.ColA));
             BeamColumnAnalysis.OnColumnFace(L, c, Web, margin > 0 ? "Plate + welds" : "Plate", Math.Min(a1, a2) - margin, Math.Max(a1, a2) + margin);
             if (g.Bevel > 0.5)
                 L.Add(new Check(Severity.Info, c.Round
                     ? $"Plate end on the tube: gap up to {U.F(g.Bevel)} at one side of the plate (fill with the weld or shape the end)"
-                    : $"Plate end to be cut at {U.F(c.SkewDeg)}° to fit the column face (square cut leaves a gap up to {U.F(g.Bevel)})"));
+                    : $"Plate end cut at {U.F(c.SkewDeg)}° along the column face"));
+            double ceil = Ceiling(c, p, g);
+            if (Corner(g, c, ceil) > 0.5)
+            {
+                L.Add(new Check(Severity.Info, "The plate corner under the cap plate is cut level"));
+                double over = ceil - g.Bolts.Max(b => U.Mm((b - c.Pc).DotProduct(c.Up)));
+                L.Add(Check.Rule(over >= 1.2 * Detailing.D0(d) - 1e-6, Severity.Warning, $"Bolts to the cut of the plate corner: {U.F(Math.Round(over, 1))} ≥ 1.2·d0 = {U.F(1.2 * Detailing.D0(d))}"));
+                double left = WeldTop(c, g, ceil, g.X0 - (Tube == 2 ? c.ColDepthN + p.D("pr") : 0));
+                L.Add(Check.Rule(left >= 60 - 1e-6, Severity.Error, $"Plate edge left under the cap plate {U.F(Math.Round(left, 1))} ≥ 60 (less slope, or no cap plate)"));
+            }
 
             var ribs = Between.Plates(c);
             if (ribs.Any(r => !Passes(c, r, p)))
@@ -1229,7 +1250,7 @@ namespace Ook.Steel.BeamColumn
             if (Tube > 0) BeamColumnAnalysis.TubeWall(L, c, "Plate", tp, Tube == 2);
             if (Tube == 2 && p.B("welds"))
                 L.Add(Check.Rule(p.D("pr") >= kf - 1e-6, Severity.Error, $"Projection beyond the far wall a = {U.F(p.D("pr"))} ≥ kf = {U.F(kf)} (room for the weld)"));
-            double z = g.FarX, weldH = H;
+            double z = g.FarX, weldH = Math.Min(H, WeldTop(c, g, ceil, g.X0 - (Tube == 2 ? c.ColDepthN : 0)));
             if (InRigidJoint)
                 L.Add(new Check(Severity.Info, $"Bolt line from the weld z = {U.F(z)}: the beam flanges are connected, the plate only carries shear (the SCI P358 limit z ≤ tp / 0.15 for pinned fin plates does not apply)"));
             if (Web && p.B("ribs") && !c.Round && !c.Box && ribs.Count > 0 && Ribs(c, g) is ValueTuple<double, double, double> rb)
@@ -1281,7 +1302,12 @@ namespace Ook.Steel.BeamColumn
             var plate = rib != null ? Tall(doc, c, g, rib, tp, p, rec) : Place.Plate(doc, c.Beam, f, g.W, g.H, tp, g.Bolts[g.Bolts.Count / 2]);
             if (rib == null) rec.Parts.Add(plate.Id);
             doc.Regenerate();
-            if (rib == null) Sloped.PlumbEdge(doc, plate, g.InCol, f.U, g.H, g.Tan);
+            if (rib == null && !g.Cut) Sloped.PlumbEdge(doc, plate, g.InCol, f.U, g.H, g.Tan);
+            if (g.Cut && !Place.CutByPlane(doc, plate, g.Low(g.Face(0), 0) + c.Up * U.Ft(g.He / 2), -c.N, c.Up, false))
+                Flow.Warnings.Add("Fin plate: Revit did not cut the end parallel to the column face, cut it by hand.");
+            double ceil = rib?.Up == true ? double.MaxValue : Ceiling(c, p, g);
+            if (Corner(g, c, ceil) > 0.5 && !Place.CutByPlane(doc, plate, c.Pc + c.Up * U.Ft(ceil) + g.Nv * U.Ft(g.Zin + tp / 2), c.Up, g.Ux, false))
+                Flow.Warnings.Add("Fin plate: Revit did not cut the corner under the cap plate, cut it by hand.");
             if (Tube == 2 && !BeamColumnAnalysis.CutColumn(doc, c, plate, "through plate", false))
             {
                 // the column family cannot be cut (Pavel 2026-12-21): the plate passes through the walls, slots are shown on the drawing.
@@ -1305,12 +1331,13 @@ namespace Ook.Steel.BeamColumn
                     // sloped beam: the weld stops short where a plate edge turns away from it (the leg would stand past the edge)
                     double lo = Math.Max(0, kf * g.Tan), hi = Math.Max(0, -kf * g.Tan), wl = g.He - lo - hi; var Up = c.Up;
                     if (rib != null) { lo = rib.Lo + rib.Snip(rib.Dn) - rib.Base; wl = rib.Hi - rib.Snip(rib.Up) - rib.Base - lo; RibWelds(doc, c, g, rib, plate, tp, kf, site, rec); }
+                    double Len(double x, double from) => Math.Min(wl, WeldTop(c, g, ceil, x) - from);   // below the level cut under a cap plate
                     foreach (var (z, n) in new[] { (0.0, -g.Nv), (tp, g.Nv) })
                     {
                         if (ButtWeb && z == 0) continue;
                         // through plate: the same welds at the far wall, legs pointing away from the tube
-                        if (Tube == 2) rec.Parts.Add(Place.Weld(doc, plate, g.Low(g.X0 - c.ColDepthN, z) + Up * U.Ft(hi), Up, n, -g.Ux, wl, kf, site).Id);
-                        var root = g.Low(g.X0, z) + Up * U.Ft(lo);
+                        if (Tube == 2) rec.Parts.Add(Place.Weld(doc, plate, g.Low(g.X0 - c.ColDepthN, z) + Up * U.Ft(hi), Up, n, -g.Ux, Len(g.X0 - c.ColDepthN, hi), kf, site).Id);
+                        var root = g.Low(g.Face(z), z) + Up * U.Ft(lo); double len = Len(g.Face(z), lo);
                         if (c.Round)
                         {
                             // plate beside the tube axis (channel): toward the axis the tube bulges out past the plate edge, so the
@@ -1322,14 +1349,14 @@ namespace Ook.Steel.BeamColumn
                         }
                         double nN = n.DotProduct(c.N), uN = g.Ux.DotProduct(c.N);
                         if (c.Round || c.SkewDeg < 0.5)
-                            rec.Parts.Add(Place.Weld(doc, plate, root, Up, n, g.Ux, wl, kf, site).Id);
+                            rec.Parts.Add(Place.Weld(doc, plate, root, Up, n, g.Ux, len, kf, site).Id);
                         else if (nN < 0)
-                            rec.Parts.Add(Place.Weld(doc, plate, root + g.Ux * U.Ft(-kf * nN / uN), Up, n, g.Ux, wl, kf, site).Id);
+                            rec.Parts.Add(Place.Weld(doc, plate, root + g.Ux * U.Ft(-kf * nN / uN), Up, n, g.Ux, len, kf, site).Id);
                         else
                         {
                             var rootF = root - g.Ux * ((root - c.F).DotProduct(c.N) / uN);
                             var along = (n - c.N * nN).Normalize();
-                            rec.Parts.Add(Place.Weld(doc, c.Column, rootF, Up, c.N, along, wl, kf, site).Id);
+                            rec.Parts.Add(Place.Weld(doc, c.Column, rootF, Up, c.N, along, len, kf, site).Id);
                         }
                     }
                 }
@@ -1345,7 +1372,9 @@ namespace Ook.Steel.BeamColumn
             /// <summary>Lower end of the plate edge at the web (what Geo.Low gives at x = X0), and the corner cut for the weld of a stiffener to the web.</summary>
             public double Base; public double Snip(bool rib) => rib ? 20 : 0;
             /// <summary>A stiffener that leans across the plate (the main beams are sloped): its face, and how much higher (lower) it is at one plate face than Hi (Lo).</summary>
-            public (XYZ p, XYZ n)? UpFace, DnFace; public double Hi0, Hi1, Lo0, Lo1;
+            public (XYZ p, XYZ n)? UpFace, DnFace;
+            /// <summary>How far the stiffener above (below) runs from the plate face at the beam web away from the plate, mm: at a valley another one begins there and rises again.</summary>
+            public double UpEnd = double.MaxValue, DnEnd = double.MaxValue, Hi0, Hi1, Lo0, Lo1;
             public double MoreUp => UpFace == null ? 0 : Math.Max(Hi0, Hi1) - Hi; public double MoreDn => DnFace == null ? 0 : Lo - Math.Min(Lo0, Lo1);
             public double HiAt(double z) => UpFace == null ? Hi : z > 0 ? Hi1 : Hi0; public double LoAt(double z) => DnFace == null ? Lo : z > 0 ? Lo1 : Lo0;
         }
@@ -1394,8 +1423,8 @@ namespace Ook.Steel.BeamColumn
                     }
                 }
                 double z = (b + t) / 2; if (double.IsNaN(z)) continue;
-                if (z > mid && b - hi < RibReach && (up == null || b < r.Hi)) { up = e; r.Hi = b; r.Hi0 = bs[0]; r.Hi1 = bs[1]; r.UpFace = Math.Abs(bs[0] - bs[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(bs[0]), -bn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
-                if (z < mid && lo - t < RibReach && (dn == null || t > r.Lo)) { dn = e; r.Lo = t; r.Lo0 = ts[0]; r.Lo1 = ts[1]; r.DnFace = Math.Abs(ts[0] - ts[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(ts[0]), -tn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
+                if (z > mid && b - hi < RibReach && (up == null || b < r.Hi)) { up = e; r.UpEnd = Math.Max(0, -U.Mm(mn[2])); r.Hi = b; r.Hi0 = bs[0]; r.Hi1 = bs[1]; r.UpFace = Math.Abs(bs[0] - bs[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(bs[0]), -bn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
+                if (z < mid && lo - t < RibReach && (dn == null || t > r.Lo)) { dn = e; r.DnEnd = Math.Max(0, -U.Mm(mn[2])); r.Lo = t; r.Lo0 = ts[0]; r.Lo1 = ts[1]; r.DnFace = Math.Abs(ts[0] - ts[1]) < 0.3 ? null : ((XYZ, XYZ)?)(o + g.Ux * U.Ft(reach / 2) + c.Up * U.Ft(ts[0]), -tn); r.Out = Math.Min(r.Out, U.Mm(mx[0])); }
             }
             r.Up = up != null; r.Dn = dn != null; if (!r.Up && !r.Dn || !r.Dn && r.Hi - hi > RibReachOne || !r.Up && lo - r.Lo > RibReachOne) return null;
             Neighbours.Claim(up); Neighbours.Claim(dn);
@@ -1445,7 +1474,7 @@ namespace Ook.Steel.BeamColumn
                 if (rib) foreach (var (z, n) in new[] { (0.0, -g.Nv), (tp, g.Nv) })
                 {
                     // where the stiffener leans toward the weld, the weld moves off it with the tip of its leg
-                    double y = top ? r.HiAt(z) : r.LoAt(z), more = (top ? r.UpFace != null ? r.Hi1 - r.Hi0 : 0 : r.DnFace != null ? r.Lo1 - r.Lo0 : 0) / tp * (z > 0 ? kf : -kf);
+                    double y = top ? r.HiAt(z) : r.LoAt(z), more = (top ? r.UpFace != null ? r.Hi1 - r.Hi0 : 0 : r.DnFace != null ? r.Lo1 - r.Lo0 : 0) / tp * (z > 0 ? kf : -Math.Min(kf, top ? r.UpEnd : r.DnEnd));
                     y += top ? Math.Min(0, more) : Math.Max(0, more);
                     rec.Parts.Add(Place.Weld(doc, plate, g.Pw + g.Ux * U.Ft(x0) + c.Up * U.Ft(y) + g.Nv * U.Ft(z), g.Ux, n, side, len, kf, site).Id);
                 }

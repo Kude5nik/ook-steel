@@ -19,7 +19,7 @@ namespace Ook.Steel.Core
         const int PerLine = 14, Lines = 6;   // six lines of nodes in a strip
         static readonly string[] Ways = { "level", "angle in plan", "rising", "falling" }; static readonly string[] Signs = { "", "<", "/", "\\" };
 
-        static double _lean; static readonly HashSet<string> _why = new HashSet<string>(); static bool _line, _cope, _near;
+        static double _lean; static readonly HashSet<string> _why = new HashSet<string>(); static bool _line, _cope, _near, _ribs;
 
         /// <summary>Tilts a column along d by _lean degrees about its foot.</summary>
         static void Lean(Document doc, Element col, XYZ d, bool flange = true)
@@ -54,7 +54,8 @@ namespace Ook.Steel.Core
             HashSet<string> codes = null; string head = "Ook nodes"; _lean = 0; var words = only.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
             string Word(string key) { var w = words.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal)); if (w != null) words.Remove(w); return w?.Substring(key.Length + 1); }
             if (Word("ways") is string ws) ways = ws.Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-            _near = words.Remove("near"); _cope = words.Remove("cope"); _line = words.Remove("line");   // "line": two sloped beams go through in one line instead of a ridge or valley
+            _near = words.Remove("near"); _cope = words.Remove("cope"); _ribs = words.Remove("ribs"); _line = words.Remove("line");   // "ribs": two beams at the two flanges, the top of one close under the bottom of the other, each with its own connection
+            // "line": two sloped beams go through in one line instead of a ridge or valley
             if (Word("types") is string ts) codes = new HashSet<string>(ts.Split(','));
             if (Word("lean") is string ln) _lean = double.Parse(ln, System.Globalization.CultureInfo.InvariantCulture);
             if (Word("name") is string nm) head = nm + " " + head;
@@ -199,16 +200,17 @@ namespace Ook.Steel.Core
                         double z = place == "middle" ? (lo + hi) / 2 : hi, tan = Math.Tan(slope * Math.PI / 180); var o = new XYZ(mid.X, mid.Y, z) + d0 * (z - lo); var dir = (kd + XYZ.BasisZ * tan).Normalize();
                         var b = doc.Create.NewFamilyInstance(Line.CreateBound(on == 2 ? o - dir * U.Ft(Length) : o, o + dir * U.Ft(Length)), sym, Core.Geometry.Place.LevelFor(doc, from, o), StructuralType.Beam);
                         foreach (int end in new[] { 0, 1 }) StructuralFramingUtils.DisallowJoinAtEnd(b, end);
-                        doc.Regenerate(); var r = XYZ.BasisZ.CrossProduct(kd).Normalize(); var (mn, mx) = GeoUtil.Extents(b, o, kd, r, XYZ.BasisZ); double run = U.Ft(Length) * dir.Z;
-                        double up = on == 0 ? -(mx[2] - Math.Max(0, run)) - U.Ft(drop) : -(mn[2] - (on == 2 ? -Math.Abs(run) : Math.Min(0, run))) + U.Ft(10);
+                        doc.Regenerate(); var r = XYZ.BasisZ.CrossProduct(kd).Normalize(); var (mn, mx) = GeoUtil.Extents(b, o, kd, r, XYZ.BasisZ); double run = U.Ft(Length) * dir.Z; double low = drop < 0 ? U.Mm(mx[2] - mn[2] - Math.Abs(run)) - drop : drop;   // negative: under the depth of the beam
+                        double up = on == 0 ? -(mx[2] - Math.Max(0, run)) - U.Ft(low) : -(mn[2] - (on == 2 ? -Math.Abs(run) : Math.Min(0, run))) + U.Ft(10);
                         ElementTransformUtils.MoveElement(doc, b.Id, r * -((mn[1] + mx[1]) / 2) + XYZ.BasisZ * up); list.Add(b);
                     }
                     doc.Regenerate(); res.Add(new Config { Place = place, Way = way, M = list });
                 }
                 bool round = false; try { Section.Read(from); } catch (Exception) { round = true; }
                 XYZ Turned(XYZ a, double deg) => Transform.CreateRotation(XYZ.BasisZ, deg * Math.PI / 180).OfVector(a);
+                if (_ribs) { Make("middle", 0, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, -20.0, 0, 0.0) }); Make("middle", 2, (d, w) => new[] { (d, 0.0, 0, Slope), (-d, -20.0, 0, -Slope) }); }
                 if (_line) foreach (int way in new[] { 2, 3 }) { double q = way == 2 ? Slope : -Slope; Make("top", way, (d, w) => new[] { (d, 0.0, 1, q), (-d, 0.0, 1, -q) }); }
-                foreach (var place in _line ? new string[0] : new[] { "middle", "top" })
+                foreach (var place in _line || _ribs ? new string[0] : new[] { "middle", "top" })
                 {
                     Make(place, 0, (d, w) => new[] { (d, 0.0, 0, 0.0) }); Make(place, 0, (d, w) => new[] { (w, 0.0, 0, 0.0) });
                     Make(place, 0, (d, w) => new[] { (d, 0.0, 0, 0.0), (-d, 0.0, 0, 0.0) }); Make(place, 0, (d, w) => new[] { (w, 0.0, 0, 0.0), (-w, 0.0, 0, 0.0) });
@@ -231,7 +233,7 @@ namespace Ook.Steel.Core
                         Make(place, way, (d, w) => new[] { (d, 0.0, 0, q), (-d, 0.0, 0, q), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
                     }
                 }
-                if (!_line)
+                if (!_line && !_ribs)
                 {
                 Make("top", 0, (d, w) => new[] { (d, 0.0, 2, 0.0) }); Make("top", 0, (d, w) => new[] { (d, 0.0, 1, 0.0) }); Make("top", 0, (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0) });
                 Make("top", 0, (d, w) => new[] { (d, 0.0, 2, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) }); Make("top", 0, (d, w) => new[] { (d, 0.0, 1, 0.0), (-d, 0.0, 1, 0.0), (w, 60.0, 0, 0.0), (-w, 60.0, 0, 0.0) });
@@ -267,7 +269,7 @@ namespace Ook.Steel.Core
                     foreach (var c in order.ToList())
                     {
                         if (!c.Ctx[0].TryGetValue(type, out var ctx)) continue;
-                        int takes = type is IAllMembers a ? a.AllMembers(ctx).Count() : 2; if (takes != c.M.Count) continue;
+                        int takes = type is IAllMembers a ? a.AllMembers(ctx).Count() : 2; if (takes != c.M.Count && !_ribs) continue;
                         try { var p = AutoSize.Defaults(type, doc, ctx); if (Check.Blocking(type.Evaluate(ctx, p), p) != null) continue; } catch (OokException) { continue; } catch (Exception ex) { Log.Write($"GALLERY BAD {Registry.Code(type.Kind)} {place} {Ways[way]}: {ex}"); continue; }
                         res.Add(new Spot { Place = place, Way = way, Code = Registry.Code(type.Kind) ?? type.Kind, M = c.M, Type = type }); break;
                     }
@@ -325,9 +327,13 @@ namespace Ook.Steel.Core
                 }
                 else
                 {
-                    var pair = new List<Element> { m[0], m[1] }; var ctx = s.Type.Analyze(doc, pair); var p = AutoSize.Defaults(s.Type, doc, ctx); foreach (var k in s.Type.Evaluate(ctx, p).Where(k => k.Level >= Severity.Warning)) Log.Write($"GALLERY check {s.Code} {s.Place} {Ways[s.Way]}: {k.Text}");
+                    foreach (var beam in _ribs && !(s.Type is IAllMembers) ? m.Skip(1) : m.Skip(1).Take(1))
+                    {
+                    var pair = new List<Element> { m[0], beam }; var ctx = s.Type.Analyze(doc, pair); var p = AutoSize.Defaults(s.Type, doc, ctx); foreach (var k in s.Type.Evaluate(ctx, p).Where(k => k.Level >= Severity.Warning)) Log.Write($"GALLERY check {s.Code} {s.Place} {Ways[s.Way]}: {k.Text}");
                     Flow.Run(doc, s.Type, pair, p, null, s.Type.Title);
                     foreach (var w in Flow.Warnings.Distinct()) Log.Write($"GALLERY note {s.Code} {s.Place} {Ways[s.Way]}: {w}");
+                    }
+                    if (_ribs) Log.Write($"GALLERY ribs {s.Code} {Ways[s.Way]}: " + string.Join(" + ", Core.Storage.ConnectionStore.All(doc).Where(r => r.Members.Contains(m[0].Id)).Select(r => r.Parts.Count(id => doc.GetElement(id)?.get_Parameter(ShopParams.RoleGuid)?.AsString() == PartRole.Rib))));
                 }
                 // clashes, holes, welds in the air: the same look at the finished parts as in the self test
                 foreach (var rec in Core.Storage.ConnectionStore.All(doc).Where(r => r.Members.Contains(m[0].Id)).ToList())

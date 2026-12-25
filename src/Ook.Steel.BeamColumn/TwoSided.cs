@@ -115,7 +115,7 @@ namespace Ook.Steel.BeamColumn
             if (!CommonBolts && p.B("stiff"))
             {
                 // column stiffeners: one for both beams where their flanges lie at one level
-                var (dTop, dBot) = Apart(t, p); double tst = p.D("tst");
+                var (dTop, dBot) = Apart(t, p); double tst = Math.Max(p.D("tst"), Neighbours.Together);
                 q.Set("skipTop", dTop <= tst); q.Set("skipBot", dBot <= tst);
                 if (dTop <= tst && dBot <= tst) q.Set("stiff", false);
             }
@@ -164,7 +164,7 @@ namespace Ook.Steel.BeamColumn
             side.Set("capLow", !level && lower > 0); side.Set("capOff", !level && lower > p.D("mx") + p.D("ex") + p.D("capST") + 20);
             // the flange of the lower beam lies so near that its stiffener would run into the plate: the plate stiffens the column for both beams
             var (dTop, _) = Apart(t, p); double thick = no == 1 ? t.C2.tfTop : t.C1.tfTop;
-            side.Set("capJoin", side.B("capLow") && (dTop <= p.D("tst") || dTop + thick / 2 - p.D("tst") / 2 < p.D("capST")));
+            side.Set("capJoin", side.B("capLow") && (dTop <= Math.Max(p.D("tst"), Neighbours.Together) || dTop + thick / 2 - p.D("tst") / 2 < p.D("capST")));
         }
 
         public ParamSet Defaults(Document doc, object ctx)
@@ -230,10 +230,10 @@ namespace Ook.Steel.BeamColumn
                 L.Add(c.With("Opposite beam: "));
             if (!CommonBolts && p.B("stiff"))
             {
-                var (dTop, dBot) = Apart(t, p); double tst = p.D("tst"), room = Math.Ceiling(tst + (p.B("welds") ? 2 * p.D("kfw") : 0) + 50);
+                var (dTop, dBot) = Apart(t, p); double tst = p.D("tst"), one = Math.Max(tst, Neighbours.Together), room = Math.Ceiling(tst + (p.B("welds") ? 2 * p.D("kfw") : 0) + 50);
                 foreach (var d in new[] { dTop, dBot }.Distinct())
-                    if (d > tst / 2 && d <= tst) L.Add(new Check(Severity.Warning, $"One column stiffener for both beams, flanges {U.F(Math.Round(d, 1))} mm apart: check the eccentricity"));
-                    else if (d > tst && d < room) L.Add(new Check(Severity.Warning, $"Column stiffeners of the two beams only {U.F(Math.Round(d, 1))} mm apart (< {U.F(room)}, no room to weld): use beams of one depth or a haunch"));
+                    if (d > tst / 2 && d <= one) L.Add(new Check(Severity.Warning, $"One column stiffener for both beams, flanges {U.F(Math.Round(d, 1))} mm apart: check the eccentricity"));
+                    else if (d > one && d < room) L.Add(new Check(Severity.Warning, $"Column stiffeners of the two beams only {U.F(Math.Round(d, 1))} mm apart (< {U.F(room)}, no room to weld): use beams of one depth or a haunch"));
             }
             if (CommonBolts)
             {
