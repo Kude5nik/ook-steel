@@ -152,7 +152,8 @@ namespace Ook.Steel.Core
             var size = Add(Find(ShopParams.SizeGuid), "Size", kind == Welds ? WSize : 0) ?? throw new OokException("The parameter Ook Size could not be added to this project.");
             if (kind != Plates) sort.Insert(kind == Welds ? 1 : 0, size);
             if (kind == Welds) Metres(Add(Find(ShopParams.LengthGuid), "Total length, m", WWeldTotal));
-            if (!total) { Total(Add(all.FirstOrDefault(f => f.FieldType == ScheduleFieldType.Count), "Count", WCount)); In(Add(Find(ShopParams.MassGuid), "Mass each, kg", WMass), UnitTypeId.Kilograms, 0.01); }
+            ScheduleField mass = null;
+            if (!total) { Total(Add(all.FirstOrDefault(f => f.FieldType == ScheduleFieldType.Count), "Count", WCount)); mass = In(Add(Find(ShopParams.MassGuid), "Mass each, kg", WMass), UnitTypeId.Kilograms, 0.01); }
             Total(In(Add(Find(ShopParams.TotalGuid), "Total mass, kg", WTotal), UnitTypeId.Kilograms, 0.01));
 
             void Filter(ScheduleFilterType how, string text) => d.AddFilter(text == null ? new ScheduleFilter(size.FieldId, how) : new ScheduleFilter(size.FieldId, how, text));
@@ -162,7 +163,9 @@ namespace Ook.Steel.Core
             else { Filter(ScheduleFilterType.HasValue, null); Filter(ScheduleFilterType.NotBeginsWith, "M"); }
 
             d.IsItemized = false;
-            foreach (var f in new[] { std }.Concat(sort).Where(f => f != null).Take(4)) d.AddSortGroupField(new ScheduleSortGroupField(f.FieldId));     // Revit takes four
+            // Parts of one size with different holes or cuts have different masses: each mass its own line, otherwise "<varies>" stands there. Revit takes four
+            // fields: with plates the standard gives way.
+            foreach (var f in (kind == Plates ? sort : new[] { std }.Concat(sort)).Append(mass).Where(f => f != null).Take(4)) d.AddSortGroupField(new ScheduleSortGroupField(f.FieldId));
             d.ShowGrandTotal = true; d.ShowGrandTotalTitle = true; d.GrandTotalTitle = "Total";
             d.ShowTitle = d.ShowHeaders = true;
             return v;

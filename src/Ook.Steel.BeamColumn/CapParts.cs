@@ -98,7 +98,7 @@ namespace Ook.Steel.BeamColumn
             var e0 = line.GetEndPoint(0); var e1 = line.GetEndPoint(1);
             var dir = (e1 - e0).Normalize();
             var h = dir - c.Up * dir.DotProduct(c.Up);
-            if (h.GetLength() < 0.7) throw new OokException("Beam slope is more than 45°.");
+            if (h.GetLength() < 0.7) throw new FixableException("Beam slope is more than 45°.", "slope", 45);
             h = h.Normalize();
             double s0 = U.Mm((e0 - c.ColAxisPt).DotProduct(h)), s1 = U.Mm((e1 - c.ColAxisPt).DotProduct(h));
             c.End = Math.Abs(s0) <= Math.Abs(s1) ? 0 : 1;
@@ -107,7 +107,7 @@ namespace Ook.Steel.BeamColumn
             BeamColumnAnalysis.ReadFace(c, c.EndPt);
             BeamColumnAnalysis.ReadBeam(doc, c);
             if (!c.ToFlange && !cross) throw new OokException("The beam lies across the column web: this cap plate joint needs the beam in the plane of the column web (T1, T2 and T3 also take it across).");
-            if (c.SkewDeg > 0.5) throw new OokException($"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face.");
+            if (c.SkewDeg > 0.5) throw new FixableException($"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face.", "skew", 0.5);
             var t = CapCtx.Of(c);
             var s = t.Plane(c, c.yBot);
             double half = t.CD / 2, top = s.Z0 + c.hb / s.K + half * Math.Abs(s.M);
@@ -119,7 +119,7 @@ namespace Ook.Steel.BeamColumn
             }
             if (Math.Abs(s.WebR) > t.CW / 4) throw new OokException($"The beam web is {U.F(Math.Abs(s.WebR))} mm off the column axis.");
             if (t.Top > top + 100) throw new OokException("The column runs on above the beam: a cap plate needs the column to end under the beam.");
-            if (t.Top + ColumnTop.CutBack(c) < s.Z0 - Pairs.ReachMm - 60) throw new OokException($"The column ends {U.F(s.Z0 - t.Top)} mm below the beam: more than {U.F(Pairs.ReachMm)} mm, lengthen it first.");
+            if (t.Top + ColumnTop.CutBack(c) < s.Z0 - Pairs.ReachMm - 60) throw new FixableException($"The column ends {U.F(s.Z0 - t.Top)} mm below the beam: more than {U.F(Pairs.ReachMm)} mm, lengthen it first.");
             return c;
         }
 

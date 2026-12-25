@@ -166,6 +166,10 @@ namespace Ook.Steel.Core
         /// <summary>Set by a category: isometric picture of a subtype. ctx: geometry context of the picked members (null: typical node);
         /// many: the slopes differ from place to place, so the beams are shown level.</summary>
         public static System.Func<string, object, bool, UI.Sketch> Card;
+        /// <summary>Set by a category: a type in a position chosen in "All connection types" (column top or middle; 0 level, 1 at an angle in plan, 2 rising, 3 falling).</summary>
+        public static System.Func<string, bool, int, (UI.Sketch card, string no, string note)> Sample;
+        /// <summary>Set by a category: its nodes for several beams, for "All connection types".</summary>
+        public static readonly List<CommonNode> CommonNodes = new List<CommonNode>();
         /// <summary>Set by a category: how the beams of a geometry context slope, as the card shows it. Places that differ in it are drawn level.</summary>
         public static System.Func<object, string> Slopes;
         /// <summary>Several places selected, and their beams do not slope alike: the card shows them level.</summary>

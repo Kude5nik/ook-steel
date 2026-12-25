@@ -19,18 +19,38 @@ namespace Ook.Steel.Core
         const int PerLine = 14, Lines = 6;   // six lines of nodes in a strip
         static readonly string[] Ways = { "level", "angle in plan", "rising", "falling" }; static readonly string[] Signs = { "", "<", "/", "\\" };
 
+        static double _lean; static readonly HashSet<string> _why = new HashSet<string>();
+
+        /// <summary>Tilts a column along d by _lean degrees about its foot.</summary>
+        static void Lean(Document doc, Element col, XYZ d)
+        {
+            var (mn, mx) = GeoUtil.Extents(col, XYZ.Zero, XYZ.BasisX, XYZ.BasisY, XYZ.BasisZ); var foot = new XYZ((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2]); double h = mx[2] - mn[2];
+            var p = col.get_Parameter(BuiltInParameter.SLANTED_COLUMN_TYPE_PARAM); if (p == null || p.IsReadOnly) throw new OokException("this column cannot lean");
+            p.Set((int)SlantedOrVerticalColumnType.CT_EndPoint); doc.Regenerate();
+            if (!(col.Location is LocationCurve lc)) throw new OokException("the column has no location line");
+            lc.Curve = Line.CreateBound(foot, foot + new XYZ(d.X, d.Y, 0).Normalize() * h * Math.Tan(_lean * Math.PI / 180) + XYZ.BasisZ * h); doc.Regenerate();
+        }
+
         sealed class Spot { public string Place, Code; public int Way; public List<Element> M; public IConnectionType Type; public bool Common; }
         sealed class Config { public string Place; public int Way; public List<Element> M; public List<Dictionary<IConnectionType, object>> Ctx; }
 
         public static void Run(UIApplication ui, string arg)
         {
             if (arg?.Trim() == "views") { Views(ui); return; }
+            if (arg?.Trim() == "notice") { Notices(ui); return; }
             var uidoc = ui.ActiveUIDocument; var doc = uidoc.Document; Log.Write("GALLERY in " + doc.Title); if (doc.Title.IndexOf("test", StringComparison.OrdinalIgnoreCase) < 0) { Log.Write("GALLERY only in a test model"); return; }   // never into a real project
             bool quiet = Flow.Quiet, batch = Flow.Batch; int done = 0; var failed = new List<string>(); ElementId view = null; var views = new List<ElementId>();
             // "Gallery ways=1,3": only these positions; "Gallery round": only this kind of column
             var ways = new[] { 0, 1, 2, 3 }; string only = arg?.Trim() ?? "";
-            if (only.StartsWith("ways=", StringComparison.Ordinal)) { ways = only.Substring(5).Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); only = ""; }
-            var parts = Pairs.Parts(doc); var busy = new HashSet<ElementId>(Core.Storage.ConnectionStore.All(doc).SelectMany(r => r.Members));
+            // "types=R1,T6": only these nodes; "lean=8": the column leans 8° along the beam; "name=v127": before the names of the views
+            HashSet<string> codes = null; string head = "Ook nodes"; _lean = 0; var words = only.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            string Word(string key) { var w = words.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal)); if (w != null) words.Remove(w); return w?.Substring(key.Length + 1); }
+            if (Word("ways") is string ws) ways = ws.Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            if (Word("types") is string ts) codes = new HashSet<string>(ts.Split(','));
+            if (Word("lean") is string ln) _lean = double.Parse(ln, System.Globalization.CultureInfo.InvariantCulture);
+            if (Word("name") is string nm) head = nm + " " + head;
+            only = string.Join(" ", words);
+            _why.Clear(); var parts = Pairs.Parts(doc); var busy = new HashSet<ElementId>(Core.Storage.ConnectionStore.All(doc).SelectMany(r => r.Members));
             var beam = Symbol(doc, parts); var columns = Columns(doc, busy).Where(c => c.kind.StartsWith(only, StringComparison.OrdinalIgnoreCase)).ToList(); Log.Write($"GALLERY model: {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralColumns).WhereElementIsNotElementType().GetElementCount()} columns, {new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().GetElementCount()} framing"); Log.Write("GALLERY columns: " + string.Join(", ", columns.Select(c => c.kind + " " + Ids.Value(c.col.Id)))); if (beam == null || columns.Count == 0) { Log.Write("GALLERY no I-beam or no column in the model"); return; }
             using (new Unattended(ui))
             using (var tg = new TransactionGroup(doc, "Ook: all node types"))
@@ -45,7 +65,7 @@ namespace Ook.Steel.Core
                     using (var win = new ProgressWindow(100, "Ook node types"))
                         foreach (var (kind, col) in columns)
                         {
-                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-300000), 0), ways); var spots = Choose(doc, configs); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + Signs[s.Way] + "." + s.Place)));
+                            var configs = Configs(doc, col, beam, at + new XYZ(0, U.Ft(-300000), 0), ways); var spots = Choose(doc, configs).Where(s => codes == null || codes.Contains(s.Code)).ToList(); Log.Write($"GALLERY column {kind}: {spots.Count} nodes: " + string.Join(" ", spots.Select(s => s.Code + Signs[s.Way] + "." + s.Place)));
                             int n = 0; Log.Write($"GALLERY count {kind}: " + string.Join(", ", spots.GroupBy(s => s.Place + " " + Ways[s.Way]).Select(g => g.Key + " " + g.Count())));
                             foreach (var s in spots)
                             {
@@ -57,7 +77,7 @@ namespace Ook.Steel.Core
                             }
                             using (var t = new Transaction(doc, "samples")) { SelfTest.Quiet(t); t.Start(); foreach (var id in configs.SelectMany(c => c.M).Select(e => e.Id).ToList()) if (doc.GetElement(id) != null) doc.Delete(id); t.Commit(); }
                         }
-                    foreach (var kv in made.OrderByDescending(k => k.Key)) { view = Look(doc, kv.Value, $"Ook nodes {(kv.Key > 3 ? "TOP" : "MIDDLE")}, {Ways[kv.Key % 4]}"); views.Add(view); }
+                    foreach (var kv in made.OrderByDescending(k => k.Key)) { view = Look(doc, kv.Value, $"{head} {(kv.Key > 3 ? "TOP" : "MIDDLE")}, {Ways[kv.Key % 4]}"); views.Add(view); }
                     if (done > 0) tg.Assimilate(); else tg.RollBack();
                 }
                 catch (Exception ex) { Log.Write("GALLERY " + ex); if (tg.HasStarted() && !tg.HasEnded()) tg.RollBack(); }
@@ -67,6 +87,55 @@ namespace Ook.Steel.Core
             try { if (view != null) uidoc.ActiveView = (View)doc.GetElement(view); } catch (Exception ex) { Log.Write("GALLERY view: " + ex.Message); }
             foreach (var id in views) Shoot(doc, id);
             Log.Write("GALLERY pictures done");
+        }
+
+        /// <summary>"Gallery notice": members no type is made for, and what the user is told then. Everything is rolled back.</summary>
+        static void Notices(UIApplication ui)
+        {
+            var doc = ui.ActiveUIDocument.Document; if (doc.Title.IndexOf("test", StringComparison.OrdinalIgnoreCase) < 0) { Log.Write("GALLERY only in a test model"); return; }
+            var types = Registry.Types.Values.Where(t => t.Kind.StartsWith("BeamColumn.", StringComparison.Ordinal)).ToList(); var parts = Pairs.Parts(doc); var ibeam = Symbol(doc, parts);
+            var tube = new FilteredElementCollector(doc).OfClass(typeof(FamilySymbol)).OfCategory(BuiltInCategory.OST_StructuralFraming).Cast<FamilySymbol>().ToList();
+            using (new Unattended(ui))
+            using (var tg = new TransactionGroup(doc, "Ook: notices"))
+            {
+                tg.Start(); _lean = 0;
+                foreach (var (kind, from) in Columns(doc, new HashSet<ElementId>()))
+                    foreach (var what in new[] { "level", "tube beam", "beside", "short", "steep", "angle", "leans along", "leans sideways" })
+                        using (var t = new Transaction(doc, "case"))
+                        {
+                            SelfTest.Quiet(t); t.Start(); string told = "fits: ";
+                            try
+                            {
+                                var zero = Middle(from, out _, out _); var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, from.Id, new XYZ(U.Ft(-200000), U.Ft(-200000), 0)).First()); doc.Regenerate();
+                                XYZ d = XYZ.BasisX, w = XYZ.BasisY; try { var s = Section.Read(col); d = s.D; w = s.W; } catch (OokException) { }
+                                if (what.StartsWith("leans", StringComparison.Ordinal)) { _lean = 8; Lean(doc, col, what == "leans along" ? d : w); _lean = 0; }
+                                var bb = col.get_BoundingBox(null); var o = (bb.Min + bb.Max) / 2; var dir = d; double near = 0;
+                                if (what == "beside") o += w * U.Ft(400); else if (what == "short") near = U.Ft(700); else if (what == "steep") dir = (d + XYZ.BasisZ * 1.3).Normalize(); else if (what == "angle") dir = Transform.CreateRotation(XYZ.BasisZ, 40 * Math.PI / 180).OfVector(d);
+                                var sym = ibeam; if (what == "tube beam") sym = tube.FirstOrDefault(x => { try { return IsTube(doc, x, o); } catch (Exception) { return false; } }) ?? throw new OokException("no tube beam in the model");
+                                if (!sym.IsActive) sym.Activate();
+                                var b = doc.Create.NewFamilyInstance(Line.CreateBound(o + dir * near, o + dir * U.Ft(Length)), sym, Core.Geometry.Place.LevelFor(doc, from, o), StructuralType.Beam); doc.Regenerate();
+                                var m = new List<Element> { col, b }; var refused = new List<OokException>(); var why = new Dictionary<IConnectionType, string>(); int fit = 0;
+                                foreach (var x in types) try { x.Analyze(doc, m); fit++; if (fit < 15) told += Registry.Code(x.Kind) + " "; } catch (OokException ex) { refused.Add(ex); why[x] = ex.Message; }
+                                if (fit == 0) told = Flow.NoFit(refused, why).Message.Replace("\n", " | ");
+                                told += $"; found by a box selection: {Pairs.ColumnBeam(doc, m).Count}, close: {Pairs.Close(doc, m)}";
+                            }
+                            catch (Exception ex) { told = "error " + ex.Message; }
+                            finally { _lean = 0; t.RollBack(); }
+                            Log.Write($"GALLERY notice, {kind}, {what}: {told}");
+                        }
+                tg.RollBack();
+            }
+            Log.Write("GALLERY notices done");
+        }
+
+        static bool IsTube(Document doc, FamilySymbol s, XYZ at)
+        {
+            using (var t = new SubTransaction(doc))
+            {
+                t.Start();
+                try { if (!s.IsActive) s.Activate(); var e = doc.Create.NewFamilyInstance(Line.CreateBound(at, at + XYZ.BasisX * U.Ft(1000)), s, Core.Geometry.Place.LevelFor(doc, null, at), StructuralType.Beam); doc.Regenerate(); return Section.Read(e).Box; }
+                finally { t.RollBack(); }
+            }
         }
 
         // ---- members ----
@@ -103,11 +172,12 @@ namespace Ook.Steel.Core
                     if (!ways.Contains(way)) return;
                     var goal = at + new XYZ(U.Ft(12000 * n++), 0, 0); var col = doc.GetElement(ElementTransformUtils.CopyElement(doc, from.Id, new XYZ(goal.X - zero.X, goal.Y - zero.Y, 0)).First()); doc.Regenerate();
                     var mid = Middle(col, out double lo, out double hi); XYZ d = XYZ.BasisX, w = XYZ.BasisY; try { var s = Section.Read(col); d = s.D; w = s.W; } catch (OokException) { }
+                    XYZ d0 = XYZ.Zero; if (_lean != 0) { Lean(doc, col, d); d0 = new XYZ(d.X, d.Y, 0).Normalize() * Math.Tan(_lean * Math.PI / 180); Middle(col, out lo, out hi); }
                     var list = new List<Element> { col };
                     foreach (var (kd, drop, on, slope) in beams(d, w))
                     {
                         // on: 0 frames into the side, 1 ends on the column, 2 runs over it
-                        double z = place == "middle" ? (lo + hi) / 2 : hi, tan = Math.Tan(slope * Math.PI / 180); var o = new XYZ(mid.X, mid.Y, z); var dir = (kd + XYZ.BasisZ * tan).Normalize();
+                        double z = place == "middle" ? (lo + hi) / 2 : hi, tan = Math.Tan(slope * Math.PI / 180); var o = new XYZ(mid.X, mid.Y, z) + d0 * (z - lo); var dir = (kd + XYZ.BasisZ * tan).Normalize();
                         var b = doc.Create.NewFamilyInstance(Line.CreateBound(on == 2 ? o - dir * U.Ft(Length) : o, o + dir * U.Ft(Length)), sym, Core.Geometry.Place.LevelFor(doc, from, o), StructuralType.Beam);
                         foreach (int end in new[] { 0, 1 }) StructuralFramingUtils.DisallowJoinAtEnd(b, end);
                         doc.Regenerate(); var r = XYZ.BasisZ.CrossProduct(kd).Normalize(); var (mn, mx) = GeoUtil.Extents(b, o, kd, r, XYZ.BasisZ); double run = U.Ft(Length) * dir.Z;
@@ -195,7 +265,8 @@ namespace Ook.Steel.Core
             var sets = Sets(m); var o = Enumerable.Range(0, sets.Count).OrderBy(i => Registry.Turn?.Invoke(ctxs[i].Values) ?? 0).ToList(); var ks = o.Select(i => sets[i]).ToList(); var cs = o.Select(i => ctxs[i]).ToList();
             foreach (var plan in Registry.Common(doc, ks, cs))
             {
-                var (picks, _) = Flow.Compose(doc, plan, ks, cs, new List<(IConnectionType, object, Core.Storage.ParamSet)>());
+                var (picks, no) = Flow.Compose(doc, plan, ks, cs, new List<(IConnectionType, object, Core.Storage.ParamSet)>());
+                if (picks == null && _why.Add(plan.Node.Kind + no)) Log.Write($"GALLERY {m.Count - 1} beams, {plan.Node.Kind} not possible: {no}");
                 if (picks != null) res.Add((plan, ks, picks, Registry.Code(plan.Node.Kind) ?? plan.Node.Kind));
             }
             return res;

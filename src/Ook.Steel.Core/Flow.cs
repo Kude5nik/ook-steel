@@ -11,12 +11,13 @@ using Ook.Steel.Core.UI;
 
 namespace Ook.Steel.Core
 {
-    /// <summary>Members of the wanted roles (column, beam: see Pairs.Fits), not the parts of connections.</summary>
+    /// <summary>Any member, not the parts of connections. A member of the wrong role can be clicked too: the notice "not ready yet" answers,
+    /// before nothing at all happened (Pavel 2026-12-25).</summary>
     class MemberFilter : ISelectionFilter
     {
-        readonly BuiltInCategory[] _roles; readonly HashSet<long> _parts;
-        public MemberFilter(HashSet<long> parts, params BuiltInCategory[] roles) { _parts = parts; _roles = roles; }
-        public bool AllowElement(Element e) => _roles.Any(r => Pairs.Fits(e, r)) && !_parts.Contains(Ids.Value(e.Id));
+        readonly HashSet<long> _parts;
+        public MemberFilter(HashSet<long> parts) { _parts = parts; }
+        public bool AllowElement(Element e) => Pairs.IsMember(e) && !_parts.Contains(Ids.Value(e.Id));
         public bool AllowReference(Reference r, XYZ p) => false;
     }
 
@@ -175,6 +176,7 @@ namespace Ook.Steel.Core
                     var sets = finder(doc, pre);
                     var connected = Pairs.Connected(doc);
                     var fresh = sets.Where(m => !connected.Contains(Pairs.Key(m[0].Id, m[1].Id))).ToList();
+                    if (sets.Count == 0 && Pairs.Close(doc, pre)) throw new NotReadyException();
                     if (sets.Count == 0) throw new OokException("No column and beam that meet were found in the selection. Select a column and a beam that ends at it (a gap of up to 250 mm is fine). A vertical beam counts as a column.");
                     if (fresh.Count == 0) throw new OokException("Every place in the selection already has a connection. To change one, use Edit Connection.");
                     if (fresh.Count > 1 && fresh.Count <= 6 && fresh.All(m => m[0].Id == fresh[0][0].Id)) return CreateEach(doc, title, list, fresh, mark);
@@ -186,6 +188,7 @@ namespace Ook.Steel.Core
                 if (pre.Count == prompts.Count)
                     for (int i = 0; i < prompts.Count; i++)
                         got[i] = pre.FirstOrDefault(e => Pairs.Fits(e, prompts[i].Item2) && !parts.Contains(Ids.Value(e.Id)) && !got.Contains(e));
+                if (pre.Count == prompts.Count && got.Any(g => g == null) && pre.All(e => Pairs.IsMember(e) && !parts.Contains(Ids.Value(e.Id)))) throw new NotReadyException();   // two beams, two columns
                 bool first = got.All(g => g == null);
                 while (got.Any(g => g == null))
                 {
@@ -193,10 +196,11 @@ namespace Ook.Steel.Core
                     var cats = open.Select(i => prompts[i].Item2).Distinct().ToList();
                     string text = cats.Count > 1 ? Lang.T(first ? "Click the column or the beam, in any order. To place many connections at once, box-select the members before pressing the button."
                         : "Click the next member.") : Lang.T(prompts[open[0]].Item1);
-                    var e = doc.GetElement(uidoc.Selection.PickObject(ObjectType.Element, new MemberFilter(parts, cats.ToArray()), text));
+                    var e = doc.GetElement(uidoc.Selection.PickObject(ObjectType.Element, new MemberFilter(parts), text));
                     first = false;
-                    int slot = open.First(i => Pairs.Fits(e, prompts[i].Item2));
                     if (got.Contains(e)) continue;
+                    int slot = open.Cast<int?>().FirstOrDefault(i => Pairs.Fits(e, prompts[i.Value].Item2)) ?? -1;
+                    if (slot < 0) { Log.Write("Not ready: " + Pairs.Where(got.Where(g => g != null).Append(e).ToList())); Msg.Info(Lang.T(NotReadyException.Notice)); continue; }
                     got[slot] = e;
                     mark.Show(got.Where(g => g != null));
                 }
@@ -204,17 +208,17 @@ namespace Ook.Steel.Core
                 if (AskConnected(uidoc, members, mark) is Result answered) return answered;
                 CheckGroups(doc, members);
                 var ctxs = new Dictionary<IConnectionType, object>();
-                var reasons = new Dictionary<IConnectionType, string>();
+                var reasons = new Dictionary<IConnectionType, string>(); var refused = new List<OokException>();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 using (Measure.Scope(doc))
                     foreach (var t in list)
                     {
                         try { ctxs[t] = t.Analyze(doc, members); }
-                        catch (OokException ex) { reasons[t] = ex.Message; }
+                        catch (OokException ex) { reasons[t] = ex.Message; refused.Add(ex); }
                     }
                 Log.Write($"Analysis: {list.Count} types, {clock.ElapsedMilliseconds} ms");
                 if (ctxs.Count == 0)
-                    throw new OokException("No connection type fits these members:\n\n" + Why(reasons));
+                    throw NoFit(refused, reasons);
                 mark.Show(members);
                 var built = Built(doc, members[0].Id); var notes = new Dictionary<IConnectionType, string>();
                 foreach (var t in ctxs.Keys.ToList()) TellBeside(doc, t, ctxs[t], built, reasons, notes);
@@ -283,7 +287,7 @@ namespace Ook.Steel.Core
             // which subtype fits which place
             var ctxs = new Dictionary<IConnectionType, Dictionary<int, object>>();
             var reasons = new Dictionary<IConnectionType, string>();
-            var counts = new Dictionary<IConnectionType, string>(); Covered.Clear();
+            var counts = new Dictionary<IConnectionType, string>(); Covered.Clear(); var refused = new List<OokException>();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             using (Measure.Scope(doc)) // nothing changes in the model until the windows are closed
                 foreach (var t in list)
@@ -292,7 +296,7 @@ namespace Ook.Steel.Core
                     for (int i = 0; i < sets.Count; i++)
                     {
                         try { fit[i] = t.Analyze(doc, sets[i]); }
-                        catch (OokException ex) { why = why ?? ex.Message; }
+                        catch (OokException ex) { why = why ?? ex.Message; refused.Add(ex); }
                         catch (Exception ex) { Log.Write(ex.ToString()); why = why ?? ex.Message; }
                     }
                     ctxs[t] = fit;
@@ -307,7 +311,7 @@ namespace Ook.Steel.Core
                 }
             Log.Write($"Analysis: {sets.Count} places, {list.Count} types, {clock.ElapsedMilliseconds} ms");
             if (reasons.Count == list.Count)
-                throw new OokException("No connection type fits these members:\n\n" + Why(reasons));
+                throw NoFit(refused, reasons);
             var known = NodeTypes.Suitable(doc, sets);
             bool Mixed(IConnectionType t) => ctxs.TryGetValue(t, out var all) && Registry.Mixed(all.Values);
         choose:
@@ -502,13 +506,13 @@ namespace Ook.Steel.Core
         analyse:
             sets = sets.Select(m => (IList<Element>)m.Select(e => doc.GetElement(e.Id)).ToList()).ToList();
             var keys = sets.Select(m => Pairs.Key(m[0].Id, m[1].Id)).ToList();
-            var ctxs = sets.Select(_ => new Dictionary<IConnectionType, object>()).ToList(); var reasons = sets.Select(_ => new Dictionary<IConnectionType, string>()).ToList();
+            var ctxs = sets.Select(_ => new Dictionary<IConnectionType, object>()).ToList(); var reasons = sets.Select(_ => new Dictionary<IConnectionType, string>()).ToList(); var refused = new List<OokException>();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             using (Measure.Scope(doc))
                 for (int k = 0; k < n; k++)
                     foreach (var t in list)
                         try { ctxs[k][t] = t.Analyze(doc, sets[k]); }
-                        catch (OokException ex) { reasons[k][t] = ex.Message; }
+                        catch (OokException ex) { reasons[k][t] = ex.Message; refused.Add(ex); }
                         catch (Exception ex) { Log.Write(ex.ToString()); reasons[k][t] = ex.Message; }
             // the beams whose parts the others have to respect come first (Pavel 2026-12-24: joints to the column flanges, then those to the web)
             if (Registry.Turn != null)
@@ -518,7 +522,7 @@ namespace Ook.Steel.Core
             }
             Log.Write($"Analysis: {n} beams at one column, {list.Count} types, {clock.ElapsedMilliseconds} ms");
             if (ctxs.All(x => x.Count == 0))
-                throw new OokException("No connection type fits these members:\n\n" + Why(reasons[0]));
+                throw NoFit(refused, reasons[0]);
 
             var built = Built(doc, sets[0][0].Id);
             if (!asked)
@@ -654,6 +658,16 @@ namespace Ook.Steel.Core
                     + (notes.Count > 0 ? "\n\n" + Lang.T("Notes") + ":\n" + Lang.T(string.Join("\n", notes.Take(15))) : "") + "\n\n" + Lang.T("Undo: Ctrl+Z"));
             }
             return Result.Succeeded;
+        }
+
+        /// <summary>No type fits. What the user can change in the model is told (one line per kind, the widest limit); for anything else, and always when
+        /// the members themselves are not supported, only the notice that the connection is not ready. The full list goes to the log (Pavel 2026-12-25).</summary>
+        internal static OokException NoFit(IList<OokException> refused, IDictionary<IConnectionType, string> reasons)
+        {
+            Log.Write("No connection type fits: " + Why(reasons));
+            var fix = refused.OfType<FixableException>().GroupBy(x => x.Kind).Select(g => g.OrderByDescending(x => x.Limit).First()).ToList();
+            if (refused.Any(x => x is NotReadyException) || fix.Count == 0) return new NotReadyException();
+            return new OokException("No connection type fits these members:\n\n" + string.Join("\n", fix.Take(3).Select(x => "• " + Lang.T(x.Message))));
         }
 
         /// <summary>Why no type fits: an equal reason is told once, with the types it holds for (Pavel 2026-12-24: 48 lines before).</summary>

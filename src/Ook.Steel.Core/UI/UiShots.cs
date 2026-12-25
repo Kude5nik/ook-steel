@@ -90,6 +90,7 @@ namespace Ook.Steel.Core.UI
             try { foreach (var code in new[] { "en", "ru", "de" }) { Lang.Set(code); Shot(new StatusWindow(some, true, r => { }, (r, on) => { }), folder, "status-" + code); } }
             finally { Lang.Set(lang); }
             Shot(new CatalogWindow(null, new Dictionary<string, int> { [Registry.Types.Keys.First()] = 3 }), folder, "catalog");
+            foreach (var (top, way) in new[] { (true, 0), (false, 1), (true, 2), (true, 3) }) { var cw = new CatalogWindow(null, new Dictionary<string, int>()); cw.Shown(top, way); Shot(cw, folder, "catalog-" + (top ? "top" : "middle") + way); }
             Log.Write($"UI shots: done, {Math.Min(n, 4)} pair(s), selection left {uidoc.Selection.GetElementIds().Count}, {folder}");
             return Result.Succeeded;
         }

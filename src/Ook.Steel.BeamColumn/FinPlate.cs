@@ -138,9 +138,10 @@ namespace Ook.Steel.BeamColumn
             double on = c.O.DotProduct(c.N);
             if (on > -0.2) throw new OokException("The beam does not point at the column face.");
             c.Pc = c.EndPt + c.O * ((c.F - c.EndPt).DotProduct(c.N) / on);
+            RunsBeside(c);
             // a beam lengthened by hand (Start / End Extension) reaches farther than its location line
             if ((c.Pc - c.EndPt).DotProduct(c.O) - Pairs.Extension(c.Beam, c.End) > U.Ft(Pairs.ReachMm))
-                throw new OokException($"The beam end is more than {U.F(Pairs.ReachMm)} mm away from the column face.");
+                throw new FixableException($"The beam end is more than {U.F(Pairs.ReachMm)} mm away from the column face.");
             c.BeamLineOnColA = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.ColA));
             ReadBeam(doc, c);
             // a beam that lies on the column (caps T1–T5) is not a beam framing into its side
@@ -151,17 +152,27 @@ namespace Ook.Steel.BeamColumn
             return c;
         }
 
+        /// <summary>The middle of the beam misses the column face altogether: the beam runs past the column.</summary>
+        static void RunsBeside(BeamColumnCtx c)
+        {
+            if (c.Round) return;   // FaceOf has looked at the distance from the axis
+            var right = c.O.CrossProduct(c.Bm.D).Normalize(); double across = right.DotProduct(c.ColA);
+            double mid = U.Mm((c.Pc - c.ColAxisPt).DotProduct(c.ColA)) + (Math.Abs(across) < 0.2 ? 0 : U.Mm(c.Bm.Outer(right) - c.Bm.Outer(-right)) / 2 / across);
+            var edges = c.Box ? (c.ColAMin - U.Mm(c.Col.CornerR), c.ColAMax + U.Mm(c.Col.CornerR)) : c.ToFlange ? (c.ColAMin, c.ColAMax) : (c.ColFlangeInLo, c.ColFlangeInHi);
+            if (mid < edges.Item1 || mid > edges.Item2) throw new NotReadyException("The beam runs beside the column.");
+        }
+
         /// <summary>Column and beam sections and the column axis: the part of the analysis shared by beams framing into the
         /// side of a column and beams lying on its top (CapAnalysis).</summary>
         internal static BeamColumnCtx ReadMembers(Element col, Element beam, bool channel, out Line line)
         {
             line = null;
-            if (!(beam.Location is LocationCurve lc) || !(lc.Curve is Line ln)) throw new OokException("The beam must be straight.");
+            if (!(beam.Location is LocationCurve lc) || !(lc.Curve is Line ln)) throw new NotReadyException("The beam must be straight.");
             line = ln;
             var c = new BeamColumnCtx { Column = col, Beam = beam };
             c.Bm = Section.Read(beam);
-            if (c.Bm.Pair != null && (c.Bm.Pair.Box || c.Bm.Pair.Parts)) throw new OokException("Beams of two channels are not supported (I, H and single channel beams only).");
-            if (c.Bm.Box) throw new OokException("Tube beams are not supported (I or H beams only).");
+            if (c.Bm.Pair != null && (c.Bm.Pair.Box || c.Bm.Pair.Parts)) throw new NotReadyException("Beams of two channels are not supported (I, H and single channel beams only).");
+            if (c.Bm.Box) throw new NotReadyException("Tube beams are not supported (I or H beams only).");
             if (c.Bm.Channel && !channel) throw new OokException("Channel beam: only P1, P2, P3 and P7 (fin plate, end plates, seat) are available.");
             if (!Pairs.IsColumn(col)) throw new OokException($"Beam as a column: it must be vertical (within {U.F(Pairs.VerticalDeg)}°).");
             var axis = Section.AxisOf(col, out var colOrigin, out _);
@@ -181,7 +192,7 @@ namespace Ook.Steel.BeamColumn
                 (c.ColFy, c.ColFu, c.ColMaterial) = SteelGrade.Of(col);
                 Measure.Note(c.Column, "material", () => $"Column material '{c.ColMaterial}': fy={U.F(c.ColFy)} fu={U.F(c.ColFu)}");
             }
-            if (c.Col != null && c.Col.Channel) throw new OokException("Single channel columns are not supported. Two channels as one column: model them as one family.");
+            if (c.Col != null && c.Col.Channel) throw new NotReadyException("Single channel columns are not supported. Two channels as one column: model them as one family.");
             Measure.Note(beam, "pair " + Ids.Value(col.Id), () => $"Column {Ids.Value(col.Id)}: {(c.Round ? $"round D={U.F(2 * c.ColRadius)} t={U.F(c.ColFaceTf)}" : c.Col.Box ? $"tube {U.F(U.Mm(c.Col.H))}x{U.F(U.Mm(c.Col.B))}x{U.F(U.Mm(c.Col.WallT))} r={U.F(U.Mm(c.Col.CornerR))}" : c.Col.ToString())}; Beam {Ids.Value(beam.Id)}: {c.Bm}");
 
             return c;
@@ -197,14 +208,14 @@ namespace Ook.Steel.BeamColumn
             foreach (var (a, b) in new[] { (BuiltInParameter.START_Y_OFFSET_VALUE, BuiltInParameter.END_Y_OFFSET_VALUE), (BuiltInParameter.START_Z_OFFSET_VALUE, BuiltInParameter.END_Z_OFFSET_VALUE) })
                 if (e.get_Parameter(a) is Parameter p && e.get_Parameter(b) is Parameter q && Math.Abs(p.AsDouble() - q.AsDouble()) > U.Ft(0.5)) throw Askew(e);
         }
-        static OokException Askew(Element e) => new OokException($"yz Justification is Independent with different values at its ends. Set it to Uniform, or make both ends equal. ID {Ids.Value(e.Id)}");
+        static OokException Askew(Element e) => new FixableException($"yz Justification is Independent with different values at its ends. Set it to Uniform, or make both ends equal. ID {Ids.Value(e.Id)}");
 
         /// <summary>Beam slope and the column face the direction c.O points at, with its flat zone. at: a point of the beam line.</summary>
         internal static void ReadFace(BeamColumnCtx c, XYZ at)
         {
             double sinSlope = c.O.DotProduct(c.Up);
             c.SlopeDeg = Math.Asin(Math.Min(1, Math.Abs(sinSlope))) * 180 / Math.PI;
-            if (c.SlopeDeg > 45.01) throw new OokException($"Beam slope {U.F(c.SlopeDeg)}° is more than 45°.");
+            if (c.SlopeDeg > 45.01) throw new FixableException($"Beam slope {U.F(c.SlopeDeg)}° is more than 45°.", "slope", 45);
             c.Oh = (c.O - c.Up * sinSlope).Normalize();
 
             c.ColR = c.Round ? 0 : U.Mm(c.Col.R);
@@ -219,7 +230,7 @@ namespace Ook.Steel.BeamColumn
                 // tangent plane where the beam axis (in plan) points at the column
                 var toAxis = c.ColAxisPt - at; toAxis -= c.Up * toAxis.DotProduct(c.Up);
                 double off = toAxis.CrossProduct(c.Oh).DotProduct(c.Up); // beam line offset from the column centre (signed)
-                if (Math.Abs(off) > U.Ft(c.ColRadius * 0.5)) throw new OokException("The beam line passes too far from the round column centre.");
+                if (Math.Abs(off) > U.Ft(c.ColRadius * 0.5)) throw new NotReadyException("The beam line passes too far from the round column centre.");
                 c.N = -c.Oh;
                 c.ColA = c.Up.CrossProduct(c.N).Normalize();
                 var axisAtBeam = c.ColAxisPt + c.Up * (at - c.ColAxisPt).DotProduct(c.Up);
@@ -278,6 +289,8 @@ namespace Ook.Steel.BeamColumn
         {
             c.V = c.Bm.D; // perpendicular to the beam, points up
             c.Right = c.O.CrossProduct(c.V).Normalize();
+            if (Math.Abs(c.Right.DotProduct(c.Up)) > Math.Sin(Math.PI / 180) && Math.Abs(c.Right.Z) < Math.Sin(Math.PI / 180) && c.Up.Z < Math.Cos(Math.PI / 180))
+                throw new NotReadyException("The column leans sideways to the beam: not supported yet, only a lean along the beam.");
             if (Math.Abs(c.Right.DotProduct(c.Up)) > Math.Sin(Math.PI / 180))
                 throw new OokException("The beam is rotated about its own axis (web not vertical): not supported.");
             c.hb = U.Mm(c.Bm.H); c.tw = U.Mm(c.Bm.Tw); c.r = U.Mm(c.Bm.R);
@@ -320,8 +333,8 @@ namespace Ook.Steel.BeamColumn
             if (web && c.ToFlange) throw new OokException(c.Round ? "Round column: no web." : $"The beam frames into the column flange: use '{flangeTitle}'.");
             if (!web && !c.ToFlange) throw new OokException(webTitle == null ? "The beam frames into the column web: this connection is for a column flange."
                 : $"The beam frames into the column web: use '{webTitle}'.");
-            if (c.SlopeDeg > maxSlopeDeg + 0.01) throw new OokException(maxSlopeDeg < 0.6 ? $"Sloped beam ({U.F(c.SlopeDeg)}°): only horizontal beams." : $"Beam slope {U.F(c.SlopeDeg)}° > {U.F(maxSlopeDeg)}°.");
-            if (c.SkewDeg > maxSkewDeg + 0.01) throw new OokException(maxSkewDeg < 0.6 ? $"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face." : $"Beam angle in plan {U.F(c.SkewDeg)}° > {U.F(maxSkewDeg)}°.");
+            if (c.SlopeDeg > maxSlopeDeg + 0.01) throw new FixableException(maxSlopeDeg < 0.6 ? $"Sloped beam ({U.F(c.SlopeDeg)}°): only horizontal beams." : $"Beam slope {U.F(c.SlopeDeg)}° > {U.F(maxSlopeDeg)}°.", "slope", maxSlopeDeg);
+            if (c.SkewDeg > maxSkewDeg + 0.01) throw new FixableException(maxSkewDeg < 0.6 ? $"Beam at {U.F(c.SkewDeg)}° in plan: only beams square to the column face." : $"Beam angle in plan {U.F(c.SkewDeg)}° > {U.F(maxSkewDeg)}°.", "skew", maxSkewDeg);
         }
 
         /// <summary>Applicability of the rigid joints to a round tube column (C1–C3): round column only.</summary>

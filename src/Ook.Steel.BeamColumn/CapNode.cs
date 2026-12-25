@@ -67,7 +67,7 @@ namespace Ook.Steel.BeamColumn
                 if (dz > 10) throw new OokException($"The undersides of the two beams are {U.F(dz)} mm apart on the column axis (≤ 10): one cap plate cannot carry both.");
             }
             foreach (var s in t.S)
-                if (Math.Abs(s.SlopeDeg) > MaxSlope + 0.01) throw new OokException($"Sloped beam ({U.F(Math.Abs(s.SlopeDeg))}°): only horizontal beams.");
+                if (Math.Abs(s.SlopeDeg) > MaxSlope + 0.01) throw new FixableException(MaxSlope < 0.6 ? $"Sloped beam ({U.F(Math.Abs(s.SlopeDeg))}°): only horizontal beams." : $"Beam slope {U.F(Math.Abs(s.SlopeDeg))}° > {U.F(MaxSlope)}°.", "slope", MaxSlope);
             return t;
         }
 
@@ -181,6 +181,9 @@ namespace Ook.Steel.BeamColumn
             return Math.Max(kf + nut + 2 + lean, p.B("stiff") ? (t.Cross && Two ? StiffAt(t, p) + (p.D("ts") - t.Tw) / 2 : Math.Max(0, (p.D("ts") - (t.Cross ? t.Tw : t.Tf)) / 2)) + ks + nut + 2 : 0);
         }
 
+        /// <summary>Sloped plate: distance of the bolts from the column wall for the socket over the nut, which leans with the plate; 0 when level.</summary>
+        static double Socket(CapCtx t, int d, (double e, double m, double h) dm) { double lean = t.S.Max(s => Math.Abs(s.M)); return lean < 0.01 ? 0 : Erection.SocketRoom(d, dm, lean); }
+
         public override ParamSet Defaults(Document doc, object ctx)
         {
             var t = (CapCtx)ctx; var c = t.C; var p = new ParamSet();
@@ -207,7 +210,7 @@ namespace Ook.Steel.BeamColumn
             p.Set("kfs", Detailing.DefaultLeg(ts, t.S.Min(s => s.C.tw)));
             p.Set("g", ch ? Math.Min(Math.Max(U.Ceil5(gMin), U.Ceil5(0.55 * bf)), Math.Max(U.Ceil5(gMin), Math.Floor(bf - 1.2 * d0))) : Math.Max(U.Ceil5(gMin), Math.Min(U.Ceil5(0.55 * bf), Math.Floor((bf - 2 * 1.5 * d0) / 5) * 5)));
             JointDefaults(t, p); double tj = EndPlateT(p), near = tj > 0 ? tj + EndPlateWeld(p) + dm.e / 2 + 2 : 0;   // the bolts to the cap plate start beside the end plates
-            double a = U.Ceil5(Clear(t, p, dm.e / 2, dm.m + dm.h + 8)), edge = U.Ceil5(1.5 * d0), ox = Math.Max(15, kf + 5);
+            double a = U.Ceil5(Math.Max(Clear(t, p, dm.e / 2, dm.m + dm.h + 8), Socket(t, d, dm))), edge = U.Ceil5(1.5 * d0), ox = Math.Max(15, kf + 5);
             p.Set("ai", Rigid ? a : U.Ceil5(Math.Max(a, Math.Min(0.3 * t.CD, t.CD / 2 - t.Tf - (tj > 0 ? near + 5 : Two ? 10 + edge : 1.6 * d0))))); p.Set("ao", a); p.Set("p1", U.Ceil5(2.5 * d0));
             if (!Rigid && !t.Tube && !t.Cross) { double most = Math.Floor((t.CD / 2 - t.Tf - (tj > 0 ? near : Two ? 5 + 1.2 * d0 : 1.1 * d0)) / 5) * 5; if (p.D("ai") > most && most >= a) p.Set("ai", most); }
             if (t.Cross)
@@ -316,6 +319,8 @@ namespace Ook.Steel.BeamColumn
             double need = Clear(t, p, nut, dm.m + dm.h + 8) - 2;
             if (!t.Tube) L.Add(Check.Rule(p.D("ai") >= need - 1e-6, Severity.Error, t.Cross ? $"Bolts clear the column web, its weld and the stiffener: {U.F(p.D("ai"))} ≥ {U.F(need)}" : $"Inner bolts clear the column flange, its weld and the stiffener: {U.F(p.D("ai"))} ≥ {U.F(need)}"));
             if (t.Tube || Rigid) L.Add(Check.Rule(p.D("ao") >= need - 1e-6, Severity.Error, $"Outer bolts clear the column, its weld and the stiffener: {U.F(p.D("ao"))} ≥ {U.F(need)}"));
+            double socket = Socket(t, d, dm) - 1, nearest = !t.Tube ? Rigid ? Math.Min(p.D("ai"), p.D("ao")) : p.D("ai") : p.D("ao");
+            if (socket > 0) L.Add(Check.Rule(nearest >= socket - 1e-6, Severity.Warning, $"Room for the socket wrench beside the column: {U.F(nearest)} ≥ {U.F(socket)}"));
             if (Rigid && t.Tube) Detailing.Pitch(L, "Row pitch p1", p.D("p1"), d, false, tmin);
             if (!t.Tube && !Two) L.Add(Check.Rule(2 * rows[0] >= 2.2 * d0 - 1e-6, Severity.Error, $"Inner bolt rows {U.F(2 * rows[0])} apart ≥ 2.2·d0 = {U.F(2.2 * d0)}").NormIf(2 * rows[0] >= 2 * d));
             if (t.Tube || t.Cross || Rigid) Detailing.EdgeMin(L, "Cap plate end distance", hd + ox - rows.Max(), d);

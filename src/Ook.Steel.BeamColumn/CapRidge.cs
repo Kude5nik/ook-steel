@@ -52,6 +52,10 @@ namespace Ook.Steel.BeamColumn
             return y;
         }
 
+        /// <summary>Lowest row above the plate bottom, upper row below the plate top: a socket fits over nut and head beside the flanges, which lean toward the bolts.</summary>
+        static double SocketLow(CapCtx t, int d, (double e, double m, double h) dm, double tj) => FlangeLo(t, tj) - Lo(t, tj) + Erection.SocketRoom(d, dm, t.S.Max(s => s.M));
+        static double SocketHigh(CapCtx t, int d, (double e, double m, double h) dm, double tj) => Hi(t, tj) - FlangeHi(t, tj) + Erection.SocketRoom(d, dm, t.S.Max(s => -s.M));
+
         protected override double EndPlateT(ParamSet p) => p.D("tj");
         protected override double EndPlateWeld(ParamSet p) => p.B("welds") ? p.D("kj") : 0;
 
@@ -70,6 +74,8 @@ namespace Ook.Steel.BeamColumn
             double h = Hi(t, tj) - Lo(t, tj), edge = 1.5 * d0;
             p.Set("bb", U.Ceil5(Math.Max(edge, Lowest(t, p, dm)))); p.Set("bt", U.Ceil5(Math.Max(edge, Hi(t, tj) - FlangeHi(t, tj) + Room(t, p, dm.e / 2))));
             p.Set("bp", Detailing.DefaultPitch(d));
+            double low = Math.Max(p.D("bb"), SocketLow(t, d, dm, tj)), up = Math.Max(p.D("bt"), SocketHigh(t, d, dm, tj));
+            if (h - low - up >= 2.2 * d0) { p.Set("bb", U.Ceil5(low)); p.Set("bt", U.Ceil5(up)); }   // a shallow steep beam has no room for it: a warning says so
             double free = h - p.D("bb") - p.D("bt"); p.Set("nt", free >= 2.6 * p.D("bp") ? 2 : 1);
         }
         protected override void JointFields(CapCtx t, List<FieldDef> L)
@@ -108,6 +114,8 @@ namespace Ook.Steel.BeamColumn
             double low = Lowest(t, p, dm) - 2, high = Hi(t, tj) - FlangeHi(t, tj) + Room(t, p, nut) - 2;
             L.Add(Check.Rule(p.D("bb") >= low - 1e-6, Severity.Error, $"Lowest bolts clear the bottom flange and the bolts to the cap plate: {U.F(p.D("bb"))} ≥ {U.F(low)}"));
             L.Add(Check.Rule(p.D("bt") >= high - 1e-6, Severity.Error, $"Upper bolts clear the top flange: {U.F(p.D("bt"))} ≥ {U.F(high)}"));
+            double sLow = SocketLow(t, d, dm, tj) - 1, sHigh = SocketHigh(t, d, dm, tj) - 1;
+            if (t.S.Any(s => !s.Flat)) L.Add(Check.Rule(p.D("bb") >= sLow - 1e-6 && p.D("bt") >= sHigh - 1e-6, Severity.Warning, $"Room for the socket wrench beside the beam flanges: below {U.F(p.D("bb"))} ≥ {U.F(sLow)}, above {U.F(p.D("bt"))} ≥ {U.F(sHigh)}"));
             L.Add(Check.Rule(rows[1] - rows[0] >= 2.2 * d0 - 1e-6, Severity.Error, $"Lowest row to the upper rows {U.F(rows[1] - rows[0])} ≥ 2.2·d0 = {U.F(2.2 * d0)}"));
             double inner = Inner(t, p) - tj - kj;
             L.Add(Check.Rule(inner >= nut - 1e-6, Severity.Error, $"Bolts to the cap plate clear the end plate{(kj > 0 ? " and its weld" : "")}: {U.F(inner)} ≥ {U.F(nut)}"));

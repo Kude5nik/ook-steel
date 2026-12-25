@@ -22,6 +22,8 @@ static class IsoSheet
                 foreach (var ch in tf) foreach (var end in kind == "CapRigid" ? tf : new[] { false }) foreach (var cross in kind.StartsWith("Cap") ? tf : new[] { false }) foreach (var top in kind.StartsWith("Cap") ? new[] { false } : tf) foreach (var level in top ? tf : new[] { false }) foreach (var far in top && !level && col == MemberKind.ColumnI ? new int?[] { null, -1, 0, 1 } : new int?[] { null })
                     foreach (var sl in new[] { new[] { 0.0 }, new[] { 5.0 }, new[] { -5.0 }, new[] { 0.0, 5 }, new[] { -5.0, 0 }, new[] { 5.0, 5 }, new[] { -5.0, -5 }, new[] { 5.0, -5 }, new[] { -5.0, 5 } })
                         Try(kind, new IsoView { Col = col, Channel = ch, End = end, Cross = cross, Top = top, Level = level, Far = far, Slopes = sl });
+        foreach (var kind in new[] { "FinPlate", "FinPlateWeb", "FinPlateTube" }) foreach (var yaw in new[] { -30.0, 30 }) foreach (var top in tf) foreach (var ch in tf) foreach (var sl in new[] { 0.0, 5, -5 }) foreach (var col in new[] { MemberKind.ColumnI, MemberKind.ColumnRoundTube })
+            Try(kind, new IsoView { Yaw = yaw, Top = top, Channel = ch, Slopes = new[] { sl }, Col = col });
         foreach (var kind in Codes.Keys.Where(x => x.EndsWith("Multi")))
             foreach (var y in new[] { new[] { 7.0 }, new[] { 0.0, 45 }, new[] { 13.0, 190 }, new[] { 0.0, 60, 120, 180, 240, 300 }, new[] { 10.0, 130, 250 }, new[] { 0.0, 90, 180 } })
                 foreach (var top in tf) foreach (var s in new[] { 0.0, 5, -5 }) Try(kind, new IsoView { Yaws = y, Top = top, Slopes = new[] { s } });
@@ -44,6 +46,7 @@ static class IsoSheet
             foreach (var k in new[] { "FinPlate", "FinPlateWeb", "FinPlateTube", "EndPlate", "EndPlateFull", "Seat", "SeatTube", "AngleCleats" }) Add(k, "швеллер", new IsoView { Channel = true });
             foreach (var c in new[] { sq, rd }) foreach (var k in new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapRigid", "CapEaves" }) Add(k, c == sq ? "квадратная труба" : "круглая труба", new IsoView { Col = c });
             Add("FinPlate", "круглая труба", new IsoView { Col = rd }); Add("Seat", "круглая труба", new IsoView { Col = rd }); Add("CapRigid", "балка кончается", new IsoView { End = true });
+            foreach (var k in new[] { "FinPlate", "FinPlateWeb", "FinPlateTube" }) foreach (var yaw in new[] { -30.0, 30 }) foreach (var top in new[] { false, true }) foreach (var sl in new[] { 0.0, 5 }) Add(k, "в плане " + yaw + (top ? " верх" : "") + (sl > 0 ? " вверх" : ""), new IsoView { Yaw = yaw, Top = top, Slopes = new[] { sl } });
             foreach (var y in new[] { new[] { 0.0, 180 }, new[] { 0.0, 90 }, new[] { 0.0, 90, 180, 270 } }) foreach (var k in Codes.Keys.Where(x => x.EndsWith("Multi"))) Add(k, y.Length == 4 ? "4 балки" : y[1] == 90 ? "2 балки углом" : "2 балки", new IsoView { Yaws = y });
             foreach (var k in new[] { "RoundExternalRingMulti", "RoundThroughDiaphragmsMulti", "RoundStubSpliceMulti" }) Add(k, "3 балки по 120°", new IsoView { Yaws = new[] { 10.0, 130, 250 } });
             // the column ends at the beam top

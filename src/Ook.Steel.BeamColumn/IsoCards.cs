@@ -14,6 +14,8 @@ namespace Ook.Steel.BeamColumn
         public double[] Slopes = { 0 };
         /// <summary>Plan directions of the beams of a node for several beams, degrees.</summary>
         public double[] Yaws;
+        /// <summary>P1, P1w, H1: turn of the beam in plan from square to the column face, degrees, + anticlockwise from above. The picture uses ±30°.</summary>
+        public double Yaw;
         /// <summary>Cap nodes with one beam: it ends on the column.</summary>
         public bool End;
         /// <summary>K1–K5: the selected beams.</summary>
@@ -24,7 +26,7 @@ namespace Ook.Steel.BeamColumn
         public bool Top, Level;
         /// <summary>The cap plate is in two halves that meet on the column axis (ridge, valley): slope of the other one out from the column, + up. Null: one plane.</summary>
         public int? Far;
-        public override string ToString() => $"{Col}|{Channel}|{End}|{Cross}|{Top}{Level}{Far}|{string.Join(",", Slopes.Select(Sign))}|{(Yaws == null ? "" : string.Join(",", Yaws.Select(y => Math.Round(y))))}|{Common}";
+        public override string ToString() => $"{Col}|{Channel}|{End}|{Cross}|{Top}{Level}{Far}|{string.Join(",", Slopes.Select(Sign))}|{(Yaws == null ? "" : string.Join(",", Yaws.Select(y => Math.Round(y))))}|{Sign(Yaw)}|{Common}";
         public static int Sign(double s) => Math.Abs(s) < 0.5 ? 0 : s > 0 ? 1 : -1;
     }
 
@@ -75,7 +77,7 @@ namespace Ook.Steel.BeamColumn
         // ---- one beam at the side of a column ----
         class Side
         {
-            public Iso S; public MemberKind Col; public bool Web, Channel, Cut; public double Slope, X;
+            public Iso S; public MemberKind Col; public bool Web, Channel, Cut; public double Slope, X, Yaw;
             /// <summary>Near and far face of the beam web, middle of the beam width.</summary>
             /// <summary>Top of the column; CapZ: underside of a cap plate that lies above the beam, or a bare top at another height than usual.</summary>
             public ColumnEnd End; public double CapZ; public bool Level; public int? Far;
@@ -98,7 +100,9 @@ namespace Ook.Steel.BeamColumn
                 return Joint();
             }
             /// <summary>Frame of the joint: x = 0 on the column face, along the beam.</summary>
-            public Side Joint() { S.At(X, 0, 0, 0, Slope, true); return this; }
+            public Side Joint() { S.At(X, 0, 0, Yaw, Slope, true); return this; }
+            /// <summary>Distance along a beam turned in plan at which its near corner is as far from the column as that of a square beam at x.</summary>
+            public double Out(double x) { double a = Math.Abs(Yaw) * Math.PI / 180; return Yaw == 0 ? x : (x + B / 2 * Math.Sin(a)) / Math.Cos(a); }
             /// <summary>Column stiffeners in line with the given heights (on the face).</summary>
             public Side Stiff(params double[] zs)
             {
@@ -110,7 +114,7 @@ namespace Ook.Steel.BeamColumn
             public Side Beam(double x0, double x1 = 0)
             {
                 if (x1 == 0) x1 = x0 + 480;
-                if (Channel) { S.At(X, -40, 0, 0, Slope, true).BeamU(x0, x1, Top, H, 100, Tf, Tw); return Joint(); }
+                if (Channel) { double a = Yaw * Math.PI / 180; S.At(X + 40 * Math.Sin(a), -40 * Math.Cos(a), 0, Yaw, Slope, true).BeamU(x0, x1, Top, H, 100, Tf, Tw); return Joint(); }
                 S.BeamI(x0, x1, Top, H, B, Tf, Tw); return this;
             }
             /// <summary>Fin plate beside the web, bolts at xb.</summary>
@@ -164,16 +168,16 @@ namespace Ook.Steel.BeamColumn
 
         static Side New(IsoView v, bool web = false, MemberKind? col = null, string kind = null)
         {
-            var c = New(v, web, col);
+            var c = Frame(v, web, col, kind);
             if (v.Top) (c.End, c.CapZ) = EndOf(kind, web, c.Col);
             // the beam rises over the edge of the plate
             if (c.End == ColumnEnd.Above && c.Slope > 0) c.CapZ += (web ? Hc / 2 + 20 : 20) * Math.Tan(c.Slope * Math.PI / 180);
             c.Level = v.Level; c.Far = v.Far; return c;
         }
-        static Side New(IsoView v, bool web, MemberKind? col)
+        static Side Frame(IsoView v, bool web, MemberKind? col, string kind)
         {
             var k = col ?? v.Col; int sg = IsoView.Sign(v.Slopes.FirstOrDefault());
-            return new Side { S = new Iso(), Col = k, Web = web, Channel = v.Channel, Slope = sg * Show, X = web ? Twc / 2 : k == MemberKind.ColumnRoundTube ? R : Hc / 2 };
+            return new Side { S = new Iso(), Col = k, Web = web, Channel = v.Channel, Slope = sg * Show, Yaw = kind == "FinPlate" && k != MemberKind.ColumnRoundTube || kind == "FinPlateWeb" || kind == "FinPlateTube" ? IsoView.Sign(v.Yaw) * 30 : 0, X = web ? Twc / 2 : k == MemberKind.ColumnRoundTube ? R : Hc / 2 };
         }
 
         static Sketch Draw(string kind, IsoView v)
@@ -184,9 +188,9 @@ namespace Ook.Steel.BeamColumn
             {
                 case "K1": case "K2": case "K3": case "K4": case "K5": case "K5s": return IsoCommon.Card(kind, v.Common);
                 case "K6": return Fins(v.Common?.Round != false, Turned(v.Common?.Yaws, new[] { 0.0, -72, -144, 144, 72 }), v.Common?.Top == true);
-                case "FinPlate": return New(v).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();
-                case "FinPlateWeb": return New(v, true, ic).Column().Beam(160).Fin(268, 212, 115, 10, 0, Three).S.ToSketch();
-                case "FinPlateTube": return New(v, false, sq).Column().Beam(10).Fin(115, 60, 115, 10, 0, Three).S.ToSketch();
+                case "FinPlate": return Fin(New(v).Column(), 10);
+                case "FinPlateWeb": return Fin(New(v, true, ic).Column(), 160);
+                case "FinPlateTube": return Fin(New(v, false, sq).Column(), 10);
                 case "FinPlateThrough": { var c = New(v, false, sq); c.Cut = true; return c.Column().Beam(10).Fin(115, 60, 115, 10, -Hc - 35, Three).S.WeldZ(-12, c.Yn - 10, -9, -9, -115, 115).ToSketch(); }
                 case "EndPlate": return EndPlate(New(v, false, ic).Column(), false);
                 case "EndPlateWeb": return EndPlate(New(v, true, ic).Column(), false);
@@ -231,6 +235,7 @@ namespace Ook.Steel.BeamColumn
         }
 
         // ---------------- pinned ----------------
+        static Sketch Fin(Side c, double x) { x = c.Out(x); double e = c.Web ? 52 : 50; return c.Beam(x).Fin(x + (c.Web ? 108 : 105), x + e, 115, 10, 0, Three).S.ToSketch(); }
         static Sketch EndPlate(Side c, bool full)
         {
             double h = full ? 215 : 115; const double t = 10;
@@ -431,6 +436,12 @@ namespace Ook.Steel.BeamColumn
         }
 
         /// <summary>S1, C1: rings round the tube bolted to the beam flanges.</summary>
+        /// <summary>Outline of the diaphragm round a tube with beams in these directions, h from the centre, as the plate is built; a circle when the beams stand too close.</summary>
+        static double[] Outline(double[] yaws, double h, double half, bool exact)
+        {
+            const int N = 24; var e = RoundPolygon.Of(yaws.Select(a => ((a % 360 + 360) % 360, half, half)), h, exact);
+            return e == null ? Enumerable.Range(0, N).SelectMany(i => { double q = 2 * Math.PI * i / N; return new[] { h * Math.Cos(q), h * Math.Sin(q) }; }).ToArray() : RoundPolygon.Points(e).SelectMany(p => new[] { p.u, p.w }).ToArray();
+        }
         static Sketch External(bool round, double[] yaws, bool top)
         {
             var s = new Iso(); Tube(s, round, -390, top ? Top : 390);
@@ -441,7 +452,7 @@ namespace Ook.Steel.BeamColumn
                 // the ring: a square (octagon for a round tube) with the tube through it
                 var oct = new[] { h, -w, h, w, w, h, -w, h, -h, w, -h, -w, -w, -h, w, -h };
                 bool turned = round && yaws.Length > 1 && yaws.Any(a => Math.Abs(a / 45 - Math.Round(a / 45)) > 0.02);
-                if (turned) { const int N = 24; oct = Enumerable.Range(0, N).SelectMany(i => { double q = 2 * Math.PI * i / N; return new[] { h * Math.Cos(q), h * Math.Sin(q) }; }).ToArray(); }
+                if (turned) oct = Outline(yaws, h, w, true);
                 if (!round && yaws.Length == 1)
                 {
                     // S1: one plate, the sides in one line from the ring to the flange plate, 53 mm off the tube corners
@@ -452,8 +463,7 @@ namespace Ook.Steel.BeamColumn
                 s.PlateXY(z0, z1, ink, oct);
                 foreach (var a in yaws)
                 {
-                    double x0 = turned ? h * 0.93 : h, q = turned ? 0.8 * w : w;
-                    s.At(0, 0, 0, a).PlateXY(z0, z1, ink, new[] { x0, -q, la, -wa, la, wa, x0, q });
+                    s.At(0, 0, 0, a).PlateXY(z0, z1, ink, new[] { h, -w, la, -wa, la, wa, h, w });
                 }
             }
             if (!round) { s.At(); foreach (var q in new[] { 0.0, -90 }) s.At(0, 0, 0, q).WeldY(f, top ? Top : Top + 14, 11, top ? -11 : 11, -f, f).WeldY(f, -Top - 14, 11, -11, -f, f); }
@@ -482,7 +492,7 @@ namespace Ook.Steel.BeamColumn
             foreach (var z in new[] { zb, zt })
             {
                 var ink = cap && z == zt ? Iso.End : Iso.Rib;
-                if (turned) { const int N = 24; s.PlateXY(z - t / 2, z + t / 2, ink, Enumerable.Range(0, N).SelectMany(i => { double q = 2 * Math.PI * i / N; return new[] { o * Math.Cos(q), o * Math.Sin(q) }; }).ToArray()); }
+                if (turned) s.PlateXY(z - t / 2, z + t / 2, ink, Outline(yaws, o, B / 2 + 5, false));
                 else s.PlateXY(z - t / 2, z + t / 2, ink, new[] { o, -o + k, o, o - k, o - k, o, -o + k, o, -o, o - k, -o, -o + k, -o + k, -o, o - k, -o });
                 if (round) { if (!(cap && z == zt)) s.WeldRing(f, z + t / 2, 12, 12); s.WeldRing(f, z - t / 2, 12, -12); }
                 else
@@ -495,7 +505,6 @@ namespace Ook.Steel.BeamColumn
             {
                 double x0 = o + g; bool side = Math.Abs(slope) > 0.1;
                 s.At(0, 0, 0, y);
-                if (turned) foreach (var z in new[] { zb, zt }) s.PlateXY(z - t / 2, z + t / 2, cap && z == zt ? Iso.End : Iso.Rib, new[] { o * 0.6, -B / 2 - 6, o, -B / 2 - 6, o, B / 2 + 6, o * 0.6, B / 2 + 6 });
                 if (side) s.At(o * Math.Cos(y * Math.PI / 180), o * Math.Sin(y * Math.PI / 180), 0, y, slope, true); double d = side ? o : 0;    // x from the diaphragm edge in a sloped frame
                 foreach (var z in new[] { zb, zt }) s.Butt(o - d, x0 - d, -B / 2, B / 2, z - Tf / 2, z + Tf / 2);
                 if (stub)

@@ -159,7 +159,7 @@ namespace Ook.Steel.Core.Geometry
             }
             foreach (var so in GeoUtil.Solids(member)) foreach (Face f in so.Faces)
             {
-                var mesh = f.Triangulate(); if (mesh == null) continue;
+                var mesh = Native.Keep(f.Triangulate()); if (mesh == null) continue;
                 for (int i = 0; i < mesh.NumTriangles; i++)
                 {
                     var t = mesh.get_Triangle(i); var poly = Clip(new List<XYZ> { t.get_Vertex(0), t.get_Vertex(1), t.get_Vertex(2) }, n);
@@ -334,8 +334,8 @@ namespace Ook.Steel.Core.Geometry
             pg.Set(Core.U.Ft(gripMm)); pl.Set(Core.U.Ft(nominalMm));
             if (blind) foreach (var off in new[] { ParamNames.WasherNut, ParamNames.LockNut }) { var q = ParamNames.Get(fi, off); if (q != null && !q.IsReadOnly) q.Set(0); }
             double Ty(string s) => Core.U.Mm(FamilyService.TypeLength(sym, s) ?? 0);
-            // bolt mass (kg) for schedules: head and shank, steel 7850 kg/m³
-            ParamNames.Get(fi, ParamNames.BoltMass)?.Set((0.866 * Ty("s") * Ty("s") * Ty("k") + Math.PI / 4 * dMm * dMm * nominalMm) * 7.85e-6);
+            // bolt mass (kg) for schedules
+            ParamNames.Get(fi, ParamNames.BoltMass)?.Set(blind ? (0.866 * Ty("s") * Ty("s") * Ty("k") + Math.PI / 4 * dMm * dMm * nominalMm) * 7.85e-6 : ShopParams.BoltKg(sym, dMm, nominalMm));
             _bolts.Add(new Set { Bolt = fi, At = loc, N = n, U = refDir, Want = gripMm + Ty("h") + Ty("k") });   // washer and head beyond the far face
             return fi;
         }

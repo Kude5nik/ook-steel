@@ -108,6 +108,7 @@ namespace Ook.Steel.BeamColumn
             if (GetType() == typeof(ExtendedEndPlate) && InclinedRib.Suits(doc, (BeamColumnCtx)ctx)) p.Set("stI", true);
             p.Set("stiff", c.Near?.NoStiff != true); p["tst"] = U.F(Thick(Math.Max(c.tfTop, c.tfBot)));
             p.Set("welds", true); p.Set("kff", kff); p.Set("kfw", kfw); p["weldType"] = "Shop";
+            p.Set("mx", Math.Max(p.D("mx"), U.Ceil5(SocketMx((BeamColumnCtx)ctx, p, p.B("capS") && p.B("capOwn") && p.B("capI") ? p.D("capST") : 0))));
             p["webRf"] = "None"; p["trf"] = U.F(Thick(U.Mm(c.Col?.Tw ?? 0)));
             if (CanSeat)
             {
@@ -226,6 +227,18 @@ namespace Ook.Steel.BeamColumn
         }
         /// <summary>Inclined column stiffeners and cap plate: how much nearer to the bolts they are behind the column flange, at the bolt heads, than the beam flange is at the plate.</summary>
         double InnerLean(BeamColumnCtx c, double tp) => (tp + c.ColFaceTf + 15) * Math.Tan(c.SlopeDeg * Math.PI / 180);
+        /// <summary>Sloped beam: least mx at which a socket goes over the nuts beside the beam flanges and over the heads beside the inclined column stiffeners and
+        /// cap plate (tc, 0: none). 0 for a level beam: the other rules leave more.</summary>
+        internal double SocketMx(BeamColumnCtx c0, ParamSet p, double tc)
+        {
+            if (c0.SlopeDeg < 0.5) return 0;
+            var c = View(c0, p.D("tp")); int d = BeamColumnAnalysis.BoltD(p); var dm = BeamColumnAnalysis.Dims(c, d);
+            double tan = Math.Tan(c0.SlopeDeg * Math.PI / 180), least = c.PlumbCut ? Erection.SocketRoom(d, dm, tan) : 0, head = Erection.SocketRoom(d, dm, tan, p.D("tp") + c0.ColFaceTf);
+            if (!BoltsToColumn) return least;
+            if (tc > 0 && c0.O.DotProduct(c0.Up) < 0) least = Math.Max(least, head + tc - c.tfTop);   // under a beam that rises from the column its cap plate comes down over the heads
+            if (p.B("stI") && p.B("stiff")) least = Math.Max(least, head + (p.D("tst") - Math.Min(c.tfTop, c.tfBot)) / 2);
+            return least;
+        }
         /// <summary>The column stiffeners that Build makes, for the connections beside this one.</summary>
         internal virtual List<ColumnPlate> ColumnPlates(BeamColumnCtx ctx, ParamSet p)
         {

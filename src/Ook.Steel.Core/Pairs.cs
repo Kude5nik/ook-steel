@@ -20,6 +20,20 @@ namespace Ook.Steel.Core
         public static bool IsBeam(Element e) => IsCat(e, BuiltInCategory.OST_StructuralFraming) && !IsVerticalFraming(e);
         public static bool IsVerticalFraming(Element e) => IsCat(e, BuiltInCategory.OST_StructuralFraming) && e.Location is LocationCurve lc && lc.Curve is Line l
             && Math.Abs((l.GetEndPoint(1) - l.GetEndPoint(0)).Normalize().Z) >= Math.Cos(VerticalDeg * Math.PI / 180) - 1e-12;
+        /// <summary>Any column or beam, supported or not (architectural columns too).</summary>
+        public static bool IsMember(Element e) => IsCat(e, BuiltInCategory.OST_StructuralColumns) || IsCat(e, BuiltInCategory.OST_StructuralFraming) || IsCat(e, BuiltInCategory.OST_Columns);
+        /// <summary>A selection without any column and beam that meet: do two of its members come close to each other all the same (beam to beam, a beam
+        /// beside a column, a curved beam)? Then a connection was meant that is not made yet.</summary>
+        internal static bool Close(Document doc, IList<Element> sel)
+        {
+            var parts = Parts(doc); double tol = U.Ft(ReachMm);
+            var m = sel.Where(e => IsMember(e) && !parts.Contains(Ids.Value(e.Id))).Take(60).Select(e => e.get_BoundingBox(null)).Where(b => b != null).ToList();
+            bool Near(double a0, double a1, double b0, double b1) => a0 <= b1 + tol && b0 <= a1 + tol;
+            for (int i = 0; i < m.Count; i++)
+                for (int j = i + 1; j < m.Count; j++)
+                    if (Near(m[i].Min.X, m[i].Max.X, m[j].Min.X, m[j].Max.X) && Near(m[i].Min.Y, m[i].Max.Y, m[j].Min.Y, m[j].Max.Y) && Near(m[i].Min.Z, m[i].Max.Z, m[j].Min.Z, m[j].Max.Z)) return true;
+            return false;
+        }
         /// <summary>Does the element fit a member prompt? The category of the prompt stands for the role: column or beam.</summary>
         public static bool Fits(Element e, BuiltInCategory role) =>
             role == BuiltInCategory.OST_StructuralColumns ? IsColumn(e) : role == BuiltInCategory.OST_StructuralFraming ? IsBeam(e) : IsCat(e, role);

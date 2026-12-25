@@ -178,6 +178,15 @@ namespace Ook.Steel.Core
 
         const double Steel = 7850; // kg/m³
 
+        /// <summary>Mass of a bolt without nut and washers, kg: head, shank, thread by its stress area over the length b of EN ISO 4014.</summary>
+        public static double BoltKg(FamilySymbol sym, double d, double len)
+        {
+            double Ty(string s) => U.Mm(FamilyService.TypeLength(sym, s) ?? 0);
+            double pitch = d <= 10 ? 0.15 * d : d <= 12 ? 1.75 : d <= 16 ? 2 : d <= 22 ? 2.5 : d <= 27 ? 3 : d <= 33 ? 3.5 : d <= 39 ? 4 : d <= 45 ? 4.5 : d <= 52 ? 5 : d <= 60 ? 5.5 : 6;
+            double b = Math.Min(len, 2 * d + (len <= 125 ? 6 : len <= 200 ? 12 : 25)), thread = d - 0.9382 * pitch;
+            return (0.866 * Ty("s") * Ty("s") * Ty("k") + Math.PI / 4 * (d * d * (len - b) + thread * thread * b)) * Steel * 1e-9;
+        }
+
         /// <summary>Length, mass and size of every part for schedules, measured from the model: after a build and with every check of the connections, so
         /// a part changed by hand gets its new values there. Inside a transaction.</summary>
         public static void Fill(Document doc, ConnectionRecord rec)
@@ -193,6 +202,8 @@ namespace Ook.Steel.Core
                     {
                         len = Mm(ParamNames.BoltLength); if (len <= 0) continue;     // bolts of the first builds have their own values
                         int washers = (On(ParamNames.WasherHead) ? 1 : 0) + (On(ParamNames.WasherNut) ? 1 : 0), nuts = BlindBolt.Is(fi.Symbol) ? 0 : On(ParamNames.LockNut) ? 2 : 1;
+                        // bolts of older builds have the thread counted as full shank
+                        if (!BlindBolt.Is(fi.Symbol) && FamilyService.TypeLength(fi.Symbol, "s") > 0 && ParamNames.Get(fi, ParamNames.BoltMass) is Parameter own && !own.IsReadOnly && BoltKg(fi.Symbol, Mm("d"), len) is double kg && Math.Abs(own.AsDouble() - kg) > 1e-4) own.Set(kg);
                         mass = Kg(ParamNames.BoltMass) + nuts * Kg(ParamNames.NutMass) + washers * Kg(ParamNames.WasherMass);
                         size = $"M{U.F(Mm("d"))}x{U.F(len)}";
                         if (!BlindBolt.Is(fi.Symbol)) FamilyService.Name(fi.Symbol, "EN ISO 4014", Lang.T("Bolt") + " M" + U.F(Mm("d")), fi);
@@ -207,6 +218,7 @@ namespace Ook.Steel.Core
                     else if (fi.Location is LocationCurve) size = "L" + (Schedules.Split(ParamNames.Get(fi.Symbol, ParamNames.ProfileName)?.AsString()) ?? Schedules.Split(fi.Symbol.Name) ?? ("", "")).size;     // the length is a column of its own
                     else continue;
                     if (len > 0 && fi.get_Parameter(LengthGuid) is Parameter pl && !pl.IsReadOnly && Math.Abs(pl.AsDouble() - U.Ft(len)) > 1e-6) pl.Set(U.Ft(len));
+                    if (!Probe.IsBolt(fi) && !Probe.IsWeld(fi)) mass = Math.Round(mass, 2);     // as shown in schedules: equal parts share a line, count times mass gives the total
                     foreach (var g in new[] { MassGuid, TotalGuid }) if (fi.get_Parameter(g) is Parameter pm && !pm.IsReadOnly && Math.Abs(pm.AsDouble() - mass) > 1e-4) pm.Set(mass);
                     Set(fi, SizeGuid, size);
                     if (Probe.IsBolt(fi) && fi.Symbol.get_Parameter(ClassGuid) is Parameter pc && !pc.IsReadOnly && string.IsNullOrEmpty(pc.AsString())) pc.Set(fi.Symbol.LookupParameter(ParamNames.BoltGrade)?.AsString() ?? "");
@@ -313,6 +325,10 @@ namespace Ook.Steel.Core
         public static double WrenchRadius(double s) => Math.Ceiling(0.75 * s + 2);
         /// <summary>Socket depth kept free beyond the bolt end (the socket covers the nut and the bolt tail).</summary>
         public static double WrenchDepth(int d) => d + 10;
+        /// <summary>Distance of a bolt (axis to surface, at the plate) from a surface that leans toward it by lean mm per mm, so that the socket goes over the nut
+        /// or the head: for the automatic sizes, before anything is built. from: how far behind the plate the nut or head starts.</summary>
+        public static double SocketRoom(int d, (double e, double m, double h) nut, double lean, double from = 0) =>
+            WrenchRadius(nut.e * Math.Sqrt(3) / 2) + 1 + Math.Max(0, lean) * (from + nut.m + nut.h + 8 + WrenchDepth(d));
 
         static double Len(FamilyInstance fi, params string[] names)
         {

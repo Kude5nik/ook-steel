@@ -83,4 +83,20 @@ namespace Ook.Steel.Core
     }
 
     public class OokException : Exception { public OokException(string m) : base(m) { } }
+
+    /// <summary>Members no connection type is made for yet (tube beams, a beam beside the column, a column leaning sideways): when nothing fits, one
+    /// short notice is shown instead of the reasons of every type (Pavel 2026-12-25). The message stays on the greyed card and in the log.</summary>
+    public class NotReadyException : OokException
+    {
+        public const string Notice = "This connection is not ready yet. Watch for updates.";
+        public NotReadyException(string m = Notice) : base(m) { }
+    }
+
+    /// <summary>A reason the user can remove in the model (slope, angle in plan, gap): shown even when no type fits. Of the reasons of one
+    /// kind only the one with the widest limit is told.</summary>
+    public class FixableException : OokException
+    {
+        public readonly string Kind; public readonly double Limit;
+        public FixableException(string m, string kind = null, double limit = 0) : base(m) { Kind = kind ?? m; Limit = limit; }
+    }
 }

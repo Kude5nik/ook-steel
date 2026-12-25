@@ -43,7 +43,7 @@ namespace Ook.Steel.BeamColumn
                 try { (v.Top, v.Level, v.Far) = Capped.Ends(side, IsoCards.HasCap(node)); }
                 catch (OokException) { }   // the card is only a picture: a column that cannot be read shows running on
             if (many) v.Far = null;   // the beams are drawn level
-            if (ctx is BeamColumnCtx b) { v.Col = Col(b); v.Channel = b.Channel; v.Slopes = new[] { Rise(b) }; }
+            if (ctx is BeamColumnCtx b) { v.Col = Col(b); v.Channel = b.Channel; v.Slopes = new[] { Rise(b) }; v.Yaw = many || b.Round || b.SkewDeg < 0.5 ? 0 : b.N.CrossProduct(-b.Oh).DotProduct(b.Up) > 0 ? b.SkewDeg : -b.SkewDeg; }
             else if (ctx is CommonView k) v.Common = k;
             else if (ctx is TwoSidedCtx d) v.Slopes = new[] { Rise(d.C1), Rise(d.C2) };
             else if (ctx is TubeMultiCtx m)
@@ -55,6 +55,30 @@ namespace Ook.Steel.BeamColumn
             }
             return IsoCards.Card(node, v);
         }
+
+        /// <summary>Picture of a type or common node for "All connection types" in the chosen position; way: 0 level, 1 at an angle in plan, 2 rising, 3 falling from
+        /// the column. no: why the type cannot stand like that (its usual picture then); note: what the picture does not show.</summary>
+        static (Sketch card, string no, string note) SampleOf(string kind, bool top, int way)
+        {
+            const string onTop = "Only at the column top", level = "Horizontal beams only", square = "Only beams square to the column";
+            string node = kind.Substring(kind.IndexOf('.') + 1); bool cap = node.StartsWith("Cap", System.StringComparison.Ordinal), multi = node.EndsWith("Multi", System.StringComparison.Ordinal);
+            (Sketch, string, string) No(string why) => (Registry.Picture(Registry.Types.TryGetValue(kind, out var t) ? t : CommonNodes.All.First(k => k.Kind == kind)), why, null);
+            if (CommonNodes.All.Any(k => k.Kind == kind))
+            {
+                bool over = node == "K5" || node == "K5s", tube = node == "K6"; if (over && !top) return No(onTop);
+                if (way == 1 && !tube && node != "K1" && node != "K3" && !over) return No(square);
+                var c = new CommonView { Top = top, Lower = over, Ends = node == "K5s", Tube = tube, Round = tube, Yaws = tube && way == 1 ? Uneven : null, Roof = tube || way < 2 ? 0 : way == 2 ? 2 : 1 };
+                return (IsoCards.Card(node, new IsoView { Common = c }), null, way == 1 && !tube ? "The secondary beams can stand at an angle in plan; the picture shows them square" : way >= 2 && tube ? "The beams can slope; the picture shows them level" : null);
+            }
+            if (cap && !top) return No(onTop);
+            bool round = node.StartsWith("Round", System.StringComparison.Ordinal), fin = node == "FinPlate" || node == "FinPlateWeb" || node == "FinPlateTube";
+            if (way == 1 && !fin && !round) return No(square);
+            MaxSlope.TryGetValue(node, out var max); if (way >= 2 && max < 0.6) return No(level);
+            double s = way == 2 ? 10 : way == 3 ? -10 : 0;
+            var v = new IsoView { Slopes = node.StartsWith("TwoSided", System.StringComparison.Ordinal) || node == "CapTwoEnds" || node == "CapRidge" ? new[] { s, s } : new[] { s }, Yaw = way == 1 && fin ? 30 : 0, Top = top, Yaws = multi && way == 1 ? Uneven : null };
+            return (IsoCards.Card(node, v), null, way == 1 && round && !multi ? "A round tube takes the beam from any side" : null);
+        }
+        static readonly double[] Uneven = { 0, -65, -150, 120 };
 
         /// <summary>From which beam depth on a failed check passes, everything else as it is: the lower flange is moved down step by step.</summary>
         static double? Deeper(Autodesk.Revit.DB.Document doc, IConnectionType type, object ctx, Check check)
@@ -113,7 +137,7 @@ namespace Ook.Steel.BeamColumn
             Registry.TopShort = (doc, ctx, rec) => One(ctx) is BeamColumnCtx c ? ColumnTop.Short(doc, c, rec) : 0;
             Registry.Lengthen = (doc, ctx, rec, mm) => ColumnTop.Lengthen(doc, One(ctx), rec, mm);
             Registry.OnTop.UnionWith(new[] { "CapThrough", "CapEnd", "CapTwoEnds", "CapBearing", "CapRigid", "CapRidge" }.Select(k => "BeamColumn." + k));
-            Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Slopes = SlopesOf; Registry.Recommend = Recommend.Of;
+            Registry.Slope = SlopeOf; Registry.Card = CardOf; Registry.Sample = SampleOf; Registry.CommonNodes.AddRange(CommonNodes.All); Registry.Slopes = SlopesOf; Registry.Recommend = Recommend.Of;
             Registry.Titled = (kind, ctx) => !(ctx is BeamColumnCtx c) || !c.Round ? null : kind == "BeamColumn.FinPlate" ? "Fin plate to round tube" : kind == "BeamColumn.Seat" ? "Seat to round tube" : null;
             Registry.Join = Beside.Join; Registry.Advice = Beside.Advice; Registry.Beside = Between.Tell; Registry.Turn = Between.Turn; Registry.Common = CommonNodes.Of; Registry.Deeper = Deeper;
             foreach (var k in CommonNodes.All) Registry.Codes[k.Kind] = k.Kind.Substring(k.Kind.IndexOf('.') + 1);

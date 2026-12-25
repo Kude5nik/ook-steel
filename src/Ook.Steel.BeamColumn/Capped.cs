@@ -72,7 +72,9 @@ namespace Ook.Steel.BeamColumn
             var p = Inner.Defaults(doc, ctx); var t = CapCtx.Of((BeamColumnCtx)ctx);
             double tc = 12, kf = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT)), o = Math.Max(15, kf + 5);
             p["capT"] = U.F(tc); p.Set("capO", o); p.Set("capK", kf);
-            p.Set("capZ", Math.Round(Math.Max(U.Ceil5(Above(p) + kf + 5), t.Top - tc - BeamTop(t, o)), 1));
+            // P3w: the nuts of the top cleat are under the plate, a socket has to go over them
+            double tool = Beside.AtWeb(Kind) && p.B("top") && p.ContainsKey("tt") ? U.Ceil5(p.D("tt") + 1.2 * BeamColumnAnalysis.BoltD(p) + 9 + Erection.WrenchDepth(BeamColumnAnalysis.BoltD(p))) : 0;
+            p.Set("capZ", Math.Round(Math.Max(Math.Max(tool, U.Ceil5(Above(p) + kf + 5)), t.Top - tc - BeamTop(t, o)), 1));
             var c = (BeamColumnCtx)ctx;
             p.Set("capF", CanFlush(c) && Above(p) < 0.5 && !Beside.AtWeb(Kind) && !WebBeamAt(c, new ParamSet { ["capI"] = "1" }, tc)); p.Set("capI", FlushCap.Inclined(doc, c));
             p.Set("cap", ((BeamColumnCtx)ctx).Near?.Capped != true && ((BeamColumnCtx)ctx).Near?.NoCap == null && AtColumnTop(doc, t) && BeamTop(t, o) + p.D("capZ") - t.Top <= Pairs.ReachMm);

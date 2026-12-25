@@ -75,6 +75,7 @@ namespace Ook.Steel.BeamColumn
             var p = base.Defaults(doc, ctx); var t = CapCtx.Of((BeamColumnCtx)ctx); var c = t.C;
             double tc = CapParts.Thick(Math.Max(12, c.tfTop)), kc = Detailing.DefaultLeg(tc, Math.Min(t.Tf, t.WebT));
             p["tc"] = U.F(tc); p.Set("kc", kc); p.Set("ox", Math.Max(15, kc + 5)); p.Set("oy", Math.Max(15, kc + 5));
+            p.Set("mx", Math.Max(p.D("mx"), U.Ceil5(SocketMx((BeamColumnCtx)ctx, p, tc))));
             Evaluate(ctx, p);
             return p;
         }

@@ -215,7 +215,7 @@ namespace Ook.Steel.BeamColumn
             double top = Height(col, up, origin), low = top;
             foreach (var so in GeoUtil.Solids(col)) foreach (var f in so.Faces.OfType<PlanarFace>().Where(f => f.FaceNormal.DotProduct(up) > 0.3))
             {
-                var h = f.Triangulate()?.Vertices.Select(q => U.Mm((q - origin).DotProduct(up))).ToList();
+                var h = Native.Keep(f.Triangulate())?.Vertices.Select(q => U.Mm((q - origin).DotProduct(up))).ToList();
                 if (h != null && h.Count > 0 && h.Max() > top - 1) low = Math.Min(low, h.Min());
             }
             return low;
