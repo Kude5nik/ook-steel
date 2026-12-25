@@ -6,6 +6,8 @@ set -e
 cd "$(dirname "$0")"
 to=$1; [ -d "$to/.git" ] || { echo "Not a git clone: $to"; exit 1; }
 for v in 2022 2023 2024 2025 2026 2027; do [ -f dist/OokSteel.extension/dlls/$v/Ook.Steel.dll ] || { echo "No build for $v, run ./build.sh"; exit 1; }; done
+# standing rule (Pavel 2026-12-25): the families for Revit 2027 are always shipped ready; after a change of a family run FamilyCacheShip in Revit 2027
+[ -d dist/OokSteel.extension/dlls/2027/families ] || { echo "No ready families for 2027, run FamilyCacheShip in Revit 2027"; exit 1; }
 find "$to" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 cp -r dist/OokSteel.extension/. "$to/"
 cp README.md LICENSE "$to/"
