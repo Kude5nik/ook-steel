@@ -13,8 +13,8 @@ Pavel 2026-12-26: the dimensions window is one of the most important parts of th
 7. Every change can be undone in the same window and after Edit. No size may lock another one that the user did not type.
 
 ## Test: `UiFields`
-About 2 seconds per type, one to two minutes for all.
-Developer command in the command file, in Revit with a test model open: `UiFields P7w,P1` (codes; none = all types). It opens the window off-screen, changes every field of the type, and tries rules 1 to 7, also on connections built before v137. Log: `FIELDS BAD …`, `FIELDS done: N good, N bad`. The model is not changed.
+1 to 60 seconds per type, about 5 minutes for all (Revit does not answer meanwhile); run it in parts.
+Developer command in the command file, in Revit with a test model open: `UiFields P7w,P1` (codes; none = all types). It opens the window off-screen, changes every field of the type, and tries the rules one field at a time (not several typed fields together), also on connections built before v137. Log: `FIELDS BAD …`, `FIELDS done: N good, N bad`. The model is not changed.
 `UiSizes` does the same for plate sizes only, with larger steps.
 
 Run `UiFields` for every changed type, and for ALL types before a release when the files named above were changed. No release with an unexplained BAD line.
