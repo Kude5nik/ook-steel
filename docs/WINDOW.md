@@ -12,6 +12,9 @@ Pavel 2026-12-26: the dimensions window is one of the most important parts of th
 6. A connection opened with Edit shows the sizes it was built with, with the same Auto ticks (`_hand`, stored with the connection since v137). A value that differs from the default is NOT proof that the user typed it: it may follow from another one.
 7. Every change can be undone in the same window and after Edit. No size may lock another one that the user did not type.
 
+8. A maximum or minimum is shown and enforced only where a check really stops the size, with its reason. The end of a search (steps, time) is not a limit: that end stays open (`≥ 350`).
+9. The model takes the number that the field shows. `Evaluate` never cuts a typed value silently.
+
 ## Test: `UiFields`
 1 to 60 seconds per type, about 5 minutes for all (Revit does not answer meanwhile); run it in parts.
 Developer command in the command file, in Revit with a test model open: `UiFields P7w,P1` (codes; none = all types). It opens the window off-screen, changes every field of the type, and tries the rules one field at a time (not several typed fields together), also on connections built before v137. Log: `FIELDS BAD …`, `FIELDS done: N good, N bad`. The model is not changed.

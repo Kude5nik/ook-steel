@@ -166,6 +166,14 @@ namespace Ook.Steel.Core.UI
                             var h2 = new HashSet<string>(h0) { f.Key }; Test("2 ticks", Sets(h2, h1));
                             if (!h0.Contains(f.Key) && w.TickAuto(f.Key)) Test("3 Auto again", Diff(s0, w.Now()));
                             w.Close();
+                            if (f.Kind == FieldKind.Number)
+                            {
+                                // 7 a much larger number is kept too, in the window and in the model; a plate size may stop at a limit with its reason
+                                U.TryParse(usual, out var d); string far = U.F(f.Count ? d + 8 : Math.Round(d * 2.5) + 100); var b = W(h.Defaults(), false); b.Put(f.Key, far); string sees = b.Now()[f.Key], takes = b.Taken(f.Key), note = b.Note(f.Key);
+                                bool same = ParamWindow.SameShown(sees, far), why = f.Inner != null && note.Contains(". ") && note.Count(ch => ch == '.') >= 2;
+                                Test("7 large", same ? f.Inner != null || ParamWindow.SameShown(takes, far) ? "" : $"{far} typed, the model takes {takes}; {b.Failed()}" : why ? "" : $"{far} typed, shows {sees}, \"{note}\"");
+                                if (f.Inner != null) Log.Write($"FAR {code} {f.Key} {usual}→{far}: shows {sees}, gives {takes}, \"{note}\"; {b.Failed()}"); b.Close();
+                            }
                             var e = W(new ParamSet(built), true); Test("4 opened again", Diff(s1, e.Now()) + Sets(h1, e.Hand()));
                             e.Put(f.Key, usual); Test("5 back", Diff(s0, e.Now())); e.Close();
                             var older = new ParamSet(built); older.Remove("_hand"); e = W(older, true); string o = Diff(s1, e.Now()); e.Put(f.Key, usual); // which of the sizes was typed is not known there (6 bolt rows or a plate of 485): nothing may be blocked

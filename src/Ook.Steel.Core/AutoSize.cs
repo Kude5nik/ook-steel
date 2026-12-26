@@ -354,7 +354,8 @@ namespace Ook.Steel.Core
             double s0 = Size(p, size);
             var cand = new List<(ParamSet p, double cost)>();
             int n0 = count == null ? 0 : p.I(count.Key);
-            for (int n = count == null ? 0 : 1; n <= (count == null ? 0 : 14); n++)
+            int most = Math.Max(14, Math.Min(60, (int)(target / 60) + 2));   // a long plate takes more rows
+            for (int n = count == null ? 0 : 1; n <= (count == null ? 0 : most); n++)
             {
                 var b = new ParamSet(p); if (count != null) b.Set(count.Key, n);
                 // the size is a sum of the lengths: measure how often each one counts
@@ -396,7 +397,8 @@ namespace Ook.Steel.Core
         }
 
         /// <summary>Limits of a plate size: how far it can go from the present value while the bolts still fit and nothing new fails.
-        /// Reason: the check that stops it at each end.</summary>
+        /// Reason: the check that stops it at each end. An end where nothing stops it is open (infinite; Pavel 2026-12-26: 760 was only the last
+        /// length the search had tried), and so is one that the search did not reach in time.</summary>
         public (double lo, double hi, string loWhy, string hiWhy) Range(ParamSet p, FieldDef size, ICollection<string> free)
         {
             double s0 = Size(p, size); var l0 = Eval(p, out _); int ok = Bad(l0);
@@ -409,11 +411,12 @@ namespace Ook.Steel.Core
             (double, string) Go(int dir)
             {
                 double last = s0, s = dir > 0 ? Math.Floor(s0 / 5) * 5 + 5 : Math.Ceiling(s0 / 5) * 5 - 5;
-                var time = System.Diagnostics.Stopwatch.StartNew();
+                var time = System.Diagnostics.Stopwatch.StartNew(); bool stopped = false;
                 for (int i = 0; i < 80 && s > 10 && time.ElapsedMilliseconds < MaxMs; i++, s += 5 * dir)
                     if (Fit(p, size, s, free, out int bad) != null && bad <= ok) last = s;
                     else if (Fit(p, size, s + 5 * dir, free, out bad) != null && bad <= ok) { }   // a single gap between two bolt patterns
-                    else break;
+                    else { stopped = true; break; }
+                if (!stopped) return (dir > 0 ? double.PositiveInfinity : 0, null);
                 return (last, Why(last + 5 * dir));
             }
             var (lo, w1) = Go(-1); var (hi, w2) = Go(1);

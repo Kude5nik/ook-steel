@@ -864,6 +864,8 @@ namespace Ook.Steel.Core.UI
         }
         /// <summary>All bolt values of a plate size are automatic, so the bolts can follow it within a range.</summary>
         bool BoltsFollow(FieldDef f) => f.Inner.All(k => !_auto.TryGetValue(k, out var a) || a.IsChecked == true);
+        /// <summary>"350…760"; only the ends that something really stops.</summary>
+        static string Span(double lo, double hi) => double.IsInfinity(hi) ? lo > 0 ? "≥ " + U.F(lo) : "" : lo > 0 ? $"{U.F(lo)}…{U.F(hi)}" : "≤ " + U.F(hi);
         void LimitsOf(FieldDef f)
         {
             try
@@ -872,7 +874,7 @@ namespace Ook.Steel.Core.UI
                 var auto = AutoKeys; auto.Add(f.Key);
                 var p = _size.Solve(_host.Defaults(), Values, auto);
                 var r = _size.Range(p, f, auto); _limits[f.Key] = r;
-                if (_ranges[f.Key].Foreground == Brushes.DimGray) _ranges[f.Key].Text = $"{U.F(r.lo)}…{U.F(r.hi)}";
+                if (_ranges[f.Key].Foreground == Brushes.DimGray) _ranges[f.Key].Text = Span(r.lo, r.hi);
                 _ranges[f.Key].ToolTip = string.Join("\n", new[] { r.loWhy, r.hiWhy }.Where(x => x != null).Select(Lang.T));
             }
             catch (Exception ex) { Log.Write("Plate size limits: " + ex); }
@@ -894,7 +896,7 @@ namespace Ook.Steel.Core.UI
                 _typed = null; Solve(); changed = true;
                 var why = v < w ? r.loWhy : r.hiWhy;
                 _ranges[f.Key].Foreground = Look.For(Severity.Warning);
-                _ranges[f.Key].Text = $"{U.F(r.lo)}…{U.F(r.hi)}. " + Lang.T("Set to the nearest allowed size") + (why == null ? "" : ". " + Lang.T(why));
+                _ranges[f.Key].Text = Span(r.lo, r.hi) + ". " + Lang.T("Set to the nearest allowed size") + (why == null ? "" : ". " + Lang.T(why));
             }
             return changed;
         }
@@ -956,6 +958,10 @@ namespace Ook.Steel.Core.UI
         internal bool Shows(string key) => _inputs[key].IsEnabled && _fields.First(f => f.Key == key).Applies(_fields, Values);
         internal Dictionary<string, string> Now() { Read(); return _fields.Where(f => f.Kind != FieldKind.Info).ToDictionary(f => f.Key, f => Values.S(f.Key)); }
         internal HashSet<string> Hand() => new HashSet<string>(_auto.Where(kv => kv.Value.IsChecked != true).Select(kv => kv.Key));
+        /// <summary>Test (UiFields): the size as the model takes it; the note under a plate size.</summary>
+        internal string Taken(string key) { Read(); var p = new ParamSet(Values); _evaluate(p); return p.S(key); }
+        internal string Note(string key) => _ranges.TryGetValue(key, out var r) ? r.Text : "";
+        internal string Failed() { Read(); return string.Join(" | ", _evaluate(new ParamSet(Values)).Where(c => c.Level == Severity.Error).Select(c => c.Text)); }
         internal bool Agrees => _conflicts.Count == 0;
         internal bool Ready { get { Read(); return _ok.IsEnabled && _conflicts.Count == 0; } }
         internal (double lo, double hi)? RangeOf(string key) { LimitsOf(_fields.First(f => f.Key == key)); return _limits.TryGetValue(key, out var r) ? (r.lo, r.hi) : ((double, double)?)null; }

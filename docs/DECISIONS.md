@@ -761,3 +761,10 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - `UiFields` tries these rules on every field of every type, also on connections opened again and on those built before v137. Mandatory for all types before a release when the window code changed.
 - Connections built before v137: numbers that the plugin finds again by itself from the rest are on Auto. Which size was typed cannot be known for sure there (6 bolt rows or a plate of 485), so such a size gives way when a size typed now does not fit it (`_guess`). Sizes kept in `_hand` never give way.
 - Run in Revit 2027 on 37 types: 3668 tests, one failure (R2 built before v137: length and edge blocked each other), fixed by `_guess`. Each type was tried on the first pair of the model that suits it, one field at a time; combinations of several typed fields are not covered.
+
+## v139 (Pavel 2026-12-26 10:41: "why is the length limited to 760? it can be any"): no limits without a reason
+
+- 760 was only the last length the search had tried (80 steps of 5 mm from the usual one, or 2.5 s). `AutoSize.Range` leaves an end open when nothing stopped it: the window shows `≥ 350` and takes any length. Limits set by a check stay, with their reason. Real case beside P7: R2 plate length, flange plate length of S1, R4.
+- `Fit` tries more than 14 bolt rows for long plates (one per 60 mm).
+- Looked for the same elsewhere: `UiFields` rule 7 types a number 2.5 times larger + 100 (rows + 8) into every number field and compares what the field shows and what the model takes.
+- Kept on purpose: the guard against slips of the pen ("is far too large": more than 1000 mm and more than 10 times the usual size, more than 20 rows and 10 times the usual number). Such a number cannot be built.

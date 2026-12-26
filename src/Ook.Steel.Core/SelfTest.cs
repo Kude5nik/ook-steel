@@ -623,7 +623,7 @@ namespace Ook.Steel.Core
                         var a = new AutoSize(fields, v => type.Evaluate(ctx, v)); var auto = new HashSet<string>(fields.Where(f => f.Kind == FieldKind.Number).Select(f => f.Key));
                         foreach (var f in fields.Where(f => f.Inner != null))
                         {
-                            var (lo, hi, _, _) = a.Range(def, f, auto); var free = new HashSet<string>(auto); free.Remove(f.Key);
+                            var (lo, hi, _, _) = a.Range(def, f, auto); var free = new HashSet<string>(auto); free.Remove(f.Key); if (lo <= 0) lo = def.D(f.Key); if (double.IsInfinity(hi)) hi = Math.Round(def.D(f.Key) / 5) * 5 + 400;   // open ends
                             foreach (double v in new[] { lo, Math.Round((lo + hi) / 10) * 5, hi }.Distinct())
                             {
                                 ParamSet Go() { var w = new ParamSet(def); w.Set(f.Key, v); var r = a.Solve(def, w, free); type.Evaluate(ctx, r); return r; }
