@@ -1960,3 +1960,7 @@ cut with Join Geometry here => tutaj wycięty poleceniem Połącz geometrię
 Look at these members before building: => Przed utworzeniem sprawdź te elementy:
 and more => i więcej
 The plugin does not remove such cuts and joins. Parts of the connection may not fit there, or the member may stay cut. Remove them first, or build anyway. => Wtyczka nie usuwa takich wycięć i połączeń. Części połączenia mogą tam nie pasować albo element pozostanie wycięty. Najpierw je usuń albo kliknij „Utwórz mimo to”.
+# v136
+The beam is deeper than the main beams, the plate needs a slot over their column stiffener: hard to make. Better another connection: K1 if the main beams may be pinned, or R5 with a haunch for them, so that the stiffener stands below this plate => Belka jest wyższa niż belki główne, blacha wymaga wycięcia wokół ich żebra słupa: trudne w wykonaniu. Lepiej wybrać inny węzeł: K1, jeśli belki główne mogą być przegubowe, albo dla nich R5 ze skosem, aby żebro było poniżej tej blachy
+Plate welded to the column web above and below the stiffener => Blacha przyspawana do środnika słupa nad żebrem i pod nim
+Fin plate: Revit did not cut the slot over the column stiffener, cut it by hand => Blacha: Revit nie wyciął szczeliny wokół żebra słupa, wytnij ją ręcznie

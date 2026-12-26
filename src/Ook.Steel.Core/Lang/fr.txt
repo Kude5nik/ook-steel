@@ -1960,3 +1960,7 @@ cut with Join Geometry here => coupé ici avec « Attacher la géométrie »
 Look at these members before building: => Vérifiez ces éléments avant de créer :
 and more => et d'autres
 The plugin does not remove such cuts and joins. Parts of the connection may not fit there, or the member may stay cut. Remove them first, or build anyway. => Le plugin ne supprime pas ces coupes et attachements. Des pièces de l'assemblage risquent de ne pas s'y adapter, ou l'élément restera coupé. Supprimez-les d'abord, ou cliquez sur « Créer quand même ».
+# v136
+The beam is deeper than the main beams, the plate needs a slot over their column stiffener: hard to make. Better another connection: K1 if the main beams may be pinned, or R5 with a haunch for them, so that the stiffener stands below this plate => La poutre est plus haute que les poutres principales, la platine doit être entaillée autour de leur raidisseur de poteau : difficile à fabriquer. Mieux vaut un autre assemblage : K1 si les poutres principales peuvent être articulées, ou R5 avec jarret pour elles, afin que le raidisseur soit sous cette platine
+Plate welded to the column web above and below the stiffener => Platine soudée à l’âme du poteau au-dessus et au-dessous du raidisseur
+Fin plate: Revit did not cut the slot over the column stiffener, cut it by hand => Platine : Revit n’a pas découpé l’entaille autour du raidisseur du poteau, découpez-la à la main

@@ -37,6 +37,7 @@ namespace Ook.Steel.BeamColumn
             if (buttWeb) t.Solid(45, 104, 5, 8, Sketch.Ink); else t.Weld(45, 112, 6, -6);   // R3: the web is butt welded to the column
             if (tube == 2) t.Weld(12, 112, -6, -6).Weld(12, 124, -6, 6).DimH(0, 12, 190, "pr", "a", 124);
             f.When("ribs", false, s => s.Rect(45, 50, 50, 12, Sketch.Plate, true).Rect(45, 158, 50, 12, Sketch.Plate, true).Rect(45, 42, 50, 8, Sketch.Plate, true).Rect(45, 170, 50, 8, Sketch.Plate, true));
+            f.When("slot", false, s => s.Rect(45, 106, 50, 8, Sketch.Plate, true));   // the stiffener that crosses the plate, in its slot
             t.When("fc", false, s => { foreach (var (y, d) in channel ? new[] { (38.0, 1) } : new[] { (50.0, 1), (166.0, -1) })
                 s.MemPoly(new[] { bx - 2, y - 2 * d, bx + 30, y - 2 * d, bx + 30, y, bx, y + 22 * d, bx - 2, y + 22 * d }, Sketch.Background, Sketch.Background).MemLine(bx, y + 22 * d, bx + 30, y, bm); });
             f.Wide(14, 28, 60); t.Wide(tw ? 20 : 14, tw ? 36 : 28, 60);

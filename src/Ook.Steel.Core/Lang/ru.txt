@@ -1972,3 +1972,7 @@ cut with Join Geometry here => здесь вырезана командой «С
 Look at these members before building: => Перед построением проверьте эти элементы:
 and more => и ещё
 The plugin does not remove such cuts and joins. Parts of the connection may not fit there, or the member may stay cut. Remove them first, or build anyway. => Такие вырезы и соединения плагин сам не убирает. Детали узла могут туда не встать, или элемент останется подрезанным. Сначала уберите их, или нажмите «Построить всё равно».
+# v136
+The beam is deeper than the main beams, the plate needs a slot over their column stiffener: hard to make. Better another connection: K1 if the main beams may be pinned, or R5 with a haunch for them, so that the stiffener stands below this plate => Балка глубже главных балок, пластине нужна прорезь вокруг их ребра колонны: это сложно изготовить. Лучше взять другой узел: K1, если главные балки могут быть шарнирными, или R5 с вутом для них, чтобы ребро стояло ниже этой пластины
+Plate welded to the column web above and below the stiffener => Пластина приварена к стенке колонны выше и ниже ребра
+Fin plate: Revit did not cut the slot over the column stiffener, cut it by hand => Пластина: Revit не вырезал прорезь вокруг ребра колонны, вырежьте её вручную

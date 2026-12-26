@@ -1960,3 +1960,7 @@ cut with Join Geometry here => hier mit „Geometrie verbinden“ geschnitten
 Look at these members before building: => Prüfen Sie vor dem Erstellen diese Bauteile:
 and more => und weitere
 The plugin does not remove such cuts and joins. Parts of the connection may not fit there, or the member may stay cut. Remove them first, or build anyway. => Solche Schnitte und Verbindungen entfernt das Plugin nicht. Teile des Anschlusses passen dort eventuell nicht, oder das Bauteil bleibt geschnitten. Entfernen Sie sie zuerst, oder klicken Sie auf „Trotzdem erstellen“.
+# v136
+The beam is deeper than the main beams, the plate needs a slot over their column stiffener: hard to make. Better another connection: K1 if the main beams may be pinned, or R5 with a haunch for them, so that the stiffener stands below this plate => Der Träger ist höher als die Hauptträger, das Blech braucht einen Schlitz über deren Stützensteife: aufwendig in der Fertigung. Besser ein anderer Anschluss: K1, wenn die Hauptträger gelenkig sein dürfen, oder für sie R5 mit Voute, damit die Steife unter diesem Blech liegt
+Plate welded to the column web above and below the stiffener => Blech über und unter der Steife am Stützensteg angeschweißt
+Fin plate: Revit did not cut the slot over the column stiffener, cut it by hand => Fahnenblech: Revit hat den Schlitz über der Stützensteife nicht geschnitten, bitte von Hand schneiden

@@ -214,6 +214,39 @@ namespace Ook.Steel.Core.Geometry
             return false;
         }
 
+        /// <summary>Cuts a slot through a plate from its edge: a box void that starts at p, runs len mm along dir (and a little past the edge) and h mm along n,
+        /// through the whole thickness (a leaning slot: a little wider). False (nothing left behind) if Revit did not cut it, or if the void with free sizes is not there.</summary>
+        public static bool CutSlot(Document doc, Element plate, XYZ p, XYZ n, XYZ dir, double len, double h)
+        {
+            if (!CutterFamily.HasSized(doc)) { Log.Write("Slot: no cutter with free sizes"); return false; }
+            int planes = WorkPlanes.Count; FamilyInstance fi = null; string why;
+            double Volume() => GeoUtil.Solids(plate).Sum(s => s.Volume) * Math.Pow(304.8, 3);
+            try
+            {
+                var across = n.CrossProduct(dir).Normalize(); double b0 = double.MaxValue, b1 = double.MinValue, before = Volume();
+                foreach (var so in GeoUtil.Solids(plate)) foreach (Edge e in so.Edges) foreach (var q in e.Tessellate())
+                {
+                    double t = Core.U.Mm((q - p).DotProduct(across)); b0 = Math.Min(b0, t); b1 = Math.Max(b1, t);
+                }
+                var o = p + across * Core.U.Ft(b0 - CutterFamily.Spare); var rp = NewWorkPlane(doc, o, dir, across); doc.Regenerate();
+                fi = doc.Create.NewFamilyInstance(rp.GetReference(), o, dir, CutterFamily.Type(doc, null, true));
+                foreach (var (name, mm) in new[] { (CutterFamily.PL, len + CutterFamily.Spare), (CutterFamily.PW, b1 - b0 + 2 * CutterFamily.Spare), (CutterFamily.PH, h) })
+                    (fi.LookupParameter(name) ?? throw new OokException("no parameter " + name)).Set(Core.U.Ft(mm));
+                doc.Regenerate();
+                if (fi.GetTransform().BasisZ.DotProduct(n) < 0 && fi.CanFlipWorkPlane) { fi.IsWorkPlaneFlipped = !fi.IsWorkPlaneFlipped; doc.Regenerate(); }
+                var T = fi.GetTransform();
+                if (T.BasisZ.DotProduct(n) < 0.999 || T.BasisX.DotProduct(dir) < 0.999 || T.Origin.DistanceTo(o) > Core.U.Ft(0.5)) throw new OokException($"cutter turned wrong: Z={T.BasisZ} X={T.BasisX}");
+                InstanceVoidCutUtils.AddInstanceVoidCut(doc, plate, fi); doc.Regenerate();
+                double gone = before - Volume(); Log.Write($"Slot in {Ids.Value(plate.Id)}: {Core.U.F(len)} x {Core.U.F(h)}, {gone:0} mm³ gone");
+                if (gone > 0.5 * len * h) { WorkPlanes.Add(fi.Id); HideFromCursor(doc, fi); return true; }
+                why = "the plate was not cut";
+            }
+            catch (Exception ex) { why = ex.Message; }
+            Log.Write($"Slot in {Ids.Value(plate.Id)} failed: {why}");
+            try { if (fi != null && fi.IsValidObject) doc.Delete(fi.Id); DropCutters(doc, planes); } catch (Exception ex) { Log.Write("Slot clean-up: " + ex.Message); }
+            return false;
+        }
+
         /// <summary>Deletes the cutters and reference planes made since the list WorkPlanes held 'keep' elements.</summary>
         public static void DropCutters(Document doc, int keep)
         {

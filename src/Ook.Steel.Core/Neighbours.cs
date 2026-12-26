@@ -89,7 +89,7 @@ namespace Ook.Steel.Core
             _others.Where(r => r.Members.Count > 0 && r.Members[0] == column).SelectMany(r => r.Parts.Select(doc.GetElement).Where(e => IsRib(e) || IsCap(e)).Select(e => (e, r))).ToList();
         /// <summary>A stiffener or a cap plate: another connection may be welded to it.</summary>
         internal static bool Holds(Element e) => e != null && (IsRib(e) || IsCap(e));
-        static bool IsCap(Element e) => e != null && Probe.IsPlate(e) && e.get_Parameter(ShopParams.RoleGuid)?.AsString() == PartRole.Cap;
+        public static bool IsCap(Element e) => e != null && Probe.IsPlate(e) && e.get_Parameter(ShopParams.RoleGuid)?.AsString() == PartRole.Cap;
         /// <summary>This connection is built onto a stiffener of another one: rebuilt when that goes.</summary>
         public static void Claim(Element rib) { if (rib != null) _claims.Add(rib.Id); }
         static void Note(string s) { if (!Flow.Warnings.Contains(s)) Flow.Warnings.Add(s); }

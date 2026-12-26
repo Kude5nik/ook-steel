@@ -735,3 +735,13 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - Gallery words: `colcope` (column coped by the beams first, node rebuilt once, copings after deleting), `before` (demolished, wall joined, void family, opening, Revit connection: what is told; clean members and finished nodes: nothing).
 - Not run: worksharing and design options (no such model at hand), Shorten, Contour Cut and Corner Cut of the Steel tab (they cannot be made by the API; a generic Revit connection is recognised), Revit 2022.
 - Run in Revit 2027 on the I column, square and round tube: about 75 nodes, no clash, no weld in the air; copings back after deleting, away after a rebuild. "open" for C1m (arm to ring) is the shop butt weld that is not modelled on purpose.
+
+## v136 (Pavel 2026-12-26): P1w plate with a slot over a column stiffener
+
+- Seen in K3 with a secondary beam ⌶500 beside main beams ⌶240 / ⌶26Б1: the lower column stiffener crosses the bolted part, the plate stood only below it (184 of 350 mm at the web). Pavel: build a slotted plate, with a warning that another connection is better.
+- `FinPlate.Split`, one rule for the window and the model: a stiffener with at least 60 mm of the bolted part on both sides goes into a slot, the plate is welded to the web above and below it and to both faces of the stiffener; stiffeners closer than 60 mm share one slot; one nearer to the end of the plate stays its end (the step of v124). With a slot the plate goes to the next stiffener only within 150 mm. A cap plate never gets a slot.
+- The slot is one box void (`Place.CutSlot`, family OOK_Cutter with free sizes), exactly as high as the stiffener, 5 mm longer than it; it leans with the stiffener. The clearance for assembly is left to the shop.
+- Warning: better K1 (main beams pinned) or R5 (haunch, its stiffener stands lower). Guides found (AISC, Vanderbilt tests of extended shear tabs) show the plate between the continuity plates, none shows a slot; it is an engineering judgement.
+- A free end of the plate has no step any more: level beams take the rounding there, sloped ones follow the slope as far as the web. The cut along a leaning stiffener or cap plate ends at the column flanges where the bolted part does not go past it (Revit refused the sliver).
+- Not covered: the moment of the bolt line 260 mm from the web is to be checked by calculation.
+- Gallery word `deep`: beams of about 500 at the web, 300 at the flanges, pictures cut open beside the column web.

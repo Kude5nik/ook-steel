@@ -338,7 +338,7 @@ namespace Ook.Steel.BeamColumn
             // a plate of P1w that runs from stiffener to stiffener takes the whole height between them
             if (!one.Box && !one.Round)
                 foreach (var (t, cx, p) in others.Where(o => o.type.Kind == "BeamColumn.FinPlateWeb" && o.p.B("ribs")))
-                    if (cx is BeamColumnCtx fw && FinPlate.RibsAtWeb(t, fw, p, near.Plates.Where(r => !r.OfBeam && (r.Side == 0 || r.Side == Side(fw)))) is ValueTuple<double, double> rw) near.Beams.Add((rw.Item1, rw.Item2, Side(fw), Registry.Code(t.Kind)));
+                    if (cx is BeamColumnCtx fw) foreach (var (lo, hi) in FinPlate.RibsAtWeb(t, fw, p, near.Plates.Where(r => !r.OfBeam && (r.Side == 0 || r.Side == Side(fw))))) near.Beams.Add((lo, hi, Side(fw), Registry.Code(t.Kind)));
             if (IsFin(type.Kind)) { near.MinGap = GapFor(one, others); near.GoodGap = one.Round ? GoodGap(one, others) : 0; if (one.Round && (Math.Max(near.GoodGap, near.MinGap) > 10 || others.Any(o => IsFin(o.type.Kind) && o.p.B("fc")))) { near.Corners = Corners(one, others); near.MinGapCut = GapFor(one, others, true); } }
             double top = Z(one, one.Pc) + one.yTop;
             bool Over(double hi, double level) => hi > level && hi < level + 600;

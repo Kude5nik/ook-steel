@@ -19,7 +19,7 @@ namespace Ook.Steel.Core
         const int PerLine = 14, Lines = 6;   // six lines of nodes in a strip
         static readonly string[] Ways = { "level", "angle in plan", "rising", "falling" }; static readonly string[] Signs = { "", "<", "/", "\\" };
 
-        static double _lean; static readonly HashSet<string> _why = new HashSet<string>(); static bool _line, _cope, _near, _ribs, _notch, _before;
+        static double _lean; static readonly HashSet<string> _why = new HashSet<string>(); static bool _line, _deep, _cope, _near, _ribs, _notch, _before;
 
         /// <summary>Tilts a column along d by _lean degrees about its foot.</summary>
         static void Lean(Document doc, Element col, XYZ d, bool flange = true)
@@ -54,6 +54,7 @@ namespace Ook.Steel.Core
             HashSet<string> codes = null; string head = "Ook nodes"; _lean = 0; var words = only.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
             string Word(string key) { var w = words.FirstOrDefault(x => x.StartsWith(key + "=", StringComparison.Ordinal)); if (w != null) words.Remove(w); return w?.Substring(key.Length + 1); }
             if (Word("ways") is string ws) ways = ws.Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            _deep = words.Remove("deep");   // "deep": the beams at the column web are about 500 deep, the main ones 300
             _near = words.Remove("near"); _cope = words.Remove("cope"); _notch = words.Remove("colcope"); _before = words.Remove("before"); _ribs = words.Remove("ribs"); _line = words.Remove("line"); bool fresh = words.Remove("fresh");   // "ribs": two beams at the two flanges, the top of one close under the bottom of the other, each with its own connection
             // "line": two sloped beams go through in one line instead of a ridge or valley
             if (Word("types") is string ts) codes = new HashSet<string>(ts.Split(','));
@@ -164,12 +165,12 @@ namespace Ook.Steel.Core
         }
 
         // ---- members ----
-        static FamilySymbol Symbol(Document doc, ICollection<long> parts)
+        static FamilySymbol Symbol(Document doc, ICollection<long> parts, double h = 300, double b = 150)
         {
             (double h, double b)? Size(Element e) { try { var s = Section.Read(e); return s.Box || s.Channel || s.Pair != null ? ((double, double)?)null : (U.Mm(s.H), U.Mm(s.B)); } catch (Exception) { return null; } }
             return new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().OfType<FamilyInstance>()
                 .Where(f => f.Location is LocationCurve lc && lc.Curve is Line l && Math.Abs(l.Direction.Z) < 0.5 && !parts.Contains(Ids.Value(f.Id))).GroupBy(f => Ids.Value(f.Symbol.Id)).Select(g => (g.First().Symbol, s: Size(g.First())))
-                .Where(x => x.s != null).OrderBy(x => Math.Abs(x.s.Value.h - 300) + Math.Abs(x.s.Value.b - 150)).FirstOrDefault().Symbol;
+                .Where(x => x.s != null).OrderBy(x => Math.Abs(x.s.Value.h - h) + Math.Abs(x.s.Value.b - b)).FirstOrDefault().Symbol;
         }
 
         static List<(string kind, Element col)> Columns(Document doc, ICollection<ElementId> busy, bool real = false)
@@ -191,7 +192,7 @@ namespace Ook.Steel.Core
             var res = new List<Config>(); int n = 0; var zero = Middle(from, out _, out _);
             using (var t = new Transaction(doc, "samples"))
             {
-                SelfTest.Quiet(t); t.Start(); if (!sym.IsActive) sym.Activate();
+                SelfTest.Quiet(t); t.Start(); if (!sym.IsActive) sym.Activate(); var deep = _deep ? Symbol(doc, Pairs.Parts(doc), 500, 200) : sym; if (!deep.IsActive) deep.Activate();
                 void Make(string place, int way, Func<XYZ, XYZ, IEnumerable<(XYZ dir, double drop, int on, double slope)>> beams)
                 {
                     if (!ways.Contains(way)) return;
@@ -203,7 +204,7 @@ namespace Ook.Steel.Core
                     {
                         // on: 0 frames into the side, 1 ends on the column, 2 runs over it
                         double z = place == "middle" ? (lo + hi) / 2 : hi, tan = Math.Tan(slope * Math.PI / 180); var o = new XYZ(mid.X, mid.Y, z) + d0 * (z - lo); var dir = (kd + XYZ.BasisZ * tan).Normalize();
-                        var b = doc.Create.NewFamilyInstance(Line.CreateBound(on == 2 ? o - dir * U.Ft(Length) : o, o + dir * U.Ft(Length)), sym, Core.Geometry.Place.LevelFor(doc, from, o), StructuralType.Beam);
+                        var b = doc.Create.NewFamilyInstance(Line.CreateBound(on == 2 ? o - dir * U.Ft(Length) : o, o + dir * U.Ft(Length)), Math.Abs(kd.DotProduct(w)) > 0.7 ? deep : sym, Core.Geometry.Place.LevelFor(doc, from, o), StructuralType.Beam);
                         foreach (int end in new[] { 0, 1 }) StructuralFramingUtils.DisallowJoinAtEnd(b, end);
                         doc.Regenerate(); var r = XYZ.BasisZ.CrossProduct(kd).Normalize(); var (mn, mx) = GeoUtil.Extents(b, o, kd, r, XYZ.BasisZ); double run = U.Ft(Length) * dir.Z; double low = _ribs && drop != 0 ? U.Mm(mx[2] - mn[2] - Math.Abs(run)) - drop : drop;   // "ribs": counted from the underside of the first beam
                         double up = on == 0 ? -(mx[2] - Math.Max(0, run)) - U.Ft(low) : -(mn[2] - (on == 2 ? -Math.Abs(run) : Math.Min(0, run))) + U.Ft(10);
@@ -263,8 +264,10 @@ namespace Ook.Steel.Core
         static Document Fresh(UIApplication ui, Document from, string only)
         {
             var ids = Columns(from, new HashSet<ElementId>()).Where(c => c.kind.StartsWith(only, StringComparison.OrdinalIgnoreCase)).Select(c => c.col.Id).ToList(); var beam = Symbol(from, Pairs.Parts(from));
-            var one = beam == null ? null : new FilteredElementCollector(from).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().OfType<FamilyInstance>().FirstOrDefault(f => f.Symbol.Id == beam.Id && f.Location is LocationCurve lc && lc.Curve is Line l && Math.Abs(l.Direction.Z) < 0.5);
+            FamilyInstance Of(FamilySymbol y) => y == null ? null : new FilteredElementCollector(from).OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType().OfType<FamilyInstance>().FirstOrDefault(f => f.Symbol.Id == y.Id && f.Location is LocationCurve lc && lc.Curve is Line l && Math.Abs(l.Direction.Z) < 0.5);
+            var one = Of(beam);
             if (ids.Count == 0 || one == null) throw new OokException("no I-beam or no column in the model"); ids.Add(one.Id);
+            if (_deep && Of(Symbol(from, Pairs.Parts(from), 500, 200)) is FamilyInstance big && big.Id != one.Id) ids.Add(big.Id);
             var options = new CopyPasteOptions(); options.SetDuplicateTypeNamesHandler(new ScheduleBase.Types());
             var doc = ui.Application.NewProjectDocument(UnitSystem.Metric);
             try
@@ -528,6 +531,13 @@ namespace Ook.Steel.Core
                     v.ViewTemplateId = ElementId.InvalidElementId; v.Name = name; v.DetailLevel = ViewDetailLevel.Fine; v.DisplayStyle = DisplayStyle.HLR; v.Scale = 5;
                     var e = new XYZ(1, 1, 1) * U.Ft(150); v.SetSectionBox(new BoundingBoxXYZ { Min = lo - e, Max = hi + e });
                     var d = ((Line)((LocationCurve)m[1].Location).Curve).Direction; var look = XYZ.BasisZ.CrossProduct(new XYZ(d.X, d.Y, 0)).Normalize();
+                    if (_deep)
+                    {
+                        // along the main beams, cut open 30 mm before the middle of the column: the plate on its web
+                        look = new XYZ(d.X, d.Y, 0).Normalize(); var mid = Middle(m[0], out _, out _) - look * U.Ft(30); bool x = Math.Abs(look.X) > 0.5; double at = x ? mid.X : mid.Y; bool up = (x ? look.X : look.Y) > 0;
+                        XYZ Put(XYZ q) => x ? new XYZ(at, q.Y, q.Z) : new XYZ(q.X, at, q.Z);
+                        v.SetSectionBox(new BoundingBoxXYZ { Min = up ? Put(lo - e) : lo - e, Max = up ? hi + e : Put(hi + e) });
+                    }
                     v.SetOrientation(new ViewOrientation3D((lo + hi) / 2 - look * 20, XYZ.BasisZ, look)); SelfTest.Paint?.Invoke(doc, v); t.Commit();
                 }
                 Shoot(doc, v.Id); tg.RollBack();
