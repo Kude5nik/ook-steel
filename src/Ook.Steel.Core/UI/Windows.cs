@@ -666,6 +666,14 @@ namespace Ook.Steel.Core.UI
                         var a = new HashSet<string>(auto.Concat(f.Inner.Where(k => _fields.Any(g => g.Key == k)))); if (f.Centre != null) a.Add(f.Centre); a.Remove(f.Key);
                         if (Gives(a)) auto = a;
                     }
+                    // the same for every other number that the plugin finds again by itself from the rest; the minor sizes first, so that the main one stays typed
+                    var time = System.Diagnostics.Stopwatch.StartNew();
+                    foreach (var f in _fields.Where(x => x.Kind == FieldKind.Number && x.Inner == null && !auto.Contains(x.Key)).OrderBy(x => x.Main).ToList())
+                    {
+                        if (time.ElapsedMilliseconds > 1500) break;
+                        var a = new HashSet<string>(auto) { f.Key }; if (Gives(a)) auto = a;
+                    }
+                    _guess.UnionWith(_fields.Where(f => f.Kind == FieldKind.Number && !auto.Contains(f.Key)).Select(f => f.Key));
                 }
                 catch (Exception ex) { Log.Write("Sizes set by hand: " + ex); }
             }
@@ -673,6 +681,8 @@ namespace Ook.Steel.Core.UI
         }
         /// <summary>Fields without the Auto tick, kept with the connection for the next Edit.</summary>
         const string HandKey = "_hand";
+        /// <summary>Sizes of a connection built before v137 that only seem to be typed by hand: they give way when a size typed now does not fit them.</summary>
+        readonly HashSet<string> _guess = new HashSet<string>(); string _last;
 
         /// <summary>Auto values of a template; plate sizes it does not name (older templates) follow the bolts.</summary>
         HashSet<string> AutoOf(ConnTemplate t) =>
@@ -729,7 +739,7 @@ namespace Ook.Steel.Core.UI
         void UserChanged(string key, bool typing = false)
         {
             if (_loading) return;
-            SetAuto(key, false);
+            SetAuto(key, false); _guess.Remove(key); _last = key;
             // a plate size with a single size behind it (P7: length and edge beyond the beam) is one size in two fields: the last one typed counts, the other follows
             foreach (var f in _fields.Where(x => x.Inner?.Length == 1)) if (f.Key == key) SetAuto(f.Inner[0], true); else if (f.Inner[0] == key) SetAuto(f.Key, true);
             _typed = typing ? key : null; _fixNote.Visibility = Visibility.Collapsed;
@@ -838,6 +848,12 @@ namespace Ook.Steel.Core.UI
                 catch (Exception ex) { Log.Write("Auto sizes: " + ex); }
                 finally { _loading = false; }
             Refresh();
+            if (_guess.Count > 0 && _conflicts.Count > 0)
+            {
+                var give = _conflicts.Values.SelectMany(c => c.f.Inner.Concat(new[] { c.f.Key })).Where(k => k != _last && _guess.Remove(k)).ToList();
+                foreach (var k in give) SetAuto(k, true);
+                if (give.Count > 0) { Solve(); return; }
+            }
             _limiting.Stop(); _limiting.Start();
         }
 
@@ -934,6 +950,13 @@ namespace Ook.Steel.Core.UI
         }
         /// <summary>Test (UiSizes): the fields set by hand.</summary>
         internal string ByHand => string.Join(",", _fields.Where(f => f.Kind == FieldKind.Number && _auto.TryGetValue(f.Key, out var a) && a.IsChecked != true).Select(f => f.Key));
+        /// <summary>Test (UiFields): sets a field as the user does; every value in the window; the fields without Auto.</summary>
+        internal void Put(string key, string v) { if (_inputs[key] is TextBox) Type(key, U.TryParse(v, out var d) ? U.F(d) : v, true); else SetInput(_fields.First(f => f.Key == key), v); }
+        internal bool TickAuto(string key) { if (!_auto.TryGetValue(key, out var a)) return false; a.IsChecked = true; return true; }
+        internal bool Shows(string key) => _inputs[key].IsEnabled && _fields.First(f => f.Key == key).Applies(_fields, Values);
+        internal Dictionary<string, string> Now() { Read(); return _fields.Where(f => f.Kind != FieldKind.Info).ToDictionary(f => f.Key, f => Values.S(f.Key)); }
+        internal HashSet<string> Hand() => new HashSet<string>(_auto.Where(kv => kv.Value.IsChecked != true).Select(kv => kv.Key));
+        internal bool Agrees => _conflicts.Count == 0;
         internal bool Ready { get { Read(); return _ok.IsEnabled && _conflicts.Count == 0; } }
         internal (double lo, double hi)? RangeOf(string key) { LimitsOf(_fields.First(f => f.Key == key)); return _limits.TryGetValue(key, out var r) ? (r.lo, r.hi) : ((double, double)?)null; }
         internal void ToggleChecks() { _allChecks = !_allChecks; Refresh(); }

@@ -132,6 +132,52 @@ namespace Ook.Steel.Core.UI
             Log.Write($"SIZES done: {good} good, {bad} bad, {seen.Count} types"); return Result.Succeeded;
         }
 
+        /// <summary>Developer command "UiFields P1,P7w" (none named: all): the rules of the dimensions window, tried on EVERY field of a type (docs/WINDOW.md).
+        /// One field is changed; then: 1 what was typed stays; 2 only this field loses Auto; 3 Auto ticked again gives the first sizes back; 4 the connection opened
+        /// again shows the same sizes and ticks; 5 the first value typed there gives the first sizes back; 6 the same for connections built before v137.</summary>
+        public static Result Fields(UIApplication ui, string arg)
+        {
+            var doc = ui.ActiveUIDocument.Document; var seen = new HashSet<string>(); int good = 0; var bad = new Dictionary<string, int>(); var want = arg.Split(',', ' ').Where(x => x != "").ToList();
+            var all = new FilteredElementCollector(doc).WhereElementIsNotElementType()
+                .WherePasses(new LogicalOrFilter(new ElementCategoryFilter(BuiltInCategory.OST_StructuralColumns), new ElementCategoryFilter(BuiltInCategory.OST_StructuralFraming))).ToList();
+            var types = Registry.Types.Values.Where(t => want.Count == 0 || want.Contains(Registry.Code(t.Kind))).ToList();
+            foreach (var m in Pairs.ColumnBeam(doc, all).Take(40))
+                foreach (var type in types.Where(t => !seen.Contains(t.Kind)))
+                {
+                    object ctx; try { ctx = type.Analyze(doc, m); } catch (OokException) { continue; }
+                    seen.Add(type.Kind); var time = System.Diagnostics.Stopwatch.StartNew(); string code = Registry.Code(type.Kind); int n = 0;
+                    try
+                    {
+                        var def = AutoSize.Defaults(type, doc, ctx); var fields = type.Fields(doc, ctx);
+                        var h = new TemplateHost { Kind = type.Kind, Code = code, Defaults = () => new ParamSet(def) };
+                        ParamWindow W(ParamSet p, bool edit) => new ParamWindow(type, type.Fields(doc, ctx), p, v => type.Evaluate(ctx, v), edit, h, ctx: ctx);
+                        string Diff(Dictionary<string, string> a, Dictionary<string, string> b, string but = null) => string.Join("; ", a.Where(kv => kv.Key != but && !ParamWindow.SameShown(kv.Value, b[kv.Key])).Select(kv => $"{kv.Key} {kv.Value}→{b[kv.Key]}"));
+                        string Sets(HashSet<string> a, HashSet<string> b) => string.Join(" ", a.Except(b).Select(x => "-" + x).Concat(b.Except(a).Select(x => "+" + x)));
+                        foreach (var f in fields.Where(x => x.Kind != FieldKind.Info))
+                        {
+                            var w = W(h.Defaults(), false); var s0 = w.Now(); var h0 = w.Hand(); string usual = s0[f.Key], v;
+                            if (!w.Shows(f.Key)) { w.Close(); continue; }
+                            if (f.Kind == FieldKind.Bool) v = usual == "1" ? "0" : "1";
+                            else if (f.Kind == FieldKind.Choice) { int i = f.Pick(usual); if (f.Options.Count < 2) { w.Close(); continue; } v = f.Options[i + 1 < f.Options.Count ? i + 1 : i - 1]; }
+                            else { U.TryParse(usual, out var d); v = U.F(f.Count ? d + 1 : Math.Round(d) + (f.Inner != null ? 40 : 10)); }
+                            void Test(string rule, string diff) { n++; if (diff == "") { good++; return; } string k = code + " " + rule; bad[k] = bad.TryGetValue(k, out var c) ? c + 1 : 1; Log.Write($"FIELDS BAD {code} {f.Key} {usual}→{v} rule {rule}: {diff}"); }
+                            w.Put(f.Key, v); var s1 = w.Now(); var h1 = w.Hand(); var built = new ParamSet(w.Values);
+                            if (f.Inner == null) Test("1 typed stays", ParamWindow.SameShown(s1[f.Key], v) ? "" : "shows " + s1[f.Key]);
+                            var h2 = new HashSet<string>(h0) { f.Key }; Test("2 ticks", Sets(h2, h1));
+                            if (!h0.Contains(f.Key) && w.TickAuto(f.Key)) Test("3 Auto again", Diff(s0, w.Now()));
+                            w.Close();
+                            var e = W(new ParamSet(built), true); Test("4 opened again", Diff(s1, e.Now()) + Sets(h1, e.Hand()));
+                            e.Put(f.Key, usual); Test("5 back", Diff(s0, e.Now())); e.Close();
+                            var older = new ParamSet(built); older.Remove("_hand"); e = W(older, true); string o = Diff(s1, e.Now()); e.Put(f.Key, usual); // which of the sizes was typed is not known there (6 bolt rows or a plate of 485): nothing may be blocked
+                            Test("6 older", o + (o != "" || ParamWindow.SameShown(e.Now()[f.Key], usual) && e.Agrees ? "" : "blocked: " + Diff(s0, e.Now()))); e.Close();
+                        }
+                    }
+                    catch (Exception ex) { bad[code + " error"] = 1; Log.Write($"FIELDS BAD {code}: {ex}"); }
+                    Log.Write($"FIELDS {code}: {n} tests, {time.ElapsedMilliseconds / 1000} s");
+                }
+            Log.Write($"FIELDS done: {good} good, {bad.Values.Sum()} bad, {seen.Count} types. " + string.Join("; ", bad.Select(kv => $"{kv.Key} ×{kv.Value}"))); return Result.Succeeded;
+        }
+
         public static void Shot(Window w, string folder, string name, Action<Window> act = null)
         {
             try

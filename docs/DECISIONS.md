@@ -23,6 +23,8 @@ This file replaces the long chat history. Update it whenever Pavel decides somet
 - 47 beam-column subtypes. Codes are Latin since v104, see the table in "v104"; older sections use the old Cyrillic codes. "NOT yet tested" notes further down are from the day of writing: everything up to v99 was tested in Revit 2022 unless a later section says otherwise.
 - Later, only on Pavel's word: lock nut, next category, logos, YouTube links (About.Videos, F1), publishing (see "v104").
 
+- Dimensions window: rules, past failures and the mandatory test are in docs/WINDOW.md.
+
 ## Product rules (Pavel)
 - Everything the plugin needs (families, templates, texts) is inside the plugin: it must work on anyone's PC, in any Revit language, and be convenient for everyone (2026-12-23).
 - Batches: collect all questions in one message, start after the answers; a discussion is not a yes. Tests: only the changed node, or a small sample when shared code changed.
@@ -752,3 +754,10 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - The fields set by hand are now kept with the connection (`_hand`) and used on the next Edit, as long as they still give the present sizes. Connections built before v137: if the bolts and edges of a plate size follow from that size, the size counts as typed and they stay on Auto.
 - A plate size with a single size behind it (P7 length and edge beyond the beam, flange plate length) is one size in two fields: the last one typed counts, the other goes back to Auto. This is the only place where the window ticks Auto itself (exception to the rule of 23 Dec).
 - Developer command `UiSizes`: in every type each plate size is made larger, opened again (with and without `_hand`) and made smaller. Off-screen, nothing in the model is changed.
+
+## v138 (Pavel 2026-12-26 10:19: "we need to insure ourselves against this and write it into the common documentation"): rules and test of the dimensions window
+
+- **docs/WINDOW.md** holds the rules of the dimensions window and its past failures. Read it before changing the window, `AutoSize` or fields.
+- `UiFields` tries these rules on every field of every type, also on connections opened again and on those built before v137. Mandatory for all types before a release when the window code changed.
+- Connections built before v137: numbers that the plugin finds again by itself from the rest are on Auto. Which size was typed cannot be known for sure there (6 bolt rows or a plate of 485), so such a size gives way when a size typed now does not fit it (`_guess`). Sizes kept in `_hand` never give way.
+- Run in Revit 2027 on 37 types: 3668 tests, one failure (R2 built before v137: length and edge blocked each other), fixed by `_guess`. Each type was tried on the first pair of the model that suits it, one field at a time; combinations of several typed fields are not covered.
