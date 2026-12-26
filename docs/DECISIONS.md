@@ -768,3 +768,4 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - `Fit` tries more than 14 bolt rows for long plates (one per 60 mm).
 - Looked for the same elsewhere: `UiFields` rule 7 types a number 2.5 times larger + 100 (rows + 8) into every number field and compares what the field shows and what the model takes.
 - Kept on purpose: the guard against slips of the pen ("is far too large": more than 1000 mm and more than 10 times the usual size, more than 20 rows and 10 times the usual number). Such a number cannot be built.
+- Run in Revit 2027: 37 types, 4068 tests, none failed; every maximum still shown has a check as its reason. Windows only, no long plate was built in the model. T types and K nodes are not opened by `UiFields` yet. Not published (GitHub has v138).
