@@ -745,3 +745,10 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - A free end of the plate has no step any more: level beams take the rounding there, sloped ones follow the slope as far as the web. The cut along a leaning stiffener or cap plate ends at the column flanges where the bolted part does not go past it (Revit refused the sliver).
 - Not covered: the moment of the bolt line 260 mm from the web is to be checked by calculation.
 - Gallery word `deep`: beams of about 500 at the web, 300 at the flanges, pictures cut open beside the column web.
+
+## v137 (Pavel 2026-12-26 10:14): a plate made longer in the window could not be made shorter again
+
+- Seen in P7w: length 600 typed, the edge beyond the beam became 135 by itself. On the next Edit the window took every value that differs from the default for one typed by hand, so 135 lost its Auto and blocked every other length ("do not add up", Rebuild off). The same rule serves all plate sizes with bolts or edges behind them.
+- The fields set by hand are now kept with the connection (`_hand`) and used on the next Edit, as long as they still give the present sizes. Connections built before v137: if the bolts and edges of a plate size follow from that size, the size counts as typed and they stay on Auto.
+- A plate size with a single size behind it (P7 length and edge beyond the beam, flange plate length) is one size in two fields: the last one typed counts, the other goes back to Auto. This is the only place where the window ticks Auto itself (exception to the rule of 23 Dec).
+- Developer command `UiSizes`: in every type each plate size is made larger, opened again (with and without `_hand`) and made smaller. Off-screen, nothing in the model is changed.

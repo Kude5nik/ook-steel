@@ -650,9 +650,29 @@ namespace Ook.Steel.Core.UI
                 // an existing connection: only the values that are what the plugin would choose are automatic, typed ones stay
                 var def = _host.Defaults();
                 auto.RemoveWhere(k => _fields.First(f => f.Key == k).Inner == null && !SameShown(Values.S(k), def.S(k)));
+                bool Gives(HashSet<string> a) { var q = _size.Solve(new ParamSet(def), Values, a); return _fields.All(f => f.Kind == FieldKind.Info || SameShown(Values.S(f.Key), q.S(f.Key))); }
+                try
+                {
+                    // what was set by hand is kept with the connection since v137; it counts as long as it still gives these sizes
+                    if (Values.TryGetValue(HandKey, out var hand))
+                    {
+                        var by = new HashSet<string>(hand.Split(',')); var kept = new HashSet<string>(_fields.Where(f => f.Kind != FieldKind.Info && !by.Contains(f.Key)).Select(f => f.Key));
+                        if (Gives(kept)) return kept;
+                    }
+                    // older ones: bolts and edges that follow from a plate size typed by hand are automatic, the plate size is not (Pavel 2026-12-26: a plate
+                    // made 600 long could not be made shorter, its edge of 135 counted as typed)
+                    foreach (var f in _fields.Where(x => x.Inner != null && x.Inner.Any(k => _fields.Any(g => g.Key == k) && !auto.Contains(k))))
+                    {
+                        var a = new HashSet<string>(auto.Concat(f.Inner.Where(k => _fields.Any(g => g.Key == k)))); if (f.Centre != null) a.Add(f.Centre); a.Remove(f.Key);
+                        if (Gives(a)) auto = a;
+                    }
+                }
+                catch (Exception ex) { Log.Write("Sizes set by hand: " + ex); }
             }
             return auto;
         }
+        /// <summary>Fields without the Auto tick, kept with the connection for the next Edit.</summary>
+        const string HandKey = "_hand";
 
         /// <summary>Auto values of a template; plate sizes it does not name (older templates) follow the bolts.</summary>
         HashSet<string> AutoOf(ConnTemplate t) =>
@@ -710,6 +730,8 @@ namespace Ook.Steel.Core.UI
         {
             if (_loading) return;
             SetAuto(key, false);
+            // a plate size with a single size behind it (P7: length and edge beyond the beam) is one size in two fields: the last one typed counts, the other follows
+            foreach (var f in _fields.Where(x => x.Inner?.Length == 1)) if (f.Key == key) SetAuto(f.Inner[0], true); else if (f.Inner[0] == key) SetAuto(f.Key, true);
             _typed = typing ? key : null; _fixNote.Visibility = Visibility.Collapsed;
             if (_ranges.TryGetValue(key, out var r)) r.Foreground = Brushes.DimGray;
             if (!typing) { Solve(); return; }
@@ -894,6 +916,7 @@ namespace Ook.Steel.Core.UI
                 else if (el is ComboBox cb) Values[f.Key] = cb.SelectedIndex >= 0 && cb.SelectedIndex < f.Options.Count ? f.Options[cb.SelectedIndex] : "";
                 else if (el is CheckBox ch) Values.Set(f.Key, ch.IsChecked == true);
             }
+            if (_auto.Count > 0) Values[HandKey] = string.Join(",", _auto.Where(kv => kv.Value.IsChecked != true).Select(kv => kv.Key));
             if (_tplBox != null)
             {
                 var t = CurrentTemplate;
@@ -909,6 +932,10 @@ namespace Ook.Steel.Core.UI
             if (done) { Take(); Limit(key); }
             return $"{text}{(done ? " + Enter" : "")} → field {tb.Text}, present size {Values.S(key)}, button {(_ok.IsEnabled ? "on" : "off")}, \"{string.Concat(_sum.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text))}\"";
         }
+        /// <summary>Test (UiSizes): the fields set by hand.</summary>
+        internal string ByHand => string.Join(",", _fields.Where(f => f.Kind == FieldKind.Number && _auto.TryGetValue(f.Key, out var a) && a.IsChecked != true).Select(f => f.Key));
+        internal bool Ready { get { Read(); return _ok.IsEnabled && _conflicts.Count == 0; } }
+        internal (double lo, double hi)? RangeOf(string key) { LimitsOf(_fields.First(f => f.Key == key)); return _limits.TryGetValue(key, out var r) ? (r.lo, r.hi) : ((double, double)?)null; }
         internal void ToggleChecks() { _allChecks = !_allChecks; Refresh(); }
 
         /// <summary>Text of a failed "sizes add up" check → the plate size, what was typed and what the bolts give.</summary>

@@ -98,6 +98,40 @@ namespace Ook.Steel.Core.UI
             return Result.Succeeded;
         }
 
+        /// <summary>Developer command "UiSizes": in every type that suits the first pairs of the model each plate size is made larger, the connection is opened
+        /// again (as built since v137, and as an older one), and the size is made smaller and back to the usual one. Logged as SIZES; no pictures, the model is not changed.</summary>
+        public static Result Sizes(UIApplication ui)
+        {
+            var doc = ui.ActiveUIDocument.Document; var seen = new HashSet<string>(); int good = 0, bad = 0;
+            var all = new FilteredElementCollector(doc).WhereElementIsNotElementType()
+                .WherePasses(new LogicalOrFilter(new ElementCategoryFilter(BuiltInCategory.OST_StructuralColumns), new ElementCategoryFilter(BuiltInCategory.OST_StructuralFraming))).ToList();
+            foreach (var m in Pairs.ColumnBeam(doc, all).Take(40))
+                foreach (var type in Registry.Types.Values.Where(t => !seen.Contains(t.Kind)))
+                {
+                    object ctx; try { ctx = type.Analyze(doc, m); } catch (OokException) { continue; }
+                    seen.Add(type.Kind); ParamSet def = null;
+                    var h = new TemplateHost { Kind = type.Kind, Code = Registry.Code(type.Kind), Defaults = () => new ParamSet(def ?? (def = AutoSize.Defaults(type, doc, ctx))) };
+                    ParamWindow W(ParamSet p, bool edit) => new ParamWindow(type, type.Fields(doc, ctx), p, v => type.Evaluate(ctx, v), edit, h, ctx: ctx);
+                    try
+                    {
+                        foreach (var f in type.Fields(doc, ctx).Where(x => x.Inner != null))
+                        {
+                            var w = W(h.Defaults(), false); double usual = w.Values.D(f.Key); if (!(w.RangeOf(f.Key) is var (lo, hi)) || hi - usual < 5) { w.Close(); continue; }
+                            double big = Math.Min(hi, usual + 200); w.Type(f.Key, U.F(big), true); string first = w.ByHand; bool ok = w.Ready; var built = new ParamSet(w.Values); w.Close();
+                            foreach (bool old in new[] { false, true })
+                            {
+                                var p = new ParamSet(built); if (old) p.Remove("_hand"); var e = W(p, true); string open = e.ByHand; double less = Math.Ceiling((usual + big) / 2);
+                                string a = e.Type(f.Key, U.F(less), true); bool ok1 = e.Ready; string b = e.Type(f.Key, U.F(usual), true); bool ok2 = e.Ready && Math.Abs(e.Values.D(f.Key) - usual) < 3; e.Close();
+                                bool pass = ok && ok1 && ok2; if (pass) good++; else bad++;
+                                Log.Write($"SIZES {(pass ? "ok" : "BAD")} {h.Code} {f.Key}{(old ? " older" : "")}: {U.F(usual)} → {U.F(big)} (by hand {first}), opened by hand {open}; {a}; {b}");
+                            }
+                        }
+                    }
+                    catch (Exception ex) { bad++; Log.Write($"SIZES BAD {h.Code}: {ex}"); }
+                }
+            Log.Write($"SIZES done: {good} good, {bad} bad, {seen.Count} types"); return Result.Succeeded;
+        }
+
         public static void Shot(Window w, string folder, string name, Action<Window> act = null)
         {
             try
