@@ -755,7 +755,7 @@ NOT run: v128 in Revit 2022 with a model (only BreakLineFix), 2023–2026; panel
 - A plate size with a single size behind it (P7 length and edge beyond the beam, flange plate length) is one size in two fields: the last one typed counts, the other goes back to Auto. This is the only place where the window ticks Auto itself (exception to the rule of 23 Dec).
 - Developer command `UiSizes`: in every type each plate size is made larger, opened again (with and without `_hand`) and made smaller. Off-screen, nothing in the model is changed.
 
-## v138 (Pavel 2026-12-26 10:19: "we need to insure ourselves against this and write it into the common documentation"): rules and test of the dimensions window
+## v138 (Pavel 2026-12-26 10:19: "we need to insure ourselves against this and write it into the common documentation"): rules and test of the dimensions window. Published on GitHub 26 Dec (1713e9f, contains v136 and v137)
 
 - **docs/WINDOW.md** holds the rules of the dimensions window and its past failures. Read it before changing the window, `AutoSize` or fields.
 - `UiFields` tries these rules on every field of every type, also on connections opened again and on those built before v137. Mandatory for all types before a release when the window code changed.
